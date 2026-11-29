@@ -35,8 +35,15 @@ function halfToEven(value){
  return fraction<0.5?lower:fraction>0.5?lower+1:lower%2===0?lower:lower+1;
 }
 function effectiveAbility(basic,flat=0,percent=0){
- if(![basic,flat,percent].every(Number.isFinite))return null;
- return Math.max(1,basic+flat+Math.floor(basic*percent/100));
+ // Keep the original basic-based percentage and floor order, but do not
+ // trust a plausible final value after an unsafe positive/negative product.
+ if(![basic,flat,percent].every(boundedMetric))return null;
+ const sum=basic+flat,numerator=basic*percent;
+ if(!boundedMetric(sum)||!boundedMetric(numerator))return null;
+ const percentage=Math.floor(numerator/100);
+ if(!boundedMetric(percentage))return null;
+ const exact=sum+percentage;
+ return boundedMetric(exact)?Math.max(1,exact):null;
 }
 // Match current class-client integer-cents truncation instead of JS float drift.
 function classBaseComponents(classPart,level,attribute,key){
@@ -3088,7 +3095,7 @@ function experienceBonusPreview({records=[],itemForth=null}={}){
  for(const [source,record,grade] of equippedTuples(records)){
   if(!record||!Number.isInteger(grade)||grade<0||grade>10)continue;
   for(const effect of sourceEffects(source,record,grade,itemForth)){
-   if(effect?.func!=='EP_VOLUME_EXP'||!Number.isFinite(effect.a))continue;
+   if(effect?.func!=='EP_VOLUME_EXP'||!boundedMetric(effect.a))continue;
    if((Number.isFinite(effect.min)&&grade<effect.min)||
       (Number.isFinite(effect.max)&&grade>effect.max))continue;
    entries.push({source:String(record.name||source),percent:effect.a});
