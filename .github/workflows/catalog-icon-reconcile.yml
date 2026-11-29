@@ -49,10 +49,14 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Mirror only unprobed game icon identities
+      - name: Mirror new icon identities on a manual request
         if: >-
-          github.event_name == 'workflow_run' || inputs.mode == 'new'
+          github.event_name == 'workflow_dispatch' && inputs.mode == 'new'
         run: node scripts/mirror-os-icons.mjs --limit=90
+      - name: Mirror new icons and fairly recheck a bounded 404 backlog on catalog publication
+        if: >-
+          github.event_name == 'workflow_run'
+        run: node scripts/mirror-os-icons.mjs --retry-404 --limit=90
       - name: Manually recheck historical HTTP 404 originals
         if: >-
           github.event_name == 'workflow_dispatch' && inputs.mode != 'new'

@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {safeIconStem,isWebP,originalIconUrl} from './icon-utils.mjs';
 import {catalogIconRows} from './icon-catalog-identities.mjs';
 import {buildSkillDisplayAliases} from './skill-icon-display-aliases.mjs';
+import {prioritizeIconRetries} from './icon-retry-queue.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const dry=process.argv.includes('--dry-run');
 const retry404=process.argv.includes('--retry-404');
@@ -52,9 +53,16 @@ for(const row of unique){
  pending.push(row);
 }
 // Newly imported icons take priority over known historical 404s.
-if(retry404)pending.sort((a,b)=>
- Number(known404.has(key(a)))-Number(known404.has(key(b)))||
- retryPriority(a)-retryPriority(b));
+// Current source icons are always ahead of historical HTTP 404s; rotate
+// the older retry queue between verified catalog releases, without an
+// ever-changing manifest timestamp or an unbounded CDN request burst.
+const actionsRun=String(process.env.GITHUB_RUN_ID||'');
+const retrySeed=/^[0-9]{1,20}$/.test(actionsRun)?
+ Number(BigInt(actionsRun)%1000000000n):0;
+if(retry404){
+ const queue=prioritizeIconRetries(pending,known404,retryPriority,retrySeed);
+ pending.splice(0,pending.length,...queue);
+}
 if(Number.isFinite(limit))pending.splice(limit);
 let index=0,downloaded=0;
 async function download(row){
