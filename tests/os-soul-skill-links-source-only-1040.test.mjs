@@ -29,12 +29,12 @@ test('six current Soul on-hit source IDs equal six actual skill catalog IDs',()=
 
 test('an absent target stays unresolved without guessing a proc or inventing a missing skill',()=>{
  const next=cloneSoul(101009);
- next[101009].effects.find(e=>e.func==='EP_ONHIT_SKILL_EXEC').a=999999999;
+ next[101009].effects.find(e=>e.func==='EP_ONHIT_SKILL_EXEC').a=Number.MAX_SAFE_INTEGER;
  const r=audit(next);
  assert.equal(r.summary.matchedSkillIds,5);
  assert.equal(r.summary.unresolvedOrNonId,1);
  const first=r.links[0];
- assert.equal(first.rawA,999999999);
+ assert.equal(first.rawA,Number.MAX_SAFE_INTEGER);
  assert.equal(first.matchedSkillId,null);
  assert.equal(first.status,'unresolved-or-non-id');
  assert.equal(first.executionVerified,false);
