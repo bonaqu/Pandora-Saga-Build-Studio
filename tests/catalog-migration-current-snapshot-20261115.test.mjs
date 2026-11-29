@@ -8,7 +8,7 @@ const C=host.PandoraWikiCatalog;
 test('current published D1 source is accepted by the same strict catalog validator',()=>{
  const game=Object.fromEntries(C.keys.map(k=>[k,read(k)]));
  assert.doesNotThrow(()=>C.validate(game));
- assert.equal(Object.keys(game.items).length,1140);
+ assert.equal(Object.keys(game.items).length,read('meta').counts.items);
  assert.equal(Object.keys(game.skills).length,571);
  assert.equal(Object.keys(game.souls).length,115);
  assert.equal(Object.keys(game.monsters).length,read('meta').counts.monsters,

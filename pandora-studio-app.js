@@ -6040,11 +6040,26 @@ function renderWiki(root){
      const itemEditor=window.PandoraStudioItemOwnerEditor;
      const effectOptions=adminEditing&&adminToken?
       itemEditor.effectOptions(wikiData.items,rec,lang):[];
-     const labelFor=code=>itemEditor.effectDisplayLabel(code,lang);
+     // Four fortress-repair minerals use the same raw EP_HEAL_LIFE opcode
+     // as character potions, but their recipient is a structure. Contextual
+     // Wiki wording must never turn tower restoration into hero HP recovery.
+     const structureRepair=rec.kind==='UTENSIL'&&
+      [66004,66005,66006,66010].includes(rec.id)&&
+      effectRows.length===1&&
+      effectRows[0]?.func==='EP_HEAL_LIFE'&&
+      effectRows[0]?.dir==='TARGET';
+     const labelFor=code=>structureRepair&&code==='EP_HEAL_LIFE'?
+      wt('Восстановление прочности сооружения','Restore structure durability'):
+      itemEditor.effectDisplayLabel(code,lang);
      const update=(index,patch)=>saveWikiItemField(id,'effects',
       effectRows.map((effect,i)=>i===index?{...effect,...patch}:effect));
      const list=h('div',{class:'wiki-owner-effects'});
      list.append(itemBind(h('h4'),rec.slot==null?'itemEffects':'itemBonuses'));
+     if(structureRepair)list.append(h('p',{
+      class:'wiki-structure-repair-note',
+      text:wt('Показатель ремонта сооружения — не восстановление ОЗ персонажа.',
+       'Structure repair parameter, not character HP recovery.')
+     }));
      for(const [index,effect] of effectRows.entries()){
       const row=h('div',{class:'wiki-owner-effect'});
       const effectName=h('span',{class:'wiki-owner-effect-name',text:labelFor(effect.func),

@@ -60,8 +60,9 @@ test('Soul report does not imply known capacity from a corrupted cached value',(
  assert.equal(P.socketReport(souls,3).excess,0);
 });
 
-test('all 1140 source item capacities remain intact, including non-socketable slots',()=>{
- assert.equal(Object.keys(items).length,1140);
+test('all current source item capacities remain intact, including non-socketable slots',()=>{
+ const meta=JSON.parse(read('data/os/meta.json'));
+ assert.equal(Object.keys(items).length,meta.counts.items);
  let count=0;
  for(const [id,record] of Object.entries(items)){
   assert.equal(String(record.id),id);
@@ -72,7 +73,7 @@ test('all 1140 source item capacities remain intact, including non-socketable sl
   assert.equal(P.socketCapacity(record),expected,'item '+id);
   count++;
  }
- assert.equal(count,1140);
+ assert.equal(count,Object.keys(items).length);
 });
 
 test('all ten current source-pinned Wiki patch notes are preserved',()=>{

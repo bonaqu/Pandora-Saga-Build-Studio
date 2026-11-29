@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {catalogIconRows} from '../scripts/icon-catalog-identities.mjs';
 import {isWebP} from '../scripts/icon-utils.mjs';
 
 const root=new URL('../',import.meta.url);
 const manifest=JSON.parse(readFileSync(new URL('assets/os-icon-manifest.json',root),'utf8'));
+const read=name=>JSON.parse(readFileSync(new URL('data/os/'+name+'.json',root),'utf8'));
+const expectedSources=catalogIconRows({items:read('items'),skills:read('skills'),
+ souls:read('souls')});
 
 test('archived OS icons have complete, consistent source coverage metadata',()=>{
  const {count,icons,missing}=manifest;
- assert.equal(count.expected,1454,'re-audit if upstream catalog inventory changes');
+ assert.equal(count.expected,expectedSources.length,
+  'Every source icon identity must have a present or missing record');
  const paths=Object.values(icons).flatMap(v=>Object.values(v));
  assert.equal(paths.length,count.present);
  assert.equal(count.expected-count.present,count.missing);

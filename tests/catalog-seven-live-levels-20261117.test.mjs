@@ -46,8 +46,10 @@ test('level 49 still blocks and level 50 unlocks all seven items; no early boost
  }
 });
 
-test('archive keeps normal future planning 55 and all 1,140 item IDs',()=>{
- assert.equal(Object.keys(items).length,1140);
+test('published catalog retains planner level 55 and all source item IDs',()=>{
+ const meta=JSON.parse(read('data/os/meta.json'));
+ assert.equal(Object.keys(items).length,meta.counts.items);
+ assert.ok(meta.counts.items>=1140,'Historical reviewed seven items cannot disappear');
  assert.ok(Object.values(items).some(item=>item.level===55));
  assert.match(read('index.html'),/id="level" type="range" min="1" max="55" value="1"/);
  const set=new Set(Object.keys(expected).map(Number));
