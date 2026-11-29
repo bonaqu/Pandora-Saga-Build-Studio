@@ -62,19 +62,37 @@ test('all source-backed reusable effect items are categorized without duplicate 
  assert.equal(result.cure.length,10,'Nine direct cures and Purification potion');
  assert.ok(result.cure.includes(50016));
  assert.deepEqual(classify(items[50016]),['cure']);
- assert.equal(result.recovery.length,24,
-  'Four verified new UTENSIL resources have recovery effects');
- assert.equal(result.buff.length,60,'Existing buffs plus four verified resource effects');
+ assert.equal(result.recovery.length,20,
+  'Fortress repair UTENSIL materials are not player HP medicines');
+ assert.equal(result.buff.length,56,'No fortress-only repair source as hero buff');
  assert.equal(result.other.length,5,'Cosmetic cake, two teleports and two reset scrolls');
  assert.deepEqual(result.review,[],'Current OS source effects are all resolved');
  assert.deepEqual(classify(items[50066]),['other']);
  assert.deepEqual(classify(items[90021]),['other']);
  assert.deepEqual(classify(items[50023]),['cure','buff','recovery']);
  assert.deepEqual(classify(items[50065]),['cure','buff','recovery']);
- assert.equal(new Set(Object.values(result).flat()).size,75);
+ assert.equal(new Set(Object.values(result).flat()).size,71);
  const allEffectItems=Object.entries(items).filter(([,item])=>classify(item).length);
- assert.equal(allEffectItems.length,75);
+ assert.equal(allEffectItems.length,71);
 });
+test('construction UTENSIL repair does not become character medicine from EP_HEAL_LIFE',()=>{
+ const ids=[66004,66005,66006,66010];
+ const expected=[500,50000,200000,9999999];
+ ids.forEach((id,index)=>{
+  const item=items[id];
+  assert.equal(item.kind,'UTENSIL');
+  assert.equal(item.slot,null);
+  assert.deepEqual(item.effects.map(x=>[x.func,x.dir,x.a]),
+   [['EP_HEAL_LIFE','TARGET',expected[index]]]);
+  assert.deepEqual(classify(item),[]);
+ });
+ const future={kind:'UTENSIL',slot:null,effects:[
+  {func:'EP_HEAL_LIFE',dir:'TARGET',a:9000000000}]};
+ assert.deepEqual(classify(future),[]);
+ assert.deepEqual(classify({...future,kind:'POTION'}),['buff','recovery'],
+  'A genuine potion of the same effect retains expected behavior');
+});
+
 test('new consumables are classified by their effects and resolved cleansing skill',()=>{
  const cureSkill={id:99990001,funcs:[{ep:'EP_REMOVE_BAD_EFFECT',dir:'TARGET'}]};
  const unknownSkill={id:99990002,funcs:[{ep:'EP_HEAL_LIFE_REGENERATOR',dir:'TARGET'}]};
@@ -152,11 +170,19 @@ test('all current on-use source effects are accounted for or belong to loot cont
  const classified=effects.filter(([,item])=>classify(item).length);
  const containers=effects.filter(([,item])=>!classify(item).length);
  assert.equal(effects.length,112);
- assert.equal(classified.length,75);
- assert.equal(containers.length,37);
+ assert.equal(classified.length,71);
+ assert.equal(containers.length,41);
+ const fortress=containers.filter(([,item])=>item.kind==='UTENSIL');
+ const loot=containers.filter(([,item])=>item.kind!=='UTENSIL');
+ assert.equal(fortress.length,4,'Four repair stones have raw tower-healing effects');
+ assert.equal(loot.length,37,'Original loot-box count remains unchanged');
+ for(const [id,item] of fortress){
+  assert.deepEqual(classify(item),[],id+' is not hero recovery');
+  assert.equal(item.effects[0].func,'EP_HEAL_LIFE');
+ }
  assert.ok(containers.some(([id])=>id==='51036'),
   'The 127-reward chest stays explicitly recognized as a loot container');
- for(const [id,item]of containers)
+ for(const [id,item]of loot)
   assert.deepEqual(item.effects.map(e=>e.func),['EP_RANDOM_BOX'],
    id+' must really be a loot container, not an overlooked potion');
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+const host={};Function('window',readFileSync(new URL('../pandora-studio-encyclopedia-data.js',import.meta.url),'utf8'))(host);
 const read=path=>JSON.parse(readFileSync(new URL('../data/os/'+path+'.json',import.meta.url),'utf8'));
 const items=read('items'),skills=read('skills'),souls=read('souls'),meta=read('meta');
 const newMaterials=[66001,66002,66003,66004,66005,66006,66007,66008,66009,66010];
@@ -30,6 +31,8 @@ test('ten verified resources remain slotless, while four have valid source effec
   assert.equal(item.kind,'UTENSIL');
   assert.equal(item.effects.length,recoveryIds.has(id)?1:0);
   assert.ok(Array.isArray(item.effects));
+  assert.deepEqual(host.PandoraWikiData.utilityCategories(item,skills),[],
+   'A fortress material is not a player HP/MP potion');
  }
 });
 

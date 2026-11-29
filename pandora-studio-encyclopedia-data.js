@@ -49,7 +49,11 @@ function grantsPositiveEffect(skill){
 // One item can heal and cure simultaneously. Unknown effect/skill codes stay
 // discoverable for review, rather than being silently dropped or guessed.
 function utilityCategories(item,skills=null){
- if(item?.slot!=null||!Array.isArray(item?.effects))return [];
+ // UTENSIL effects include fortress/tower repairs and resurrection-crystal
+ // actions. Their TARGET is not necessarily a hero: EP_HEAL_LIFE on an
+ // UTENSIL must never be shown as player HP/MP medicine in the wiki.
+ if(item?.kind==='UTENSIL'||item?.slot!=null||
+  !Array.isArray(item?.effects))return [];
  const categories=[],effects=item.effects;
  const target=effects.filter(e=>e?.dir==='TARGET');
  const triggered=target.filter(e=>/^EP_SKILL_EXEC(?:_|$)/.test(e.func||''));
