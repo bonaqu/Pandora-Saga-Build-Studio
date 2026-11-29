@@ -265,14 +265,25 @@ function gatherEffects(records=[],itemForth=null){
    // true to 0/1 silently disagreed with effectCoverage's own source audit.
    const value=eff?.a,key=Object.hasOwn(keyByEffect,eff?.func)?
     keyByEffect[eff.func]:null;
-   if(!Number.isFinite(value)){ignored.add(eff?.func);continue}
-   if(key)flat[key]+=value;
-   else if(eff.func==='EP_MAXLIFE_CONST')health.hp+=value;
-   else if(eff.func==='EP_MAXMANA_CONST')health.mp+=value;
-   else if(Object.hasOwn(percentByEffect,eff.func))
+   // Current item, Soul and Forth effect quantities are signed integers.
+   // Ignore an unsafe imported magnitude rather than overflow a stat total.
+   if(!Number.isSafeInteger(value)){ignored.add(eff?.func);continue}
+   // Each input may be safe by itself while a multi-item sum loses
+   // integer precision. Drop only the offending effect, not the build.
+   const add=(bucket,name)=>{
+    const total=(bucket[name]||0)+value;
+    if(!Number.isSafeInteger(total)){ignored.add(eff.func);return false;}
+    bucket[name]=total;return true;
+   };
+   if(key){if(!add(flat,key))continue;}
+   else if(eff.func==='EP_MAXLIFE_CONST'){
+    if(!add(health,'hp'))continue;
+   }else if(eff.func==='EP_MAXMANA_CONST'){
+    if(!add(health,'mp'))continue;
+   }else if(Object.hasOwn(percentByEffect,eff.func))
     percent[percentByEffect[eff.func]].push({source,value});
    else if(Object.hasOwn(bonusByEffect,eff.func)){
-    const name=bonusByEffect[eff.func];bonuses[name]=(bonuses[name]||0)+value;
+    if(!add(bonuses,bonusByEffect[eff.func]))continue;
    }else{ignored.add(eff.func);continue}
    trace.push({source,func:eff.func,value});
   }
@@ -289,10 +300,17 @@ function guildRank(raw){
  return Number.isSafeInteger(n)?n:null;
 }
 function bonusFor(kind,base,effects,enhancements){
- const flat=effects.health[kind];
- const percentParts=effects.percent[kind].map(p=>({
+ const flat=effects?.health?.[kind],parts=effects?.percent?.[kind];
+ if(!Number.isSafeInteger(base)||base<0||
+  !Number.isSafeInteger(flat)||!Array.isArray(parts)||
+  parts.some(p=>!p||!Number.isSafeInteger(p.value)))return null;
+ const percentParts=parts.map(p=>({
   source:p.source,rate:p.value,amount:Math.floor(base*p.value/100)
  }));
+ // Floor each source component independently, but never render a
+ // nonfinite or imprecise HP/MP value from damaged equipment data.
+ if(percentParts.some(p=>!Number.isFinite(p.rate)||
+   !Number.isSafeInteger(p.amount)))return null;
  const level=guildRank(enhancements?.[kind==='hp'?'guildHp':'guildMp']??0);
  // Retain legacy decimal text, never coerce booleans or arrays to levels.
  if(level===null||level<0||level>=guildRates.length)return null;
@@ -300,8 +318,9 @@ function bonusFor(kind,base,effects,enhancements){
  const guild=Math.floor(base*guildRate/100);
  const lifeSign=kind==='hp'&&enhancements?.lifeSign===true?
   250+Math.floor(base*15/100):0;
- return {flat,percentParts,guildRate,guild,lifeSign,total:
-  flat+percentParts.reduce((sum,x)=>sum+x.amount,0)+guild+lifeSign};
+ const total=flat+percentParts.reduce((sum,x)=>sum+x.amount,0)+guild+lifeSign;
+ if(![guild,lifeSign,total,base+total].every(Number.isSafeInteger))return null;
+ return {flat,percentParts,guildRate,guild,lifeSign,total};
 }
 // Preserved Remaked js/calc.js attribute rules (Calc STA/STR/AGI/DEX/SPR/INT):
 // SelBuffClan_9 adds its selectedIndex to all six attributes;
@@ -745,7 +764,7 @@ function defensePreview({records=[],honorTitle=0,itemForth=null}={}){
   // Only equipped items carry the armor-class field. Souls provide effects
   // but their own item metadata must never inflate physical armor totals.
   if(String(source).startsWith('item:')&&Object.hasOwn(record,'AC')&&record.AC!=null){
-   if(!Number.isFinite(record.AC))return null;
+   if(!Number.isSafeInteger(record.AC)||record.AC<0)return null;
    armor+=record.AC;
    // The six OS forgeable armor slots: shield, helmet, body, gloves,
    // leggings, boots. Localized names must never influence numbers.
@@ -759,7 +778,7 @@ function defensePreview({records=[],honorTitle=0,itemForth=null}={}){
    if(e.func!=='EP_ARMORCLASS_CONST'&&e.func!=='EP_ARMORCLASS_SCALE')continue;
    if(Number.isFinite(e.min)&&grade<e.min)continue;
    if(Number.isFinite(e.max)&&grade>e.max)continue;
-   if(!Number.isFinite(e.a))return null;
+   if(!Number.isSafeInteger(e.a))return null;
    if(e.func==='EP_ARMORCLASS_CONST')equipment+=e.a;
    else percentage.push({source,rate:e.a});
   }
@@ -772,6 +791,9 @@ function defensePreview({records=[],honorTitle=0,itemForth=null}={}){
  const percentBonus=percentParts.reduce((sum,x)=>sum+x.bonus,0);
  const honor=honorTitle===11?5:0;
  const raw=directRaw+percentBonus+honor;
+ if(![armor,equipment,percentBonus,Math.floor(raw)]
+  .every(Number.isSafeInteger)||
+  percentParts.some(x=>!Number.isSafeInteger(x.bonus)))return null;
  return {armor,equipment,refinement,refinementRaw,refinementTenths,
   directRaw,raw,armorPieces,honor,percentParts,
   percentBonus,known:Math.floor(raw),
@@ -4583,13 +4605,16 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
   const rawSpent=allocation?.[key];
   const spent=rawSpent==null||
    (typeof rawSpent==='string'&&!rawSpent.trim())?0:safeNumeric(rawSpent);
-  if(!Number.isFinite(race)||!Number.isFinite(job)||
-   !Number.isInteger(spent)||spent<0)return null;
+  if(!Number.isSafeInteger(race)||!Number.isSafeInteger(job)||
+   !Number.isSafeInteger(spent)||spent<0)return null;
   const rawSupplement=supplementalFlat[key];
   const parsedSupplement=rawSupplement==null?0:safeNumeric(rawSupplement);
-  const added=Number.isFinite(parsedSupplement)?parsedSupplement:0;
+  // Invalid supplements remain non-applied, as with legacy saved builds.
+  const added=Number.isSafeInteger(parsedSupplement)?parsedSupplement:0;
   basic[key]=race+job+spent;
   stats[key]=effectiveAbility(basic[key],effects.flat[key]+extra.flat[key]+added,0);
+  if(!Number.isSafeInteger(basic[key])||
+   !Number.isSafeInteger(stats[key]))return null;
  }
  const rawHp=classData.hp,rawMp=classData.mp;
  const hpFormula=classBaseComponents(rawHp,level,stats.vit,'vit');
