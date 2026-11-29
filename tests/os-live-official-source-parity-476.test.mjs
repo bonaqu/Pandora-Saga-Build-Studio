@@ -278,6 +278,20 @@ test('failed final source metadata verification remains visibly unverified',asyn
  assert.match(officialSourceSummaryMarkdown(report),/Source snapshot double-read: unverified/);
 });
 
+test('checked-in OS snapshot has complete numeric source counts for all 12 sets',()=>{
+ const meta=JSON.parse(readFileSync(new URL('../data/os/meta.json',import.meta.url),'utf8'));
+ assert.equal(OFFICIAL_COUNTED_GAMEDATA_SETS.length,12);
+ assert.equal(new Set(OFFICIAL_COUNTED_GAMEDATA_SETS).size,12);
+ for(const name of OFFICIAL_COUNTED_GAMEDATA_SETS){
+  const payload=JSON.parse(readFileSync(
+   new URL('../data/os/'+name+'.json',import.meta.url),'utf8'));
+  const actual=name==='trades'?payload.trades.length:
+   Array.isArray(payload)?payload.length:Object.keys(payload).length;
+  assert.ok(Number.isSafeInteger(meta.counts[name]),name+' declared count');
+  assert.equal(actual,meta.counts[name],name+' checked-in payload count');
+ }
+});
+
 test('full source snapshot reconciles all 12 declared counts, including trades envelope',async()=>{
  const source=Object.fromEntries(OFFICIAL_GAMEDATA_SETS.map(name=>[
   name,name==='instances'?[]:name==='trades'?{
@@ -301,6 +315,7 @@ test('full source snapshot reconciles all 12 declared counts, including trades e
      url:'https://pandorasaga-os.com/gamedata/'+name+'.json'};
    }
   });
+ const before=JSON.stringify(source);
  const initial=await audit();
  assert.deepEqual(initial.summary,{requested:17,matched:17,different:0,unavailable:0});
  assert.deepEqual(initial.sourceCountConsistency,{
@@ -338,8 +353,7 @@ test('full source snapshot reconciles all 12 declared counts, including trades e
  assert.deepEqual(offline.sourceCountConsistency.unverified,['skills']);
  assert.equal(offline.signals.sourceCountUnverified,1);
  assert.equal(offline.summary.unavailable,1);
- const original=JSON.stringify(source);
- assert.equal(JSON.stringify(source),original,'source snapshot never mutated');
+ assert.equal(JSON.stringify(source),before,'source snapshot never mutated');
 });
 
 test('partial source checks never claim 12-set metadata count verification',async()=>{
