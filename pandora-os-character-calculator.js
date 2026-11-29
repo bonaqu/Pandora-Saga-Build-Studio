@@ -308,8 +308,12 @@ function bonusFor(kind,base,effects,enhancements){
  if(!Number.isSafeInteger(base)||base<0||
   !Number.isSafeInteger(flat)||!Array.isArray(parts)||
   parts.some(p=>!p||!Number.isSafeInteger(p.value)))return null;
- const percentParts=parts.map(p=>({
-  source:p.source,rate:p.value,amount:Math.floor(base*p.value/100)
+ // Source percentages are applied individually, but an unsafe base*rate
+ // cannot become reliable simply because dividing by 100 looks small.
+ const percentProducts=parts.map(p=>base*p.value);
+ if(percentProducts.some(product=>!Number.isSafeInteger(product)))return null;
+ const percentParts=parts.map((p,i)=>({
+  source:p.source,rate:p.value,amount:Math.floor(percentProducts[i]/100)
  }));
  // Floor each source component independently, but never render a
  // nonfinite or imprecise HP/MP value from damaged equipment data.
@@ -319,10 +323,19 @@ function bonusFor(kind,base,effects,enhancements){
  // Retain legacy decimal text, never coerce booleans or arrays to levels.
  if(level===null||level<0||level>=guildRates.length)return null;
  const guildRate=guildRates[level];
- const guild=Math.floor(base*guildRate/100);
- const lifeSign=kind==='hp'&&enhancements?.lifeSign===true?
-  250+Math.floor(base*15/100):0;
- const total=flat+percentParts.reduce((sum,x)=>sum+x.amount,0)+guild+lifeSign;
+ const guildProduct=base*guildRate;
+ const hasLifeSign=kind==='hp'&&enhancements?.lifeSign===true;
+ const lifeSignProduct=hasLifeSign?base*15:0;
+ if(!Number.isSafeInteger(guildProduct)||
+  !Number.isSafeInteger(lifeSignProduct))return null;
+ const guild=Math.floor(guildProduct/100);
+ const lifeSign=hasLifeSign?250+Math.floor(lifeSignProduct/100):0;
+ // An oversized partial sum must never cancel back into a plausible total.
+ let total=flat;
+ for(const part of [...percentParts.map(x=>x.amount),guild,lifeSign]){
+  total+=part;
+  if(!Number.isSafeInteger(total))return null;
+ }
  if(![guild,lifeSign,total,base+total].every(Number.isSafeInteger))return null;
  return {flat,percentParts,guildRate,guild,lifeSign,total};
 }
@@ -756,7 +769,9 @@ function weaponAttackPreview({str,weapon=null,grade=0,weaponPlus=null,honorTitle
  if(grade){
   const tier=weaponPlus?.[grade]||weaponPlus?.[String(grade)];
   if(!tier||!Number.isFinite(tier.ratio)||!Number.isFinite(tier.flat))return null;
-  refinement=Math.floor(damage*tier.ratio/100)+tier.flat;
+  const refinementProduct=damage*tier.ratio;
+  if(!boundedMetric(refinementProduct)||!boundedMetric(tier.flat))return null;
+  refinement=Math.floor(refinementProduct/100)+tier.flat;
  }
  // Current OS BuildCalculator uses floor(floor(STR/10)^2/2)% (not a capped table).
  // Validate the STR-square and attack multiplier BEFORE rounding: a rounded
@@ -800,12 +815,14 @@ function defensePreview({records=[],honorTitle=0,itemForth=null}={}){
   if(String(source).startsWith('item:')&&Object.hasOwn(record,'AC')&&record.AC!=null){
    if(!Number.isSafeInteger(record.AC)||record.AC<0)return null;
    armor+=record.AC;
+   if(!Number.isSafeInteger(armor))return null;
    // The six OS forgeable armor slots: shield, helmet, body, gloves,
    // leggings, boots. Localized names must never influence numbers.
    // Legacy '-' is an absent-piece sentinel, not equipped armor.
    if(enhanceable.has(record.slot)&&record.name!=='-'){
     if(!Number.isInteger(grade)||grade<0||grade>10)return null;
     refinementTenths+=grade*ARMOR_REFINEMENT_TENTHS_PER_LEVEL;armorPieces++;
+    if(!Number.isSafeInteger(refinementTenths))return null;
    }
   }
   for(const e of sourceEffects(source,record,grade,itemForth)){
@@ -813,18 +830,33 @@ function defensePreview({records=[],honorTitle=0,itemForth=null}={}){
    if(Number.isFinite(e.min)&&grade<e.min)continue;
    if(Number.isFinite(e.max)&&grade>e.max)continue;
    if(!Number.isSafeInteger(e.a))return null;
-   if(e.func==='EP_ARMORCLASS_CONST')equipment+=e.a;
-   else percentage.push({source,rate:e.a});
+   if(e.func==='EP_ARMORCLASS_CONST'){
+    equipment+=e.a;
+    if(!Number.isSafeInteger(equipment))return null;
+   }else percentage.push({source,rate:e.a});
   }
  }
  const refinementRaw=refinementTenths/10;
  const refinement=Math.floor(refinementTenths/10);
- const directRaw=armor+equipment+refinementRaw;
- // Keep fractional defense through the full assembly, then truncate.
- const percentParts=percentage.map(e=>({...e,bonus:Math.ceil(directRaw*e.rate/100)}));
- const percentBonus=percentParts.reduce((sum,x)=>sum+x.bonus,0);
+ const directInteger=armor+equipment;
+ if(!Number.isSafeInteger(directInteger))return null;
+ const directRaw=directInteger+refinementRaw;
+ // Keep the existing fractional defense ordering, but reject values that
+ // cannot preserve the source tenth-unit refinement resolution.
+ if(!boundedMetric(directRaw*10))return null;
+ const percentParts=percentage.map(e=>{
+  const product=directRaw*e.rate;
+  return {...e,bonus:boundedMetric(product)?Math.ceil(product/100):null};
+ });
+ if(percentParts.some(x=>!Number.isSafeInteger(x.bonus)))return null;
+ let percentBonus=0;
+ for(const part of percentParts){
+  percentBonus+=part.bonus;
+  if(!Number.isSafeInteger(percentBonus))return null;
+ }
  const honor=honorTitle===11?5:0;
  const raw=directRaw+percentBonus+honor;
+ if(!boundedMetric(raw*10))return null;
  if(![armor,equipment,percentBonus,Math.floor(raw)]
   .every(Number.isSafeInteger)||
   percentParts.some(x=>!Number.isSafeInteger(x.bonus)))return null;
