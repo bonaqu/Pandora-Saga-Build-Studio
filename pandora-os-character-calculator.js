@@ -302,7 +302,8 @@ function guildRank(raw){
 function bonusFor(kind,base,effects,enhancements){
  const flat=effects?.health?.[kind],parts=effects?.percent?.[kind];
  if(!Number.isSafeInteger(base)||base<0||
-  !Number.isSafeInteger(flat)||!Array.isArray(parts))return null;
+  !Number.isSafeInteger(flat)||!Array.isArray(parts)||
+  parts.some(p=>!p||!Number.isSafeInteger(p.value)))return null;
  const percentParts=parts.map(p=>({
   source:p.source,rate:p.value,amount:Math.floor(base*p.value/100)
  }));
