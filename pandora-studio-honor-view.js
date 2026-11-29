@@ -48,6 +48,10 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  const matchesText=root.PandoraSearchField.compile(searchQuery);
  const hasSearch=Boolean(root.PandoraSearchField.normalize(searchQuery));
  const matches=node=>matchesText(typeof node==='string'?node:node?.textContent||'');
+ // The visible Wiki article scrolls in #detailContent, not in the inner
+ // Honor node. Preserve that actual scroll plane across owner CAS rerenders.
+ const scrollPlane=detail.closest('#detailContent')||detail;
+ const oldScrollPlane=scrollPlane.scrollTop;
  const oldBrowseScroll=browse.scrollTop,oldDetailScroll=detail.scrollTop;
  const oldSection=detail.querySelector('.wiki-honor-nav-link.selected')?.dataset.honorSection||
   browse.querySelector('.wiki-honor-nav-link.selected')?.dataset.honorSection||'overview';
@@ -888,9 +892,12 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  // A typed input is not proof that the debounced Honor list has refreshed.
  detail.dataset.honorSearchQuery=String(searchQuery||'');
  browse.scrollTop=oldBrowseScroll;detail.scrollTop=oldDetailScroll;
+ // The browser may clamp when a shorter authored benefit reduces the total
+ // height; never add an independent scroll reset on top of that bound.
+ if(scrollPlane!==detail)scrollPlane.scrollTop=oldScrollPlane;
  // #detailContent is the real scroll plane, not the browser document.
  // Use the last section crossing the reading line for wheel/keyboard/drag.
- const scroller=detail.closest('#detailContent')||detail;
+ const scroller=scrollPlane;
  let frame=0;
  const syncSection=()=>{
   frame=0;

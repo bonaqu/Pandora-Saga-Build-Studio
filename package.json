@@ -1,6 +1,6 @@
 {
   "name": "pandora-saga-build-studio",
-  "version": "0.1029.0",
+  "version": "0.1030.0",
   "private": true,
   "description": "Self-hosted Pandora Saga build planner, encyclopedia, and D1 catalog tools",
   "type": "module",
@@ -42,7 +42,8 @@
     "skills:chain-audit": "node scripts/audit-os-skill-execution-graph.mjs",
     "souls:effect-audit": "node scripts/audit-os-soul-effects.mjs",
     "skills:trap-target-audit": "node scripts/audit-os-trap-target.mjs",
-    "connection:check:release": "node scripts/check-live-connections.mjs --release"
+    "connection:check:release": "node scripts/check-live-connections.mjs --release",
+    "skills:link-audit": "node scripts/audit-os-skill-id-references.mjs"
   },
-  "pandoraRelease": "2026.11.29.1029"
+  "pandoraRelease": "2026.11.29.1030"
 }
