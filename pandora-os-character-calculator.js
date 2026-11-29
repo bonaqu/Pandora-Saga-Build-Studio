@@ -5,6 +5,10 @@ const plannerMaxLevel=()=>root.PandoraLevelProgression?.maxLevel()??55;
 // Pandora-Saga-Simulator-remaked/modern/current-vitals.js (Modern 4.25+).
 // Game-client formula coverage is NOT complete without all enhancement/set/skill sources.
 const keys=['vit','str','agi','dex','spi','int'];
+// Keep signed/fractional supported modifiers while rejecting unsafe
+// source magnitudes and totals before they reach visible hero statistics.
+const boundedMetric=value=>Number.isFinite(value)&&
+ Math.abs(value)<=Number.MAX_SAFE_INTEGER;
 const keyByEffect={EP_VITARITY_CONST:'vit',EP_STRENGTH_CONST:'str',EP_AGILITY_CONST:'agi',
  EP_DEXTERITY_CONST:'dex',EP_SPIRITUAL_CONST:'spi',EP_INTELIGENCE_CONST:'int'};
 const percentByEffect={EP_MAXLIFE_SCALE:'hp',EP_MAXMANA_SCALE:'mp'};
@@ -597,7 +601,7 @@ function resistancePreview({stats={},bonuses={},honorTitle=0,racialPassiveId=nul
  jobKey=null,wardingMastery=0,wardingCap=null,skillCatalog=null}={}){
  if(!stats||typeof stats!=='object'||Array.isArray(stats)||
   !bonuses||typeof bonuses!=='object'||Array.isArray(bonuses)||
-  !Number.isFinite(stats.vit)||!Number.isFinite(stats.spi)||
+  !boundedMetric(stats.vit)||!boundedMetric(stats.spi)||
   !Number.isInteger(honorTitle)||honorTitle<0||honorTitle>=honorTitles.length)return null;
  const title=honorTitles[honorTitle].effects,elementKeys=[
   'fire','ice','lightning','poison','charm','light','dark','magic'
@@ -626,7 +630,7 @@ function resistancePreview({stats={},bonuses={},honorTitle=0,racialPassiveId=nul
   'silence','evil','curse','disease','madness','blockBreak'];
  const safeBonus=key=>{
   const value=bonuses[key];
-  return value===undefined?0:Number.isFinite(value)?value:null;
+  return value===undefined?0:boundedMetric(value)?value:null;
  };
  // A damaged saved bonus must never become +1 via Boolean coercion, an
  // arbitrary string/array number, or silently disappear from the total.
@@ -643,19 +647,22 @@ function resistancePreview({stats={},bonuses={},honorTitle=0,racialPassiveId=nul
   const amount=safeBonus(key);
   if(!Number.isFinite(amount))return null;
   status[key]=amount+(honorStatus[key]||0)+(dwarfStatus[key]||0)+(passive?.[key]||0);
+  if(!boundedMetric(status[key]))return null;
  }
  for(const key of elementKeys){
   const equip=safeBonus(key);
   if(!Number.isFinite(equip))return null;
   elements[key]=equip+(Number(title[key])||0)+(Number(racial[key])||0);
+  if(!boundedMetric(elements[key]))return null;
  }
- return {elements,status,wardingPassive:passive,
-  states:{
-   physical:Math.floor(stats.vit/28)*7+(Number(title.physicalState)||0)+
-    racial.physicalState+safeBonus('physicalStatus'),
-   mental:Math.floor(stats.spi/28)*7+(Number(title.mentalState)||0)+
-    safeBonus('mentalStatus')
-  },
+ const states={
+  physical:Math.floor(stats.vit/28)*7+(Number(title.physicalState)||0)+
+   racial.physicalState+safeBonus('physicalStatus'),
+  mental:Math.floor(stats.spi/28)*7+(Number(title.mentalState)||0)+
+   safeBonus('mentalStatus')
+ };
+ if(!boundedMetric(states.physical)||!boundedMetric(states.mental))return null;
+ return {elements,status,wardingPassive:passive,states,
   mitigation:{
    physical:(Number(title.incomingPhysical)||0)+racial.incomingPhysical,
    magic:racial.incomingMagic
@@ -698,13 +705,15 @@ function healingSkillPreview({honorTitle=0,records=[],itemForth=null}={}){
 function regenerationPreview({stats={},guild={}}={}){
  if(!stats||typeof stats!=='object'||Array.isArray(stats)||
   !guild||typeof guild!=='object'||Array.isArray(guild)||
-  !Number.isFinite(stats.vit)||!Number.isFinite(stats.spi))return null;
+  !boundedMetric(stats.vit)||!boundedMetric(stats.spi))return null;
  const recovery=[0,5,8,11,15],healing=[0,10,20,30,40,50];
  const keys=['guildLifeRecovery','guildManaRecovery','guildHealing'];
  const levels=keys.map((key,i)=>guild[key]??0);
  if(levels.some((value,i)=>!Number.isInteger(value)||value<0||value>=(i===2?healing.length:recovery.length)))return null;
  const common=healing[levels[2]];
  const hpBase=Math.floor(stats.vit/10),mpBase=Math.floor(stats.spi/10);
+ if(!boundedMetric(hpBase+recovery[levels[0]]+common)||
+  !boundedMetric(mpBase+recovery[levels[1]]+common))return null;
  return {
   hp:{base:hpBase,guild:recovery[levels[0]],healing:common,
    total:hpBase+recovery[levels[0]]+common},
@@ -901,11 +910,13 @@ function secondaryEffectsPreview({records=[],itemForth=null}={}){
    if(!field)continue;
    if((Number.isFinite(effect.min)&&grade<effect.min)||
       (Number.isFinite(effect.max)&&grade>effect.max))continue;
-   if(!Number.isFinite(effect.a))continue;
+   if(!Number.isSafeInteger(effect.a))continue;
    // These two effects are explicitly 'negate' in Remaked's EFFECT_MAP.
    const amount=['EP_BADEFFECT_TIME_SCALE','EP_SKILL_DELAY'].includes(effect.func)?
     -effect.a:effect.a;
-   stats[field]+=amount;
+   const next=stats[field]+amount;
+   if(!Number.isSafeInteger(next))continue;
+   stats[field]=next;
    traces.push({source,ep:effect.func,field,value:amount});
   }
  }
@@ -4551,10 +4562,12 @@ function auraDamagePreview({gemstones=null,records=[],itemForth=null}={}){
   const base=gemstones.auras[element];
   // Preserve genuine neighboring auras, but never manufacture a weapon
   // source magnitude from a numeric-looking string or array.
-  if(!Number.isFinite(base)||base===0)continue;
+  if(!Number.isSafeInteger(base)||base===0)continue;
   const flat=extras.auraFlat;
   const percent=Math.ceil(base*extras.auraPercent/100);
-  elements[element]={base,flat,percent,known:base+flat+percent};
+  const known=base+flat+percent;
+  if(![flat,percent,known].every(Number.isSafeInteger))continue;
+  elements[element]={base,flat,percent,known};
  }
  return {elements,sharedFlat:extras.auraFlat,rate:extras.auraPercent,
   source:'Remaked Legacy: Calc(DAMAura,DAMFire,DAMIce,DAMLightning,DAMPoison,DAMLight,DAMDark)',
@@ -4920,6 +4933,14 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
   ...combatContext,branchCaps:classData.branchCaps,weaponEnhancementType});
  // An unavailable weapon/armor preview must NEVER erase otherwise valid HP/MP.
  if(!resistances||!regeneration)return null;
+ // Independent add-ons are applied after the initial resistance and recovery
+ // previews. Validate their FINAL aggregates too; a large but finite saved
+ // equipment effect must not produce an imprecise displayed statistic.
+ if([...Object.values(resistances.elements),...Object.values(resistances.status),
+  ...Object.values(resistances.states),
+  ...Object.values(resistances.mitigation).filter(x=>typeof x==='number'),
+  regeneration.hp.total,regeneration.mp.total].some(x=>!boundedMetric(x)))
+  return null;
  return {hp:hpBase+hpBonus.total,mp:mpBase+mpBonus.total,
   hpBase,mpBase,vitalsBonus:{hp:hpBonus,mp:mpBonus},
   vitalFormulas:{hp:hpFormula,mp:mpFormula},resistanceSkills,
