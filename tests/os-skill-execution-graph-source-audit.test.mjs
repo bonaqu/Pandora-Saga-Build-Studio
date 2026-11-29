@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {auditOsSkillExecutionGraph,EXECUTION_REFERENCE_FAMILIES}
  from '../scripts/audit-os-skill-execution-graph.mjs';
+import {auditOsSkillIdReferences} from '../scripts/audit-os-skill-id-references.mjs';
 
 const current=JSON.parse(readFileSync(new URL('../data/os/skills.json',import.meta.url),'utf8'));
 const vector=(ep,target,dir='TARGET')=>({
@@ -110,10 +111,52 @@ test('invalid skill identity or effect vectors fail closed without mutating the 
  const input={1:skill(1)};
  const before=JSON.stringify(input);
  assert.throws(()=>auditOsSkillExecutionGraph({1:{...input[1],id:2}}),
-  /Malformed source skill/);
+  /Invalid source skill/);
  assert.throws(()=>auditOsSkillExecutionGraph({1:skill(1,[
   {ep:'EP_SKILL_EXEC',fv1:[0,0,2],fv2:[0,0,0,0]}])}),
-  /Malformed source effect/);
+  /Invalid EP\/vector/);
  assert.throws(()=>auditOsSkillExecutionGraph([]),/Expected current OS skill map/);
  assert.equal(JSON.stringify(input),before);
+});
+
+
+test('all resolved execution edges are exactly documented FV1[3] source-ID candidates',()=>{
+ const index=auditOsSkillIdReferences(current);
+ const graph=auditOsSkillExecutionGraph(current);
+ const candidates=new Set(index.candidates.filter(row=>
+  row.field==='fv1'&&row.index===3).map(row=>
+  [row.from,row.to,row.ep,row.effectIndex].join('|')));
+ for(const edge of graph.edges)assert.ok(candidates.has(
+  [edge.from,edge.to,edge.ep,edge.effectIndex].join('|')),
+  'Graph edge is not backed by a canonical source-ID equality');
+ assert.equal(graph.summary.referenceEdges,112);
+ assert.equal(index.summary.candidateCount,150);
+});
+
+test('ignored EP families cannot smuggle unsafe FV magnitudes or malformed source metadata',()=>{
+ const base={
+  1:skill(1,[vector('EP_SKILL_EXEC',2)],{learnable:true,classes:{WARRIOR:1}}),
+  2:skill(2,[vector('EP_FUTURE_EFFECT',0)])
+ };
+ const before=JSON.stringify(base);
+ const unsafe=structuredClone(base);
+ unsafe[2].funcs[0].fv2[2]=Number.MAX_SAFE_INTEGER+1;
+ assert.throws(()=>auditOsSkillExecutionGraph(unsafe),/Invalid EP\/vector/);
+ const malformedEp=structuredClone(base);
+ malformedEp[2].funcs[0].ep='WRONG_FORMAT';
+ assert.throws(()=>auditOsSkillExecutionGraph(malformedEp),/Invalid EP\/vector/);
+ const malformedDirection=structuredClone(base);
+ malformedDirection[2].funcs[0].dir='';
+ assert.throws(()=>auditOsSkillExecutionGraph(malformedDirection),/Invalid EP\/vector/);
+ assert.equal(JSON.stringify(base),before);
+});
+
+test('large source fan-out is bounded before recording more than 5000 paths',()=>{
+ const source={
+  1:skill(1,Array.from({length:5001},()=>vector('EP_SKILL_EXEC',2)),
+   {learnable:true,classes:{WARRIOR:1}}),
+  2:skill(2)
+ };
+ assert.throws(()=>auditOsSkillExecutionGraph(source),
+  /Execution path inventory exceeds safe report limit/);
 });
