@@ -13,7 +13,8 @@ export function auditOsSoulEffectFamilies(souls){
  const ids=Object.keys(souls).sort((a,b)=>Number(a)-Number(b));
  for(const id of ids){
   const soul=souls[id],numeric=Number(id);
-  if(!Number.isSafeInteger(numeric)||numeric<=0||soul?.id!==numeric||
+  if(!Number.isSafeInteger(numeric)||numeric<=0||id!==String(numeric)||
+   soul?.id!==numeric||
    typeof soul.name!=='string'||!soul.name.trim()||
    !Array.isArray(soul.slots)||!soul.slots.length||
    !soul.slots.every(x=>typeof x==='string'&&x.trim())||
@@ -26,8 +27,10 @@ export function auditOsSoulEffectFamilies(souls){
    const effect=soul.effects[index];
    if(!effect||typeof effect.func!=='string'||
     !/^EP_[A-Z0-9_]+$/.test(effect.func)||
-    !(effect.dir===null||(typeof effect.dir==='string'&&/^[A-Z_]+$/.test(effect.dir)))||
-    !fields.every(key=>Number.isFinite(effect[key])))
+    !(effect.dir===null||(typeof effect.dir==='string'&&
+     /^[A-Z][A-Z0-9_]*$/.test(effect.dir)))||
+    !fields.every(key=>Number.isFinite(effect[key])&&
+     Math.abs(effect[key])<=Number.MAX_SAFE_INTEGER))
     throw Error('Malformed Soul effect '+id+' at '+index);
    effects++;
    for(const field of fields){
@@ -37,7 +40,7 @@ export function auditOsSoulEffectFamilies(souls){
    if(!families.has(effect.func)){
     families.set(effect.func,{
      ep:effect.func,certainty:'source-parameters-only',effectRecords:0,
-     soulCount:0,soulIds:[],directions:{},
+     soulCount:0,soulIds:[],directions:Object.create(null),
      nonzero:{a:0,b:0,min:0,max:0},
      negative:{a:0,b:0,min:0,max:0},
      examples:[]
