@@ -4,15 +4,30 @@ import {readFileSync,existsSync} from 'node:fs';
 import {IDS,EXPECTED_COUNT,DATASETS,validateItems,validateCounts,
  stageId,validateDifferenceRows} from '../scripts/publish-seven-item-levels-once.mjs';
 
-const source=JSON.parse(readFileSync(
+const currentItems=JSON.parse(readFileSync(
  new URL('../data/os/items.json',import.meta.url),'utf8'));
+const currentMeta=JSON.parse(readFileSync(
+ new URL('../data/os/meta.json',import.meta.url),'utf8'));
+// This publisher is retired and intentionally rejects any post-2026-11-17
+// catalog growth. Its historical 1,140-record fixture must stay immutable:
+// never relax the production CAS guard or retarget it to today's D1.
+const newerIds=['66001','66002','66003','66004','66005','66006',
+ '66007','66008','66009','66010','15911307','15912305','15913305',
+ '15914305','15915305','15918109','15918110','15918111',
+ '15918112','15918113'];
+const newSet=new Set(newerIds);
+const source=Object.fromEntries(Object.entries(currentItems)
+ .filter(([id])=>!newSet.has(id)));
 const clone=x=>structuredClone(x);
 const oldCatalog=()=>{
  const result=clone(source);
  for(const id of IDS)result[id].level=55;
  return result;
 };
-test('source contains exactly seven verified level-50 item IDs out of 1140',()=>{
+test('retired publisher still verifies exactly seven historical level-50 IDs',()=>{
+ assert.equal(Object.keys(currentItems).length,currentMeta.counts.items);
+ assert.equal(Object.keys(currentItems).length-Object.keys(source).length,newerIds.length);
+ assert.ok(newerIds.every(id=>currentItems[id]&&!source[id]));
  assert.equal(Object.keys(source).length,EXPECTED_COUNT);
  assert.deepEqual(IDS,['19010','19011','20027','20028','21019','21020','22022']);
  for(const id of IDS){

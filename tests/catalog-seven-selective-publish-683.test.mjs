@@ -62,7 +62,7 @@ test('existing selective CAS publish compose stages only seven corrected level f
  const audit=review.auditSelection(old,source,merged,selected,importer.files);
  assert.equal(audit.approved,7);
  assert.equal(audit.retained,0);
- assert.equal(Object.keys(merged.items).length,1140);
+ assert.equal(Object.keys(merged.items).length,Object.keys(source.items).length);
  for(const id of ids){
   assert.equal(merged.items[id].level,50);
   assert.equal(merged.items[id].desc,old.items[id].desc);

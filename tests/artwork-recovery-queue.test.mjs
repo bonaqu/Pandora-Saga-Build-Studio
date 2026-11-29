@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 const manifest=JSON.parse(readFileSync(new URL('../assets/os-icon-manifest.json',import.meta.url),'utf8'));
+const items=JSON.parse(readFileSync(new URL('../data/os/items.json',import.meta.url),'utf8'));
 const root=fileURLToPath(new URL('../',import.meta.url));
 
 test('missing-artwork queue uses exact OS IDs, no placeholder downloads or substitutions',()=>{
@@ -35,9 +36,16 @@ test('missing-artwork queue uses exact OS IDs, no placeholder downloads or subst
  assert.equal(wind.skillContext.hasClassAssignments,false);
  assert.deepEqual(wind.skillContext.invokedBySkills,[]);
  assert.equal(new Set(report.entries.map(row=>row.kind+'/'+row.stem)).size,report.count);
- assert.deepEqual(report.entries.filter(row=>row.kind==='items')
-  .map(row=>row.recordIds[0]).sort((a,b)=>a-b),
-  [50011,900001,900002,900003]);
+ // Each observed missing original must have a real item identity and exactly
+ // the same source icon stem. New catalogue items may add genuine 404s.
+ const itemRows=report.entries.filter(row=>row.kind==='items');
+ assert.deepEqual(itemRows.map(row=>row.stem).sort(),
+  confirmed.filter(row=>row.kind==='items').map(row=>row.stem).sort());
+ for(const row of itemRows){
+  assert.ok(row.recordIds.length>0,'Missing record IDs for '+row.stem);
+  for(const id of row.recordIds)
+   assert.equal(items[String(id)]?.icon,row.stem,'Unmatched item source icon '+id);
+ }
  for(const row of report.entries){
   assert.ok(row.originalUrl.startsWith('https://pandorasaga-os.com/icons/'));
   assert.match(row.originalUrl,/\.webp$/);

@@ -20,8 +20,9 @@ const found=(preview,id)=>Array.isArray(preview?.rows)?
  preview.rows.some(row=>row.id===id):
  Array.isArray(preview?.allRows)&&preview.allRows.some(row=>row.id===id);
 
-test('all 1140 current item records retain owned canonical decimal IDs',()=>{
- assert.equal(Object.keys(items).length,1140);
+test('all current item records retain owned canonical decimal IDs',()=>{
+ const meta=JSON.parse(read('data/os/meta.json'));
+ assert.equal(Object.keys(items).length,meta.counts.items);
  for(const [key,item] of Object.entries(items)){
   assert.ok(Number.isSafeInteger(item.id),key);
   assert.equal(String(item.id),key,'canonical '+key);

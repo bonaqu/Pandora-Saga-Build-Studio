@@ -65,7 +65,7 @@ test('source accessories with legitimate armor remain counted (including duplica
  ]}).armor,2,'two legitimate earrings may use the same item type');
 });
 
-test('all 1140 item AC sources across all eleven grades remain eligible for calculation',()=>{
+test('all current item AC sources across all eleven grades remain eligible for calculation',()=>{
  let compared=0;
  const enhancementSlots=new Set(['shield','head','body','gloves','legs','feet']);
  for(const [id,item] of Object.entries(items)){
@@ -81,7 +81,7 @@ test('all 1140 item AC sources across all eleven grades remain eligible for calc
    compared++;
   }
  }
- assert.equal(compared,1140*11);
+ assert.equal(compared,Object.keys(items).length*11);
 });
 
 test('branch caps require explicit numeric and owned class definitions',()=>{
