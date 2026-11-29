@@ -83,7 +83,7 @@ const readableWeapon=record=>{
 function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries={},
  branchCaps=null,branchLabels={},englishBranches={}}={}){
  const source=skills?.[String(row.id)];
- if(!source||Number(source.id)!==row.id||
+ if(!source||source.id!==row.id||
   !Array.isArray(source.funcs)||!source.funcs.some(effect=>effect.dir==='TARGET'))
   return {allowed:false,ru:'Умение не найдено в игровом каталоге',
    en:'Skill is unavailable in the game catalog'};
@@ -102,7 +102,9 @@ function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries=
    ru:'Источник союзного умения изменён — требуется проверка',
    en:'Allied skill source changed — verification required'};
  }
- if(!source.classes?.[jobKey])return {allowed:false,
+ if(!source.classes||typeof source.classes!=='object'||
+  !Object.hasOwn(source.classes,jobKey)||source.classes[jobKey]!==1)
+  return {allowed:false,
   ru:'Недоступно для этой профессии',en:'Unavailable to this class'};
  // Source class assignment is broader than actual trainable branch caps.
  // A hypothetical 41 Warding on a Warrior (max 5) cannot activate a buff.
@@ -113,19 +115,28 @@ function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries=
    return {allowed:false,ru:'Мастерство превышает предел профессии',
     en:'Skill mastery exceeds class cap'};
  }
- if(!Number.isInteger(level)||level<Number(source.charLevel||0))
+ if(!Number.isSafeInteger(level)||level<1||
+  !Number.isSafeInteger(source.charLevel)||source.charLevel<0||
+  source.charLevel>55||level<source.charLevel)
   return {allowed:false,ru:'Требуется уровень '+source.charLevel,
    en:'Requires level '+source.charLevel};
- if(source.learnable===false||source.prereq!=null)
+ if(source.learnable!==true||source.prereq!==null)
   return {allowed:false,ru:'Умение пока не доступно герою',
    en:'This skill is not yet available to your hero'};
  if(!Array.isArray(source.reqs))return {allowed:false,
   ru:'Требования умения не уточнены',en:'Skill requirements are unknown'};
  for(const req of source.reqs){
-  if(typeof req?.branch!=='string'||!Number.isInteger(req.amount))
+  if(!req||typeof req!=='object'||
+   !Object.hasOwn(req,'branch')||!Object.hasOwn(req,'amount')||
+   typeof req.branch!=='string'||!req.branch||
+   !Number.isSafeInteger(req.amount)||req.amount<0)
    return {allowed:false,ru:'Требования умения не уточнены',
     en:'Skill requirements are unknown'};
-  if(Number(branchMasteries?.[req.branch]??0)<req.amount){
+  // Inherited, string/Boolean/array or negative ranks cannot authorize a
+  // source-backed self cast. Missing own mastery defaults to genuine zero.
+  const rank=branchMasteries&&typeof branchMasteries==='object'&&
+   Object.hasOwn(branchMasteries,req.branch)?branchMasteries[req.branch]:0;
+  if(!Number.isSafeInteger(rank)||rank<0||rank<req.amount){
    const ru=branchLabels[req.branch]||req.branch;
    const en=englishBranches[req.branch]||ru;
    return {allowed:false,ru:'Требуется мастерство «'+ru+'»: '+req.amount,
