@@ -113,7 +113,7 @@ test('exact 17-source parity checks both D1 snapshot and the final PR SHA before
  const result=await verifyPublishedCatalogBeforeMerge({
   pr:a.pr,snapshot,fetcher});
  assert.deepEqual(result,{ok:true,verifiedDatasets:17});
- assert.equal(urls.length,34);
+ assert.equal(urls.length,35,'17 D1/GitHub pairs plus a final active D1 meta fence');
  assert.ok(urls.every(url=>url.includes(sha)||url.includes('/api/catalog/')));
 });
 test('D1 must remain the same snapshot and game data throughout PR parity',async()=>{
@@ -170,4 +170,72 @@ test('catalog fallback runner guards post-merge branch retirement by exact head'
  assert.match(script,/reviewed:\{\[result\.branch\]:result\.headSha\}/);
  assert.match(script,/retired\.deleted\.length\+retired\.gone\.length!==1/);
  assert.match(script,/if\(result\.ok\)\{/);
+});
+
+test('catalog cannot merge if D1 moves after all 17 parity comparisons passed',async()=>{
+ const a=fixtures();
+ let metaReads=0,merges=0;
+ const fetcher=async url=>{
+  const isLive=url.includes('.workers.dev/api/catalog/');
+  const isMeta=isLive&&url.endsWith('/meta.json');
+  if(isMeta)metaReads++;
+  const current=isMeta&&metaReads===2?'ps-another-snapshot':snapshot;
+  return {ok:true,headers:{get:key=>
+   isLive?(key==='x-ps-catalog'?'d1':
+    key==='x-ps-catalog-snapshot'?current:null):null},
+   json:async()=>({data:'unchanged'})};
+ };
+ const parity=await verifyPublishedCatalogBeforeMerge({
+  pr:a.pr,snapshot,fetcher});
+ assert.equal(metaReads,2);
+ assert.equal(parity.ok,false);
+ assert.match(parity.reason,/revision changed after catalog parity/);
+ const gateway=async(url,options)=>{
+  if(options.method==='PUT')merges++;
+  const path=url.startsWith('https://api.github.com/')?
+   url.slice('https://api.github.com'.length):'';
+  if(path.includes('/pulls?'))return {ok:true,json:async()=>[{number:52}]};
+  if(path.endsWith('/pulls/52'))return {ok:true,json:async()=>a.pr};
+  if(path.includes('/pulls/52/files?'))return {ok:true,json:async()=>a.files};
+  if(path.includes('/actions/runs?'))return {ok:true,json:async()=>({workflow_runs:a.runs})};
+  return fetcher(url);
+ };
+ metaReads=0;
+ const fromEvent=await autoMergeFromEvent({
+  event:a.event,token:'test-token-long-enough',fetcher:gateway});
+ assert.equal(fromEvent.ok,false);
+ assert.match(fromEvent.reason,/revision changed after catalog parity/);
+ assert.equal(merges,0,'No GitHub PUT after a changed D1 snapshot');
+});
+test('final D1 meta contents must match even when snapshot header looks unchanged',async()=>{
+ const a=fixtures();let metaReads=0;
+ const fetcher=async url=>{
+  const live=url.includes('.workers.dev/api/catalog/');
+  const meta=live&&url.endsWith('/meta.json');
+  if(meta)metaReads++;
+  return {ok:true,
+   headers:{get:key=>live?(key==='x-ps-catalog'?'d1':
+    key==='x-ps-catalog-snapshot'?snapshot:null):null},
+   json:async()=>meta&&metaReads===2?{changed:true}:{data:'original'}
+  };
+ };
+ const out=await verifyPublishedCatalogBeforeMerge({
+  pr:a.pr,snapshot,fetcher});
+ assert.equal(metaReads,2);
+ assert.equal(out.ok,false);
+ assert.match(out.reason,/metadata changed during catalog parity/);
+});
+test('a final D1 read failure must never allow auto-merge',async()=>{
+ const a=fixtures();let metaReads=0;
+ const fetcher=async url=>{
+  const live=url.includes('.workers.dev/api/catalog/');
+  if(live&&url.endsWith('/meta.json')&&++metaReads===2)
+   throw Error('gateway offline');
+  return {ok:true,headers:{get:key=>live?
+   (key==='x-ps-catalog'?'d1':key==='x-ps-catalog-snapshot'?snapshot:null):null},
+   json:async()=>({same:true})};
+ };
+ const out=await verifyPublishedCatalogBeforeMerge({pr:a.pr,snapshot,fetcher});
+ assert.equal(out.ok,false);
+ assert.match(out.reason,/Could not confirm final active D1 snapshot/);
 });

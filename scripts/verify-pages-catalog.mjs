@@ -27,9 +27,14 @@ export async function verifyPublishedPagesCatalog({
   attempts<1||attempts>60||!Number.isSafeInteger(intervalMs)||
   intervalMs<0||intervalMs>60000)throw Error('Invalid public catalog acceptance settings');
  const expected=new Map(names.map(name=>[name,loadLocal(name)]));
- const remaining=new Set(names);
+ // Do NOT carry success forward across attempts. A Pages deployment may swap
+ // JSON files between polls: an old 'meta' success combined with a newer
+ // 'items' success does not prove a coherent published catalog.
+ // Every successful acceptance must cover all 17 URLs in ONE complete pass.
+ let lastMissing=[...names];
  for(let attempt=1;attempt<=attempts;attempt++){
-  const pending=[...remaining];
+  const remaining=new Set(names);
+  const pending=names;
   for(let offset=0;offset<pending.length;offset+=4){
    const rows=await Promise.all(pending.slice(offset,offset+4).map(async name=>{
     try{
@@ -51,13 +56,14 @@ export async function verifyPublishedPagesCatalog({
     '/'+names.length+' checked-in JSON files on attempt '+attempt);
    return {ok:true,verified:names.length,attempts:attempt};
   }
+  lastMissing=[...remaining];
   onProgress('Awaiting public Pages JSON: '+(names.length-remaining.size)+
    '/'+names.length+' verified, remaining: '+[...remaining].join(', ')+
    ', attempt '+attempt+'/'+attempts);
   if(attempt<attempts)await delay(intervalMs);
  }
  throw Error('Public Pages catalog did not reach protected source: '+
-  [...remaining].join(', '));
+  lastMissing.join(', '));
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)
