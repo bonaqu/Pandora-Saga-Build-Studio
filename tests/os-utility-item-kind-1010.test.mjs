@@ -33,7 +33,7 @@ test('ten verified construction and crystal items display their own type, not ge
 
 test('owner D1 override parser accepts legitimate UTENSIL kind without broadening unknown kinds',()=>{
  for(const id of resourceIds){
-  const source={'itemedit.'+id:JSON.stringify({kind:'UTENSIL'})};
+  const source={['itemedit.'+id]:JSON.stringify({kind:'UTENSIL'})};
   assert.equal(E.ownPatch(source,id).kind,'UTENSIL');
  }
  for(const bad of ['MEDKIT','ORE_SUPER','UTENSIL_EXTRA',null,7]){
