@@ -5,7 +5,7 @@ on:
   # push workflows, so keep its trusted completion event. Ordinary releases
   # dispatch ONLY if a post-parity preflight finds unprobed source icons.
   # A protected PR changing this workflow also runs an explicit permission
-  # smoke and full original-404 recheck once, after its merge. No cron and
+  # smoke and a full two-host original recheck once, after its merge. No cron and
   # no recurring recheck on ordinary UI releases.
   push:
     branches: [bonaqu_projects]
@@ -64,7 +64,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/probe-actions-pr-creation.mjs
-      - name: Recheck all known original 404s after workflow permission repair
+      - name: Recheck missing originals on both verified game image hosts after source audit
         if: github.event_name == 'push'
         run: node scripts/mirror-os-icons.mjs --retry-404
       - name: Mirror new icon identities on a manual request

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {safeIconStem,isWebP,originalIconUrl} from '../scripts/icon-utils.mjs';
+import {safeIconStem,isWebP,originalIconUrl,originalIconUrls,ORIGINAL_ICON_ORIGINS} from '../scripts/icon-utils.mjs';
 const valid=(payload=new Uint8Array([1,2,3,4]))=>{
  const result=new Uint8Array(20+payload.length);
  result.set([82,73,70,70],0);result.set([87,69,66,80],8);result.set([86,80,56,32],12);
@@ -34,4 +34,21 @@ test('Soul icons resolve to official item artwork, never a nonexistent Soul URL'
  for(const type of ['item','invalid','../skills'])assert.throws(
   ()=>originalIconUrl(type,'I_000001_00'),/Unknown icon category/);
  assert.throws(()=>originalIconUrl('souls','../secret'),/Unsafe icon filename/);
+});
+
+test('only two verified exact-image origins are allowed and category identity is identical',()=>{
+ assert.deepEqual(ORIGINAL_ICON_ORIGINS,[
+  'https://pandorasaga-os.com','https://www.pandorasaga-os.com']);
+ assert.deepEqual(originalIconUrls('items','I_011307_00'),[
+  'https://pandorasaga-os.com/icons/items/I_011307_00.webp',
+  'https://www.pandorasaga-os.com/icons/items/I_011307_00.webp']);
+ assert.deepEqual(originalIconUrls('souls','I_103000_00'),[
+  'https://pandorasaga-os.com/icons/items/I_103000_00.webp',
+  'https://www.pandorasaga-os.com/icons/items/I_103000_00.webp']);
+ assert.deepEqual(originalIconUrls('skills','skill_100000501'),[
+  'https://pandorasaga-os.com/icons/skills/skill_100000501.webp',
+  'https://www.pandorasaga-os.com/icons/skills/skill_100000501.webp']);
+ for(const kind of ['../items','scene','uploads'])
+  assert.throws(()=>originalIconUrls(kind,'I_011307_00'),/Unknown icon category/);
+ assert.throws(()=>originalIconUrls('items','../image'),/Unsafe icon filename/);
 });

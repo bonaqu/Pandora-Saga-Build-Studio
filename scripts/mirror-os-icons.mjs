@@ -4,14 +4,15 @@
 import {readFile,writeFile,mkdir,rename} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {safeIconStem,isWebP,originalIconUrl} from './icon-utils.mjs';
+import {safeIconStem,isWebP} from './icon-utils.mjs';
 import {catalogIconRows} from './icon-catalog-identities.mjs';
 import {buildSkillDisplayAliases} from './skill-icon-display-aliases.mjs';
 import {prioritizeIconRetries} from './icon-retry-queue.mjs';
+import {fetchVerifiedOriginalIcon} from './fetch-verified-original-icon.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const dry=process.argv.includes('--dry-run');
 const retry404=process.argv.includes('--retry-404');
-const retries=2,concurrency=8;
+const concurrency=8;
 const limitArg=process.argv.find(x=>x.startsWith('--limit='));
 const limit=limitArg?Number(limitArg.slice(8)):Infinity;
 if(limitArg&&(!Number.isInteger(limit)||limit<1))throw Error('--limit must be a positive integer');
@@ -66,33 +67,22 @@ if(retry404){
 if(Number.isFinite(limit))pending.splice(limit);
 let index=0,downloaded=0;
 async function download(row){
- let failure=null;
- for(let attempt=0;attempt<=retries;attempt++){
-  try{
-   const controller=new AbortController();
-   const timeout=setTimeout(()=>controller.abort(),14000);
-   let response;
-   try{response=await fetch(originalIconUrl(row.kind,row.stem),{
-    signal:controller.signal,redirect:'error'
-   })}finally{clearTimeout(timeout)}
-   if(!response.ok){
-    // A known 404 is not transient. Do not send three identical 404 requests.
-    if(response.status===404){failures.set(key(row),'HTTP 404');return}
-    throw Error('HTTP '+response.status);
-   }
-   const bytes=new Uint8Array(await response.arrayBuffer());
-   if(!isWebP(bytes))throw Error('Not a valid WebP image');
-   const path=fileOf(row),destination=join(root,path);
-   await mkdir(dirname(destination),{recursive:true});
-   const temporary=destination+'.partial';
-   await writeFile(temporary,bytes);await rename(temporary,destination);
-   available.set(key(row),path);downloaded++;return;
-  }catch(error){
-   failure=String(error.message||error);
-   if(attempt<retries)await new Promise(resolve=>setTimeout(resolve,400*(attempt+1)));
+ try{
+  const verified=await fetchVerifiedOriginalIcon(row.kind,row.stem);
+  if(!verified.bytes){
+   failures.set(key(row),verified.error);
+   return;
   }
+  const path=fileOf(row),destination=join(root,path);
+  await mkdir(dirname(destination),{recursive:true});
+  const temporary=destination+'.partial';
+  await writeFile(temporary,verified.bytes);
+  await rename(temporary,destination);
+  available.set(key(row),path);
+  downloaded++;
+ }catch(error){
+  failures.set(key(row),String(error?.message||error));
  }
- failures.set(key(row),failure||'Failed to download');
 }
 async function worker(){
  while(index<pending.length){
