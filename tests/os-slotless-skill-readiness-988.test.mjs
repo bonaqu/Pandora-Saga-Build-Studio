@@ -26,8 +26,9 @@ test('a slotless consumable cannot pass any concrete equipment slot check',()=>{
   'unscoped source permission is not an equipment action');
 });
 
-test('entire 1140-item catalog blocks 2248 false slotted grants without touching wearables',()=>{
- assert.equal(Object.keys(items).length,1140);
+test('entire current catalog blocks false slotted grants without touching wearables',()=>{
+ const meta=JSON.parse(read('data/os/meta.json'));
+ assert.equal(Object.keys(items).length,meta.counts.items);
  assert.equal(jobs.length,28);
  let checked=0,slotless=0,wronglyGranted=0,wearables=0,expectedWearable=0;
  for(const item of Object.values(items)){
@@ -49,10 +50,10 @@ test('entire 1140-item catalog blocks 2248 false slotted grants without touching
    checked++;
   }
  }
- assert.equal(checked,1140*28*4);
- assert.equal(slotless,556);
- assert.equal(wearables,584);
- assert.equal(wronglyGranted,2248,
+ assert.equal(checked,meta.counts.items*28*4);
+ assert.equal(slotless,566,'Ten new UTENSIL materials are slotless');
+ assert.equal(wearables,594,'Ten new decorations are wearable');
+ assert.equal(wronglyGranted,2808,
   'only previously class-and-level-eligible slotless rows were false grants');
  assert.ok(expectedWearable>0);
 });

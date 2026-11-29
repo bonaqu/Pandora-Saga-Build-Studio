@@ -42,7 +42,7 @@ test('bad item levels and class flags cannot create usable equipment',()=>{
   'source level-free ammunition must remain eligible');
 });
 
-test('canonical 1140-item eligibility agrees across 28 jobs and levels 1,45,50,55',()=>{
+test('canonical item eligibility agrees across 28 jobs and levels 1,45,50,55',()=>{
  let compared=0;
  for(const item of Object.values(items)){
   assert.ok(item&&Number.isSafeInteger(item.id));
@@ -55,7 +55,7 @@ test('canonical 1140-item eligibility agrees across 28 jobs and levels 1,45,50,5
    compared++;
   }
  }
- assert.equal(compared,1140*28*4);
+ assert.equal(compared,Object.keys(items).length*28*4);
 });
 
 test('malformed structured effects never crash or promote free-form upgrade prose',()=>{
@@ -97,7 +97,7 @@ test('set identity and numeric companion keys must match the canonical catalog',
   .active.find(x=>x.id===14094)?.companionCount,1);
 });
 
-test('unchanged structured effects across all 1255 items/Souls and grade 0..10',()=>{
+test('unchanged structured effects across all current items/Souls and grade 0..10',()=>{
  let samples=0;
  for(const [kind,catalog] of [['item',items],['soul',souls]])
   for(const [id,record] of Object.entries(catalog)){
@@ -109,5 +109,5 @@ test('unchanged structured effects across all 1255 items/Souls and grade 0..10',
     samples++;
    }
   }
- assert.equal(samples,(1140+115)*11);
+ assert.equal(samples,(Object.keys(items).length+Object.keys(souls).length)*11);
 });

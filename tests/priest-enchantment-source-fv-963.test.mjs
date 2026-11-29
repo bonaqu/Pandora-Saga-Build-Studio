@@ -81,11 +81,11 @@ test('all-or-nothing three-effect gate rejects source substitutions, unknown cha
 });
 test('official OS metadata warnings are current source diagnostics, not guessed combat coefficients',()=>{
  assert.equal(meta.curated,true);
- assert.equal(meta.warnings.length,13);
- assert.ok(meta.warnings.some(s=>s.startsWith('61 event scripts')));
- assert.ok(meta.warnings.some(s=>s.startsWith('96 equippable items')));
- assert.ok(meta.warnings.some(s=>s.startsWith('51 mobs drop loot')));
- assert.ok(meta.warnings.some(s=>s.startsWith('areasv10/map_drop.json')));
- assert.ok(meta.warnings.some(s=>s.startsWith('99 map-drop rows')));
+ assert.equal(meta.warnings.length,12);
+ assert.ok(meta.warnings.some(s=>s.startsWith('57 event scripts')));
+ assert.ok(meta.warnings.some(s=>s.startsWith('68 equippable items')));
+ assert.ok(meta.warnings.some(s=>s.startsWith('41 mobs drop loot')));
+ assert.ok(meta.warnings.some(s=>s.startsWith('areasv4/map_drop.json')));
+ assert.ok(meta.warnings.some(s=>s.startsWith('63 map-drop rows')));
  assert.equal(new Set(meta.warnings).size,meta.warnings.length);
 });

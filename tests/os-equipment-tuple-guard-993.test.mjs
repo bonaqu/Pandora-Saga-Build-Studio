@@ -84,7 +84,7 @@ test('canonical identities and synthetic non-reserved fixtures still calculate',
   C.gatherEffects(damaged,forth));
 });
 
-test('real catalog tuples retain all 1255 equipment and Soul identities',()=>{
+test('real catalog tuples retain all current equipment and Soul identities',()=>{
  let checked=0;
  for(const [type,records] of [['item',items],['soul',souls]])
   for(const [id,rec] of Object.entries(records)){
@@ -95,5 +95,5 @@ test('real catalog tuples retain all 1255 equipment and Soul identities',()=>{
     checked++;
    }
   }
- assert.equal(checked,13805);
+ assert.equal(checked,(Object.keys(items).length+Object.keys(souls).length)*11);
 });

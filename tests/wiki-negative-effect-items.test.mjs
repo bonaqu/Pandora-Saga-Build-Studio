@@ -62,17 +62,18 @@ test('all source-backed reusable effect items are categorized without duplicate 
  assert.equal(result.cure.length,10,'Nine direct cures and Purification potion');
  assert.ok(result.cure.includes(50016));
  assert.deepEqual(classify(items[50016]),['cure']);
- assert.equal(result.recovery.length,20);
- assert.equal(result.buff.length,56,'36 skill buffs and 20 healing items');
+ assert.equal(result.recovery.length,24,
+  'Four verified new UTENSIL resources have recovery effects');
+ assert.equal(result.buff.length,60,'Existing buffs plus four verified resource effects');
  assert.equal(result.other.length,5,'Cosmetic cake, two teleports and two reset scrolls');
  assert.deepEqual(result.review,[],'Current OS source effects are all resolved');
  assert.deepEqual(classify(items[50066]),['other']);
  assert.deepEqual(classify(items[90021]),['other']);
  assert.deepEqual(classify(items[50023]),['cure','buff','recovery']);
  assert.deepEqual(classify(items[50065]),['cure','buff','recovery']);
- assert.equal(new Set(Object.values(result).flat()).size,71);
+ assert.equal(new Set(Object.values(result).flat()).size,75);
  const allEffectItems=Object.entries(items).filter(([,item])=>classify(item).length);
- assert.equal(allEffectItems.length,71);
+ assert.equal(allEffectItems.length,75);
 });
 test('new consumables are classified by their effects and resolved cleansing skill',()=>{
  const cureSkill={id:99990001,funcs:[{ep:'EP_REMOVE_BAD_EFFECT',dir:'TARGET'}]};
@@ -150,8 +151,8 @@ test('all current on-use source effects are accounted for or belong to loot cont
   Array.isArray(item.effects)&&item.effects.length);
  const classified=effects.filter(([,item])=>classify(item).length);
  const containers=effects.filter(([,item])=>!classify(item).length);
- assert.equal(effects.length,108);
- assert.equal(classified.length,71);
+ assert.equal(effects.length,112);
+ assert.equal(classified.length,75);
  assert.equal(containers.length,37);
  assert.ok(containers.some(([id])=>id==='51036'),
   'The 127-reward chest stays explicitly recognized as a loot container');

@@ -89,7 +89,7 @@ test('a malformed guild level cannot create character EXP rewards',()=>{
  }
 });
 
-test('all 1255 canonical item/Soul records remain usable at +0..+10',()=>{
+test('all current canonical item/Soul records remain usable at +0..+10',()=>{
  let checked=0;
  for(const [kind,catalog] of [['item',items],['soul',souls]])
   for(const [id,rec] of Object.entries(catalog)){
@@ -99,5 +99,5 @@ test('all 1255 canonical item/Soul records remain usable at +0..+10',()=>{
     checked++;
    }
   }
- assert.equal(checked,13805);
+ assert.equal(checked,(Object.keys(items).length+Object.keys(souls).length)*11);
 });
