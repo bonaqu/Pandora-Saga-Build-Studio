@@ -40,3 +40,9 @@ After successful SHA-pinned archive/deletion, the workflow may overlap with anot
 ## Game-data scope
 
 The branch cleanup makes **no changes** to the game catalog, formulas, D1, existing builds, or Cloudflare. Continue #476 with verified current source vectors and explicitly labeled unverified gameplay semantics. Do not put source infrastructure details into the player-facing UI.
+
+## 2026-11-29 original icon PR postmerge retirement (0.1012.0)
+
+The original-only asset Action now calls the same exact-SHA archive-and-retire routine after its verified PR merge. It never assumes that GitHub auto-deletes a PR created and merged using GITHUB_TOKEN. The workflow fails visibly if archiving/deletion cannot be verified; it does not delete a still-open or moved PR head. A pre-existing deleted ref is accepted after checking its absence. Creation failures keep the existing archive-and-retire path, so both success and failure routes enforce the same one-permanent-branch policy.
+
+For original icon Actions, temporary branch names now include the trusted GitHub run ID and attempt number as well as the published base SHA. This prevents a second attempt of the same catalog from colliding with the immutable archive tag created by an earlier failed run.

@@ -20,7 +20,7 @@ export function permittedFiles(changed){
 export function eligibleMirrorPR({pr,files,sourceSha,currentBase,checks}={}){
  if(!pr||pr.state!=='open'||pr.draft||pr.base?.ref!==BASE||
   pr.base?.sha!==sourceSha||currentBase!==sourceSha||
-  !/^catalog\/original-icons-[a-f0-9]{12}$/.test(pr.head?.ref||'')||
+  !/^catalog\/original-icons-[a-f0-9]{12}-[1-9][0-9]{4,19}-[1-9][0-9]{0,3}$/.test(pr.head?.ref||'')||
   pr.head?.repo?.full_name!==REPO||pr.base?.repo?.full_name!==REPO||
   !Number.isSafeInteger(pr.changed_files)||
   pr.changed_files!==(files||[]).length||
@@ -30,6 +30,41 @@ export function eligibleMirrorPR({pr,files,sourceSha,currentBase,checks}={}){
   x.head_sha===pr.head.sha&&x.event==='workflow_dispatch'&&
   x.status==='completed'&&x.conclusion==='success'));
 }
+// Keep the one-permanent-branch invariant after a *successful* verified icon
+// merge too. GitHub auto-delete is not reliable for GITHUB_TOKEN-created PRs.
+// This helper is deliberately exact-head and merge-confirmation gated: a
+// failed or still-open asset PR must remain available for investigation.
+// A repeated Actions run/attempt may produce a different commit on the same
+// published catalog SHA. Never reuse a branch or dated archive tag name.
+export function originalIconBranchName({baseline,runId,attempt}={}){
+ if(!/^[a-f0-9]{40}$/.test(String(baseline||''))||
+  !/^[1-9][0-9]{4,19}$/.test(String(runId||''))||
+  !/^[1-9][0-9]{0,3}$/.test(String(attempt||'')))
+  throw Error('A unique trusted GitHub Actions run identity is required');
+ return 'catalog/original-icons-'+baseline.slice(0,12)+'-'+runId+'-'+attempt;
+}
+
+export async function retireMergedIconBranch({token,branch,headSha,baseSha,
+ mergeResult,prNumber,archiveDate=new Date().toISOString().slice(0,10),
+ retirer=prune}={}){
+ if(mergeResult?.merged!==true||!Number.isSafeInteger(prNumber)||prNumber<1||
+  !/^[a-f0-9]{40}$/.test(String(baseSha||''))||
+  !/^[a-f0-9]{40}$/.test(String(headSha||''))||headSha===baseSha||
+  !/^catalog\/original-icons-[a-f0-9]{12}-[1-9][0-9]{4,19}-[1-9][0-9]{0,3}$/.test(String(branch||''))||
+  !branch.startsWith('catalog/original-icons-'+baseSha.slice(0,12)+'-')||!token)
+  throw Error('Refusing to retire an unverified original-icon PR branch');
+ const retired=await retirer({token,repo:REPO,ref:'refs/heads/'+BASE,
+  reviewed:{[branch]:headSha},archiveDate});
+ if(!retired||!Array.isArray(retired.deleted)||!Array.isArray(retired.gone)||
+  !Array.isArray(retired.failed)||!Array.isArray(retired.moved)||
+  !Array.isArray(retired.skipped)||
+  retired.failed.length||retired.moved.length||retired.skipped.length||
+  retired.deleted.length+retired.gone.length!==1||
+  [...retired.deleted,...retired.gone].some(name=>name!==branch))
+  throw Error('Verified original icon PR merged but its exact branch was not safely retired');
+ return retired;
+}
+
 async function main(){
  const token=process.env.GITHUB_TOKEN;
  if(process.env.GITHUB_ACTIONS!=='true'||!token)throw Error('GitHub Actions only');
@@ -43,7 +78,8 @@ async function main(){
  if(!permittedFiles(changes))
   throw Error('Unapproved asset changes: '+changes.join(', '));
  // The offline audit has already validated canonical manifest and WebP bytes.
- const branch='catalog/original-icons-'+baseline.slice(0,12);
+ const branch=originalIconBranchName({baseline,
+  runId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT});
  run('config','user.name','github-actions[bot]');
  run('config','user.email','41898282+github-actions[bot]@users.noreply.github.com');
  run('checkout','-b',branch);
@@ -142,6 +178,14 @@ async function main(){
    try{await call('/actions/workflows/live-readonly.yml/dispatches',
      'POST',{ref:BASE})}
    catch(error){console.warn('Read-only follow-up could not be dispatched: '+error.message)}
+   // Do not block the Pages rebuild and read-only verification if branch
+   // retirement itself fails after a valid merge: report the cleanup failure
+   // after scheduling the published asset checks.
+   // Archive the exact tested head, then retire only this now-merged branch.
+   // If GitHub already auto-deleted it, an exact 404 is also successful.
+   const retired=await retireMergedIconBranch({token,branch,headSha:head,
+    baseSha:baseline,mergeResult:merge,prNumber:pr.number});
+   console.log('Verified original icon branch retirement:',JSON.stringify(retired));
    return;
   }
  }
