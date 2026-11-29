@@ -32,6 +32,11 @@ The cleanup Action archives this exact snapshot under `refs/tags/branch-archive/
 
 If original-artwork automation cannot create a PR because the repository restricts Actions PR creation, it must not leave an unreviewed branch indefinitely. After an exact-head archive, it may retire its own unmerged branch only if no PR was created. Original artwork remains recoverable from the archive tag and can be proposed via the authorized GitHub app.
 
+
+## 2026-11-29 postflight correction
+
+After successful SHA-pinned archive/deletion, the workflow may overlap with another actively prepared protected PR. The postflight now enumerates **all** Git branches and open PRs with GitHub pagination and accepts only `bonaqu_projects` plus exact local heads of **currently open PRs targeting `bonaqu_projects`**. A closed PR, fork head, wrong-base PR or unreferenced temporary branch does **not** make a leftover permissible. After the last PR merges, the branch list must return to exactly `bonaqu_projects`. This avoids a false cleanup failure merely because another protected PR is in progress, while preserving the original non-destructive orphan policy.
+
 ## Game-data scope
 
 The branch cleanup makes **no changes** to the game catalog, formulas, D1, existing builds, or Cloudflare. Continue #476 with verified current source vectors and explicitly labeled unverified gameplay semantics. Do not put source infrastructure details into the player-facing UI.
