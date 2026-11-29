@@ -74,7 +74,6 @@ test('opt-in historical potion preview keeps ceil/floor but never returns Infini
 });
 
 test('potion effect and healing scale ignore unsafe equipment but preserve signed valid bonuses',()=>{
- const item=id=>['item:'+id,{id,effects:[]},0];
  const basePotion=C.potionRecovery({vit:49});
  assert.equal(basePotion.base,104);
  assert.equal(C.potionRecovery({vit:1e308}),null);
@@ -94,7 +93,6 @@ test('potion effect and healing scale ignore unsafe equipment but preserve signe
  assert.equal(C.healingSkillPreview({records:[['item:999998',{
   id:999998,effects:[{func:'EP_CAST_HEAL_LIFE_SCALE',
    a:Number.MAX_SAFE_INTEGER}]},0]]}),null);
- assert.ok(item(1));
 });
 
 test('standing HP/MP recovery preserves historical floor steps but rejects precision loss',()=>{
