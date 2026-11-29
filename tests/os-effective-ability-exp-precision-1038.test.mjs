@@ -30,7 +30,7 @@ test('unsafe attribute product is rejected even when division or a negative sign
 test('intermediate attribute sum must not be rescued by later negative percent',()=>{
  const max=Number.MAX_SAFE_INTEGER;
  assert.equal(C.effectiveAbility(max,1,-100),null);
- assert.equal(C.effectiveAbility(max,-max,1),null);
+ assert.equal(C.effectiveAbility(max,-max,100),null);
  assert.equal(C.effectiveAbility(20,1e308,-1e308),null);
  assert.equal(C.effectiveAbility(10,Number.MAX_SAFE_INTEGER,0),null);
 });
