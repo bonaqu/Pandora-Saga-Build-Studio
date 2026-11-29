@@ -405,9 +405,20 @@ function potionPreview({enabled=false,potionRate=null,maxHp=null}={}){
   else{
    // Preserve the Remaked ceil-then-floor order; never show an
    // Infinity or imprecise integer as a verified potion amount.
-   const amount=percent?
-    Math.floor(maxHp*Math.ceil(original*potionRate)/10000):
-    Math.floor(original*potionRate/100);
+   // The existing ceil/floor order is preserved. Validate each product
+   // before division; an inexact numerator can otherwise look like a safe
+   // final potion amount after dividing by 100 or 10000.
+   let amount=null;
+   if(percent){
+    const percentProduct=original*potionRate;
+    const percentStep=Math.ceil(percentProduct);
+    const numerator=maxHp*percentStep;
+    if(boundedMetric(percentProduct)&&boundedMetric(percentStep)&&
+     boundedMetric(numerator))amount=Math.floor(numerator/10000);
+   }else{
+    const numerator=original*potionRate;
+    if(boundedMetric(numerator))amount=Math.floor(numerator/100);
+   }
    value=Number.isSafeInteger(amount)?String(amount):null;
   }
   return {id:item?.[0]??null,ru:item?.[1]||null,en:item?.[2]||null,
@@ -3851,13 +3862,27 @@ function consumableRecoveryPreview({items=null,maxHp=null,maxMp=null,potionRate=
    const isHp=func.startsWith('EP_HEAL_LIFE'),rate=func.endsWith('_RATE');
    const maximum=isHp?maxHp:maxMp;
    // Percent sources use the current maximum mana / health, not current mana.
-   const basic=rate?Math.floor(maximum*a/100):a;
+   const basicNumerator=rate?maximum*a:a;
+   if(!boundedMetric(basicNumerator))continue;
+   const basic=rate?Math.floor(basicNumerator/100):a;
    const hpBoost=isHp&&applyHpPotionBonus;
-   const adjusted=hpBoost?(rate?
-    Math.floor(maximum*Math.ceil(a*potionRate)/10000):
-    Math.floor(a*potionRate/100)):basic;
-   // A valid source magnitude can still overflow when multiplied by
-   // maximum HP/MP or when multiple independent effects are accumulated.
+   let adjusted=basic;
+   if(hpBoost){
+    if(rate){
+     const scaledRate=a*potionRate;
+     const roundedRate=Math.ceil(scaledRate);
+     const numerator=maximum*roundedRate;
+     if(!boundedMetric(scaledRate)||!boundedMetric(roundedRate)||
+      !boundedMetric(numerator))continue;
+     adjusted=Math.floor(numerator/10000);
+    }else{
+     const numerator=a*potionRate;
+     if(!boundedMetric(numerator))continue;
+     adjusted=Math.floor(numerator/100);
+    }
+   }
+   // A valid individual source can still overflow when its output is added
+   // to another effect. Do not lose independent valid recovery effects.
    const sum=(isHp?hp:mp)+adjusted;
    if(!Number.isSafeInteger(basic)||!Number.isSafeInteger(adjusted)||
     !Number.isSafeInteger(sum))continue;
