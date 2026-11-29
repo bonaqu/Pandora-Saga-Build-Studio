@@ -167,11 +167,6 @@ async function main(){
     commit_title:'assets: auto-publish verified original icons'});
    if(merge?.merged!==true)throw Error('GitHub refused original icon merge');
    console.log('Verified original icon PR #'+pr.number+' merged at '+merge.sha);
-   // Archive the exact tested head, then retire only this now-merged branch.
-   // If GitHub already auto-deleted it, an exact 404 is also successful.
-   const retired=await retireMergedIconBranch({token,branch,headSha:head,
-    baseSha:baseline,mergeResult:merge,prNumber:pr.number});
-   console.log('Verified original icon branch retirement:',JSON.stringify(retired));
    // GITHUB_TOKEN-made merges do not always schedule a fresh Pages build.
    // Request the built-in Pages rebuild explicitly; never rewrite game data.
    try{
@@ -183,6 +178,14 @@ async function main(){
    try{await call('/actions/workflows/live-readonly.yml/dispatches',
      'POST',{ref:BASE})}
    catch(error){console.warn('Read-only follow-up could not be dispatched: '+error.message)}
+   // Do not block the Pages rebuild and read-only verification if branch
+   // retirement itself fails after a valid merge: report the cleanup failure
+   // after scheduling the published asset checks.
+   // Archive the exact tested head, then retire only this now-merged branch.
+   // If GitHub already auto-deleted it, an exact 404 is also successful.
+   const retired=await retireMergedIconBranch({token,branch,headSha:head,
+    baseSha:baseline,mergeResult:merge,prNumber:pr.number});
+   console.log('Verified original icon branch retirement:',JSON.stringify(retired));
    return;
   }
  }

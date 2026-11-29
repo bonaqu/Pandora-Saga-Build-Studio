@@ -124,12 +124,13 @@ test('icon branch retirement fails closed on unmerged, invalid, moved or active 
  await retireMergedIconBranch({...valid,retirer:async()=>({
   deleted:[],gone:[branch],failed:[],moved:[],skipped:[]})});
 });
-test('successful verified icon merge must clean branch before Pages dispatch',()=>{
+test('verified icon merge schedules Pages and read-only checks before exact branch retirement',()=>{
  const ci=read('scripts/catalog-icon-reconcile-ci.mjs');
  const merge=ci.indexOf("if(merge?.merged!==true)throw Error");
  const retire=ci.indexOf('await retireMergedIconBranch({token,branch,headSha:head');
  const pages=ci.indexOf("await call('/pages/builds','POST',{})");
- assert.ok(merge>=0&&retire>merge&&pages>retire);
+ const readOnly=ci.indexOf("await call('/actions/workflows/live-readonly.yml/dispatches'");
+ assert.ok(merge>=0&&pages>merge&&readOnly>pages&&retire>readOnly);
 });
 
 test('original icon branches are unique for every trusted Actions run and rerun',()=>{
