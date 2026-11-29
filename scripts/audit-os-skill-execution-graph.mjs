@@ -4,6 +4,7 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {auditOsEffectFamilies} from './audit-os-effect-families.mjs';
 
 export const EXECUTION_REFERENCE_FAMILIES=Object.freeze([
  'EP_SKILL_EXEC','EP_ONHIT_SKILL_EXEC',
@@ -17,24 +18,16 @@ const numericSort=(a,b)=>Number(a)-Number(b);
 export function auditOsSkillExecutionGraph(skills){
  if(!skills||typeof skills!=='object'||Array.isArray(skills))
   throw Error('Expected current OS skill map');
+ // Reuse the canonical EP/ID/vector validator: an ignored family can still
+ // carry malformed source data, and an unsafe FV value is not a valid input.
+ auditOsEffectFamilies(skills);
  const ids=Object.keys(skills).sort(numericSort);
  const known=new Set(ids),outgoing=new Map(),incoming=new Map();
  const edges=[],zeroTargets=[],missingTargets=[],invalidTargets=[];
- for(const key of ids){
-  const skill=skills[key],id=Number(key);
-  if(!Number.isSafeInteger(id)||id<=0||String(id)!==key||
-   skill?.id!==id||!Array.isArray(skill.funcs))
-   throw Error('Malformed source skill '+key);
-  outgoing.set(id,[]);
- }
+ for(const key of ids)outgoing.set(Number(key),[]);
  for(const key of ids){
   const skill=skills[key],id=Number(key);
   skill.funcs.forEach((effect,effectIndex)=>{
-   if(!effect||typeof effect.ep!=='string'||
-    !Array.isArray(effect.fv1)||effect.fv1.length!==4||
-    !Array.isArray(effect.fv2)||effect.fv2.length!==4||
-    ![...effect.fv1,...effect.fv2].every(Number.isFinite))
-    throw Error('Malformed source effect '+key+' / '+effectIndex);
    if(!families.has(effect.ep))return;
    const to=effect.fv1[3];
    const evidence={from:id,to,ep:effect.ep,effectIndex,
@@ -83,15 +76,19 @@ export function auditOsSkillExecutionGraph(skills){
  // item/monster/trap triggers can exist and must not be declared inaccessible.
  const chains=[];
  const maxPaths=5000;
+ let pathCount=0;
+ const recordPath=(paths,path)=>{
+  if(pathCount>=maxPaths)
+   throw Error('Execution path inventory exceeds safe report limit');
+  paths.push(path);pathCount++;
+ };
  for(const root of roots.filter(id=>outgoing.get(id).length)){
   const paths=[];
   const walk=(id,path,seen)=>{
-   if(chains.reduce((n,row)=>n+row.paths.length,0)+paths.length>=maxPaths)
-    throw Error('Execution path inventory exceeds safe report limit');
    const next=outgoing.get(id)||[];
-   if(!next.length){paths.push(path);return}
+   if(!next.length){recordPath(paths,path);return}
    for(const edge of next){
-    if(seen.has(edge.to)){paths.push([...path,edge.to]);continue}
+    if(seen.has(edge.to)){recordPath(paths,[...path,edge.to]);continue}
     walk(edge.to,[...path,edge.to],new Set([...seen,edge.to]));
    }
   };
@@ -117,7 +114,7 @@ export function auditOsSkillExecutionGraph(skills){
    distinctTargets:incoming.size,classlessTargets:classlessTargets.length,
    notReachedFromClassAssignedRoots:unreachableTargets.length,
    multiParentTargets:multiParentTargets.length,
-   chainRoots:chains.length,pathCount:chains.reduce((n,row)=>n+row.paths.length,0)},
+   chainRoots:chains.length,pathCount},
   edges,zeroTargets,missingTargets,invalidTargets,cycles,
   roots,chains,classlessTargets,unreachableTargets,multiParentTargets
  };

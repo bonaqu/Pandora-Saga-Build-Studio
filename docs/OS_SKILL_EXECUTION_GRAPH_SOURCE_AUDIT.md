@@ -42,3 +42,20 @@ the **blocking** data-integrity authority for D1 updates. This independent
 read-only report helps decide which families need source-specific study;
 it does not replace CAS, auth, compatibility replay, browser tests, or the
 original #615 acceptance.
+
+## Fail-closed validation and bounded inventory
+
+Before building any edges the graph audit now reuses the same canonical
+skill-ID, EP name, direction and FV-vector validation as the all-family
+structural audit. Unsafe floating-point magnitudes are rejected even inside
+families that are not traversed. Valid signed and fractional source
+coefficients remain intact: the audit does **not** round or convert them into
+skill identifiers.
+
+Complete terminal/cycle paths are recorded with a single running counter;
+source catalogs that would require over **5,000** paths fail explicitly
+instead of producing a partial or deceptively complete inventory. The output
+retains the original ordering, current 112 known-family candidate links and
+source-only confidence. Cross-audit tests independently check every reported
+edge against the 150 numeric ID equalities, without promoting any equality
+to evidence of game-client execution.
