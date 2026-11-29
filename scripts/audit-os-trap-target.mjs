@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
+const boundedSource=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER;
 export function inspectTrapTarget({skills,monsters,classes,calculator,insights}={}){
  const root=skills?.['240005001'],blast=skills?.['240005003'];
  const job=classes?.DISTURBANCE,target=monsters?.['22104'];
@@ -33,8 +34,8 @@ export function inspectTrapTarget({skills,monsters,classes,calculator,insights}=
   !nonnegative(target.life)||target.life===0||
   !nonnegative(target.ac)||!nonnegative(target.magicProtection)||
   !nonnegative(target.warding)||!target.resists||
-  !Number.isFinite(target.resists.fire)||
-  !Number.isFinite(target.resists.magic))return null;
+  !boundedSource(target.resists.fire)||
+  !boundedSource(target.resists.magic))return null;
  // These source fields never give a target-damage formula or round order.
  return {
   skill:{id:root.id,name:root.name,job:job.id,jobName:job.name,
