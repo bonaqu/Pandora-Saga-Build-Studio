@@ -1,6 +1,6 @@
 # Pandora Saga Build Studio — план разработки
 
-**Updated:** 2026-11-29 · **Latest source release:** 0.1028.0 (`2026.11.29.1028`)
+**Updated:** 2026-11-29 · **Latest source release:** 0.1029.0 (`2026.11.29.1029`)
 
 **Действующие правила:** без cron; на каждый PR обязательны Node + Chromium на точном SHA, после публикации — read-only GitHub Pages, Worker и D1.
 
@@ -47,6 +47,7 @@ npm run release:check
 - [CHANGELOG](CHANGELOG.md) и [архив релизов](docs/changelog/README.md).
 - [Инструкция разработчика](docs/REPOSITORY_OPERATIONS_AND_FAST_DELIVERY.md) и [архитектура](docs/STUDIO_ARCHITECTURE.md).
 - [Проверки D1](docs/D1_LIVE_CATALOG_PARITY_2026-11-08.md).
+- [Матрица базовых характеристик: 28 классов × 6 рас × уровни 1–55](docs/CLASS_BASELINE_MATRIX.md).
 - [Реестр формул Remaked](docs/REMAKED_FORMULA_INVENTORY.md).
 - [Общие UX-принципы](docs/APPROVED_UI_UX_GUIDELINES.md).
 
