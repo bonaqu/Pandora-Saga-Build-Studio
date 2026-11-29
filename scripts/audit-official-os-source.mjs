@@ -110,7 +110,12 @@ export function reconcileOfficialGamedata(name,official,local,{maxDifferences=30
    officialType:typeof a,localType:typeof b});
  };
  same(source,snapshot,'');
- return {name,ok:differences.length===0,
+ // A single, known metadata warning-list difference is operational drift,
+ // not evidence that the exported class/skill/item formulas changed. A
+ // malformed warning list or ANY other path is never downgraded.
+ const diagnosticOnly=name==='meta'&&diagnosticWarnings!==null&&
+  differences.length===1&&differences[0].path==='warnings';
+ return {name,ok:differences.length===0,diagnosticOnly,
   officialRecords:count(official),localRecords:count(local),
   localExtras,...(diagnosticWarnings?{diagnosticWarnings}:{}),
   differences,confidence:'exact-original-fields-only',
@@ -177,6 +182,15 @@ export async function auditOfficialOsSnapshot({
   summary:{requested:names.length,matched:result.filter(r=>r.ok).length,
    different:result.filter(r=>r.ok===false&&!r.sourceUnavailable).length,
    unavailable:result.filter(r=>r.sourceUnavailable).length},
+  // Keep the historical strict MATCH/DRIFT summary for existing consumers.
+  // These signals separate owner-reviewable diagnostics from unknown gameplay
+  // or source reachability problems without silencing either category.
+  signals:{
+   diagnosticOnly:result.filter(r=>r.diagnosticOnly===true).length,
+   sourceValueOrSchemaDrift:result.filter(r=>r.ok===false&&
+    !r.sourceUnavailable&&!r.diagnosticOnly).length,
+   unavailable:result.filter(r=>r.sourceUnavailable===true).length
+  },
   datasets:result};
 }
 
@@ -185,7 +199,8 @@ export function officialSourceSummaryMarkdown(report){
  if(!Array.isArray(report?.datasets)||!report?.summary)
   throw Error('Expected official source audit report');
  const table=report.datasets.map(row=>{
-  const status=row.ok?'MATCH':row.sourceUnavailable?'UNAVAILABLE':'DRIFT';
+  const status=row.ok?'MATCH':row.sourceUnavailable?'UNAVAILABLE':
+   row.diagnosticOnly?'NOTICE-ONLY':'DRIFT';
   return '| '+row.name+' | '+status+' | '+(row.officialRecords??'-')+
    ' | '+(row.localRecords??'-')+' | '+
    (row.localExtras?.formattedDescriptions??0)+' | '+
@@ -196,6 +211,8 @@ export function officialSourceSummaryMarkdown(report){
   '| Dataset | Status | Official records | Local records | Local line-break formatting | Differences |',
   '|---|---|---:|---:|---:|---:|',table,
   'Summary: '+JSON.stringify(report.summary),
+  'Diagnostic classification: '+JSON.stringify(report.signals||{}),
+  'NOTICE-ONLY means the diagnostic warnings list changed, not a confirmed gameplay formula change.',
   'Confirmed source fields are authoritative; this does not prove hidden server hit/rounding mechanics.'
  ].join('\n')+'\n';
 }
@@ -214,7 +231,15 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  if(process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY,officialSourceSummaryMarkdown(report));
  if(report.summary.matched!==report.summary.requested){
-  console.log('::warning::Official OS source differs or is unavailable; inspect original JSON before changing the catalog. No D1 writes.');
+  const diagnostics=report.signals?.diagnosticOnly||0;
+  if(diagnostics>0&&report.signals?.sourceValueOrSchemaDrift===0&&
+     report.signals?.unavailable===0)
+   console.log('::notice::Only catalog diagnostic warnings changed ('+
+    diagnostics+' metadata dataset); no exported gameplay dataset drift found. Owner review remains required. No D1 writes.');
+  else
+   console.log('::warning::Game source values/schema differ or are unreachable. Inspect exact datasets before changing the catalog. No D1 writes.');
+  // A non-observation audit remains strict even for warnings-only drift:
+  // the source is NOT exactly equal and must not silently pass.
   if(!args.includes('--observe'))process.exitCode=1;
  }
 }

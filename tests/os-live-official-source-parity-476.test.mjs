@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {
  reconcileOfficialGamedata,fetchOfficialGamedata,auditOfficialOsSnapshot,
- OFFICIAL_GAMEDATA_SETS,OFFICIAL_SOURCE_HOSTS
+ OFFICIAL_GAMEDATA_SETS,OFFICIAL_SOURCE_HOSTS,officialSourceSummaryMarkdown
 } from '../scripts/audit-official-os-source.mjs';
 
 test('strict OS fields and units; local formatting and translations never override them',()=>{
@@ -133,4 +133,60 @@ test('meta warning drift remains visible and independent from numeric/source mec
  assert.deepEqual(onlyOrder.diagnosticWarnings,{sourceCount:2,
   storedCount:2,added:0,removed:0,orderOnly:true});
  assert.equal(onlyOrder.ok,false,'reordering source diagnostics is still drift');
+});
+
+test('warnings-only source drift has a separate CI signal but does not become an exact match',async()=>{
+ const src={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},
+  counts:{skills:571},warnings:['old source note','new source note']};
+ const current={schemaVersion:1,counts:{skills:571},warnings:['stale notice']};
+ const data={meta:src,skills:{1:{id:1,W:90}}};
+ const stored={meta:current,skills:{1:{id:1,W:90}}};
+ const report=await auditOfficialOsSnapshot({
+  names:['meta','skills'],concurrency:2,
+  readLocal:async name=>stored[name],
+  fetchSource:async name=>({url:'https://pandorasaga-os.com/gamedata/'+name+'.json',
+   sha256:'e'.repeat(64),data:data[name]})
+ });
+ assert.deepEqual(report.summary,{requested:2,matched:1,different:1,unavailable:0});
+ assert.deepEqual(report.signals,{diagnosticOnly:1,sourceValueOrSchemaDrift:0,unavailable:0});
+ assert.equal(report.datasets[0].ok,false);
+ assert.equal(report.datasets[0].diagnosticOnly,true);
+ assert.equal(report.datasets[1].diagnosticOnly,false);
+ const md=officialSourceSummaryMarkdown(report);
+ assert.match(md,/\| meta \| NOTICE-ONLY \|/);
+ assert.match(md,/\| skills \| MATCH \|/);
+ assert.match(md,/Diagnostic classification/);
+ assert.doesNotMatch(md,/old source note|stale notice/,
+  'automated summary keeps private and lengthy note text out of CI output');
+});
+test('a change in gameplay meta fields is never hidden behind warnings-only status',async()=>{
+ const upstream={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},
+  counts:{skills:571},warnings:['a']};
+ const local={schemaVersion:1,counts:{skills:572},warnings:['b']};
+ const changed=reconcileOfficialGamedata('meta',upstream,local);
+ assert.equal(changed.diagnosticOnly,false);
+ assert.deepEqual(changed.differences.map(x=>x.path),['counts.skills','warnings']);
+ const malformed=reconcileOfficialGamedata('meta',upstream,{...local,warnings:'invalid'});
+ assert.equal(malformed.diagnosticOnly,false);
+ const report=await auditOfficialOsSnapshot({
+  names:['meta'],readLocal:async()=>local,
+  fetchSource:async()=>({data:upstream,url:'https://pandorasaga-os.com/gamedata/meta.json'})
+ });
+ assert.deepEqual(report.signals,{diagnosticOnly:0,sourceValueOrSchemaDrift:1,unavailable:0});
+ assert.match(officialSourceSummaryMarkdown(report),/\| meta \| DRIFT \|/);
+});
+test('source-unavailable stays its own risk even if another dataset has warnings-only drift',async()=>{
+ const source={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},warnings:['new']};
+ const ours={schemaVersion:1,warnings:['old']};
+ const report=await auditOfficialOsSnapshot({
+  names:['meta','skills'],readLocal:async name=>name==='meta'?ours:{},
+  fetchSource:async name=>{
+   if(name==='skills'){const e=Error('timeout');e.reasons=[{}];throw e}
+   return {data:source,url:'https://pandorasaga-os.com/gamedata/meta.json'}
+  }
+ });
+ assert.deepEqual(report.signals,{diagnosticOnly:1,sourceValueOrSchemaDrift:0,unavailable:1});
+ assert.deepEqual(report.summary,{requested:2,matched:0,different:1,unavailable:1});
+ const out=officialSourceSummaryMarkdown(report);
+ assert.match(out,/\| skills \| UNAVAILABLE \|/);
 });
