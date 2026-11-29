@@ -75,6 +75,16 @@ test('all source-backed reusable effect items are categorized without duplicate 
  const allEffectItems=Object.entries(items).filter(([,item])=>classify(item).length);
  assert.equal(allEffectItems.length,71);
 });
+test('Wiki item detail labels fortress-repair effects separately from healing the hero',()=>{
+ const app=read('pandora-studio-app.js');
+ assert.match(app,/const structureRepair=rec\.kind==='UTENSIL'/);
+ assert.match(app,/\[66004,66005,66006,66010\]\.includes\(rec\.id\)/);
+ assert.match(app,/Восстановление прочности сооружения/);
+ assert.match(app,/Structure repair parameter, not character HP recovery/);
+ assert.match(app,/itemEditor\.effectDisplayLabel\(code,lang\)/,
+  'Normal hero potion labels must still use the original effect lookup');
+});
+
 test('construction UTENSIL repair does not become character medicine from EP_HEAL_LIFE',()=>{
  const ids=[66004,66005,66006,66010];
  const expected=[500,50000,200000,9999999];
