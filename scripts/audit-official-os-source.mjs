@@ -20,6 +20,16 @@ const safeSets=new Set(OFFICIAL_GAMEDATA_SETS);
 const stripOnlyBreaks=text=>text.replace(/<br\s*\/?>/gi,'');
 const asObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const count=data=>Array.isArray(data)?data.length:Object.keys(data).length;
+// The metadata declares sizes for these 12 exported record collections.
+// Some JSON files are envelopes rather than flat maps (notably trades).
+export const OFFICIAL_COUNTED_GAMEDATA_SETS=Object.freeze([
+ 'items','skills','monsters','drops','maps','instances','classes',
+ 'souls','racialPassives','itemForth','unison','trades'
+]);
+const countableSets=new Set(OFFICIAL_COUNTED_GAMEDATA_SETS);
+const sourceRecordCount=(name,data)=>
+ name==='trades'?(Array.isArray(data?.trades)?data.trades.length:null):
+ (Array.isArray(data)||asObject(data))?count(data):null;
 const deepCopy=value=>structuredClone(value);
 
 export function reconcileOfficialGamedata(name,official,local,{maxDifferences=30}={}){
@@ -124,7 +134,8 @@ export function reconcileOfficialGamedata(name,official,local,{maxDifferences=30
   differences.length>0&&
   isDeepStrictEqual(withoutWarnings(source),withoutWarnings(snapshot));
  return {name,ok:differences.length===0,diagnosticOnly,
-  officialRecords:count(official),localRecords:count(local),
+  officialRecords:sourceRecordCount(name,official),
+  localRecords:sourceRecordCount(name,local),
   localExtras,...(diagnosticWarnings?{diagnosticWarnings}:{}),
   differences,confidence:'exact-original-fields-only',
   note:'Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed'};
@@ -179,7 +190,7 @@ export async function auditOfficialOsSnapshot({
   try{initialMeta=await fetchSource('meta');}
   catch{ /* The missing preflight will explicitly fail consistency below. */ }
  }
- const result=Array(names.length);
+ const result=Array(names.length),sourceCounts=Array(names.length);
  let next=0;
  await Promise.all(Array.from({length:Math.min(concurrency,names.length)},async()=>{
   while(next<names.length){
@@ -190,6 +201,7 @@ export async function auditOfficialOsSnapshot({
      readLocal(name)
     ]);
     const comparison=reconcileOfficialGamedata(name,remote.data,local);
+    if(countableSets.has(name))sourceCounts[index]=sourceRecordCount(name,remote.data);
     result[index]={...comparison,sourceUrl:remote.url,sourceSha256:remote.sha256};
    }catch(error){
     result[index]={name,ok:false,sourceUnavailable:!!error?.reasons,
@@ -214,6 +226,40 @@ export async function auditOfficialOsSnapshot({
    }
   }
  }
+ // In a complete 17-file audit, compare all 12 declared meta counts
+ // with the ACTUAL source payloads. Matching local files alone cannot
+ // identify a self-inconsistent upstream export. Subsets preserve isolated
+ // read-only semantics and do not claim a complete count check.
+ let sourceCountConsistency=null;
+ if(checkSnapshot&&names.length===OFFICIAL_GAMEDATA_SETS.length){
+  const declared=initialMeta?.data?.counts;
+  const mismatches=[],unverified=[];
+  for(const name of OFFICIAL_COUNTED_GAMEDATA_SETS){
+   const index=names.indexOf(name);
+   const observed=sourceCounts[index];
+   const expected=asObject(declared)?declared[name]:undefined;
+   if(!Number.isSafeInteger(expected)||expected<0){
+    mismatches.push({name,reason:'missing-or-invalid-source-meta-count'});
+   }else if(!Number.isSafeInteger(observed)||observed<0){
+    unverified.push(name);
+   }else if(expected!==observed){
+    mismatches.push({name,declared:expected,observed});
+   }
+  }
+  // An unavailable preflight must not be reported as a confirmed source
+  // mismatch, even though its declared counts could not be inspected.
+  const unavailableMeta=!initialMeta;
+  sourceCountConsistency={
+   status:unavailableMeta?'unverified':mismatches.length?'mismatch':
+    unverified.length?'unverified':'matched',
+   checked:OFFICIAL_COUNTED_GAMEDATA_SETS.length-mismatches.length-
+    unverified.length,
+   declaredSets:OFFICIAL_COUNTED_GAMEDATA_SETS.length,
+   ...(mismatches.length&&!unavailableMeta?{mismatches}:{}),
+   ...(unverified.length?{unverified}:{}),
+   ...(unavailableMeta?{reason:'source-meta-preflight-unavailable'}:{})
+  };
+ }
  const signals={
   diagnosticOnly:result.filter(r=>r.diagnosticOnly===true).length,
   sourceValueOrSchemaDrift:result.filter(r=>r.ok===false&&
@@ -224,6 +270,10 @@ export async function auditOfficialOsSnapshot({
   signals.sourceChangedDuringAudit=1;
  if(snapshotConsistency?.status==='unverified')
   signals.sourceConsistencyUnverified=1;
+ if(sourceCountConsistency?.status==='mismatch')
+  signals.sourceCountMismatch=sourceCountConsistency.mismatches.length;
+ if(sourceCountConsistency?.status==='unverified')
+  signals.sourceCountUnverified=1;
  return {source:'https://pandorasaga-os.com/gamedata/*.json (read-only GET)',
   certainty:'OS files are authoritative for exported values, NOT automatically for hidden combat algorithms',
   checkedAt:new Date().toISOString(),
@@ -235,6 +285,7 @@ export async function auditOfficialOsSnapshot({
   // or source reachability problems without silencing either category.
   signals,
   ...(snapshotConsistency?{snapshotConsistency}:{}),
+  ...(sourceCountConsistency?{sourceCountConsistency}:{}),
   datasets:result};
 }
 
@@ -260,6 +311,11 @@ export function officialSourceSummaryMarkdown(report){
    'Source snapshot double-read: '+report.snapshotConsistency.status+
     ' (a changed or unverified source revision makes individual matches provisional).'
   ]:[]),
+  ...(report.sourceCountConsistency?[
+   'Source declared record counts: '+report.sourceCountConsistency.status+
+    ' ('+report.sourceCountConsistency.checked+'/'+
+    report.sourceCountConsistency.declaredSets+' verified; mismatches and unavailable records block a coherent-source claim).'
+  ]:[]),
   'NOTICE-ONLY means the diagnostic warnings list changed, not a confirmed gameplay formula change.',
   'Confirmed source fields are authoritative; this does not prove hidden server hit/rounding mechanics.'
  ].join('\n')+'\n';
@@ -280,9 +336,14 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   appendFileSync(process.env.GITHUB_STEP_SUMMARY,officialSourceSummaryMarkdown(report));
  const revisionUnverified=report.snapshotConsistency&&
   report.snapshotConsistency.status!=='stable';
- if(report.summary.matched!==report.summary.requested||revisionUnverified){
+ const countUnverified=report.sourceCountConsistency&&
+  report.sourceCountConsistency.status!=='matched';
+ if(report.summary.matched!==report.summary.requested||
+    revisionUnverified||countUnverified){
   const diagnostics=report.signals?.diagnosticOnly||0;
-  if(revisionUnverified)
+  if(countUnverified)
+   console.log('::warning::Source metadata record counts do not match exported datasets or could not be verified. Treat individual file matches as provisional. No D1 writes.');
+  else if(revisionUnverified)
    console.log('::warning::Source meta changed or became unavailable during the multi-file audit. Individual matches do not prove one coherent source revision; repeat the read-only audit. No D1 writes.');
   else if(diagnostics>0&&report.signals?.sourceValueOrSchemaDrift===0&&
      report.signals?.unavailable===0)
