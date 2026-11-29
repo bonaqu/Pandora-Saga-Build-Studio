@@ -13,7 +13,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  actions: read
+  actions: write
+  pages: write
 
 concurrency:
   group: catalog-fallback-${{ github.event.workflow_run.head_branch }}
@@ -27,7 +28,7 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'catalog/snapshot-ps-')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       # workflow_run always checks out the trusted DEFAULT BRANCH, never the PR
       - name: Checkout trusted merge verifier
@@ -39,7 +40,7 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Check both CI suites and conditionally merge all 17 JSON files
+      - name: Check both CI suites, merge approved JSON and verify publication triggers
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/catalog-fallback-auto-merge.mjs
