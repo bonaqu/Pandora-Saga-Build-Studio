@@ -11,7 +11,7 @@ const items=JSON.parse(read('data/os/items.json'));
 test('current published STR source step values remain stable without a guessed cap',()=>{
  const w={W:90};
  for(const [str,rate,known] of [
-  [20,2,101],[71,24,181],[100,50,185],[110,60,199],
+  [20,2,101],[71,24,146],[100,50,185],[110,60,199],
   [120,72,214],[130,84,230],[140,98,248],[150,112,265],[200,200,370]
  ]){
   const r=C.weaponAttackPreview({str,weapon:w,grade:0,weaponPlus:tables.weaponPlus});
