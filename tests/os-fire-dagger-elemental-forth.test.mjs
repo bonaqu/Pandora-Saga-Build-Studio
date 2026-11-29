@@ -102,3 +102,23 @@ test('book labels selected fire effect as a conditional source preview, never a 
  assert.match(source,/const alreadyShown=/);
  assert.match(source,/never sum them/);
 });
+
+
+test('source-only fire Forth preview rejects unsafe finite rates but keeps valid fractional values',()=>{
+ const valid=gem(7),before=JSON.stringify(itemForth);
+ const huge=structuredClone(itemForth);
+ huge['1862']['7'][0].a=1e308;
+ assert.deepEqual(C.elementalRefinementPreview({records:records(7),
+  itemForth:huge,gemSelections:valid}).entries,[]);
+ const beyond=structuredClone(itemForth);
+ beyond['1862']['7'][0].a=Number.MAX_SAFE_INTEGER+1;
+ assert.deepEqual(C.elementalRefinementPreview({records:records(7),
+  itemForth:beyond,gemSelections:valid}).entries,[]);
+ const fractional=structuredClone(itemForth);
+ fractional['1862']['7'][0].a=2.5;
+ const modeled=C.elementalRefinementPreview({records:records(7),
+  itemForth:fractional,gemSelections:valid});
+ assert.equal(modeled.entries[0].rate,2.5);
+ assert.equal(modeled.entries[0].verified,false);
+ assert.equal(JSON.stringify(itemForth),before);
+});

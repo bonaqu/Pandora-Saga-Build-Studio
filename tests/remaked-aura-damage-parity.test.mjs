@@ -58,3 +58,42 @@ test('book shows final elemental aura while keeping gem base and magic distinct'
  assert.match(source,/Урон ауры/);
  assert.match(source,/magicGem/);
 });
+
+
+test('aura rejects an inexact source percent numerator even if the final known number fits',()=>{
+ const huge=2**52;
+ const records=[['item:90360001',{id:90360001,effects:[
+  {func:'EP_AURADAMAGE_CONST',a:2},
+  {func:'EP_AURADAMAGE_SCALE',a:-2}
+ ]},0]];
+ const before=JSON.stringify(records);
+ const result=calc.auraDamagePreview({gemstones:{auras:{fire:huge,ice:11}},
+  records});
+ assert.equal(result.elements.fire,undefined,
+  'unsafe multiplication cannot be hidden by division and negative percent');
+ assert.equal(result.elements.ice.known,13,'valid neighbor remains visible');
+ assert.equal(result.rate,-2);
+ assert.equal(JSON.stringify(records),before);
+});
+
+test('aura rejects an unsafe intermediate sum even when a later negative rate cancels it',()=>{
+ const records=[['item:90360002',{id:90360002,effects:[
+  {func:'EP_AURADAMAGE_CONST',a:1},
+  {func:'EP_AURADAMAGE_SCALE',a:-1}
+ ]},0]];
+ const result=calc.auraDamagePreview({gemstones:{auras:{
+  fire:Number.MAX_SAFE_INTEGER,ice:11}},records});
+ assert.equal(result.elements.fire,undefined);
+ assert.equal(result.elements.ice.known,12);
+});
+
+test('aura accepts safe percentage multiplication and retains normal positive rounding',()=>{
+ const records=[['item:90360003',{id:90360003,effects:[
+  {func:'EP_AURADAMAGE_CONST',a:2},
+  {func:'EP_AURADAMAGE_SCALE',a:20}
+ ]},0]];
+ const result=calc.auraDamagePreview({gemstones:{auras:{fire:10,ice:11}},
+  records});
+ assert.equal(result.elements.fire.known,14);
+ assert.equal(result.elements.ice.known,16);
+});
