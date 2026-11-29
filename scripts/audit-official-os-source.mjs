@@ -162,13 +162,26 @@ export async function auditOfficialOsSnapshot({
   !Number.isSafeInteger(concurrency)||concurrency<1||concurrency>4||
   typeof readLocal!=='function'||typeof fetchSource!=='function')
   throw Error('Invalid official game-data audit settings');
+ // A source deployment can happen during a 17-file fetch. Read the
+ // fingerprint-bearing metadata before and after the batch. Without this
+ // guard, 17 individually valid responses need not form ONE source revision.
+ // Subset audits without meta keep their existing isolated semantics.
+ const checkSnapshot=names.length>1&&names.includes('meta');
+ let initialMeta=null;
+ if(checkSnapshot){
+  try{initialMeta=await fetchSource('meta');}
+  catch{ /* The missing preflight will explicitly fail consistency below. */ }
+ }
  const result=Array(names.length);
  let next=0;
  await Promise.all(Array.from({length:Math.min(concurrency,names.length)},async()=>{
   while(next<names.length){
    const index=next++,name=names[index];
    try{
-    const [remote,local]=await Promise.all([fetchSource(name),readLocal(name)]);
+    const [remote,local]=await Promise.all([
+     name==='meta'&&initialMeta?initialMeta:fetchSource(name),
+     readLocal(name)
+    ]);
     const comparison=reconcileOfficialGamedata(name,remote.data,local);
     result[index]={...comparison,sourceUrl:remote.url,sourceSha256:remote.sha256};
    }catch(error){
@@ -177,6 +190,33 @@ export async function auditOfficialOsSnapshot({
    }
   }
  }));
+ let snapshotConsistency=null;
+ if(checkSnapshot){
+  if(!initialMeta) snapshotConsistency={status:'unverified',
+   reason:'source-meta-preflight-unavailable'};
+  else{
+   try{
+    const finalMeta=await fetchSource('meta');
+    snapshotConsistency={
+     status:isDeepStrictEqual(initialMeta.data,finalMeta.data)?'stable':'changed',
+     criterion:'source meta double-read, including file fingerprints'
+    };
+   }catch{
+    snapshotConsistency={status:'unverified',
+     reason:'source-meta-postflight-unavailable'};
+   }
+  }
+ }
+ const signals={
+  diagnosticOnly:result.filter(r=>r.diagnosticOnly===true).length,
+  sourceValueOrSchemaDrift:result.filter(r=>r.ok===false&&
+   !r.sourceUnavailable&&!r.diagnosticOnly).length,
+  unavailable:result.filter(r=>r.sourceUnavailable===true).length
+ };
+ if(snapshotConsistency?.status==='changed')
+  signals.sourceChangedDuringAudit=1;
+ if(snapshotConsistency?.status==='unverified')
+  signals.sourceConsistencyUnverified=1;
  return {source:'https://pandorasaga-os.com/gamedata/*.json (read-only GET)',
   certainty:'OS files are authoritative for exported values, NOT automatically for hidden combat algorithms',
   checkedAt:new Date().toISOString(),
@@ -186,12 +226,8 @@ export async function auditOfficialOsSnapshot({
   // Keep the historical strict MATCH/DRIFT summary for existing consumers.
   // These signals separate owner-reviewable diagnostics from unknown gameplay
   // or source reachability problems without silencing either category.
-  signals:{
-   diagnosticOnly:result.filter(r=>r.diagnosticOnly===true).length,
-   sourceValueOrSchemaDrift:result.filter(r=>r.ok===false&&
-    !r.sourceUnavailable&&!r.diagnosticOnly).length,
-   unavailable:result.filter(r=>r.sourceUnavailable===true).length
-  },
+  signals,
+  ...(snapshotConsistency?{snapshotConsistency}:{}),
   datasets:result};
 }
 
@@ -213,6 +249,10 @@ export function officialSourceSummaryMarkdown(report){
   '|---|---|---:|---:|---:|---:|',table,
   'Summary: '+JSON.stringify(report.summary),
   'Diagnostic classification: '+JSON.stringify(report.signals||{}),
+  ...(report.snapshotConsistency?[
+   'Source snapshot double-read: '+report.snapshotConsistency.status+
+    ' (a changed or unverified source revision makes individual matches provisional).'
+  ]:[]),
   'NOTICE-ONLY means the diagnostic warnings list changed, not a confirmed gameplay formula change.',
   'Confirmed source fields are authoritative; this does not prove hidden server hit/rounding mechanics.'
  ].join('\n')+'\n';
@@ -231,9 +271,13 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  },null,2));
  if(process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY,officialSourceSummaryMarkdown(report));
- if(report.summary.matched!==report.summary.requested){
+ const revisionUnverified=report.snapshotConsistency&&
+  report.snapshotConsistency.status!=='stable';
+ if(report.summary.matched!==report.summary.requested||revisionUnverified){
   const diagnostics=report.signals?.diagnosticOnly||0;
-  if(diagnostics>0&&report.signals?.sourceValueOrSchemaDrift===0&&
+  if(revisionUnverified)
+   console.log('::warning::Source meta changed or became unavailable during the multi-file audit. Individual matches do not prove one coherent source revision; repeat the read-only audit. No D1 writes.');
+  else if(diagnostics>0&&report.signals?.sourceValueOrSchemaDrift===0&&
      report.signals?.unavailable===0)
    console.log('::notice::Only catalog diagnostic warnings changed ('+
     diagnostics+' metadata dataset); no exported gameplay dataset drift found. Owner review remains required. No D1 writes.');
