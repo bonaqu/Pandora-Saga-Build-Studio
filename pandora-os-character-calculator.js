@@ -43,6 +43,9 @@ function classBaseComponents(classPart,level,attribute,key){
   return null;
  const cents=Math.round(classPart.base*100)+level*Math.round(classPart.lv*100)+
   attribute*Math.round(classPart[key]*100);
+ // Never turn a corrupted finite coefficient or unrealistic character value
+ // into Infinity, imprecise integer-cents, or a displayed "confirmed" number.
+ if(!Number.isSafeInteger(cents))return null;
  return {constant:classPart.base,levelRate:classPart.lv,attributeRate:classPart[key],
   level,attribute,rawCents:cents,base:Math.floor(cents/100)};
 }
@@ -694,13 +697,16 @@ function regenerationPreview({stats={},guild={}}={}){
 // physical refinement. Legacy included refinement in the STR multiplier,
 // overestimating ATK. Unsupported secondary effects remain unverified.
 function weaponAttackPreview({str,weapon=null,grade=0,weaponPlus=null,honorTitle=0}={}){
- if(!Number.isFinite(str)||str<0||!Number.isInteger(grade)||grade<0||grade>10||
+ // The source STR and weapon attack fields are integral. Reject malformed
+ // fractional/unsafe figures rather than silently flooring fake character
+ // points, overflowing a multiplier or emitting non-finite HTML values.
+ if(!Number.isSafeInteger(str)||str<0||!Number.isInteger(grade)||grade<0||grade>10||
   !Number.isInteger(honorTitle)||honorTitle<0||honorTitle>=honorTitles.length)return null;
  const physical=Math.floor(str/2);
  if(!weapon)return {known:physical+1,unarmed:true,physical,
   weaponDamage:0,refinement:0,strengthRate:0,honor:0,verified:false};
  const damage=weapon.W;
- if(!Number.isFinite(damage)||damage<0)return null;
+ if(!Number.isSafeInteger(damage)||damage<0)return null;
  let refinement=0;
  if(grade){
   const tier=weaponPlus?.[grade]||weaponPlus?.[String(grade)];
@@ -713,6 +719,8 @@ function weaponAttackPreview({str,weapon=null,grade=0,weaponPlus=null,honorTitle
  const scaledWeapon=Math.floor(damage*(100+strengthPercent)/100);
  const raw=physical+scaledWeapon+refinement;
  const honor=honorTitle===3?Math.floor(raw*.02):0;
+ if(![strengthPercent,refinement,scaledWeapon,raw,honor,raw+honor]
+   .every(Number.isSafeInteger))return null;
  return {known:raw+honor,raw,unarmed:false,physical,
   weaponDamage:damage,scaledWeapon,refinement,strengthRate,honor,verified:false};
 }

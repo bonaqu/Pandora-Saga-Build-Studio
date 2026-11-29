@@ -70,6 +70,25 @@ export function reconcileOfficialGamedata(name,official,local,{maxDifferences=30
    }
   }
  }
+ // Display the operational difference without mistaking diagnostics for
+ // an attack/defense/skill coefficient. Repeated notices remain distinct.
+ let diagnosticWarnings=null;
+ if(name==='meta'&&Array.isArray(official.warnings)&&
+    Array.isArray(local.warnings)&&
+    [...official.warnings,...local.warnings].every(x=>typeof x==='string')){
+  const counts=values=>{
+   const map=new Map();
+   for(const v of values)map.set(v,(map.get(v)||0)+1);
+   return map;
+  };
+  const expected=counts(official.warnings),cached=counts(local.warnings);
+  const added=[...expected].reduce((n,[v,c])=>n+Math.max(0,c-(cached.get(v)||0)),0);
+  const removed=[...cached].reduce((n,[v,c])=>n+Math.max(0,c-(expected.get(v)||0)),0);
+  diagnosticWarnings={sourceCount:official.warnings.length,
+   storedCount:local.warnings.length,added,removed,
+   orderOnly:added===0&&removed===0&&
+    !isDeepStrictEqual(official.warnings,local.warnings)};
+ }
  const differences=[];
  const same=(a,b,path)=>{
   if(isDeepStrictEqual(a,b))return;
@@ -93,7 +112,8 @@ export function reconcileOfficialGamedata(name,official,local,{maxDifferences=30
  same(source,snapshot,'');
  return {name,ok:differences.length===0,
   officialRecords:count(official),localRecords:count(local),
-  localExtras,differences,confidence:'exact-original-fields-only',
+  localExtras,...(diagnosticWarnings?{diagnosticWarnings}:{}),
+  differences,confidence:'exact-original-fields-only',
   note:'Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed'};
 }
 

@@ -711,12 +711,58 @@ function describe(change,ctx={}){
   const changed=[...sha].filter(k=>old.sha?.[k]!==next.sha?.[k]);
   if(changed.length)add('Проверочные сведения файлов',changed.length+' изменились',
    changed.length+' файлов требуют проверки','File checksums');
-  for(const key of new Set([...Object.keys(old),...Object.keys(next)])){
-   if(key!=='sha'&&!same(old[key],next[key]))walk(old[key],next[key],key);
+  // Warning rows describe source diagnostics, NOT changes to hero formulas.
+  // Show real added/removed messages to the owner rather than hiding them
+  // as an unknown 'warnings' field or suggesting fake combat improvements.
+  let warningsSummary='',warningsSummaryEn='';
+  if(!same(old.warnings,next.warnings)){
+   const before=old.warnings,after=next.warnings;
+   if(!Array.isArray(before)||!Array.isArray(after)||
+      ![...before,...after].every(x=>typeof x==='string'&&x.length<=2000)){
+    unknown('Некорректная структура предупреждений каталога');
+   }else{
+    const tally=list=>{
+     const map=new Map();
+     for(const value of list)map.set(value,(map.get(value)||0)+1);
+     return map;
+    };
+    const previous=tally(before),current=tally(after),added=[],removed=[];
+    for(const [text,count] of current){
+     for(let i=0;i<Math.max(0,count-(previous.get(text)||0));i++)added.push(text);
+    }
+    for(const [text,count] of previous){
+     for(let i=0;i<Math.max(0,count-(current.get(text)||0));i++)removed.push(text);
+    }
+    const reordered=!added.length&&!removed.length;
+    if(before.length!==after.length)
+     add('Количество предупреждений',before.length,after.length,'Notice count');
+    // Keep details bounded for large source patches. Never suppress the
+    // total delta: the summary includes all additions and removals.
+    for(const text of added.slice(0,5))
+     add('Добавлено предупреждение','отсутствовало',text,'Notice added');
+    for(const text of removed.slice(0,5))
+     add('Удалено предупреждение',text,'удалено','Notice removed');
+    if(added.length>5||removed.length>5)
+     add('Дополнительные изменения предупреждений',
+      (removed.length>5?removed.length-5:0)+' удалений',
+      (added.length>5?added.length-5:0)+' добавлений',
+      'Other notice changes');
+    if(reordered)
+     add('Порядок предупреждений','прежний','изменён','Notice ordering');
+    warningsSummary='Предупреждения каталога: +'+added.length+
+     ' / −'+removed.length+(reordered?' (изменён порядок).':'.');
+    warningsSummaryEn='Catalog notices: +'+added.length+
+     ' / -'+removed.length+(reordered?' (order changed).':'.');
+   }
   }
-  summary=changed.length?'Изменились контрольные сведения: '+changed.length+' '+
+  for(const key of new Set([...Object.keys(old),...Object.keys(next)])){
+   if(key!=='sha'&&key!=='warnings'&&!same(old[key],next[key]))
+    walk(old[key],next[key],key);
+  }
+  summary=(changed.length?'Изменились контрольные сведения: '+changed.length+' '+
    plural(changed.length,'файл','файла','файлов')+'. Это не изменение характеристик.':
-   'Изменились служебные параметры каталога, не являющиеся игровыми характеристиками.';
+   'Изменились служебные параметры каталога, не являющиеся игровыми характеристиками.')+
+   (warningsSummary?' '+warningsSummary:'');
   caution='Служебный раздел: не рекомендуется принимать отдельно от проверенных игровых изменений.';
   uncertain=true;
   technical.push(...changed.map(x=>'Файл '+x+' — изменена контрольная сумма'));
@@ -911,9 +957,12 @@ function describe(change,ctx={}){
   const old=change.before||{},next=change.after||{};
   const keys=new Set([...Object.keys(old.sha||{}),...Object.keys(next.sha||{})]);
   const count=[...keys].filter(key=>old.sha?.[key]!==next.sha?.[key]).length;
-  summaryEn=count?'Catalog checksums changed: '+count+' file'+(count===1?'':'s')+
+  summaryEn=(count?'Catalog checksums changed: '+count+' file'+(count===1?'':'s')+
    '. This does not change character attributes.':
-   'Catalog service metadata changed, not character attributes.';
+   'Catalog service metadata changed, not character attributes.')+
+   ((Array.isArray(old.warnings)&&Array.isArray(next.warnings)&&
+     !same(old.warnings,next.warnings))?
+    ' Catalog notices changed; inspect the before/after details.':'');
  }else if(kind==='drops')
   summaryEn='The monster loot table changed. A listed drop chance does not guarantee a reward.';
  else if(kind==='instances')
