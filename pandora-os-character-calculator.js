@@ -367,16 +367,22 @@ const potionSources=Object.freeze([
 const potionFixed=Object.freeze([20,60,120,180,450,145,20,25,200,150]);
 const potionPercent=Object.freeze([5,15,30,18]);
 function potionPreview({enabled=false,potionRate=null,maxHp=null}={}){
- const valid=Number.isFinite(potionRate)&&potionRate>=0&&
-  Number.isFinite(maxHp)&&maxHp>=0;
+ const valid=boundedMetric(potionRate)&&potionRate>=0&&
+  Number.isSafeInteger(maxHp)&&maxHp>=0;
  return potionSources.map((item,i)=>{
   const percent=i>=potionFixed.length;
   const original=percent?potionPercent[i-potionFixed.length]:potionFixed[i];
   let value;
   if(!enabled)value=percent?original+'%':String(original);
   else if(!valid)value=null;
-  else if(percent)value=String(Math.floor(maxHp*Math.ceil(original*potionRate)/10000));
-  else value=String(Math.floor(original*potionRate/100));
+  else{
+   // Preserve the Remaked ceil-then-floor order; never show an
+   // Infinity or imprecise integer as a verified potion amount.
+   const amount=percent?
+    Math.floor(maxHp*Math.ceil(original*potionRate)/10000):
+    Math.floor(original*potionRate/100);
+   value=Number.isSafeInteger(amount)?String(amount):null;
+  }
   return {id:item?.[0]??null,ru:item?.[1]||null,en:item?.[2]||null,
    current:Boolean(item),percent,base:original,value,enabled:enabled===true};
  });
@@ -425,16 +431,20 @@ function racialCombatSourcePreview({racialPassiveId=null,skillCatalog=null}={}){
 function potionRecovery({vit,records=[],honorTitle=0,runeJoEun=false,
  racialPassiveId=null,jobKey=null,level=null,meleeMastery=null,itemForth=null,
  skillCatalog=null}={}){
- if(!Number.isFinite(vit)||vit<0||!Number.isInteger(honorTitle)||
+ if(!Number.isSafeInteger(vit)||vit<0||!Number.isInteger(honorTitle)||
   honorTitle<0||honorTitle>=honorTitles.length)return null;
- const base=100+Math.floor(vit*vit*2/1000),honor=honorTitle===11?5:0;
+ const squared=vit*vit*2;
+ if(!Number.isSafeInteger(squared))return null;
+ const base=100+Math.floor(squared/1000),honor=honorTitle===11?5:0;
  let equipment=0;
  for(const [source,record,grade] of equippedTuples(records)){
   for(const effect of sourceEffects(source,record,grade,itemForth)){
    if(effect.func!=='EP_MASTERY_POTION')continue;
    if(Number.isFinite(effect.min)&&grade<effect.min)continue;
    if(Number.isFinite(effect.max)&&grade>effect.max)continue;
-   if(Number.isFinite(effect.a))equipment+=effect.a;
+   if(!Number.isSafeInteger(effect.a))continue;
+   const next=equipment+effect.a;
+   if(Number.isSafeInteger(next))equipment=next;
   }
  }
  const rune=runeJoEun===true?5:0;
@@ -442,10 +452,12 @@ function potionRecovery({vit,records=[],honorTitle=0,runeJoEun=false,
  const racial=racialPassiveId===900010003?(
   sourceAvailable?(racialCombatSourcePreview({racialPassiveId,skillCatalog})?.amount??0):15
  ):0;
- if(meleeMastery!==null&&(!Number.isInteger(meleeMastery)||meleeMastery<0))return null;
+ if(meleeMastery!==null&&(!Number.isSafeInteger(meleeMastery)||meleeMastery<0))return null;
  const mastery=warriorLineage.has(jobKey)&&Number.isInteger(level)&&level>=12
   ?Math.floor((meleeMastery??0)/10)*10:0;
- return {percent:base+honor+equipment+rune+racial+mastery,
+ const percent=base+honor+equipment+rune+racial+mastery;
+ if(![base,mastery,percent].every(Number.isSafeInteger))return null;
+ return {percent,
   base,honor,equipment,rune,racial,mastery,
   source:'Remaked Legacy Calc(POT); verified OS racial ID 900010003',
   excluded:['non-legacy/current-server conditional recovery modifiers']};
@@ -676,15 +688,16 @@ function resistancePreview({stats={},bonuses={},honorTitle=0,racialPassiveId=nul
 // amount and healing-skill efficiency are independent from speed indices.
 function recoveryAmountPreview({maxHp,maxMp,stats={}}={}){
  if(!stats||typeof stats!=='object'||Array.isArray(stats)||
-  !Number.isFinite(maxHp)||maxHp<0||!Number.isFinite(maxMp)||maxMp<0||
-  !Number.isFinite(stats.vit)||stats.vit<0||
-  !Number.isFinite(stats.spi)||stats.spi<0)return null;
- return {hp:{maxContribution:Math.floor(maxHp/35),
-   attributeContribution:Math.floor(stats.vit/3),
-   known:Math.floor(maxHp/35)+Math.floor(stats.vit/3)},
-  mp:{maxContribution:Math.floor(maxMp/25),
-   attributeContribution:Math.floor(stats.spi/3),
-   known:Math.floor(maxMp/25)+Math.floor(stats.spi/3)},
+  ![maxHp,maxMp,stats.vit,stats.spi].every(n=>Number.isSafeInteger(n)&&n>=0))
+  return null;
+ const hpMax=Math.floor(maxHp/35),hpVit=Math.floor(stats.vit/3);
+ const mpMax=Math.floor(maxMp/25),mpSpi=Math.floor(stats.spi/3);
+ const hp=hpMax+hpVit,mp=mpMax+mpSpi;
+ if(!Number.isSafeInteger(hp)||!Number.isSafeInteger(mp))return null;
+ return {hp:{maxContribution:hpMax,
+   attributeContribution:hpVit,known:hp},
+  mp:{maxContribution:mpMax,
+   attributeContribution:mpSpi,known:mp},
   source:"Remaked Legacy LPRec/MPRec standing values",verified:false,
   excluded:['conditional recovery effects','sitting recovery']};
 }
@@ -696,10 +709,14 @@ function healingSkillPreview({honorTitle=0,records=[],itemForth=null}={}){
    if(effect.func!=='EP_CAST_HEAL_LIFE_SCALE')continue;
    if(Number.isFinite(effect.min)&&grade<effect.min)continue;
    if(Number.isFinite(effect.max)&&grade>effect.max)continue;
-   if(Number.isFinite(effect.a))equipment+=effect.a;
+   if(!Number.isSafeInteger(effect.a))continue;
+   const next=equipment+effect.a;
+   if(Number.isSafeInteger(next))equipment=next;
   }
  const honor=honorTitle===2?10:0;
- return {base:100,honor,equipment,percent:100+honor+equipment,verified:false,
+ const percent=100+honor+equipment;
+ if(!Number.isSafeInteger(percent))return null;
+ return {base:100,honor,equipment,percent,verified:false,
   excluded:['active healing skills','special healing conversions']};
 }
 function regenerationPreview({stats={},guild={}}={}){
@@ -3739,22 +3756,23 @@ function consumableSkillPreview({items=null,skills=null}={}){
 function consumableRecoveryPreview({items=null,maxHp=null,maxMp=null,potionRate=null,
  applyHpPotionBonus=false}={}){
  if(!items||typeof items!=='object'||Array.isArray(items)||
-  !Number.isFinite(maxHp)||maxHp<0||
-  !Number.isFinite(maxMp)||maxMp<0||
-  (applyHpPotionBonus&&(!Number.isFinite(potionRate)||potionRate<0)))return null;
+  !Number.isSafeInteger(maxHp)||maxHp<0||
+  !Number.isSafeInteger(maxMp)||maxMp<0||
+  (applyHpPotionBonus&&(!boundedMetric(potionRate)||potionRate<0)))return null;
  const rows=[],healthRows=[],allRows=[];
  for(const [key,item] of Object.entries(items)){
   const id=Number(key);
   if(!Number.isSafeInteger(id)||id<0||String(id)!==key||
+   !item||typeof item!=='object'||Array.isArray(item)||
    (Object.hasOwn(item,'id')&&(!Number.isSafeInteger(item.id)||item.id!==id))||
-   item?.kind!=='POTION'||!Array.isArray(item.effects))continue;
+   item.kind!=='POTION'||!Array.isArray(item.effects))continue;
   const effects=[];
   let hp=0,mp=0;
   for(const effect of item.effects){
    const {func,a}=effect||{};
    if(!['EP_HEAL_LIFE','EP_HEAL_LIFE_RATE',
      'EP_HEAL_MANA','EP_HEAL_MANA_RATE'].includes(func)||
-     effect.dir!=='TARGET'||!Number.isFinite(a)||a<0)continue;
+     effect.dir!=='TARGET'||!Number.isSafeInteger(a)||a<0)continue;
    const isHp=func.startsWith('EP_HEAL_LIFE'),rate=func.endsWith('_RATE');
    const maximum=isHp?maxHp:maxMp;
    // Percent sources use the current maximum mana / health, not current mana.
@@ -3763,9 +3781,14 @@ function consumableRecoveryPreview({items=null,maxHp=null,maxMp=null,potionRate=
    const adjusted=hpBoost?(rate?
     Math.floor(maximum*Math.ceil(a*potionRate)/10000):
     Math.floor(a*potionRate/100)):basic;
+   // A valid source magnitude can still overflow when multiplied by
+   // maximum HP/MP or when multiple independent effects are accumulated.
+   const sum=(isHp?hp:mp)+adjusted;
+   if(!Number.isSafeInteger(basic)||!Number.isSafeInteger(adjusted)||
+    !Number.isSafeInteger(sum))continue;
    effects.push({func,amount:a,rate,basic,adjusted,kind:isHp?'hp':'mp'});
-   if(isHp)hp+=adjusted;
-   else mp+=adjusted;
+   if(isHp)hp=sum;
+   else mp=sum;
   }
   if(!effects.length)continue;
   const entry={id,name:item.name||'Предмет',hp,mp,
