@@ -364,3 +364,41 @@ test('English review membership and typed sentinels keep actual source data unch
  assert.equal(monster.rows[0].after,'30');
  assert.equal(monster.rows[0].afterEn,null);
 });
+
+test('owner can review changed source notices by added/removed text, not a hidden warnings key',()=>{
+ const original={counts:{skills:571},warnings:[
+  'Unobtainable item 10','Old map not served','Repeated','Repeated']};
+ const next={counts:{skills:571},warnings:[
+  'Repeated','New map loaded','Repeated','New item source']};
+ const result=describe(change('meta','@dataset',original,next),context);
+ assert.equal(result.service,true);
+ assert.equal(result.uncertain,true,'technical source notes are never bulk auto-approved');
+ assert.match(result.summary,/Предупреждения каталога: \+2 \/ −2/);
+ assert.match(result.summaryEn,/Catalog notices changed/);
+ assert.ok(result.rows.some(x=>x.label==='Добавлено предупреждение'&&
+  x.after.includes('New map loaded')));
+ assert.ok(result.rows.some(x=>x.label==='Удалено предупреждение'&&
+  x.before.includes('Old map not served')));
+ assert.ok(result.rows.some(x=>x.label==='Удалено предупреждение'&&
+  x.before.includes('Unobtainable item')));
+ assert.ok(!result.technical.includes('warnings'),'source diagnostics must be readable');
+});
+test('warning order-only differences remain reviewable and do not invent combat stat changes',()=>{
+ const old={warnings:['first notice','second notice']};
+ const next={warnings:['second notice','first notice']};
+ const out=describe(change('meta','@dataset',old,next),context);
+ assert.match(out.summary,/изменён порядок/);
+ assert.ok(out.rows.some(x=>x.label==='Порядок предупреждений'));
+ assert.equal(out.uncertain,true);
+ assert.doesNotMatch(out.summary,/урон|сила атаки|точность/i);
+});
+test('unrecognized diagnostics are fail-closed and large warning diffs stay bounded',()=>{
+ const invalid=describe(change('meta','@dataset',
+  {warnings:['okay']},{warnings:['okay',{message:'unexpected'}]}),context);
+ assert.equal(invalid.uncertain,true);
+ assert.ok(invalid.technical.some(x=>x.includes('Некорректная структура предупреждений')));
+ const original={warnings:[]},many={warnings:Array.from({length:18},(_,i)=>'Changed '+i)};
+ const out=describe(change('meta','@dataset',original,many),context);
+ assert.match(out.summary,/\+18 \/ −0/);
+ assert.ok(out.rows.length<=8,'very large diagnostic batches must not flood editor');
+});

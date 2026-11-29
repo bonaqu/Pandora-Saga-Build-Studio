@@ -115,3 +115,22 @@ test('17 datasets classify an unreachable upstream separately from a confirmed d
  assert.deepEqual(failed.summary,{requested:1,matched:0,different:0,unavailable:1});
  assert.match(report.certainty,/NOT automatically/);
 });
+
+test('meta warning drift remains visible and independent from numeric/source mechanics',()=>{
+ const source={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},
+  counts:{skills:571},warnings:['unavailable item','old notification','duplicated','duplicated']};
+ const local={schemaVersion:1,counts:{skills:571},warnings:['old notification','duplicated','deprecated']};
+ const before=JSON.stringify(source),stored=JSON.stringify(local);
+ const out=reconcileOfficialGamedata('meta',source,local);
+ assert.equal(out.ok,false);
+ assert.deepEqual(out.differences.map(x=>x.path),['warnings']);
+ assert.deepEqual(out.diagnosticWarnings,{sourceCount:4,storedCount:3,
+  added:2,removed:1,orderOnly:false});
+ assert.equal(JSON.stringify(source),before);
+ assert.equal(JSON.stringify(local),stored);
+ const onlyOrder=reconcileOfficialGamedata('meta',
+  {...source,warnings:['one','two']},{...local,warnings:['two','one']});
+ assert.deepEqual(onlyOrder.diagnosticWarnings,{sourceCount:2,
+  storedCount:2,added:0,removed:0,orderOnly:true});
+ assert.equal(onlyOrder.ok,false,'reordering source diagnostics is still drift');
+});
