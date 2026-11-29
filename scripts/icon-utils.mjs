@@ -14,10 +14,20 @@ export function isWebP(buffer){
  return size>=12&&size<=buffer.length-8;
 }
 
-export function originalIconUrl(kind,stem){
+// Both origins are confirmed live to serve exact original RIFF/WebP identities.
+// These are alternate *hosts*, not permission to substitute scene artwork or
+// news screenshots for a different canonical game item icon.
+export const ORIGINAL_ICON_ORIGINS=Object.freeze([
+ 'https://pandorasaga-os.com',
+ 'https://www.pandorasaga-os.com'
+]);
+export function originalIconUrls(kind,stem){
  if(!['skills','items','souls'].includes(kind))throw Error('Unknown icon category: '+kind);
  const filename=safeIconStem(stem);
- // Official OS Souls reuse the same underlying artwork directory as items.
  const directory=kind==='souls'?'items':kind;
- return 'https://pandorasaga-os.com/icons/'+directory+'/'+filename+'.webp';
+ return ORIGINAL_ICON_ORIGINS.map(host=>
+  host+'/icons/'+directory+'/'+filename+'.webp');
+}
+export function originalIconUrl(kind,stem){
+ return originalIconUrls(kind,stem)[0];
 }

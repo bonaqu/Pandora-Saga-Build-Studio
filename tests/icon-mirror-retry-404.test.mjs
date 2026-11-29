@@ -55,7 +55,10 @@ test('partial runs preserve prior HTTP 404 evidence and stop retries on new 404'
  assert.match(source,/catalogIconRows\(\{skills,items,souls\}\)/);
  assert.match(source,/known404\.has\(key\(row\)\)&&!retry404/);
  assert.match(source,/failures\.get\(id\)==='HTTP 404'\|\|known404\.has\(id\)/);
- assert.match(source,/if\(response\.status===404\)\{failures\.set\(key\(row\),'HTTP 404'\);return\}/);
+ assert.match(source,/fetchVerifiedOriginalIcon\\(row.kind,row.stem\\)/);
+ const resolver=readFileSync(new URL('scripts/fetch-verified-original-icon.mjs',root),'utf8');
+ assert.match(resolver,/response\\?\\.status===404/);
+ assert.match(resolver,/attempts.every\\(row=>row.status==='HTTP 404'\\)/);
 });
 
 test('mirror preflight reuses the canonical identities and skips known 404 originals',async()=>{

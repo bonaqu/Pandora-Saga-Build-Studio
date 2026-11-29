@@ -2,6 +2,7 @@
 // Deterministic original-art recovery queue. This inventories missing OS image
 // identities; matching a name is only a REVIEW CANDIDATE, not an icon mapping.
 import {readFile} from 'node:fs/promises';
+import {originalIconUrl,originalIconUrls} from './icon-utils.mjs';
 const read=async file=>JSON.parse(await readFile(new URL('../'+file,import.meta.url),'utf8'));
 const [manifest,items,skills]=await Promise.all([
  read('assets/os-icon-manifest.json'),read('data/os/items.json'),
@@ -55,8 +56,8 @@ const queue=missing.map(row=>{
    hasMasteryRequirements:masteryRequirements,
    invokedBySkills:invokedBy
   }:null,
-  originalUrl:'https://pandorasaga-os.com/icons/'+
-   (row.kind==='souls'?'items':row.kind)+'/'+row.stem+'.webp',
+  originalUrl:originalIconUrl(row.kind,row.stem),
+  verifiedSourceCandidates:originalIconUrls(row.kind,row.stem),
   recordIds:entries.map(item=>item.id),
   names:[...new Set(entries.map(item=>item.name).filter(Boolean))],
   status:'Original OS URL returned 404 when last mirrored',
