@@ -3,6 +3,7 @@
 // NOT executed from PR code with a privileged token.
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+import {prune} from './prune-audited-branches.mjs';
 const REPO='bonaqu/Pandora-Saga-Build-Studio',BASE='bonaqu_projects';
 const FLOW=['Studio quality checks','Chromium browser smoke'];
 const REFS=['quality.yml','browser-smoke.yml'];
@@ -75,14 +76,31 @@ async function main(){
   if(rows.length>600)throw Error('Icon PR exceeds bounded asset audit');
   return rows;
  };
- const original=await call('/git/ref/heads/'+BASE);
- if(original?.object?.sha!==baseline)
-  throw Error('Main branch changed during icon preparation; do not create stale PR');
- const pr=await call('/pulls','POST',{base:BASE,head:branch,
-  title:'assets: original icons for catalog ('+baseline.slice(0,12)+')',
-  body:'Automatic original-only WebP reconciliation after verified release. '+
-   'Exact source IDs, offline RIFF validation and full catalog icon audit. '+
-   'No D1 or gameplay changes. Node and Chromium must pass on the exact SHA.'});
+ let pr;
+ try{
+  const original=await call('/git/ref/heads/'+BASE);
+  if(original?.object?.sha!==baseline)
+   throw Error('Main branch changed during icon preparation; do not create stale PR');
+  pr=await call('/pulls','POST',{base:BASE,head:branch,
+   title:'assets: original icons for catalog ('+baseline.slice(0,12)+')',
+   body:'Automatic original-only WebP reconciliation after verified release. '+
+    'Exact source IDs, offline RIFF validation and full catalog icon audit. '+
+    'No D1 or gameplay changes. Node and Chromium must pass on the exact SHA.'});
+ }catch(error){
+  // GitHub Actions may be forbidden to create pull requests (HTTP 403),
+  // even with pull-requests:write. A failed PR creation must never strand
+  // a unique divergent branch: archive this exact trusted head first.
+  // If a concurrent call did create an open PR, prune refuses deletion.
+  const retired=await prune({token,repo:REPO,ref:'refs/heads/'+BASE,
+   reviewed:{[branch]:head},archiveDate:new Date().toISOString().slice(0,10)});
+  console.error('Original artwork PR unavailable; exact-head recovery:',JSON.stringify(retired));
+  if(retired.failed.length||retired.moved.length||retired.skipped.length||
+   retired.deleted.length+retired.gone.length!==1)
+   throw Error('Original artwork branch could not be retired safely: '+error.message);
+  throw Error('Original images archived but not published: '+error.message+
+   '. Enable repository Settings > Actions > General > Workflow permissions > '+
+   'Allow GitHub Actions to create and approve pull requests, then re-run recovery.');
+ }
  console.log('Created original image PR #'+pr.number+' '+head);
  // GITHUB_TOKEN-created pull_request events cannot start Actions themselves.
  // Explicit workflow_dispatch events are allowed and run the exact PR branch.
