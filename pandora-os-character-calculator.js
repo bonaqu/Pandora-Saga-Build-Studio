@@ -759,9 +759,17 @@ function weaponAttackPreview({str,weapon=null,grade=0,weaponPlus=null,honorTitle
   refinement=Math.floor(damage*tier.ratio/100)+tier.flat;
  }
  // Current OS BuildCalculator uses floor(floor(STR/10)^2/2)% (not a capped table).
- const decade=Math.floor(str/10),strengthPercent=Math.floor(decade*decade/2);
+ // Validate the STR-square and attack multiplier BEFORE rounding: a rounded
+ // result can look safe even when its intermediate integer was inexact.
+ const decade=Math.floor(str/10),decadeSquared=decade*decade;
+ if(!Number.isSafeInteger(decadeSquared))return null;
+ const strengthPercent=Math.floor(decadeSquared/2);
  const strengthRate=strengthPercent/100;
- const scaledWeapon=Math.floor(damage*(100+strengthPercent)/100);
+ const strengthMultiplier=100+strengthPercent;
+ const scaledProduct=damage*strengthMultiplier;
+ if(!Number.isSafeInteger(strengthMultiplier)||
+  !Number.isSafeInteger(scaledProduct))return null;
+ const scaledWeapon=Math.floor(scaledProduct/100);
  const raw=physical+scaledWeapon+refinement;
  const honor=honorTitle===3?Math.floor(raw*.02):0;
  if(![strengthPercent,refinement,scaledWeapon,raw,honor,raw+honor]
@@ -859,7 +867,11 @@ function characterSheetPhysicalAttackRange({maximum=null,weapon=null,branchMaste
  if(!Number.isSafeInteger(numerator)||!Number.isSafeInteger(denominator))return null;
  const rate=Math.floor(numerator/denominator);
  if(!Number.isSafeInteger(rate)||rate<0||rate>100)return null;
- const loss=Math.floor(maximum*rate/100),minimum=maximum-loss;
+ // The PEN spread floors only AFTER the full source multiplication.
+ // Reject unsafe products even when the divided loss looks representable.
+ const lossProduct=maximum*rate;
+ if(!Number.isSafeInteger(lossProduct))return null;
+ const loss=Math.floor(lossProduct/100),minimum=maximum-loss;
  if(!Number.isSafeInteger(loss)||!Number.isSafeInteger(minimum))return null;
  return {minimum,maximum,rate,pen,mastery,branch};
 }
