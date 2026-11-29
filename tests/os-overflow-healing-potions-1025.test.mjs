@@ -48,9 +48,10 @@ test('percent maxima, potion buffs and multi-effect sums never return unsafe int
  ]};
  const bad=C.consumableRecoveryPreview({items:{999996:item},
   maxHp:Number.MAX_SAFE_INTEGER,maxMp:300});
- assert.equal(bad.allRows[0].hp,Number.MAX_SAFE_INTEGER);
+ assert.equal(bad.allRows[0].hp,0,
+  'unsafe maximum × rate numerator must fail before percentage division');
  assert.equal(bad.allRows[0].mp,90);
- assert.equal(bad.allRows[0].effects.length,2);
+ assert.equal(bad.allRows[0].effects.length,1);
  assert.equal(C.consumableRecoveryPreview({items:{999996:item},
   maxHp:1e308,maxMp:300}),null);
  const boosted=C.consumableRecoveryPreview({items:{999996:item},
