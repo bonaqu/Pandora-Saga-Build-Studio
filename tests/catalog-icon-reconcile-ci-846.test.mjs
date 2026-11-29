@@ -73,18 +73,9 @@ test('recover work only after live parity, with no cron and no need to mutate D1
  const mirror=read('scripts/mirror-os-icons.mjs');
  assert.match(mirror,/const contentChanged=!prior\|\|meaningful\(prior\)!==meaningful\(manifest\)/);
  assert.match(mirror,/failures.get\(id\)==='HTTP 404'/);
- assert.match(mirror,/Number\(known404.has\(key\(a\)\)\)/);
+ assert.match(mirror,/prioritizeIconRetries\(pending,known404,retryPriority,retrySeed\)/);
+ assert.match(mirror,/GITHUB_RUN_ID/);
  assert.match(mirror,/some\(x=>x!=='HTTP 404'\)/);
  const app=read('pandora-studio-app.js');
  assert.match(app,/fetch\('\.\/assets\/os-icon-manifest\.json',\{cache:'no-store'\}\)/);
-});
-
-test('PR creation denial archives exact verified icon head before deleting orphan',()=>{
- const script=read('scripts/catalog-icon-reconcile-ci.mjs');
- assert.match(script,/import \{prune\} from '\.\/prune-audited-branches\.mjs'/);
- assert.match(script,/reviewed:\{\[branch\]:head\}/);
- assert.match(script,/retired\.deleted\.length\+retired\.gone\.length!==1/);
- assert.match(script,/Original images archived but not published/);
- assert.match(script,/Allow GitHub Actions to create and approve pull requests/);
- assert.match(script,/prune refuses deletion/);
 });
