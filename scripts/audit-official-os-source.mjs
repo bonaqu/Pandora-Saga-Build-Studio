@@ -113,9 +113,16 @@ export function reconcileOfficialGamedata(name,official,local,{maxDifferences=30
  // A single, known metadata warning-list difference is operational drift,
  // not evidence that the exported class/skill/item formulas changed. A
  // malformed warning list or ANY other path is never downgraded.
+ // Diagnostic-only classification must use the FULL compared object.
+ // The path inventory above is intentionally bounded; after 30 different
+ // warnings it could otherwise hide a real field change sorted later.
+ const withoutWarnings=value=>{
+  const {warnings:_ignored,...rest}=value;
+  return rest;
+ };
  const diagnosticOnly=name==='meta'&&diagnosticWarnings!==null&&
-  differences.length>0&&differences.every(({path})=>
-   path==='warnings'||/^warnings\[\d+\]$/.test(path));
+  differences.length>0&&
+  isDeepStrictEqual(withoutWarnings(source),withoutWarnings(snapshot));
  return {name,ok:differences.length===0,diagnosticOnly,
   officialRecords:count(official),localRecords:count(local),
   localExtras,...(diagnosticWarnings?{diagnosticWarnings}:{}),
