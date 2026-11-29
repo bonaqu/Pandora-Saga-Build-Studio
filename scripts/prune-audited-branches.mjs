@@ -33,12 +33,20 @@ const AUDITED = Object.freeze({
   "work/960-combat-confidence-source-readiness": "ce161ebb1c512e29f503f18e9f0cbf0e330e55a5"
 });
 export const targets = AUDITED;
+// Separate 2026-11-29 SHA-pinned catalog retirement. Do not rewrite or
+// retroactively broaden the owner's frozen 29-branch historical register.
+export const catalogRetirement20261129 = Object.freeze({
+  'catalog/snapshot-ps-4db6dd7b87c64fcc9a65187af5275e52':
+   'c781e7d0b72001fc86a19e8dde9bdda4d90d4514'
+});
 const REPO = 'bonaqu/Pandora-Saga-Build-Studio';
 const API = 'https://api.github.com/repos/' + REPO;
-const ARCHIVE_PREFIX = 'refs/tags/branch-archive/2026-11-27/';
 const urlRef = (kind, name) => API + '/git/refs/' + kind + '/' + name.split('/').map(encodeURIComponent).join('/');
 
-export async function prune({fetcher = fetch, token, repo, ref, reviewed = AUDITED}) {
+export async function prune({fetcher = fetch, token, repo, ref,
+ reviewed = AUDITED, archiveDate='2026-11-27'}) {
+  if(!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(archiveDate))
+    throw Error('Invalid branch archive date');
   if (repo !== REPO || ref !== 'refs/heads/bonaqu_projects') {
     throw Error('Cleanup must run on the protected production branch in the audited repository');
   }
@@ -70,8 +78,8 @@ export async function prune({fetcher = fetch, token, repo, ref, reviewed = AUDIT
       continue;
     }
     const branchUrl = urlRef('heads', name);
-    const tagRef = ARCHIVE_PREFIX + name;
-    const tagUrl = urlRef('tags', 'branch-archive/2026-11-27/' + name);
+    const tagRef = 'refs/tags/branch-archive/' + archiveDate + '/' + name;
+    const tagUrl = urlRef('tags', 'branch-archive/' + archiveDate + '/' + name);
     try {
       const current = await request(branchUrl);
       if (current.status === 404) { result.gone.push(name); continue; }
@@ -82,7 +90,7 @@ export async function prune({fetcher = fetch, token, repo, ref, reviewed = AUDIT
         continue;
       }
 
-      // Preserve ALL 29 unmerged/divergent branch tips as persistent Git tags.
+      // Preserve every exact-audited unique tip as a persistent Git tag.
       const existingTag = await request(tagUrl);
       if (existingTag.status === 200) {
         if ((await existingTag.json())?.object?.sha !== expected) {
@@ -128,11 +136,16 @@ export async function prune({fetcher = fetch, token, repo, ref, reviewed = AUDIT
   return result;
 }
 if (process.argv[1]?.endsWith('/prune-audited-branches.mjs')) {
-  const result = await prune({
+  const access={
     token: process.env.GITHUB_TOKEN,
     repo: process.env.GITHUB_REPOSITORY,
     ref: process.env.GITHUB_REF
-  });
-  console.log(JSON.stringify(result, null, 2));
-  if (result.failed.length || result.moved.length || result.skipped.length) process.exitCode = 1;
+  };
+  const history=await prune(access);
+  const recent=await prune({...access,reviewed:catalogRetirement20261129,
+    archiveDate:'2026-11-29'});
+  console.log(JSON.stringify({history,recent}, null, 2));
+  if([history,recent].some(result=>
+   result.failed.length||result.moved.length||result.skipped.length))
+    process.exitCode = 1;
 }
