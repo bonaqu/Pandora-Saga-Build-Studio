@@ -268,13 +268,22 @@ function gatherEffects(records=[],itemForth=null){
    // Current item, Soul and Forth effect quantities are signed integers.
    // Ignore an unsafe imported magnitude rather than overflow a stat total.
    if(!Number.isSafeInteger(value)){ignored.add(eff?.func);continue}
-   if(key)flat[key]+=value;
-   else if(eff.func==='EP_MAXLIFE_CONST')health.hp+=value;
-   else if(eff.func==='EP_MAXMANA_CONST')health.mp+=value;
-   else if(Object.hasOwn(percentByEffect,eff.func))
+   // Each input may be safe by itself while a multi-item sum loses
+   // integer precision. Drop only the offending effect, not the build.
+   const add=(bucket,name)=>{
+    const total=(bucket[name]||0)+value;
+    if(!Number.isSafeInteger(total)){ignored.add(eff.func);return false;}
+    bucket[name]=total;return true;
+   };
+   if(key){if(!add(flat,key))continue;}
+   else if(eff.func==='EP_MAXLIFE_CONST'){
+    if(!add(health,'hp'))continue;
+   }else if(eff.func==='EP_MAXMANA_CONST'){
+    if(!add(health,'mp'))continue;
+   }else if(Object.hasOwn(percentByEffect,eff.func))
     percent[percentByEffect[eff.func]].push({source,value});
    else if(Object.hasOwn(bonusByEffect,eff.func)){
-    const name=bonusByEffect[eff.func];bonuses[name]=(bonuses[name]||0)+value;
+    if(!add(bonuses,bonusByEffect[eff.func]))continue;
    }else{ignored.add(eff.func);continue}
    trace.push({source,func:eff.func,value});
   }
