@@ -165,7 +165,7 @@ test('a change in gameplay meta fields is never hidden behind warnings-only stat
  const local={schemaVersion:1,counts:{skills:572},warnings:['b']};
  const changed=reconcileOfficialGamedata('meta',upstream,local);
  assert.equal(changed.diagnosticOnly,false);
- assert.deepEqual(changed.differences.map(x=>x.path),['counts.skills','warnings']);
+ assert.deepEqual(changed.differences.map(x=>x.path),['counts.skills','warnings[0]']);
  const malformed=reconcileOfficialGamedata('meta',upstream,{...local,warnings:'invalid'});
  assert.equal(malformed.diagnosticOnly,false);
  const report=await auditOfficialOsSnapshot({
@@ -189,4 +189,17 @@ test('source-unavailable stays its own risk even if another dataset has warnings
  assert.deepEqual(report.summary,{requested:2,matched:0,different:1,unavailable:1});
  const out=officialSourceSummaryMarkdown(report);
  assert.match(out,/\| skills \| UNAVAILABLE \|/);
+});
+
+test('same-length edited notice text also stays diagnostic-only, never an unknown gameplay drift',()=>{
+ const upstream={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},
+  counts:{skills:571},warnings:['old source note','unchanged']};
+ const stored={schemaVersion:1,counts:{skills:571},warnings:['new source note','unchanged']};
+ const report=reconcileOfficialGamedata('meta',upstream,stored);
+ assert.equal(report.ok,false);
+ assert.equal(report.diagnosticOnly,true);
+ assert.deepEqual(report.differences.map(x=>x.path),['warnings[0]']);
+ assert.deepEqual(report.diagnosticWarnings,{
+  sourceCount:2,storedCount:2,added:1,removed:1,orderOnly:false
+ });
 });

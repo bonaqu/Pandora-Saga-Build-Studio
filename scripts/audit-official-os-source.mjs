@@ -114,7 +114,8 @@ export function reconcileOfficialGamedata(name,official,local,{maxDifferences=30
  // not evidence that the exported class/skill/item formulas changed. A
  // malformed warning list or ANY other path is never downgraded.
  const diagnosticOnly=name==='meta'&&diagnosticWarnings!==null&&
-  differences.length===1&&differences[0].path==='warnings';
+  differences.length>0&&differences.every(({path})=>
+   path==='warnings'||/^warnings\[\d+\]$/.test(path));
  return {name,ok:differences.length===0,diagnosticOnly,
   officialRecords:count(official),localRecords:count(local),
   localExtras,...(diagnosticWarnings?{diagnosticWarnings}:{}),
