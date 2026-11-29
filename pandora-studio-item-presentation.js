@@ -7,7 +7,7 @@ const names={'1H_SWORD':'Одноручный меч','2H_SWORD':'Двуручн
 'FOOT_SHIELD':'Щит','HORSE_SHIELD':'Щит','MANTLE':'Плащ','RING':'Кольцо','AMULET':'Амулет','BELT':'Пояс','EARRING':'Серьга',
 'BRIDLE':'Уздечка','SADDLE':'Седло','STALL':'Стойло','POTION':'Зелье','TOY':'Игровой предмет','ETC':'Материал',
 'RUNEGEM':'Самоцвет','ARROW':'Стрела','BOLT':'Болт','EGGMAKE_KIT':'Набор','MASTER_TALKEGG':'Яйцо','TALKEGG':'Яйцо',
-'RECIPE':'Рецепт','BALM':'Бальзам','SOUL':'Душа','DECO_HELMET':'Декоративный шлем','DECO_TORSO':'Декоративная одежда',
+'RECIPE':'Рецепт','BALM':'Бальзам','SOUL':'Душа','UTENSIL':'Специальный ресурс','DECO_HELMET':'Декоративный шлем','DECO_TORSO':'Декоративная одежда',
 'DECO_CUISSES':'Декоративные поножи','DECO_GLOVES':'Декоративные перчатки','DECO_BOOTS':'Декоративная обувь','DECO_MANTLE':'Декоративный плащ'};
 const namesEn={'1H_SWORD':'One-handed sword','2H_SWORD':'Two-handed sword',
 '1H_AXE':'One-handed axe','2H_AXE':'Two-handed axe',
@@ -21,7 +21,7 @@ const namesEn={'1H_SWORD':'One-handed sword','2H_SWORD':'Two-handed sword',
 'STALL':'Stable','POTION':'Potion','TOY':'Toy','ETC':'Material',
 'RUNEGEM':'Gemstone','ARROW':'Arrow','BOLT':'Bolt','EGGMAKE_KIT':'Kit',
 'MASTER_TALKEGG':'Egg','TALKEGG':'Egg','RECIPE':'Recipe','BALM':'Balm',
-'SOUL':'Soul','DECO_HELMET':'Cosmetic helmet','DECO_TORSO':'Cosmetic armor',
+'SOUL':'Soul','UTENSIL':'Utility material','DECO_HELMET':'Cosmetic helmet','DECO_TORSO':'Cosmetic armor',
 'DECO_CUISSES':'Cosmetic leg armor','DECO_GLOVES':'Cosmetic gloves',
 'DECO_BOOTS':'Cosmetic boots','DECO_MANTLE':'Cosmetic cloak'};
 const slotsEn={weapon:'Weapon',shield:'Shield',head:'Helmet',body:'Armor',

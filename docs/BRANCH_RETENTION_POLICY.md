@@ -24,6 +24,14 @@ The [cleanup workflow](../.github/workflows/prune-audited-branches.yml) runs aut
 
 **Evidence requirement:** do not call the cleanup complete until Actions logs and GitHub's real branch list confirm one remaining ref. If the workflow lacks `contents:write` permission or an archive tag fails, preserve the branch and investigate; do not advise force-push or expose credentials.
 
+## 2026-11-29 catalog snapshot branch recovery
+
+The 2026-11-29 verified catalog fallback PR #885 was merged after two successful CI suites and read-only D1 parity but its Actions-created snapshot ref was not deleted automatically. The single SHA-pinned branch `catalog/snapshot-ps-4db6dd7b87c64fcc9a65187af5275e52` at commit `c781e7d0b72001fc86a19e8dde9bdda4d90d4514` is registered separately in `catalogRetirement20261129`, not inserted into the immutable November 27 historical register.
+
+The cleanup Action archives this exact snapshot under `refs/tags/branch-archive/2026-11-29/...` before deleting the branch, after checking no open PR and verifying unchanged SHA twice. Future verified catalog fallback auto-merges must invoke the same guarded archiving immediately after successful merge: their GITHUB_TOKEN merge does not reliably trigger repository auto-delete. Any changed SHA, active PR, archive conflict, or missing permission aborts safely.
+
+If original-artwork automation cannot create a PR because the repository restricts Actions PR creation, it must not leave an unreviewed branch indefinitely. After an exact-head archive, it may retire its own unmerged branch only if no PR was created. Original artwork remains recoverable from the archive tag and can be proposed via the authorized GitHub app.
+
 ## Game-data scope
 
 The branch cleanup makes **no changes** to the game catalog, formulas, D1, existing builds, or Cloudflare. Continue #476 with verified current source vectors and explicitly labeled unverified gameplay semantics. Do not put source infrastructure details into the player-facing UI.

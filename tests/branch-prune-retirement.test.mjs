@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prune, targets} from '../scripts/prune-audited-branches.mjs';
+import {prune, targets, catalogRetirement20261129} from '../scripts/prune-audited-branches.mjs';
 
 const REPO = 'bonaqu/Pandora-Saga-Build-Studio';
 const SHA = 'a'.repeat(40);
@@ -40,6 +40,27 @@ test('retirement snapshot includes all 29 reviewed old heads, never production',
   assert.equal(Object.keys(targets).length, 29);
   assert.equal(Object.hasOwn(targets, 'bonaqu_projects'), false);
   assert.ok(Object.values(targets).every(sha => /^[0-9a-f]{40}$/.test(sha)));
+});
+
+test('current published catalog snapshot has one separately reviewed exact SHA',()=>{
+ const entries=Object.entries(catalogRetirement20261129);
+ assert.deepEqual(entries,[[
+  'catalog/snapshot-ps-4db6dd7b87c64fcc9a65187af5275e52',
+  'c781e7d0b72001fc86a19e8dde9bdda4d90d4514'
+ ]]);
+ assert.equal(Object.keys(targets).length,29,'Historical register is frozen');
+});
+
+test('recent retirement archive path is date-scoped without weakening historical defaults',async()=>{
+ const {fetcher,calls}=mock();
+ const result=await prune({...options,fetcher,archiveDate:'2026-11-29'});
+ assert.deepEqual(result.deleted,[NAME]);
+ const post=calls.find(x=>x.method==='POST');
+ assert.match(post.body,/branch-archive\/2026-11-29\/work\/audited-old-branch/);
+ const impossible=mock();
+ await assert.rejects(()=>prune({...options,fetcher:impossible.fetcher,
+  archiveDate:'../../escape'}),/archive date/);
+ assert.equal(impossible.calls.length,0);
 });
 
 test('archives exact commit before deleting and verifies deletion', async () => {
