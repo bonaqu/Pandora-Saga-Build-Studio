@@ -30,6 +30,30 @@ export function eligibleMirrorPR({pr,files,sourceSha,currentBase,checks}={}){
   x.head_sha===pr.head.sha&&x.event==='workflow_dispatch'&&
   x.status==='completed'&&x.conclusion==='success'));
 }
+// Keep the one-permanent-branch invariant after a *successful* verified icon
+// merge too. GitHub auto-delete is not reliable for GITHUB_TOKEN-created PRs.
+// This helper is deliberately exact-head and merge-confirmation gated: a
+// failed or still-open asset PR must remain available for investigation.
+export async function retireMergedIconBranch({token,branch,headSha,baseSha,
+ mergeResult,prNumber,archiveDate=new Date().toISOString().slice(0,10),
+ retirer=prune}={}){
+ if(mergeResult?.merged!==true||!Number.isSafeInteger(prNumber)||prNumber<1||
+  !/^[a-f0-9]{40}$/.test(String(baseSha||''))||
+  !/^[a-f0-9]{40}$/.test(String(headSha||''))||headSha===baseSha||
+  branch!=='catalog/original-icons-'+baseSha.slice(0,12)||!token)
+  throw Error('Refusing to retire an unverified original-icon PR branch');
+ const retired=await retirer({token,repo:REPO,ref:'refs/heads/'+BASE,
+  reviewed:{[branch]:headSha},archiveDate});
+ if(!retired||!Array.isArray(retired.deleted)||!Array.isArray(retired.gone)||
+  !Array.isArray(retired.failed)||!Array.isArray(retired.moved)||
+  !Array.isArray(retired.skipped)||
+  retired.failed.length||retired.moved.length||retired.skipped.length||
+  retired.deleted.length+retired.gone.length!==1||
+  [...retired.deleted,...retired.gone].some(name=>name!==branch))
+  throw Error('Verified original icon PR merged but its exact branch was not safely retired');
+ return retired;
+}
+
 async function main(){
  const token=process.env.GITHUB_TOKEN;
  if(process.env.GITHUB_ACTIONS!=='true'||!token)throw Error('GitHub Actions only');
@@ -131,6 +155,11 @@ async function main(){
     commit_title:'assets: auto-publish verified original icons'});
    if(merge?.merged!==true)throw Error('GitHub refused original icon merge');
    console.log('Verified original icon PR #'+pr.number+' merged at '+merge.sha);
+   // Archive the exact tested head, then retire only this now-merged branch.
+   // If GitHub already auto-deleted it, an exact 404 is also successful.
+   const retired=await retireMergedIconBranch({token,branch,headSha:head,
+    baseSha:baseline,mergeResult:merge,prNumber:pr.number});
+   console.log('Verified original icon branch retirement:',JSON.stringify(retired));
    // GITHUB_TOKEN-made merges do not always schedule a fresh Pages build.
    // Request the built-in Pages rebuild explicitly; never rewrite game data.
    try{

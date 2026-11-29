@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {permittedFiles,eligibleMirrorPR} from '../scripts/catalog-icon-reconcile-ci.mjs';
+import {permittedFiles,eligibleMirrorPR,retireMergedIconBranch} from '../scripts/catalog-icon-reconcile-ci.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const repo='bonaqu/Pandora-Saga-Build-Studio';
 const sha='1234567890abcdef1234567890abcdef12345678';
@@ -78,4 +78,56 @@ test('recover work only after live parity, with no cron and no need to mutate D1
  assert.match(mirror,/some\(x=>x!=='HTTP 404'\)/);
  const app=read('pandora-studio-app.js');
  assert.match(app,/fetch\('\.\/assets\/os-icon-manifest\.json',\{cache:'no-store'\}\)/);
+});
+
+test('successful icon PR merge archives and retires only its exact trusted head',async()=>{
+ const head='fedcba9876543210fedcba9876543210fedcba98';
+ const branch='catalog/original-icons-'+sha.slice(0,12);
+ const calls=[];
+ const retired=await retireMergedIconBranch({token:'test-token',branch,
+  headSha:head,baseSha:sha,prNumber:889,
+  mergeResult:{merged:true,sha:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'},
+  archiveDate:'2026-11-29',retirer:async args=>{
+   calls.push(args);
+   return {deleted:[branch],gone:[],archived:[{name:branch,sha:head}],
+    failed:[],moved:[],skipped:[]};
+  }});
+ assert.deepEqual(retired.deleted,[branch]);
+ assert.deepEqual(calls,[{token:'test-token',repo,
+  ref:'refs/heads/bonaqu_projects',reviewed:{[branch]:head},
+  archiveDate:'2026-11-29'}]);
+});
+test('icon branch retirement fails closed on unmerged, invalid, moved or active PR',async()=>{
+ const head='fedcba9876543210fedcba9876543210fedcba98';
+ const branch='catalog/original-icons-'+sha.slice(0,12);
+ let calls=0;
+ const retirer=async()=>{calls++;return {deleted:[],gone:[],failed:[],moved:[],skipped:[]}};
+ const valid={token:'test-token',branch,baseSha:sha,headSha:head,
+  prNumber:889,archiveDate:'2026-11-29',mergeResult:{merged:true},retirer};
+ for(const invalid of [{mergeResult:{merged:false}},{headSha:'bad'},
+  {baseSha:'bad'},{headSha:sha},{branch:'catalog/original-icons-else'},
+  {prNumber:0},{token:''}]){
+  await assert.rejects(retireMergedIconBranch({...valid,...invalid}),
+   /Refusing to retire/);
+ }
+ assert.equal(calls,0,'No GitHub branch deletion may occur before an exact verified merge');
+ for(const result of [
+  {deleted:[],gone:[],failed:[],moved:[],skipped:[{name:branch}]},
+  {deleted:[],gone:[],failed:[],moved:[{name:branch}],skipped:[]},
+  {deleted:[],gone:[],failed:[{name:branch}],moved:[],skipped:[]},
+  {deleted:[],gone:[],failed:[],moved:[],skipped:[]},
+  {deleted:['another'],gone:[],failed:[],moved:[],skipped:[]}
+ ]){
+  await assert.rejects(retireMergedIconBranch({...valid,retirer:async()=>result}),
+   /not safely retired/);
+ }
+ await retireMergedIconBranch({...valid,retirer:async()=>({
+  deleted:[],gone:[branch],failed:[],moved:[],skipped:[]})});
+});
+test('successful verified icon merge must clean branch before Pages dispatch',()=>{
+ const ci=read('scripts/catalog-icon-reconcile-ci.mjs');
+ const merge=ci.indexOf("if(merge?.merged!==true)throw Error");
+ const retire=ci.indexOf('await retireMergedIconBranch({token,branch,headSha:head');
+ const pages=ci.indexOf("await call('/pages/builds','POST',{})");
+ assert.ok(merge>=0&&retire>merge&&pages>retire);
 });
