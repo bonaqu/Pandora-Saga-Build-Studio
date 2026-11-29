@@ -192,7 +192,8 @@ test('catalog cannot merge if D1 moves after all 17 parity comparisons passed',a
  assert.match(parity.reason,/revision changed after catalog parity/);
  const gateway=async(url,options)=>{
   if(options.method==='PUT')merges++;
-  const path=url.split('github.com')[1];
+  const path=url.startsWith('https://api.github.com/')?
+   url.slice('https://api.github.com'.length):'';
   if(path.includes('/pulls?'))return {ok:true,json:async()=>[{number:52}]};
   if(path.endsWith('/pulls/52'))return {ok:true,json:async()=>a.pr};
   if(path.includes('/pulls/52/files?'))return {ok:true,json:async()=>a.files};
