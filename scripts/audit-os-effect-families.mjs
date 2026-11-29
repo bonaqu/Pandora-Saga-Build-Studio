@@ -36,7 +36,8 @@ export function auditOsEffectFamilies(skills){
    const effect=skill.funcs[i];
    if(!effect||typeof effect.ep!=='string'||
     !/^EP_[A-Z0-9_]+$/.test(effect.ep)||
-    !(effect.dir===null||(typeof effect.dir==='string'&&effect.dir))||
+    !(effect.dir===null||(typeof effect.dir==='string'&&
+     /^[A-Z][A-Z0-9_]*$/.test(effect.dir)))||
     !Array.isArray(effect.fv1)||effect.fv1.length!==4||
     !Array.isArray(effect.fv2)||effect.fv2.length!==4||
     ![...effect.fv1,...effect.fv2].every(value=>
@@ -45,7 +46,7 @@ export function auditOsEffectFamilies(skills){
    effectCount++;
    if(!families.has(effect.ep))families.set(effect.ep,{
     ep:effect.ep,certainty:'source-shape-only',effectCount:0,
-    skillCount:0,skillIds:[],directions:{},
+    skillCount:0,skillIds:[],directions:Object.create(null),
     nonzeroPositionCounts:{fv1:[0,0,0,0],fv2:[0,0,0,0]},
     negativePositionCounts:{fv1:[0,0,0,0],fv2:[0,0,0,0]},
     samples:[],executionReference:null,sourceShapeMap:new Map()
