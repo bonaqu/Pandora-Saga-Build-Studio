@@ -80,8 +80,8 @@ test('source inventory and workflow use only two exact verified OS icon hosts',(
  const mirror=readFileSync(new URL('../scripts/mirror-os-icons.mjs',import.meta.url),'utf8');
  const rep=readFileSync(new URL('../scripts/report-missing-original-artwork.mjs',import.meta.url),'utf8');
  const workflow=readFileSync(new URL('../.github/workflows/catalog-icon-reconcile.yml',import.meta.url),'utf8');
- assert.match(mirror,/fetchVerifiedOriginalIcon\\(row.kind,row.stem\\)/);
- assert.match(rep,/verifiedSourceCandidates:originalIconUrls\\(row.kind,row.stem\\)/);
- assert.match(workflow,/node scripts\\/mirror-os-icons\\.mjs --retry-404/);
+ assert.match(mirror,/fetchVerifiedOriginalIcon\(row.kind,row.stem\)/);
+ assert.match(rep,/verifiedSourceCandidates:originalIconUrls\(row.kind,row.stem\)/);
+ assert.match(workflow,/node scripts\/mirror-os-icons\.mjs --retry-404/);
  assert.doesNotMatch(workflow,/schedule:|cron:|wrangler d1/);
 });
