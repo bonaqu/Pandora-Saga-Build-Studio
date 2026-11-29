@@ -30,6 +30,11 @@ jobs:
           node-version: '22'
       - name: Wait for expected public Pages version (read-only)
         run: node scripts/wait-live-release.mjs
+      # The release number does not change for catalog-only PR merges.
+      # Verify exact JSON on the public Pages site, not merely the version
+      # marker or local checkout vs D1.
+      - name: Verify published Pages catalog JSON matches protected branch (read-only)
+        run: node scripts/verify-pages-catalog.mjs
       - name: Check Pages version, Worker health, D1 catalog and CORS (read-only)
         run: npm run connection:check:release
       - name: Verify 0.948.0 authorial defaults in live Worker against D1 SHA (read-only)

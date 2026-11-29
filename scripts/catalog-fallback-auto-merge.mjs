@@ -137,6 +137,52 @@ export async function autoMergeFromEvent({event,fetcher=fetch,token,
  return {ok:true,prNumber:pr.number,snapshot:assessed.snapshot,
   headSha:assessed.headSha,branch,mergeSha:result.sha};
 }
+// Actions-created merges may not emit a new push event. The catalog fallback
+// is not fully published until Pages is rebuilt and the independent live
+// D1/Pages verifier is dispatched. This helper NEVER edits D1.
+// Validate the exact confirmed merge before asking GitHub to publish anything.
+export async function scheduleCatalogPostMergeVerification({
+ result,token,fetcher=fetch,apiBase='https://api.github.com'
+}={}){
+ if(result?.ok!==true||!Number.isSafeInteger(result.prNumber)||
+  result.prNumber<1||!/^[a-f0-9]{40}$/.test(String(result.mergeSha||''))||
+  !/^ps-[a-z0-9-]{8,64}$/.test(String(result.snapshot||''))||
+  result.branch!=='catalog/snapshot-'+result.snapshot||
+  typeof token!=='string'||token.length<10||typeof fetcher!=='function')
+  throw Error('Refusing to schedule an unverified catalog merge');
+ const root='/repos/'+REPO;
+ const request=async (path,method='GET',body=null)=>{
+  const response=await fetcher(apiBase+root+path,{
+   method,redirect:'error',
+   headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json',
+    'X-GitHub-Api-Version':'2022-11-28',
+    ...(body?{'Content-Type':'application/json'}:{})},
+   ...(body?{body:JSON.stringify(body)}:{}),
+   signal:AbortSignal.timeout(20000)
+  });
+  if(!response?.ok)
+   throw Error('GitHub '+method+' '+path+' HTTP '+String(response?.status??'unknown'));
+  return response.status===204?null:response.json();
+ };
+ const current=await request('/git/ref/heads/'+BASE);
+ if(current?.object?.sha!==result.mergeSha)
+  throw Error('Catalog merge is no longer the current protected head; a newer release must own publication');
+ // Both operations are needed. Do not mask a failed Pages build request with
+ // a successful workflow dispatch or vice versa.
+ const errors=[],requested=[];
+ for(const item of [
+  {name:'Pages rebuild',path:'/pages/builds',body:{}},
+  {name:'read-only acceptance',path:'/actions/workflows/live-readonly.yml/dispatches',
+   body:{ref:BASE}}
+ ]){
+  try{
+   await request(item.path,'POST',item.body);
+   requested.push(item.name);
+  }catch(error){errors.push(item.name+': '+String(error.message||error));}
+ }
+ if(errors.length)throw Error('Catalog merged but follow-up publication incomplete: '+errors.join('; '));
+ return {ok:true,mergeSha:result.mergeSha,requested};
+}
 if(process.argv[1]?.endsWith('/catalog-fallback-auto-merge.mjs')){
  const file=process.env.GITHUB_EVENT_PATH,token=process.env.GITHUB_TOKEN;
  try{
@@ -144,9 +190,18 @@ if(process.argv[1]?.endsWith('/catalog-fallback-auto-merge.mjs')){
   const result=await autoMergeFromEvent({event,token});
   console.log(JSON.stringify(result));
   if(result.ok){
-   // Actions-created squash merges do not reliably auto-delete the PR ref.
-   // Preserve the exact verified original head in a tag first, then safely
-   // retire it only if there are no open PRs and its SHA is unchanged.
+   // Request the Pages rebuild and separate read-only acceptance BEFORE
+   // retiring the verified PR branch. A GITHUB_TOKEN merge does not reliably
+   // trigger the protected main push workflows. Always attempt SHA-safe
+   // cleanup even if scheduling fails after the merge.
+   let followUpError=null;
+   try{
+    const followUp=await scheduleCatalogPostMergeVerification({result,token});
+    console.log('Catalog post-merge publication scheduled:',JSON.stringify(followUp));
+   }catch(error){
+    followUpError=error;
+    console.error('Catalog merged, but post-merge publication needs attention:',error.message);
+   }
    const retired=await prune({token,repo:REPO,ref:'refs/heads/'+BASE,
     reviewed:{[result.branch]:result.headSha},
     archiveDate:new Date().toISOString().slice(0,10)});
@@ -154,6 +209,7 @@ if(process.argv[1]?.endsWith('/catalog-fallback-auto-merge.mjs')){
    if(retired.failed.length||retired.moved.length||retired.skipped.length||
     retired.deleted.length+retired.gone.length!==1)
     throw Error('Verified catalog fallback merged but its branch was not safely retired');
+   if(followUpError)throw followUpError;
   }
  }catch(error){console.error('Catalog fallback automation: '+error.message);process.exitCode=1}
 }

@@ -9,3 +9,7 @@ When the Worker has `GITHUB_CATALOG_TOKEN` configured, the same owner action cre
 This does **not** guarantee future unknown effect semantics will be calculable without code changes; there is no safe data-only way to invent new game mechanics. Explicit shape/semantic model work remains necessary when upstream mechanics change. Never disable account auth, CAS, or validation to mask model compatibility errors.
 
 Tests: `node --test tests/catalog-publication-complete-806.test.mjs`, full Node and Chromium CI, release guard; Pages/D1 read-only verification after merge.
+
+## Дополнение 0.1016.0 (29.11.2026)
+
+Исторический текст выше описывает раннюю версию. В действующем коде Worker durable D1 outbox создаётся атомарно с CAS и автоматически повторяет доставку PR; браузер не обязан оставаться открытым. После защищённого data-only merge также принудительно запрашиваются сборка GitHub Pages и отдельная read-only приёмка. Она сравнивает с защищённой основной веткой 17 реальных HTTP JSON из Pages даже если видимая версия сайта не менялась, затем проверяет опубликованный Worker/D1. Изменения не запускают новые D1 записи.
