@@ -18,19 +18,23 @@ const options={classData:classes.CLERIC,raceData:race,jobData:zero,
 const item=(id,effects=[],AC=0)=>['item:'+id,
  {id,name:'Synthetic armor',slot:'body',AC,effects},0];
 
-test('current checked-in item, Soul and Forth effect quantities are safe integers',()=>{
- let scanned=0;
+test('current numeric equipment/Forth magnitudes are integral; action-only null is not a stat',()=>{
+ let scanned=0,actionNulls=0;
  for(const catalog of [items,souls,forth])
   for(const record of Object.values(catalog)){
    const arrays=catalog===forth?Object.values(record):
     [record.effects||[]];
    for(const effects of arrays)for(const effect of effects){
+    // Consumables have legitimate action-only EP_* with a=null, such
+    // as EP_RECOVERY_BURN; null means no numeric quantity to total.
     if(effect?.a===undefined)continue;
-    assert.ok(Number.isSafeInteger(effect.a),effect.func+' invalid source quantity');
+    if(effect.a===null){actionNulls++;continue;}
+    assert.ok(Number.isSafeInteger(effect.a),effect.func+' invalid numeric source quantity');
     scanned++;
    }
   }
- assert.ok(scanned>2000,'inspect genuine current exported effects');
+ assert.ok(scanned>2000,'inspect genuine current exported numeric effects');
+ assert.ok(actionNulls>0,'retain action-only null magnitudes as distinct semantics');
  for(const record of Object.values(items))
   if(record.AC!==undefined&&record.AC!==null)
    assert.ok(Number.isSafeInteger(record.AC)&&record.AC>=0,
