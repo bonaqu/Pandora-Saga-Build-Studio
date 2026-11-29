@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {permittedFiles,eligibleMirrorPR,retireMergedIconBranch} from '../scripts/catalog-icon-reconcile-ci.mjs';
+import {permittedFiles,eligibleMirrorPR,retireMergedIconBranch,originalIconBranchName} from '../scripts/catalog-icon-reconcile-ci.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const repo='bonaqu/Pandora-Saga-Build-Studio';
 const sha='1234567890abcdef1234567890abcdef12345678';
@@ -10,7 +10,7 @@ const mirrorFiles=[{filename:'assets/os-icon-manifest.json',status:'modified'},
  {filename:'assets/items/icons/I_051036_00.webp',status:'added'},
  {filename:'assets/wiki/honor-victories.jpg',status:'added'}];
 const pr={state:'open',draft:false,changed_files:mirrorFiles.length,
- head:{ref:'catalog/original-icons-'+sha.slice(0,12),sha,repo:{full_name:repo}},
+ head:{ref:'catalog/original-icons-'+sha.slice(0,12)+'-46279029355-1',sha,repo:{full_name:repo}},
  base:{ref:'bonaqu_projects',sha,repo:{full_name:repo}}};
 const checks=['Studio quality checks','Chromium browser smoke'].map(name=>({
  name,head_sha:sha,event:'workflow_dispatch',status:'completed',conclusion:'success'}));
@@ -82,7 +82,7 @@ test('recover work only after live parity, with no cron and no need to mutate D1
 
 test('successful icon PR merge archives and retires only its exact trusted head',async()=>{
  const head='fedcba9876543210fedcba9876543210fedcba98';
- const branch='catalog/original-icons-'+sha.slice(0,12);
+ const branch='catalog/original-icons-'+sha.slice(0,12)+'-46279029355-1';
  const calls=[];
  const retired=await retireMergedIconBranch({token:'test-token',branch,
   headSha:head,baseSha:sha,prNumber:889,
@@ -99,7 +99,7 @@ test('successful icon PR merge archives and retires only its exact trusted head'
 });
 test('icon branch retirement fails closed on unmerged, invalid, moved or active PR',async()=>{
  const head='fedcba9876543210fedcba9876543210fedcba98';
- const branch='catalog/original-icons-'+sha.slice(0,12);
+ const branch='catalog/original-icons-'+sha.slice(0,12)+'-46279029355-1';
  let calls=0;
  const retirer=async()=>{calls++;return {deleted:[],gone:[],failed:[],moved:[],skipped:[]}};
  const valid={token:'test-token',branch,baseSha:sha,headSha:head,
@@ -130,4 +130,17 @@ test('successful verified icon merge must clean branch before Pages dispatch',()
  const retire=ci.indexOf('await retireMergedIconBranch({token,branch,headSha:head');
  const pages=ci.indexOf("await call('/pages/builds','POST',{})");
  assert.ok(merge>=0&&retire>merge&&pages>retire);
+});
+
+test('original icon branches are unique for every trusted Actions run and rerun',()=>{
+ const base={baseline:sha,runId:'46279029355',attempt:'1'};
+ const first=originalIconBranchName(base);
+ assert.equal(first,'catalog/original-icons-'+sha.slice(0,12)+'-46279029355-1');
+ assert.notEqual(first,originalIconBranchName({...base,runId:'46279029356'}));
+ assert.notEqual(first,originalIconBranchName({...base,attempt:'2'}));
+ for(const invalid of [{runId:'0'},{runId:'NaN'},{attempt:'0'},
+  {attempt:'bad'},{baseline:'broken'},{runId:'1/2'}])
+  assert.throws(()=>originalIconBranchName({...base,...invalid}),/trusted GitHub Actions/);
+ const source=read('scripts/catalog-icon-reconcile-ci.mjs');
+ assert.match(source,/runId:process\.env\.GITHUB_RUN_ID,attempt:process\.env\.GITHUB_RUN_ATTEMPT/);
 });

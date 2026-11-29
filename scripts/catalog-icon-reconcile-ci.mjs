@@ -20,7 +20,7 @@ export function permittedFiles(changed){
 export function eligibleMirrorPR({pr,files,sourceSha,currentBase,checks}={}){
  if(!pr||pr.state!=='open'||pr.draft||pr.base?.ref!==BASE||
   pr.base?.sha!==sourceSha||currentBase!==sourceSha||
-  !/^catalog\/original-icons-[a-f0-9]{12}$/.test(pr.head?.ref||'')||
+  !/^catalog\/original-icons-[a-f0-9]{12}-[1-9][0-9]{4,19}-[1-9][0-9]{0,3}$/.test(pr.head?.ref||'')||
   pr.head?.repo?.full_name!==REPO||pr.base?.repo?.full_name!==REPO||
   !Number.isSafeInteger(pr.changed_files)||
   pr.changed_files!==(files||[]).length||
@@ -34,13 +34,24 @@ export function eligibleMirrorPR({pr,files,sourceSha,currentBase,checks}={}){
 // merge too. GitHub auto-delete is not reliable for GITHUB_TOKEN-created PRs.
 // This helper is deliberately exact-head and merge-confirmation gated: a
 // failed or still-open asset PR must remain available for investigation.
+// A repeated Actions run/attempt may produce a different commit on the same
+// published catalog SHA. Never reuse a branch or dated archive tag name.
+export function originalIconBranchName({baseline,runId,attempt}={}){
+ if(!/^[a-f0-9]{40}$/.test(String(baseline||''))||
+  !/^[1-9][0-9]{4,19}$/.test(String(runId||''))||
+  !/^[1-9][0-9]{0,3}$/.test(String(attempt||'')))
+  throw Error('A unique trusted GitHub Actions run identity is required');
+ return 'catalog/original-icons-'+baseline.slice(0,12)+'-'+runId+'-'+attempt;
+}
+
 export async function retireMergedIconBranch({token,branch,headSha,baseSha,
  mergeResult,prNumber,archiveDate=new Date().toISOString().slice(0,10),
  retirer=prune}={}){
  if(mergeResult?.merged!==true||!Number.isSafeInteger(prNumber)||prNumber<1||
   !/^[a-f0-9]{40}$/.test(String(baseSha||''))||
   !/^[a-f0-9]{40}$/.test(String(headSha||''))||headSha===baseSha||
-  branch!=='catalog/original-icons-'+baseSha.slice(0,12)||!token)
+  !/^catalog\/original-icons-[a-f0-9]{12}-[1-9][0-9]{4,19}-[1-9][0-9]{0,3}$/.test(String(branch||''))||
+  !branch.startsWith('catalog/original-icons-'+baseSha.slice(0,12)+'-')||!token)
   throw Error('Refusing to retire an unverified original-icon PR branch');
  const retired=await retirer({token,repo:REPO,ref:'refs/heads/'+BASE,
   reviewed:{[branch]:headSha},archiveDate});
@@ -67,7 +78,8 @@ async function main(){
  if(!permittedFiles(changes))
   throw Error('Unapproved asset changes: '+changes.join(', '));
  // The offline audit has already validated canonical manifest and WebP bytes.
- const branch='catalog/original-icons-'+baseline.slice(0,12);
+ const branch=originalIconBranchName({baseline,
+  runId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT});
  run('config','user.name','github-actions[bot]');
  run('config','user.email','41898282+github-actions[bot]@users.noreply.github.com');
  run('checkout','-b',branch);
