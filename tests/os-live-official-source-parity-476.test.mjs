@@ -191,6 +191,73 @@ test('source-unavailable stays its own risk even if another dataset has warnings
  assert.match(out,/\| skills \| UNAVAILABLE \|/);
 });
 
+test('two meta reads detect an upstream revision change during the multi-file audit',async()=>{
+ const sourceMeta=sha=>({
+  schemaVersion:1,sha:{'skills.csv':sha},counts:{skills:1},warnings:[]
+ });
+ const local={meta:{schemaVersion:1,counts:{skills:1},warnings:[]},
+  skills:{1:{id:1,W:90}}};
+ let metaCalls=0;
+ const source=await auditOfficialOsSnapshot({
+  names:['meta','skills'],readLocal:async name=>local[name],
+  fetchSource:async name=>{
+   if(name==='meta')return {data:sourceMeta(
+    ++metaCalls===1?'1111111111111111':'2222222222222222'
+   ),url:'https://pandorasaga-os.com/gamedata/meta.json'};
+   return {data:local.skills,url:'https://pandorasaga-os.com/gamedata/skills.json'};
+  }
+ });
+ assert.equal(metaCalls,2);
+ assert.equal(source.summary.matched,2,'individual file matches can be provisional');
+ assert.equal(source.snapshotConsistency.status,'changed');
+ assert.equal(source.signals.sourceChangedDuringAudit,1);
+ assert.match(officialSourceSummaryMarkdown(source),/Source snapshot double-read: changed/);
+ assert.equal(source.signals.sourceValueOrSchemaDrift,0);
+});
+
+test('stable meta double-read and isolated audits preserve historical counters',async()=>{
+ const meta={schemaVersion:1,sha:{'skills.csv':'1111111111111111'},
+  counts:{skills:1},warnings:[]};
+ const local={meta:{schemaVersion:1,counts:{skills:1},warnings:[]},
+  skills:{1:{id:1}}};
+ const counts={meta:0,skills:0};
+ const source=async name=>{
+  counts[name]++;
+  return {data:name==='meta'?structuredClone(meta):local.skills,
+   url:'https://pandorasaga-os.com/gamedata/'+name+'.json'};
+ };
+ const full=await auditOfficialOsSnapshot({
+  names:['meta','skills'],readLocal:async name=>local[name],fetchSource:source
+ });
+ assert.equal(full.snapshotConsistency.status,'stable');
+ assert.deepEqual(full.signals,{diagnosticOnly:0,sourceValueOrSchemaDrift:0,unavailable:0});
+ assert.deepEqual(counts,{meta:2,skills:1});
+ const subset=await auditOfficialOsSnapshot({
+  names:['skills'],readLocal:async()=>local.skills,fetchSource:source
+ });
+ assert.equal(Object.hasOwn(subset,'snapshotConsistency'),false);
+ assert.deepEqual(counts,{meta:2,skills:2},'single-dataset audit must not request meta');
+});
+
+test('failed final source metadata verification remains visibly unverified',async()=>{
+ const meta={schemaVersion:1,sha:{'skills.csv':'1111111111111111'},warnings:[]};
+ const local={meta:{schemaVersion:1,warnings:[]},skills:{1:{id:1}}};
+ let calls=0;
+ const report=await auditOfficialOsSnapshot({
+  names:['meta','skills'],readLocal:async name=>local[name],
+  fetchSource:async name=>{
+   if(name==='meta'&&++calls===2)throw Error('failed final meta GET');
+   return {data:name==='meta'?meta:local.skills,
+    url:'https://pandorasaga-os.com/gamedata/'+name+'.json'};
+  }
+ });
+ assert.equal(report.summary.matched,2);
+ assert.equal(report.snapshotConsistency.status,'unverified');
+ assert.equal(report.snapshotConsistency.reason,'source-meta-postflight-unavailable');
+ assert.equal(report.signals.sourceConsistencyUnverified,1);
+ assert.match(officialSourceSummaryMarkdown(report),/Source snapshot double-read: unverified/);
+});
+
 test('same-length edited notice text also stays diagnostic-only, never an unknown gameplay drift',()=>{
  const upstream={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},
   counts:{skills:571},warnings:['old source note','unchanged']};
