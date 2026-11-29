@@ -61,14 +61,16 @@ function classBase(classPart,level,attribute,key){
 function refinementEffects(record,grade){
  // Keep numeric fallback stable when a localized item description replaces RU text.
  const description=record?.sourceDesc??record?.desc;
- if(!record||!Number.isInteger(grade)||grade<1||typeof description!=='string'||
+ if(!record||!Number.isSafeInteger(grade)||grade<1||grade>10||typeof description!=='string'||
   (Object.hasOwn(record,'effects')&&!Array.isArray(record.effects)))return [];
  const structured=Array.isArray(record.effects)?record.effects:[];
  const result=[],candidates=[
-  [/ОЗ\s*([+-])\s*(\d+)\s*(%)?/g,'hp'],
-  [/ОМ\s*([+-])\s*(\d+)\s*(%)?/g,'mp'],
-  [/ВЫН\s*([+-])\s*(\d+)/g,'vit'],
-  [/СД\s*([+-])\s*(\d+)/g,'spi']
+  // Match a whole magnitude token; malformed decimals/exponents must not
+  // be partially read as smaller, invented integral bonuses.
+  [/ОЗ\s*([+-])\s*(\d+)\s*(%)?(?![\p{L}\d]|[.,]\d)/gu,'hp'],
+  [/ОМ\s*([+-])\s*(\d+)\s*(%)?(?![\p{L}\d]|[.,]\d)/gu,'mp'],
+  [/ВЫН\s*([+-])\s*(\d+)(?![\p{L}\d]|[.,]\d)/gu,'vit'],
+  [/СД\s*([+-])\s*(\d+)(?![\p{L}\d]|[.,]\d)/gu,'spi']
  ];
  const kinds={hp:['EP_MAXLIFE_CONST','EP_MAXLIFE_SCALE'],
   mp:['EP_MAXMANA_CONST','EP_MAXMANA_SCALE'],
@@ -82,7 +84,7 @@ function refinementEffects(record,grade){
  for(const part of sections){
   if(!part.match)continue;
   const times=part.count(grade);
-  if(!Number.isInteger(times)||times<=0)continue;
+  if(!Number.isSafeInteger(times)||times<=0)continue;
   for(const [regexp,kind] of candidates){
    regexp.lastIndex=0;
    for(const match of part.match[part.index].matchAll(regexp)){
@@ -91,8 +93,14 @@ function refinementEffects(record,grade){
     // A structured grade-gated effect takes precedence over textual fallback.
     if(structured.some(e=>e&&typeof e==='object'&&!Array.isArray(e)&&
       e.func===func&&Number.isFinite(e.min)&&e.min>0))continue;
+    // Imported text magnitudes must stay exact before scaling to +10.
+    // Reject only the damaged clause, keeping valid sibling bonuses.
+    const magnitude=Number(match[2]);
+    if(!Number.isSafeInteger(magnitude))continue;
+    const scaled=magnitude*times;
+    if(!Number.isSafeInteger(scaled))continue;
     const sign=match[1]==='-'?-1:1;
-    result.push({func,a:sign*Number(match[2])*times,fromRefinement:true});
+    result.push({func,a:sign*scaled,fromRefinement:true});
    }
   }
  }
@@ -101,7 +109,7 @@ function refinementEffects(record,grade){
 // Official current OS itemForth level snapshots override narrative parsing.
 // Official OS itemForth rows are cumulative breakpoint snapshots: a +3
 // bonus remains at +4 and +5, until a new breakpoint appears. The checked-in
-// 162 items never remove a previous effect channel at a higher breakpoint.
+// 172 items never remove a previous effect channel at a higher breakpoint.
 // [] is authoritative zero below the first step; null means no OS Forth row.
 // Only validated grade boundaries may affect numeric character results.
 // Invalid source gates are excluded rather than treated as unrestricted.
