@@ -734,9 +734,15 @@ export async function runAdminEntrySmoke(browser,base){
    const text=document.querySelector('#honor-rank-8 .wiki-honor-rank-benefit')?.textContent;
    return text===expected;
   },updatedBenefit,{timeout:20000});
-  const honorScrollAfter=await page.locator('#detailContent').evaluate(n=>n.scrollTop);
-  assert.ok(Math.abs(honorScrollAfter-honorScrollBefore)<18,
-   'Saving Honor jumps to top: '+JSON.stringify({honorScrollBefore,honorScrollAfter}));
+  const honorScrollAfter=await page.locator('#detailContent').evaluate(n=>({
+   top:n.scrollTop,max:Math.max(0,n.scrollHeight-n.clientHeight)
+  }));
+  // The text may shorten the article enough to reduce its scrollable
+  // maximum. Allow only this native clamp, not an unrelated jump to top.
+  const allowedTop=Math.min(honorScrollBefore,honorScrollAfter.max);
+  assert.ok(Math.abs(honorScrollAfter.top-allowedTop)<18,
+   'Saving Honor changed scroll unexpectedly: '+JSON.stringify({
+    honorScrollBefore,honorScrollAfter,allowedTop}));
   assert.equal(JSON.parse(townOverrides.get('guideedit.honor.rank.8')).benefitRu,
    updatedBenefit);
   // The Wiki workbench is modal; close it before using the global
