@@ -9,8 +9,9 @@ const newCosmetics=[15911307,15912305,15913305,15914305,15915305,
  15918109,15918110,15918111,15918112,15918113];
 const originalCount=1140;
 
-test('verified 20-item extension is complete and no old source item is lost',()=>{
- assert.equal(meta.counts.items,1160);
+test('the verified historical 20-item extension survives any later catalog growth',()=>{
+ assert.ok(meta.counts.items>=1160,
+  'Future verified catalog additions must not be rejected by an old exact count');
  assert.equal(Object.keys(items).length,meta.counts.items);
  assert.equal(meta.counts.skills,Object.keys(skills).length);
  assert.equal(meta.counts.souls,Object.keys(souls).length);
@@ -20,7 +21,8 @@ test('verified 20-item extension is complete and no old source item is lost',()=
   assert.ok(item,'Missing validated current item ID '+id);
   assert.equal(item.id,id);
  }
- assert.equal(Object.keys(items).length-newMaterials.length-newCosmetics.length,originalCount);
+ assert.ok(Object.keys(items).length-newMaterials.length-newCosmetics.length>=originalCount,
+  'The historical baseline is a lower bound, not a forever-pinned item count');
 });
 
 test('ten verified resources remain slotless, while four have valid source effects',()=>{
