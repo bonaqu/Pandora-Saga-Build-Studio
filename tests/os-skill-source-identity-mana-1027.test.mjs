@@ -12,9 +12,14 @@ const calculator=host.PandoraOSCalculator;
 
 test('the checked-in OS skill catalog has only canonical safe source IDs and vectors',()=>{
  const result=auditOsEffectFamilies(skills);
- assert.equal(result.summary.skillCount,571);
- assert.equal(result.summary.effectCount,1076);
- assert.equal(result.summary.distinctFamilies,283);
+ const sourceRecords=Object.values(skills);
+ const effectCount=sourceRecords.reduce((sum,s)=>sum+s.funcs.length,0);
+ const families=new Set(sourceRecords.flatMap(s=>s.funcs.map(f=>f.ep)));
+ assert.ok(sourceRecords.length>=500&&effectCount>=1000&&families.size>=250,
+  'check a full current source snapshot, not an empty/malformed subset');
+ assert.equal(result.summary.skillCount,sourceRecords.length);
+ assert.equal(result.summary.effectCount,effectCount);
+ assert.equal(result.summary.distinctFamilies,families.size);
  assert.ok(result.effectFamilies.every(f=>f.certainty==='source-shape-only'));
 });
 
