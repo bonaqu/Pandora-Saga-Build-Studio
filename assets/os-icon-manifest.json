@@ -1,5 +1,5 @@
 {
-  "createdAt": "2026-11-16T03:31:14.802Z",
+  "createdAt": "2026-11-29T11:43:03.891Z",
   "icons": {
     "skills": {
       "skill_100000501": "assets/skills/icons/skill_100000501.webp",
@@ -955,6 +955,16 @@
       "I_065024_00": "assets/items/icons/I_065024_00.webp",
       "I_065025_00": "assets/items/icons/I_065025_00.webp",
       "I_065026_00": "assets/items/icons/I_065026_00.webp",
+      "I_066001_00": "assets/items/icons/I_066001_00.webp",
+      "I_066002_00": "assets/items/icons/I_066002_00.webp",
+      "I_066003_00": "assets/items/icons/I_066003_00.webp",
+      "I_066004_00": "assets/items/icons/I_066004_00.webp",
+      "I_066005_00": "assets/items/icons/I_066005_00.webp",
+      "I_066006_00": "assets/items/icons/I_066006_00.webp",
+      "I_066007_00": "assets/items/icons/I_066007_00.webp",
+      "I_066008_00": "assets/items/icons/I_066008_00.webp",
+      "I_066009_00": "assets/items/icons/I_066009_00.webp",
+      "I_066010_00": "assets/items/icons/I_066010_00.webp",
       "I_070001_00": "assets/items/icons/I_070001_00.webp",
       "I_070002_00": "assets/items/icons/I_070002_00.webp",
       "I_070003_00": "assets/items/icons/I_070003_00.webp",
@@ -2522,13 +2532,63 @@
       "kind": "items",
       "stem": "I_900003_00",
       "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_011307_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_012305_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_013305_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_014305_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_015305_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_018109_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_018110_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_018111_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_018112_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_018113_00",
+      "error": "HTTP 404"
     }
   ],
   "count": {
-    "expected": 1454,
-    "present": 1189,
-    "missing": 265,
-    "known404": 265,
+    "expected": 1474,
+    "present": 1199,
+    "missing": 275,
+    "known404": 275,
     "unverified": 0,
     "processed": 20,
     "planned": 20
