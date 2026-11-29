@@ -18,7 +18,8 @@ export function auditOsSkillFormulaCoverage({skills,classes,calculator,wikiInsig
  let effectRecords=0;
  for(const [key,source] of entries){
   const id=Number(key);
-  if(!Number.isSafeInteger(id)||id<1||source?.id!==id||
+  if(!Number.isSafeInteger(id)||id<1||key!==String(id)||
+   source?.id!==id||
    !Array.isArray(source.funcs))
    throw Error('Malformed source skill identity/effects '+key);
   effectRecords+=source.funcs.length;

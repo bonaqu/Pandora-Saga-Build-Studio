@@ -2610,8 +2610,12 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
   verified:false,excluded:['active spell buffs','unknown Soul conditions']};
  // Legacy Calc('ReduceMP'): 100-floor(INT^2/1000). OS Elf
  // EP_RACE_MANA_COSTCUT 900020001 = 15; equipped same-EP reductions stack.
- const intReduction=Number.isFinite(stats.int)&&stats.int>=0?
-  Math.floor(stats.int*stats.int/1000):null;
+ // Only an exactly representable INT² may support the Remaked mana-cost model.
+ // Do not display a rounded coefficient from an unsafe intermediate product.
+ const intSquared=Number.isSafeInteger(stats.int)&&stats.int>=0?
+  stats.int*stats.int:null;
+ const intReduction=intSquared!==null&&Number.isSafeInteger(intSquared)?
+  Math.floor(intSquared/1000):null;
  const elfReduction=raceValue(900020001,15);
  const manaCost=intReduction===null?null:{
   base:100-intReduction,intReduction,racial:elfReduction,

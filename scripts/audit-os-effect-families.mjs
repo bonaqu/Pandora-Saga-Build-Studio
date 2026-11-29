@@ -26,7 +26,8 @@ export function auditOsEffectFamilies(skills){
  const keys=[...sourceIds].sort((a,b)=>Number(a)-Number(b));
  for(const id of keys){
   const skill=skills[id],numeric=Number(id);
-  if(!Number.isSafeInteger(numeric)||numeric<=0||skill?.id!==numeric||
+  if(!Number.isSafeInteger(numeric)||numeric<=0||id!==String(numeric)||
+   skill?.id!==numeric||
    !Array.isArray(skill.funcs))
    throw Error('Invalid source skill '+id);
   skillCount++;
@@ -38,7 +39,8 @@ export function auditOsEffectFamilies(skills){
     !(effect.dir===null||(typeof effect.dir==='string'&&effect.dir))||
     !Array.isArray(effect.fv1)||effect.fv1.length!==4||
     !Array.isArray(effect.fv2)||effect.fv2.length!==4||
-    ![...effect.fv1,...effect.fv2].every(Number.isFinite))
+    ![...effect.fv1,...effect.fv2].every(value=>
+     Number.isFinite(value)&&Math.abs(value)<=Number.MAX_SAFE_INTEGER))
     throw Error('Invalid EP/vector at skill '+id+' effect '+i);
    effectCount++;
    if(!families.has(effect.ep))families.set(effect.ep,{
