@@ -78,7 +78,9 @@ test('public Pages verifies actual 17 supported source files, even if site versi
   PAGES_CATALOG_ROOT+'meta.json?verified=123',
   PAGES_CATALOG_ROOT+'items.json?verified=123',
   PAGES_CATALOG_ROOT+'strings.en.json?verified=123',
-  PAGES_CATALOG_ROOT+'items.json?verified=123'
+  PAGES_CATALOG_ROOT+'meta.json?verified=123',
+  PAGES_CATALOG_ROOT+'items.json?verified=123',
+  PAGES_CATALOG_ROOT+'strings.en.json?verified=123'
  ]);
  assert.ok(calls.every(x=>x.options.cache==='no-store'&&x.options.method==='GET'));
  assert.ok(calls.every(x=>x.options.redirect==='error'));
@@ -119,4 +121,44 @@ test('workflow checks public Pages JSON before D1 parity and no unauthorized mut
  assert.doesNotMatch(ymlMerge,/schedule:|cron:|wrangler d1/);
  const verifier=read('scripts/verify-pages-catalog.mjs');
  assert.doesNotMatch(verifier,/Authorization|Bearer |method:\s*['"]POST|method:\s*['"]PUT|wrangler/);
+});
+
+test('two different partial Pages revisions must never be accepted across polls',async()=>{
+ const names=['meta','items'];
+ const sources={meta:{counts:{items:1}},items:{'1':{name:'new'}}};
+ let poll=0;
+ const paths=[];
+ const fetcher=async url=>{
+  const name=url.slice(PAGES_CATALOG_ROOT.length).split('.json')[0];
+  paths.push({name,poll});
+  // First pass: meta is current, items stale. Next pass: items is current,
+  // meta stale. Neither pass has a fully published catalog. The old
+  // cross-attempt success cache incorrectly declared 2/2 here.
+  const current=(poll===0&&name==='meta')||
+   (poll===1&&name==='items');
+  return makeResponse(current?structuredClone(sources[name]):{stale:true});
+ };
+ await assert.rejects(verifyPublishedPagesCatalog({
+  names,loadLocal:name=>sources[name],fetcher,attempts:2,
+  intervalMs:0,delay:async()=>{poll++},onProgress:()=>{}
+ }),/Public Pages catalog did not reach protected source: meta/);
+ assert.deepEqual(paths.map(x=>x.name),['meta','items','meta','items']);
+ assert.deepEqual(paths.map(x=>x.poll),[0,0,1,1]);
+});
+test('a later complete Pages pass succeeds and rechecks every previously passing file',async()=>{
+ const names=['meta','items'],old={meta:{v:1},items:{v:2}};
+ let poll=0;const queried=[];
+ const result=await verifyPublishedPagesCatalog({
+  names,loadLocal:name=>old[name],
+  attempts:3,intervalMs:0,delay:async()=>{poll++},
+  onProgress:()=>{},
+  fetcher:async url=>{
+   const name=url.slice(PAGES_CATALOG_ROOT.length).split('.json')[0];
+   queried.push({poll,name});
+   return makeResponse(poll===0&&name==='items'?{stale:true}:old[name]);
+  }
+ });
+ assert.equal(result.verified,2);
+ assert.equal(result.attempts,2);
+ assert.deepEqual(queried.map(x=>x.name),['meta','items','meta','items']);
 });

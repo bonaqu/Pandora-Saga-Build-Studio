@@ -55,7 +55,7 @@ export async function verifyPublishedCatalogBeforeMerge({pr,snapshot,fetcher=fet
  if(!/^ps-[a-z0-9-]{8,64}$/.test(String(snapshot||''))||
   !/^[a-f0-9]{40}$/.test(String(pr?.head?.sha||'')))
   return {ok:false,reason:'Invalid snapshot or GitHub PR revision'};
- let checked=0;
+ let checked=0,firstMeta=null;
  for(let i=0;i<SOURCE_NAMES.length;i+=4){
   const group=SOURCE_NAMES.slice(i,i+4);
   const reports=await Promise.all(group.map(async name=>{
@@ -75,6 +75,7 @@ export async function verifyPublishedCatalogBeforeMerge({pr,snapshot,fetcher=fet
     const [active,file]=await Promise.all([live.json(),github.json()]);
     if(!isDeepStrictEqual(active,file))
      return {ok:false,reason:'GitHub fallback differs from active D1: '+name};
+    if(name==='meta')firstMeta=active;
     return {ok:true,name};
    }catch(error){
     return {ok:false,reason:'Could not verify active D1 against GitHub: '+name+
@@ -84,6 +85,24 @@ export async function verifyPublishedCatalogBeforeMerge({pr,snapshot,fetcher=fet
   const failed=reports.find(report=>!report.ok);
   if(failed)return failed;
   checked+=reports.length;
+ }
+ // The 17 dataset comparisons span multiple HTTP groups. D1 may publish a
+ // newer snapshot while this audit is running, so fence the merge by rereading
+ // active D1 *after* the final dataset. The immutable snapshot provenance and
+ // the actual meta object must still equal the first verified source.
+ try{
+  const final=await fetcher(
+   'https://ps-build-studio-cloud.bonaqu.workers.dev/api/catalog/meta.json',
+   {cache:'no-store',signal:AbortSignal.timeout(20000)}
+  );
+  if(!final?.ok||final.headers?.get('x-ps-catalog')!=='d1'||
+     final.headers?.get('x-ps-catalog-snapshot')!==snapshot)
+   return {ok:false,reason:'Active D1 revision changed after catalog parity'};
+  if(!isDeepStrictEqual(firstMeta,await final.json()))
+   return {ok:false,reason:'Published D1 metadata changed during catalog parity'};
+ }catch(error){
+  return {ok:false,reason:'Could not confirm final active D1 snapshot ('+
+   String(error?.message||error).slice(0,100)+')'};
  }
  return {ok:true,verifiedDatasets:checked};
 }
