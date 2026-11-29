@@ -38,7 +38,8 @@ test('automatic source refresh has bounded new-only and complete confirmed-404 m
  assert.match(yml,/Verified catalog fallback auto-merge/);
  assert.doesNotMatch(yml,/schedule:|cron:|wrangler d1/);
  const script=read('scripts/mirror-os-icons.mjs');
- assert.match(script,/Number\(known404\.has\(key\(a\)\)\)/);
+ assert.match(script,/prioritizeIconRetries\(pending,known404,retryPriority,retrySeed\)/);
+ assert.match(script,/GITHUB_RUN_ID/);
  assert.match(script,/some\(x=>x!=='HTTP 404'\)/);
  const ci=read('scripts/catalog-icon-reconcile-ci.mjs');
  assert.match(ci,/for\(let page=1;page<=6;page\+\+\)/);
