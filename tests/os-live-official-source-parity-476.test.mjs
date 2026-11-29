@@ -191,6 +191,25 @@ test('source-unavailable stays its own risk even if another dataset has warnings
  assert.match(out,/\| skills \| UNAVAILABLE \|/);
 });
 
+test('bounded warning diffs cannot conceal a later real gameplay/schema change',()=>{
+ const notices=Array.from({length:45},(_,i)=>'message '+i);
+ const upstream={schemaVersion:1,
+  sha:{'skills.csv':'1234567890abcdef'},warnings:notices,
+  zzCombatTable:{strengthBonus:72}};
+ const local={schemaVersion:1,
+  warnings:notices.map(x=>'changed '+x),
+  zzCombatTable:{strengthBonus:80}};
+ const mixed=reconcileOfficialGamedata('meta',upstream,local,{maxDifferences:30});
+ assert.equal(mixed.differences.length,30,'public diagnostics stay bounded');
+ assert.equal(mixed.diagnosticOnly,false,'full metadata proves gameplay/schema change');
+ assert.equal(mixed.ok,false);
+ const onlyWarnings=reconcileOfficialGamedata('meta',upstream,{
+  ...local,zzCombatTable:{strengthBonus:72}
+ },{maxDifferences:30});
+ assert.equal(onlyWarnings.diagnosticOnly,true,'real warning-only drift remains separate');
+ assert.equal(onlyWarnings.ok,false);
+});
+
 test('two meta reads detect an upstream revision change during the multi-file audit',async()=>{
  const sourceMeta=sha=>({
   schemaVersion:1,sha:{'skills.csv':sha},counts:{skills:1},warnings:[]
