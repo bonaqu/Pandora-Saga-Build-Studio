@@ -838,9 +838,12 @@ function characterSheetPhysicalAttackRange({maximum=null,weapon=null,branchMaste
  if(!branch||!Number.isSafeInteger(maximum)||maximum<0||
   !Number.isSafeInteger(pen)||pen<0||
   !Number.isSafeInteger(mastery)||mastery<0)return null;
- const rate=Math.floor(100*pen/(200+6*mastery));
+ const numerator=100*pen,denominator=200+6*mastery;
+ if(!Number.isSafeInteger(numerator)||!Number.isSafeInteger(denominator))return null;
+ const rate=Math.floor(numerator/denominator);
  if(!Number.isSafeInteger(rate)||rate<0||rate>100)return null;
- const minimum=maximum-Math.floor(maximum*rate/100);
+ const loss=Math.floor(maximum*rate/100),minimum=maximum-loss;
+ if(!Number.isSafeInteger(loss)||!Number.isSafeInteger(minimum))return null;
  return {minimum,maximum,rate,pen,mastery,branch};
 }
 // Source-backed equipment modifiers from current OS item/Soul structured EP codes.
@@ -870,10 +873,16 @@ function equippedCombatModifiers(records=[],itemForth=null){
    if(Number.isFinite(effect.min)&&grade<effect.min)continue;
    if(Number.isFinite(effect.max)&&grade>effect.max)continue;
    const amount=effect.a;
-   if(!Number.isFinite(amount))continue;
+   // Numeric equipment modifiers are signed integers in the source.
+   // Preserve the valid neighbors when an imported source or sum overflows.
+   if(!Number.isSafeInteger(amount))continue;
    if(target==='attackPercent'||target==='accuracyPercent')
     out[target].push({source,rate:amount});
-   else out[target]+=amount;
+   else{
+    const next=out[target]+amount;
+    if(!Number.isSafeInteger(next))continue;
+    out[target]=next;
+   }
    out.traces.push({source,ep:effect.func,value:amount});
   }
  }
@@ -1054,8 +1063,8 @@ function supportSkillAvailability({selected={},skillCatalog=null,jobKey=null,lev
 }
 function magicAttackPreview({int,jobKey=null,magicMastery=0,weapon=null,guildArouse=0,
  weaponGrade=0,weaponEnhancementType='physical',magicPlus=null}={}){
- if(!Number.isFinite(int)||int<0||
-  !Number.isInteger(magicMastery)||magicMastery<0||
+ if(!Number.isSafeInteger(int)||int<0||
+  !Number.isSafeInteger(magicMastery)||magicMastery<0||
   !Number.isInteger(guildArouse)||guildArouse<0||guildArouse>5||
   !Number.isSafeInteger(weaponGrade)||weaponGrade<0||weaponGrade>10)return null;
  const step=magicSteps.find(([n])=>int>=n)?.[1]??0;
@@ -1073,6 +1082,11 @@ function magicAttackPreview({int,jobKey=null,magicMastery=0,weapon=null,guildAro
  const tier=magical?magicPlus?.[String(weaponGrade)]:null;
  const refinement=magical?(Number.isFinite(tier?.ratio)?tier.ratio:null):0;
  const exact=refinement===null?null:baseExact+refinement;
+ // Preserve genuine fractional source increments, but exclude totals
+ // beyond safe display precision before fractional-tenth rounding.
+ if(!boundedMetric(baseExact)||exact!==null&&
+  (!boundedMetric(refinement)||!boundedMetric(exact)||
+   !boundedMetric(exact*10)))return null;
  return {known:exact===null?null:(exact>=100?Math.floor(exact*10)/10:exact),
   base:100,intelligence:step,passive,staff,guild,refinement,
   beforeRefinement:baseExact,verified:false};
@@ -2488,7 +2502,7 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
   selected:combatBuffs?.remakedSkillIds,skills:skillCatalog,jobKey,level,
   weapon,branchMasteries,branchCaps,stats})||{};
  if(![techniqueInnate,techniqueTrained,meleeMastery,magicMastery]
-  .every(v=>Number.isInteger(v)&&v>=0))return null;
+  .every(v=>Number.isSafeInteger(v)&&v>=0))return null;
  // Executed Legacy ACC/Dodge: floor(innate + trained/10), not
  // floor((innate + trained)/10). Do not silently fix original precedence.
  const hunterEye=archerLineage.has(jobKey)?
@@ -2691,6 +2705,19 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
   raceValue(900030003,5);
  const criticalIncomingDamage=100+(title.incomingCriticalDamage||0)-
   raceValue(900060003,10);
+ // A saved gear coefficient can be finite on its own yet overflow the
+ // final stat after buffs, titles, refinement and individual percent floors.
+ // The caller can still display valid HP/MP when this preview returns null.
+ const integerTotals=[baseAtk,guildAtk,activeAtk,activeDef,
+  effectiveDefense.known,effectiveAttack?.known,
+  accuracyKnown,observedDodge,critical,criticalIncoming,
+  criticalIncomingDamage,attackSpeed.known,castingSpeed.known,
+  manaCost?.remaining,walkingMove,townMove,skillDelayEquipment,
+  skillDelayFinalEquipment,mpRecoveryEquipmentRate,backAttackEquipmentRate,
+  cooldown,critBase,speedBase,accuracyBase,dodgeBase];
+ if(integerTotals.some(x=>x!=null&&!Number.isSafeInteger(x))||
+  atkPct.some(x=>!Number.isSafeInteger(x.bonus))||
+  accuracyPercent.some(x=>!Number.isSafeInteger(x.bonus)))return null;
  return {attack:attackWithRange,magicAttack,defense:effectiveDefense,activeSkills:actives,
   racialWeapon,incredibleStrength,
   priestSong:{minstrel:priestMinstrel,
