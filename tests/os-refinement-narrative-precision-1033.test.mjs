@@ -64,6 +64,18 @@ test('authoritative Forth snapshots supersede narrative fallback without mutatio
  assert.deepEqual(actual,[...(record.effects||[]),...forth[id][String(last)]]);
 });
 
+test('malformed fractional and exponent text never becomes a smaller fake bonus',()=>{
+ const record=synthetic(
+  'За каждые 2 единицы улучшения: ОЗ +20.5, ОМ +1e309, СД +3');
+ const effects=C.refinementEffects(record,10);
+ assert.deepEqual(effects.map(x=>[x.func,x.a]),[['EP_SPIRITUAL_CONST',15]]);
+ const good=synthetic('За каждые 2 единицы улучшения: ОЗ +20%, ОМ -5. СД +3');
+ assert.deepEqual(C.refinementEffects(good,2).map(x=>[x.func,x.a]),[
+  ['EP_MAXLIFE_SCALE',20],['EP_MAXMANA_CONST',-5],
+  ['EP_SPIRITUAL_CONST',3]
+ ]);
+});
+
 test('direct fallback rejects invalid grade and malformed effect structure',()=>{
  const record=synthetic('За каждые 2 единицы улучшения: ОЗ +100');
  for(const grade of [0,11,-1,1.5,NaN,Infinity])

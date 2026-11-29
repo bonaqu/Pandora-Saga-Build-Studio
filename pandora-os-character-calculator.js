@@ -65,10 +65,12 @@ function refinementEffects(record,grade){
   (Object.hasOwn(record,'effects')&&!Array.isArray(record.effects)))return [];
  const structured=Array.isArray(record.effects)?record.effects:[];
  const result=[],candidates=[
-  [/ОЗ\s*([+-])\s*(\d+)\s*(%)?/g,'hp'],
-  [/ОМ\s*([+-])\s*(\d+)\s*(%)?/g,'mp'],
-  [/ВЫН\s*([+-])\s*(\d+)/g,'vit'],
-  [/СД\s*([+-])\s*(\d+)/g,'spi']
+  // Match a whole magnitude token; malformed decimals/exponents must not
+  // be partially read as smaller, invented integral bonuses.
+  [/ОЗ\s*([+-])\s*(\d+)\s*(%)?(?![\p{L}\d]|[.,]\d)/gu,'hp'],
+  [/ОМ\s*([+-])\s*(\d+)\s*(%)?(?![\p{L}\d]|[.,]\d)/gu,'mp'],
+  [/ВЫН\s*([+-])\s*(\d+)(?![\p{L}\d]|[.,]\d)/gu,'vit'],
+  [/СД\s*([+-])\s*(\d+)(?![\p{L}\d]|[.,]\d)/gu,'spi']
  ];
  const kinds={hp:['EP_MAXLIFE_CONST','EP_MAXLIFE_SCALE'],
   mp:['EP_MAXMANA_CONST','EP_MAXMANA_SCALE'],
