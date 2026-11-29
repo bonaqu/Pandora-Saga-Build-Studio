@@ -3552,7 +3552,7 @@ function healingSourceGate({id,cleric,jobKey,level,benevolence,benevolenceCap,
 function healingSpellsPreview({level,int,spi,benevolence=0,healingPercent=100,
  jobKey=null,skillCatalog=null,benevolenceCap=null}={}){
  if(!Number.isInteger(level)||level<1||level>plannerMaxLevel()||
-  ![int,spi,benevolence,healingPercent].every(n=>Number.isFinite(n)&&n>=0))
+  ![int,spi,benevolence,healingPercent].every(n=>Number.isSafeInteger(n)&&n>=0))
   return null;
  const cleric=jobKey==='CLERIC'&&level>=50;
  // Remaked Healing-view stages, CURRENT OS coefficients [INT,level,mastery,
@@ -3568,17 +3568,30 @@ function healingSpellsPreview({level,int,spi,benevolence=0,healingPercent=100,
  const calc=(key,mastery=benevolence,healingInt=int,trialLevel=level)=>{
   const v=fv(key);
   if(!Array.isArray(v)||v.length!==4||!v.every(Number.isFinite))return null;
-  const raw=v[3]+healingInt*v[0]/100+trialLevel*v[1]/100+
-   mastery*v[2]/100;
-  return Math.floor(raw*healingPercent/100);
+  const statProduct=healingInt*v[0],levelProduct=trialLevel*v[1],
+   masteryProduct=mastery*v[2];
+  // Guard every exact source-coefficient multiplication before the
+  // historical final floor. The coefficients themselves are unchanged.
+  if(![statProduct,levelProduct,masteryProduct].every(Number.isSafeInteger))
+   return null;
+  const raw=v[3]+statProduct/100+levelProduct/100+masteryProduct/100;
+  const boosted=raw*healingPercent;
+  if(!boundedMetric(raw)||!boundedMetric(boosted))return null;
+  const amount=Math.floor(boosted/100);
+  return Number.isSafeInteger(amount)?amount:null;
  };
  // Current OS FV2[3]=2 matches Remaked Calc('LPsec') «every 2 seconds».
  // Its duration/stacking in live OS still needs independent confirmation.
  const recoveryFV=fv('restoration');
- const restoreAt=(mastery,healingSpi=spi,trialLevel=level)=>!recoveryFV?null:
-  recoveryFV[3]+Math.floor(healingSpi*recoveryFV[0]/100)+
-  Math.floor(trialLevel*recoveryFV[1]/100)+
-  Math.floor(mastery*recoveryFV[2]/100);
+ const restoreAt=(mastery,healingSpi=spi,trialLevel=level)=>{
+  if(!recoveryFV)return null;
+  const parts=[healingSpi*recoveryFV[0],trialLevel*recoveryFV[1],
+   mastery*recoveryFV[2]];
+  if(!parts.every(Number.isSafeInteger))return null;
+  const amount=recoveryFV[3]+Math.floor(parts[0]/100)+
+   Math.floor(parts[1]/100)+Math.floor(parts[2]/100);
+  return Number.isSafeInteger(amount)?amount:null;
+ };
  const restore=restoreAt(benevolence);
  const rows=[
   {id:'firstAid',name:'Первая помощь',amount:calc('firstAid'),requires:'Мастерство исцеления 8',
@@ -3597,7 +3610,7 @@ function healingSpellsPreview({level,int,spi,benevolence=0,healingPercent=100,
    benevolenceCap,skillCatalog});
   row.skillId=skillId;
   row.nameEn=healingSourceSpecs[row.id].nameEn;
-  row.available=skillId!==null;
+  row.available=skillId!==null&&Number.isSafeInteger(row.amount);
   row.nextMastery=null;
   row.nextAttribute=null;
   row.nextLevel=null;
@@ -3829,8 +3842,8 @@ function periodicSourceMatches(skill,proof){
 function periodicRecoveryPreview({level,spi,benevolence=0,jobKey=null,
  skillCatalog=null,benevolenceCap=null}={}){
  if(!Number.isInteger(level)||level<1||level>plannerMaxLevel()||
-  !Number.isFinite(spi)||spi<0||
-  !Number.isInteger(benevolence)||benevolence<0||typeof jobKey!=='string')
+  !Number.isSafeInteger(spi)||spi<0||
+  !Number.isSafeInteger(benevolence)||benevolence<0||typeof jobKey!=='string')
   return null;
  // Current OS periodic event FV1: [SPI%, level%, Healing%, constant].
  // Separate Remaked floors, current OS coefficients. Matching FV2[3]=2
@@ -3838,8 +3851,11 @@ function periodicRecoveryPreview({level,spi,benevolence=0,jobKey=null,
  const osMagnitude=(id,mastery=benevolence,healingSpi=spi,heroLevel=level)=>{
   const v=skillCatalog?.[String(id)]?.funcs?.[0]?.fv1;
   if(!safeHealingFV(v))return null;
-  return v[3]+Math.floor(healingSpi*v[0]/100)+Math.floor(heroLevel*v[1]/100)+
-   Math.floor(mastery*v[2]/100);
+  const parts=[healingSpi*v[0],heroLevel*v[1],mastery*v[2]];
+  if(!parts.every(Number.isSafeInteger))return null;
+  const amount=v[3]+Math.floor(parts[0]/100)+Math.floor(parts[1]/100)+
+   Math.floor(parts[2]/100);
+  return Number.isSafeInteger(amount)?amount:null;
  };
  const candidates=[
   {id:310002001,key:'regenerate',amount:osMagnitude(310002001),
@@ -3852,6 +3868,9 @@ function periodicRecoveryPreview({level,spi,benevolence=0,jobKey=null,
  const rows=[];
  for(const candidate of candidates){
   const proof=periodicSkillProof[candidate.id],skill=skillCatalog?.[String(candidate.id)];
+  // Identity and coefficients are not sufficient to prove an overflowing
+  // final numeric model; omit only this unrepresentable source result.
+  if(!Number.isSafeInteger(candidate.amount))continue;
   // A mutated ID, direction or effect vector is not a verified skill.
   if(skill?.classes?.[jobKey]!==1||skill.id!==candidate.id||
    !periodicSourceMatches(skill,proof))continue;
