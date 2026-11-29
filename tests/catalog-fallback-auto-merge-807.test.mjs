@@ -75,6 +75,8 @@ test('integration route issues one conditional PUT only after both exact CI runs
  const result=await autoMergeFromEvent({event:a.event,fetcher,token:'test-token-long-enough',
   catalogVerifier:async()=>({ok:true})});
  assert.equal(result.ok,true);
+ assert.equal(result.headSha,sha,'The verified source SHA is used for branch retirement');
+ assert.equal(result.branch,a.pr.head.ref,'Only the exact reviewed catalog branch is retired');
  assert.equal(paths.filter(x=>x.method==='PUT').length,1);
  const body=JSON.parse(paths.find(x=>x.method==='PUT').body);
  assert.equal(body.sha,sha);
@@ -160,4 +162,12 @@ test('only catalog snapshot branches enqueue fallback workflow runs',()=>{
  assert.match(yml,/workflow_run:[\s\S]*?branches:\s*\n\s*- 'catalog\/snapshot-ps-\*'/);
  assert.match(yml,/startsWith\(github\.event\.workflow_run\.head_branch, 'catalog\/snapshot-ps-'\)/);
  assert.doesNotMatch(yml,/schedule:|cron:/);
+});
+
+test('catalog fallback runner guards post-merge branch retirement by exact head',()=>{
+ const script=readFileSync(new URL('../scripts/catalog-fallback-auto-merge.mjs',import.meta.url),'utf8');
+ assert.match(script,/import \{prune\} from '\.\/prune-audited-branches\.mjs'/);
+ assert.match(script,/reviewed:\{\[result\.branch\]:result\.headSha\}/);
+ assert.match(script,/retired\.deleted\.length\+retired\.gone\.length!==1/);
+ assert.match(script,/if\(result\.ok\)\{/);
 });

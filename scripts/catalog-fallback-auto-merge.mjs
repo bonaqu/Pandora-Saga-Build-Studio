@@ -5,6 +5,7 @@
  */
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
+import {prune} from './prune-audited-branches.mjs';
 
 export const REPO='bonaqu/Pandora-Saga-Build-Studio';
 export const BASE='bonaqu_projects';
@@ -133,7 +134,8 @@ export async function autoMergeFromEvent({event,fetcher=fetch,token,
   sha:assessed.headSha,merge_method:'squash',
   commit_title:'catalog: auto-publish verified fallback '+assessed.snapshot});
  if(result?.merged!==true)throw Error('GitHub did not confirm the fallback PR merge');
- return {ok:true,prNumber:pr.number,snapshot:assessed.snapshot,mergeSha:result.sha};
+ return {ok:true,prNumber:pr.number,snapshot:assessed.snapshot,
+  headSha:assessed.headSha,branch,mergeSha:result.sha};
 }
 if(process.argv[1]?.endsWith('/catalog-fallback-auto-merge.mjs')){
  const file=process.env.GITHUB_EVENT_PATH,token=process.env.GITHUB_TOKEN;
@@ -141,5 +143,17 @@ if(process.argv[1]?.endsWith('/catalog-fallback-auto-merge.mjs')){
   const event=JSON.parse(readFileSync(file,'utf8'));
   const result=await autoMergeFromEvent({event,token});
   console.log(JSON.stringify(result));
+  if(result.ok){
+   // Actions-created squash merges do not reliably auto-delete the PR ref.
+   // Preserve the exact verified original head in a tag first, then safely
+   // retire it only if there are no open PRs and its SHA is unchanged.
+   const retired=await prune({token,repo:REPO,ref:'refs/heads/'+BASE,
+    reviewed:{[result.branch]:result.headSha},
+    archiveDate:new Date().toISOString().slice(0,10)});
+   console.log(JSON.stringify({retired}));
+   if(retired.failed.length||retired.moved.length||retired.skipped.length||
+    retired.deleted.length+retired.gone.length!==1)
+    throw Error('Verified catalog fallback merged but its branch was not safely retired');
+  }
  }catch(error){console.error('Catalog fallback automation: '+error.message);process.exitCode=1}
 }
