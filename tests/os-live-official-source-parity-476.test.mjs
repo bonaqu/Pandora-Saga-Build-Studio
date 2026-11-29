@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {
  reconcileOfficialGamedata,fetchOfficialGamedata,auditOfficialOsSnapshot,
- OFFICIAL_GAMEDATA_SETS,OFFICIAL_SOURCE_HOSTS,officialSourceSummaryMarkdown
+ OFFICIAL_GAMEDATA_SETS,OFFICIAL_COUNTED_GAMEDATA_SETS,
+ OFFICIAL_SOURCE_HOSTS,officialSourceSummaryMarkdown
 } from '../scripts/audit-official-os-source.mjs';
 
 test('strict OS fields and units; local formatting and translations never override them',()=>{
@@ -275,6 +276,100 @@ test('failed final source metadata verification remains visibly unverified',asyn
  assert.equal(report.snapshotConsistency.reason,'source-meta-postflight-unavailable');
  assert.equal(report.signals.sourceConsistencyUnverified,1);
  assert.match(officialSourceSummaryMarkdown(report),/Source snapshot double-read: unverified/);
+});
+
+test('checked-in OS snapshot has complete numeric source counts for all 12 sets',()=>{
+ const meta=JSON.parse(readFileSync(new URL('../data/os/meta.json',import.meta.url),'utf8'));
+ assert.equal(OFFICIAL_COUNTED_GAMEDATA_SETS.length,12);
+ assert.equal(new Set(OFFICIAL_COUNTED_GAMEDATA_SETS).size,12);
+ for(const name of OFFICIAL_COUNTED_GAMEDATA_SETS){
+  const payload=JSON.parse(readFileSync(
+   new URL('../data/os/'+name+'.json',import.meta.url),'utf8'));
+  const actual=name==='trades'?payload.trades.length:
+   Array.isArray(payload)?payload.length:Object.keys(payload).length;
+  assert.ok(Number.isSafeInteger(meta.counts[name]),name+' declared count');
+  assert.equal(actual,meta.counts[name],name+' checked-in payload count');
+ }
+});
+
+test('full source snapshot reconciles all 12 declared counts, including trades envelope',async()=>{
+ const source=Object.fromEntries(OFFICIAL_GAMEDATA_SETS.map(name=>[
+  name,name==='instances'?[]:name==='trades'?{
+   trades:[{id:71}],npcs:{},mapNames:{},limitMeta:{}
+  }:{}
+ ]));
+ const expected=Object.fromEntries(OFFICIAL_COUNTED_GAMEDATA_SETS.map(
+  name=>[name,name==='trades'?1:0]));
+ source.meta={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},
+  counts:expected,warnings:[]};
+ const stored=structuredClone(source);
+ delete stored.meta.sha;
+ const audit=async(src=source,local=stored,excluded=null)=>
+  auditOfficialOsSnapshot({
+   names:OFFICIAL_GAMEDATA_SETS,concurrency:3,
+   readLocal:async name=>local[name],
+   fetchSource:async name=>{
+    if(name===excluded){const error=Error('source offline');
+     error.reasons=[{host:'source'}];throw error}
+    return {data:structuredClone(src[name]),
+     url:'https://pandorasaga-os.com/gamedata/'+name+'.json'};
+   }
+  });
+ const before=JSON.stringify(source);
+ const initial=await audit();
+ assert.deepEqual(initial.summary,{requested:17,matched:17,different:0,unavailable:0});
+ assert.deepEqual(initial.sourceCountConsistency,{
+  status:'matched',checked:12,declaredSets:12
+ });
+ assert.deepEqual(initial.signals,{
+  diagnosticOnly:0,sourceValueOrSchemaDrift:0,unavailable:0
+ });
+ const trade=initial.datasets.find(row=>row.name==='trades');
+ assert.equal(trade.officialRecords,1,'count trade records, not four envelope keys');
+ assert.equal(trade.localRecords,1);
+ assert.match(officialSourceSummaryMarkdown(initial),/Source declared record counts: matched \(12\/12/);
+ const changed=structuredClone(source),changedStored=structuredClone(stored);
+ changed.skills={200:{id:200}};
+ changedStored.skills=structuredClone(changed.skills);
+ const inconsistent=await audit(changed,changedStored);
+ assert.equal(inconsistent.summary.matched,17,
+  'local parity cannot certify upstream meta/payload coherence');
+ assert.equal(inconsistent.sourceCountConsistency.status,'mismatch');
+ assert.deepEqual(inconsistent.sourceCountConsistency.mismatches,[
+  {name:'skills',declared:0,observed:1}
+ ]);
+ assert.equal(inconsistent.signals.sourceCountMismatch,1);
+ const missing=structuredClone(source),missingLocal=structuredClone(stored);
+ delete missing.meta.counts.skills;
+ delete missingLocal.meta.counts.skills;
+ const invalid=await audit(missing,missingLocal);
+ assert.equal(invalid.summary.matched,17);
+ assert.equal(invalid.sourceCountConsistency.status,'mismatch');
+ assert.deepEqual(invalid.sourceCountConsistency.mismatches,[
+  {name:'skills',reason:'missing-or-invalid-source-meta-count'}
+ ]);
+ const offline=await audit(source,stored,'skills');
+ assert.equal(offline.sourceCountConsistency.status,'unverified');
+ assert.deepEqual(offline.sourceCountConsistency.unverified,['skills']);
+ assert.equal(offline.signals.sourceCountUnverified,1);
+ assert.equal(offline.summary.unavailable,1);
+ assert.equal(JSON.stringify(source),before,'source snapshot never mutated');
+});
+
+test('partial source checks never claim 12-set metadata count verification',async()=>{
+ const meta={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},
+  counts:{skills:99},warnings:[]};
+ const report=await auditOfficialOsSnapshot({
+  names:['meta','skills'],
+  readLocal:async name=>name==='meta'?{
+   schemaVersion:1,counts:{skills:99},warnings:[]
+  }:{1:{id:1}},
+  fetchSource:async name=>({data:name==='meta'?meta:{1:{id:1}},
+   url:'https://pandorasaga-os.com/gamedata/'+name+'.json'})
+ });
+ assert.equal(report.snapshotConsistency.status,'stable');
+ assert.equal(Object.hasOwn(report,'sourceCountConsistency'),false);
+ assert.equal(report.summary.matched,2);
 });
 
 test('same-length edited notice text also stays diagnostic-only, never an unknown gameplay drift',()=>{
