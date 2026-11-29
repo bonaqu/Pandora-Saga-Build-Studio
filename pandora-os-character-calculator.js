@@ -3241,15 +3241,29 @@ function skillAttackRangePreview({skillCatalog=null,jobKey=null,level=1,
 const rangeEffectKeys=Object.freeze({EP_RACE_RANGE:'general',EP_BOW_RANGE:'bow'});
 function attackRangePreview({records=[],itemForth=null,weapon=null,racialEffects=null}={}){
  if(!Array.isArray(records))return null;
+ // Preserve genuine signed/fractional range deltas, but never let a later
+ // opposite sign conceal an unsafe intermediate from an imported catalog.
+ const safeRangeSum=parts=>{
+  let value=0;
+  for(const part of parts){
+   if(!boundedMetric(part))return null;
+   const next=value+part;
+   if(!boundedMetric(next))return null;
+   value=next;
+  }
+  return value;
+ };
  const totals={general:0,bow:0},entries=[];
  for(const [source,record,grade] of equippedTuples(records)){
   if(!record||!Number.isInteger(grade)||grade<0||grade>10)continue;
   for(const effect of sourceEffects(source,record,grade,itemForth)){
    const key=rangeEffectKeys[effect?.func];
-   if(!key||!Number.isFinite(effect.a)||
+   if(!key||!boundedMetric(effect.a)||
     (Number.isFinite(effect.min)&&grade<effect.min)||
     (Number.isFinite(effect.max)&&grade>effect.max))continue;
-   totals[key]+=effect.a;
+   const next=safeRangeSum([totals[key],effect.a]);
+   if(next===null)continue;
+   totals[key]=next;
    entries.push({source:String(record.name||source),kind:key,amount:effect.a});
   }
  }
@@ -3259,21 +3273,21 @@ function attackRangePreview({records=[],itemForth=null,weapon=null,racialEffects
  const kind=weapon?.kind;
  const ranged=kind==='BOW'||kind==='CROSSBOW';
  const validWeapon=weapon?.slot==='weapon'&&
-  Number.isFinite(weapon.range)&&weapon.range>0;
+  boundedMetric(weapon.range)&&weapon.range>0;
  const racialGeneral=racialEffects?.range?.general??0;
  const racialCarry=racialEffects?.range?.carry??0;
  // Elf Eagle Eye explicitly applies only to bows and crossbows.
  const racialRanged=validWeapon&&ranged&&racialEffects?.id===900020002&&
-  Number.isFinite(racialGeneral)&&racialGeneral===racialCarry?
+  boundedMetric(racialGeneral)&&racialGeneral===racialCarry?
   racialGeneral:0;
  const baseMelee=validWeapon&&!ranged?weapon.range:null;
  const baseRanged=validWeapon&&ranged?weapon.range:null;
- const totalMelee=baseMelee===null?null:baseMelee+totals.general;
+ const totalMelee=baseMelee===null?null:safeRangeSum([baseMelee,totals.general]);
  const totalRanged=baseRanged===null?null:
-  baseRanged+totals.general+totals.bow+racialRanged;
+  safeRangeSum([baseRanged,totals.general,totals.bow,racialRanged]);
  return {...totals,entries,racialGeneral,racialCarry,racialRanged,
   baseMelee,baseRanged,totalMelee,totalRanged,
-  equipmentMelee:totals.general,equipmentRanged:totals.general+totals.bow,
+  equipmentMelee:totals.general,equipmentRanged:safeRangeSum([totals.general,totals.bow]),
   baseOnly:validWeapon,verified:false};
 }
 
@@ -4693,7 +4707,7 @@ function elementalRefinementPreview({records=[],itemForth=null,gemSelections=[]}
   const gradeEffects=forthSnapshotAtGrade(itemForth,item.id,grade);
   if(!Array.isArray(gradeEffects))continue;
   const matches=gradeEffects.filter(e=>e?.func==='EP_ELEMENT_DAMAGE_SCALE_FIRE');
-  if(matches.length!==1||!Number.isFinite(matches[0].a)||
+  if(matches.length!==1||!boundedMetric(matches[0].a)||
    matches[0].a<0||matches[0].b!==0)continue;
   seen.add(item.id);
   entries.push({itemId:item.id,source:'itemForth.json',grade,
@@ -4720,9 +4734,15 @@ function auraDamagePreview({gemstones=null,records=[],itemForth=null}={}){
   // source magnitude from a numeric-looking string or array.
   if(!Number.isSafeInteger(base)||base===0)continue;
   const flat=extras.auraFlat;
-  const percent=Math.ceil(base*extras.auraPercent/100);
-  const known=base+flat+percent;
-  if(![flat,percent,known].every(Number.isSafeInteger))continue;
+  // Guard each integer intermediate before division or a later signed
+  // compensation; a seemingly safe final aura can already be inexact.
+  const numerator=base*extras.auraPercent;
+  if(!Number.isSafeInteger(flat)||!Number.isSafeInteger(numerator))continue;
+  const percent=Math.ceil(numerator/100);
+  const first=base+flat;
+  if(!Number.isSafeInteger(first))continue;
+  const known=first+percent;
+  if(!Number.isSafeInteger(known))continue;
   elements[element]={base,flat,percent,known};
  }
  return {elements,sharedFlat:extras.auraFlat,rate:extras.auraPercent,
