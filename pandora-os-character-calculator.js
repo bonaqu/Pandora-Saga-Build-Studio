@@ -40,15 +40,21 @@ function effectiveAbility(basic,flat=0,percent=0){
 }
 // Match current class-client integer-cents truncation instead of JS float drift.
 function classBaseComponents(classPart,level,attribute,key){
- if(!classPart||!Number.isInteger(level)||level<1||
-   !Number.isFinite(attribute)||attribute<0)return null;
+ if(!classPart||!Number.isSafeInteger(level)||level<1||
+   !boundedMetric(attribute)||attribute<0)return null;
  const parts=[classPart.base,classPart.lv,classPart[key]];
  if(!parts.every(n=>Number.isFinite(n)&&Math.abs(n*100-Math.round(n*100))<1e-6))
   return null;
- const cents=Math.round(classPart.base*100)+level*Math.round(classPart.lv*100)+
-  attribute*Math.round(classPart[key]*100);
- // Never turn a corrupted finite coefficient or unrealistic character value
- // into Infinity, imprecise integer-cents, or a displayed "confirmed" number.
+ const hundredths=parts.map(n=>Math.round(n*100));
+ if(!hundredths.every(Number.isSafeInteger))return null;
+ const levelCents=level*hundredths[1],attributeCents=attribute*hundredths[2];
+ // Reject damaged input before an imprecise product is divided by 100 or
+ // concealed by opposite-signed terms. Retain the old integer-cent flooring.
+ if(!Number.isSafeInteger(levelCents)||!Number.isSafeInteger(attributeCents))
+  return null;
+ const afterLevel=hundredths[0]+levelCents;
+ if(!Number.isSafeInteger(afterLevel))return null;
+ const cents=afterLevel+attributeCents;
  if(!Number.isSafeInteger(cents))return null;
  return {constant:classPart.base,levelRate:classPart.lv,attributeRate:classPart[key],
   level,attribute,rawCents:cents,base:Math.floor(cents/100)};
