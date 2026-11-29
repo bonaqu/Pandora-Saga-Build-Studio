@@ -4,6 +4,7 @@
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
+import {auditOsEffectFamilies} from './audit-os-effect-families.mjs';
 
 const local=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
@@ -32,6 +33,14 @@ export function auditOsSkillFormulaCoverage({skills,classes,calculator,wikiInsig
    sourcePreview:false,numericPreview:false,coefficientModel:false,
    sourceParameter:false,sourceModules:[],targetSideOnly:false});
  }
+ // Validate every canonical EP/dir/FV pair before asking the independent
+ // calculators to assign coverage; corrupted or unknown-format source rows
+ // must not enter the census as a plausible modeled/verified skill.
+ const structure=auditOsEffectFamilies(skills);
+ if(structure.summary.skillCount!==coverage.size||
+    structure.summary.effectCount!==effectRecords||
+    structure.summary.distinctFamilies!==effectNames.size)
+  throw Error('Cross-audit source skill/effect census mismatch');
  // Theoretical class-cap inspection, NOT a legal single build or proof
  // of server parity. Walk existing formula modules before flagging gaps.
  // A skill already modeled by Healing must NOT be called "unmodeled"
