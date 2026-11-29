@@ -209,12 +209,18 @@ function unisonPreview({records=[],catalog=null}={}){
     root.grade<row.minL||root.grade>row.maxL)continue;
    const a=row.a,b=row.b;
    if(!a||!b||a.f!==0||
-    !Number.isFinite(a.p)||!Number.isFinite(a.c)||
+    !boundedMetric(a.p)||!boundedMetric(a.c)||
     b.f!==0||b.p!==0||b.c!==0){
     pending.push({id,func:row.func});continue;
    }
-   const value=a.p*root.grade+a.c;
-   if(!Number.isFinite(value)||typeof row.func!=='string')continue;
+   // Source grade slope and constant are independent numeric parameters.
+   // Their multiplication must remain representable before summation; an
+   // opposite signed constant cannot restore lost precision.
+   const product=a.p*root.grade,value=product+a.c;
+   if(!boundedMetric(product)||!boundedMetric(value)){
+    pending.push({id,func:row.func});continue;
+   }
+   if(typeof row.func!=='string')continue;
    if(row.func==='EP_PROTECTION_TUMBLE'){
     conditions.push({func:row.func,label:'Защита от падения'});
     continue;
