@@ -78,6 +78,9 @@ test('labels name Soul slots and no Soul count facet remains in player UI',()=>{
  assert.ok(app.includes("'soulSlotsPrefix','text',String(row.soul)"));
  assert.ok(!app.includes("variantSelector('soul','filterRewardSoul')"));
  assert.ok(app.includes('chestPresentation.rewardSocketGroups(groups)'));
+ assert.ok(app.includes('const socketGroups=!adminEditing?'));
+ assert.ok(!app.includes('const socketGroups=!adminEditing&&!adminToken?'));
+
  assert.ok(app.includes('wiki-chest-socket-summary'));
  assert.ok(css.includes('.wiki-chest-reward.is-socket-collapsed'));
  assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-socket-summary'));

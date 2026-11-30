@@ -8451,7 +8451,7 @@ function renderWiki(root){
         'Названия типов экипировки','Equipment slot labels'):null;
        toolbar.after(...[categoryCopy,slotCopy].filter(Boolean));
       }
-      const socketGroups=!adminEditing&&!adminToken?
+      const socketGroups=!adminEditing?
        chestPresentation.rewardSocketGroups(groups):[];
       const applyRewardFilter=()=>{
        const type=wikiChestRewardFilter.type,slot=wikiChestRewardFilter.slot;
