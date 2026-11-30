@@ -102,7 +102,22 @@ test('real search is wired into the reward cards, not the global encyclopedia fi
  assert.ok(app.includes('card.dataset.rewardItem===exactItemId'));
  assert.match(app,/nameMatches\(card\.dataset\.rewardSearch\|\|''\)/);
  assert.match(app,/const fromItem=wikiChestRewardFilter\.item!=='all'/);
+ assert.ok(app.includes('ensureEnglishCatalog({persistReconciled:false}).then(english=>'));
+ assert.ok(app.includes('if(!english||!rewardSearch.isConnected)return'));
+ assert.ok(app.includes("rewardId+' '+searchTerms('item',rewardId)"));
  assert.match(app,/wikiChestRewardFilter\.position=null/);
+});
+test('lazy EN catalog fills chest search terms without remounting an active input',()=>{
+ const app=read('pandora-studio-app.js');
+ const marker=app.indexOf('if(rewardSearch&&!officialEnglish){');
+ assert.ok(marker>0);
+ const hook=app.slice(marker,marker+850);
+ assert.ok(hook.includes('ensureEnglishCatalog({persistReconciled:false})'));
+ assert.ok(hook.includes('rewardSearch.isConnected'));
+ assert.ok(hook.includes('searchCache.clear()'));
+ assert.ok(hook.includes('rewardCard.dataset.rewardSearch='));
+ assert.ok(hook.includes('applyRewardFilter()'));
+ assert.ok(!hook.includes('replaceChildren('));
 });
 test('large chest search, reset and mobile styling keep existing facets',()=>{
  const app=read('pandora-studio-app.js'),css=read('pandora-studio-wiki-polish.css');

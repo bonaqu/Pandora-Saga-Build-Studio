@@ -40,7 +40,11 @@ export async function runChestRewardSearch1068Smoke(browser,base){
    .every(id=>id==='221'));
   assert.equal(await filter('2221'),rows(51036).filter(row=>row.i===2221).length);
   assert.equal(await filter('Пояс')>=3,true);
-  assert.equal(await filter('BELT')>=3,true);
+  await filter('BELT');
+  await page.waitForFunction(()=>
+   [...document.querySelectorAll('.wiki-chest-board .wiki-chest-reward')]
+    .filter(card=>!card.hidden).length>=3,null,{timeout:30000});
+  assert.equal(await visible().count()>=3,true);
   assert.equal(await filter('несуществующий-предмет'),0);
   assert.equal(await page.locator('.wiki-chest-filter-empty').isVisible(),true);
   assert.equal(await page.locator('.wiki-chest-filter-reset').isVisible(),true);

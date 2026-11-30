@@ -8431,6 +8431,22 @@ function renderWiki(root){
        applyRewardFilter();
       };
       applyRewardFilter();
+      // RU startup may show the chest before the strictly snapshot-verified
+      // English catalog finishes its nonblocking prefetch. Once it arrives,
+      // upgrade the SAME existing reward cards' search terms in place. Do
+      // not recreate the search input, lose a typed query or fire owner blur.
+      if(rewardSearch&&!officialEnglish){
+       void ensureEnglishCatalog({persistReconciled:false}).then(english=>{
+        if(!english||!rewardSearch.isConnected)return;
+        searchCache.clear();
+        for(const rewardCard of gallery.querySelectorAll('.wiki-chest-reward')){
+         const rewardId=rewardCard.dataset.rewardItem;
+         if(rewardId)rewardCard.dataset.rewardSearch=
+          rewardId+' '+searchTerms('item',rewardId);
+        }
+        applyRewardFilter();
+       }).catch(error=>console.info('Chest reward EN search deferred',error.message));
+      }
      }
     }
     if(adminEditing&&adminToken)detail.append(chestBind(h('button',{type:'button',
