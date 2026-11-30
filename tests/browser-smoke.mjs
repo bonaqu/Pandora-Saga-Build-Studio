@@ -73,6 +73,7 @@ import {runWikiChapterNavigation815Smoke} from './browser-wiki-navigation-815.mj
 import {runWikiSkillLabelEditorSmoke} from './browser-wiki-skill-label-editor.mjs';
 import {runUIContentInlineSmoke} from './browser-ui-content-inline.mjs';
 import {runOwnerEquipmentInlineSmoke} from './browser-owner-equipment-inline-632.mjs';
+import {runOwnerSocketCapacity1082Smoke} from './browser-owner-socket-capacity-1082.mjs';
 import {runOwnerRacialPath648Smoke} from './browser-owner-racial-path-648.mjs';
 import {runOwnerHistory652Smoke} from './browser-owner-history-652.mjs';
 import {runOwnerDualSessionCasSmoke} from './browser-owner-dual-session-cas.mjs';
@@ -174,6 +175,7 @@ const scenarios=[
   ['wiki-skill-label-editor',runWikiSkillLabelEditorSmoke],
   ['ui-content-inline',runUIContentInlineSmoke],
   ['owner-equipment-copy-width',runOwnerEquipmentInlineSmoke],
+  ['owner-socket-capacity-1082',runOwnerSocketCapacity1082Smoke],
   ['owner-racial-path-648',runOwnerRacialPath648Smoke],
   ['owner-history-652',runOwnerHistory652Smoke],
   ['owner-two-session-cas',runOwnerDualSessionCasSmoke],

@@ -103,7 +103,7 @@ test('owner edits have server-side authorization, whitelist and socket validatio
  assert.match(worker,/if\(!await auth\(request,env\)\)return no\('Unauthorized',401\)/);
  assert.match(worker,/itemdesc\\\.\[0-9\]/);
  assert.match(worker,/itemslots\\\.\[0-9\]/);
- assert.match(worker,/Invalid socket count \(0-32\)/);
+ assert.match(worker,/Invalid socket count \(0-3\)/);
 });
 test('item fields are editable only through owner modal, not direct DOM write',()=>{
  const ui=get('pandora-studio-equipment-ui.js'),app=get('pandora-studio-app.js');

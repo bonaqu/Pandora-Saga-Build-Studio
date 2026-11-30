@@ -107,6 +107,7 @@ jobs:
                 /(?:^|,)\s*X-PS-Catalog\s*(?:,|$)/i.test(exposed)&&
                 /(?:^|,)\s*Retry-After\s*(?:,|$)/i.test(exposed);
               if(provenanceOK&&response.ok&&caps?.codeRelease==="0.361.0"&&
+                caps?.ownerSoulSocketMax===3&&
                 caps?.ownerEditors?.includes("bilingual-item-text")&&
                 caps?.adminD1WriteCheck==="catalog-and-overrides"&&
                 caps?.catalogSourceFailover===true&&caps?.honorExtendedEditing===true&&caps?.wikiLabelEditing===true&&caps?.sourceEgressProbe===true&&

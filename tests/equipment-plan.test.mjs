@@ -142,3 +142,20 @@ test('swapping model also resets old copy without touching the newly selected sl
  assert.equal(state.socketCapacities['0:10'],undefined);
  assert.equal(state.refinements['1:20'],6);
 });
+
+test('current OS Soul sockets reject legacy 4..32 without deleting saved Souls',()=>{
+ for(const bad of [4,5,10,32,33,1.5,-1,'3',NaN,Infinity])
+  assert.equal(p.socketCapacity({slot:'body',soulslot:bad}),null,String(bad));
+ const stored=[{id:1},{id:2},{id:3},{id:4}];
+ for(const invalid of [4,32]){
+  const result=p.socketReport(stored,invalid);
+  assert.equal(result.unknown,true);
+  assert.equal(result.capacity,null);
+  assert.equal(result.excess,4);
+  assert.equal(stored.length,4,'Old saved Souls stay intact');
+ }
+ for(const n of [0,1,2,3])
+  assert.equal(p.socketCapacity({slot:'body',soulslot:n}),n);
+ assert.equal(p.socketCapacity({slot:'belt',soulslot:1},32),1);
+ assert.equal(p.socketCapacity({slot:'belt',soulslot:1},3),3);
+});

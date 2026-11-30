@@ -158,6 +158,22 @@ function summary(record,icon,kind='item',context=null){
   if(field)context?.editLabel?.(dt,'field.'+field[0],field[1],field[2]);
   if(kind==='item'&&field?.[0]==='slots'){
    dd.dataset.editKey='itemslots.'+record.id;
+   if(context?.canEdit&&typeof context.onEditSourceSocketDefault==='function'){
+    // Open only after the complete double-click gesture. Opening during
+    // its second click can immediately blur the input and auto-save/close it.
+    // Direct F2 remains available without requiring mouse interaction.
+    dd.tabIndex=0;
+    dd.setAttribute('aria-keyshortcuts','F2');
+    dd.addEventListener('dblclick',event=>{
+     event.preventDefault();event.stopPropagation();
+     context.onEditSourceSocketDefault(dd);
+    });
+    dd.addEventListener('keydown',event=>{
+     if(event.key!=='F2')return;
+     event.preventDefault();event.stopPropagation();
+     context.onEditSourceSocketDefault(dd);
+    });
+   }
    if(Number.isInteger(context?.capacity)&&context.capacity>0){
     // Quiet, accessible status: muted amber for some Souls, green only when full.
     // Empty is neutral; zero-capacity items remain plain "0".
@@ -567,7 +583,8 @@ function render(root,api){
    issue:api.issue||[],
    gem:globalThis.PandoraEnchantModel?.normalizeForSlot?.(slot,gems),
    capacity:cap,socketedCount:plan.asSocketArray(souls).slice(0,Math.max(0,cap??0))
-    .filter(Boolean).length,tables:gameTables,copyLabel:copy,editLabel:editable}));
+    .filter(Boolean).length,tables:gameTables,copyLabel:copy,editLabel:editable,
+   canEdit:api.canEdit,onEditSourceSocketDefault:api.onEditSourceSocketDefault}));
   if(plan.supportsSoulSlot(slot)&&typeof api.updateSocketCapacity==='function'){
    const frame=el('fieldset',{class:'stage-enchant-fieldset stage-soul-capacity-fieldset'});
    frame.append(editable(el('legend',{text:copy('socketCapacityHeading',
