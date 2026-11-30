@@ -50,7 +50,7 @@ jobs:
             tests/catalog-prepublish-mechanics-810.test.mjs \
             tests/catalog-durable-backup-809.test.mjs
       - name: Run full Node test suite (all code and unknown PR changes)
-        if: steps.catalog.outputs.mode != 'catalog' && steps.docs.outputs.mode != 'docs' && steps.docs.outputs.mode != 'docs'
+        if: steps.catalog.outputs.mode != 'catalog' && steps.docs.outputs.mode != 'docs'
         run: npm test
       - name: Syntax-check opt-in cloud lifecycle script without writing to D1
         run: node --check scripts/check-live-d1-ephemeral.mjs
