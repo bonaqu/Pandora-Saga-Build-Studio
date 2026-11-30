@@ -20,6 +20,13 @@ test('owner item-slot edit reads source default and enforces 0–3 before D1',()
  assert.match(app,/typeof val==='string'&&\/\^\[0-3\]\$\/\.test\(val\)/);
  assert.match(app,/strictInteger:Boolean\(slotMatch\)/);
  assert.match(app,/String\(itemWithOverrides\(defaultItem\)\.soulslot\?\?''\)/);
+ const ownerEditor=app.slice(app.indexOf('function inlineWikiText(el){'),
+  app.indexOf('/* Editorial copy for administrative dialogs'));
+ assert.match(ownerEditor,/const ownerSocketCopy=\(ru,en\)=>lang==='en'\?en:ru/);
+ assert.equal((ownerEditor.match(/ownerSocketCopy\(/g)||[]).length,3,
+  'The owner editor uses its own RU/EN translator for three Soul socket messages');
+ assert.doesNotMatch(ownerEditor,/\bwt\(/,
+  'The Wiki-local wt() helper is inaccessible from the owner editor');
  assert.match(app,/slotEdit\?h\('input',\{type:'number',min:'0',max:'3'/);
  assert.match(app,/if\(next===baseline\)/);
  assert.match(worker,/Invalid socket count \(0-3\)/);
