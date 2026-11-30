@@ -78,12 +78,19 @@ export async function runChestRewardSearch1068Smoke(browser,base){
     return !node.hidden&&rect.width>0&&rect.height>0&&
      getComputedStyle(node).display!=='none';
    });
-   const tops=visible.map(node=>Math.round(node.getBoundingClientRect().top));
+   // Grid children align at the bottom: captions and shorter inputs have
+   // different TOP coordinates even when they occupy the same CSS row.
+   // The computed grid tracks reveal the true layout, not fake row counts.
+   const style=getComputedStyle(el);
+   const tracks=value=>value.trim().split(/\\s+/).filter(Boolean).length;
    const pageOverflow=Math.max(document.body.scrollWidth,
     document.documentElement.scrollWidth)-document.documentElement.clientWidth;
-   return {rows:new Set(tops).size,pageOverflow,controls:visible.length};
+   return {rows:tracks(style.gridTemplateRows),
+    columns:tracks(style.gridTemplateColumns),pageOverflow,
+    controls:visible.length};
   });
-  assert.ok(layout.rows<=2,'Active 820px chest filters exceed two rows: '+JSON.stringify(layout));
+  assert.ok(layout.columns>=4,'820px chest controls lost compact columns: '+JSON.stringify(layout));
+  assert.ok(layout.rows<=2,'Active 820px chest filters exceed two grid rows: '+JSON.stringify(layout));
   assert.ok(layout.pageOverflow<=15,'820px chest filters overflow: '+JSON.stringify(layout));
   await page.setViewportSize({width:1366,height:860});
   await filter('21001');
