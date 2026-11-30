@@ -43,7 +43,15 @@ export async function runEquipmentQuickMenuSmoke(browser,base){
    assert.equal(await page.locator('#stagePicker').isHidden(),true,
     'Closing an item view must not accidentally activate neighbouring-slot navigation');
   };
-  const right=async locator=>locator.click({button:'right'});
+  // The actual mouse right-click is still tested. Drain any pending
+  // Playwright auto-scroll/scroll events before opening the transient menu:
+  // the app intentionally closes a menu when its anchor moves.
+  const right=async locator=>{
+   await locator.scrollIntoViewIfNeeded();
+   await locator.evaluate(()=>new Promise(resolve=>
+    requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await locator.click({button:'right'});
+  };
   const emptyWeapon=page.locator('.equipment-slot[data-slot-index="0"]');
   await right(emptyWeapon);
   await menu.waitFor({state:'visible'});
