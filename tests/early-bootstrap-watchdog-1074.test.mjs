@@ -62,13 +62,21 @@ test('last-resort deadline shows a fail-closed error when app never starts',()=>
  assert.equal(h.reloadCount(),0);
 });
 test('successful or already failed D1 bootstrap is not overwritten by fallback',()=>{
- for(const [hidden,state] of [[true,'loading'],[false,'error'],[false,'ready']]){
+ for(const [hidden,state,completed] of [
+  [true,'loading',false],[false,'error',false],[false,'ready',false],
+  [false,'loading',true]
+ ]){
   const h=harness();h.overlay.hidden=hidden;h.overlay.dataset.state=state;
+  if(completed)h.overlay.dataset.bootCompleted='1';
   h.timers[0].fn();
   h.listeners.error({target:{tagName:'SCRIPT',src:'https://example.test/pandora-studio-app.js'}});
   assert.equal(h.overlay.dataset.state,state);
   assert.equal(h.retry.onclick,null);
  }
+});
+test('application marks the first verified startup complete for future language loads',()=>{
+ const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8');
+ assert.match(app,/function startupDone\(\)\{[\s\S]*?startupOverlay\.dataset\.bootCompleted='1'/);
 });
 test('live app Retry handler is never replaced by the early backup listener',()=>{
  const h=harness();let reconnects=0;

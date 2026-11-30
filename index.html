@@ -51,7 +51,8 @@
  const fail=reason=>{
   // The actual D1 loader has its own 105-second abort/retry. This fallback
   // is only for missing JS or an unresponsive boot before that code starts.
-  if(overlay.hidden||overlay.dataset.state!=='loading')return;
+  if(overlay.hidden||overlay.dataset.state!=='loading'||
+   overlay.dataset.bootCompleted==='1')return;
   overlay.classList.remove('is-finished');
   overlay.dataset.state='error';
   overlay.setAttribute('aria-label',english?'Site load failed':'Ошибка загрузки сайта');

@@ -73,6 +73,9 @@ function startupMessage(ru,en,locale=lang){
  startupOverlay.focus({preventScroll:true});
 }
 function startupDone(){
+ // The early HTML watchdog is for FIRST boot only. Later language loads or
+ // update dialogs must never be treated as an unstarted application.
+ startupOverlay.dataset.bootCompleted='1';
  const token=++startupFinishId;
  startupOverlay.classList.add('is-finished');
  setTimeout(()=>{
