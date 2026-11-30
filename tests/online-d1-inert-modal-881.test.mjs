@@ -11,7 +11,15 @@ const section=(start,end)=>{
 
 test('D1 dialog has native focus target and isolates the interactive application',()=>{
  assert.match(html,/<div id="startupOverlay"[^>]*role="dialog" aria-modal="true" tabindex="-1"/);
- const lock=section('const startupInertBefore=new Map()', 'let startupFinishId=0');
+ // Existing interactive guard now adopts preboot inert values, rather
+ // than treating its own temporary HTML locks as permanent.
+ const lock=section('const prebootInert=window.__psPrebootInert;', 'let startupFinishId=0');
+ assert.match(lock,/prebootInert\?\.disconnect\?\.\(\)/);
+ assert.match(lock,/startupInertBefore=prebootInert\?\.before instanceof Map/);
+ assert.match(lock,/delete window\.__psPrebootInert/);
+ assert.match(html,/const inertBefore=new Map\(\)/);
+ assert.match(html,/inertBefore\.set\(child,Boolean\(child\.inert\)\)/);
+ assert.match(html,/window\.__psPrebootInert=/);
  assert.match(lock,/new MutationObserver/);
  assert.match(lock,/startupInertObserver.observe\(document.body,\{childList:true\}\)/);
  assert.match(lock,/if\(child===startupOverlay\|\|child.tagName==='SCRIPT'\)continue/);

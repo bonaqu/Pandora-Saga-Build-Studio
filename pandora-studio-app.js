@@ -9,7 +9,14 @@ const startupOverlay=$('startupOverlay');
 // Native inert keeps background controls out of pointer, keyboard and
 // accessibility navigation while the D1 gate is visible. Capture-phase
 // event guards below remain necessary to protect owner blur/autosave.
-const startupInertBefore=new Map();
+// The inline HTML watchdog has already made early body children inert. Adopt
+// its exact original values instead of recording those temporary locks as
+// permanent, or a successful startup would leave the UI inaccessible.
+const prebootInert=window.__psPrebootInert;
+prebootInert?.disconnect?.();
+const startupInertBefore=prebootInert?.before instanceof Map?
+ prebootInert.before:new Map();
+delete window.__psPrebootInert;
 let startupPreviousFocus=null,startupInertWatching=false;
 const startupInertObserver=typeof MutationObserver==='function'?
  new MutationObserver(()=>{
@@ -73,6 +80,9 @@ function startupMessage(ru,en,locale=lang){
  startupOverlay.focus({preventScroll:true});
 }
 function startupDone(){
+ // The early HTML watchdog is for FIRST boot only. Later language loads or
+ // update dialogs must never be treated as an unstarted application.
+ startupOverlay.dataset.bootCompleted='1';
  const token=++startupFinishId;
  startupOverlay.classList.add('is-finished');
  setTimeout(()=>{
