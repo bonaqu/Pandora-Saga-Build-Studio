@@ -56,7 +56,7 @@ test('festival exceptions must not recategorize arbitrary future toys or boxes',
 test('chest labels remain accessible without exposing owner D1 controls to guests',()=>{
  const app=read('pandora-studio-app.js');
  assert.match(app,/\['festival','Праздничные предметы','Festive items'\]/);
- assert.match(app,/ownerCopy\('wiki\.chest','slotHeading','Тип экипировки','Equipment type'\)/);
+ assert.match(app,/ownerCopy\(\s*'wiki\.chest','slotHeading','Тип экипировки','Equipment type'\)/);
  assert.match(app,/ownerCopyLabel\(slotHeading,'wiki\.chest','slotHeading'/);
  assert.doesNotMatch(app,/class:'ui-content-pencil wiki-chest-slot-copy-pencil'/);
  assert.match(app,/ownerCopyLabel\(slotHeading,'wiki\.chest','slotHeading'/);
