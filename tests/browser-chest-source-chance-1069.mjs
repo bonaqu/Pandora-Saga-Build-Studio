@@ -32,12 +32,14 @@ export async function runChestChance1069Smoke(browser,base){
   assert.equal(await select('0.5'),49);
   assert.equal(await select('1'),18);
   assert.equal(await select('5'),2);
+  assert.ok((await visible().evaluateAll(nodes=>nodes.map(x=>Number(x.dataset.rewardChance))))
+   .every(x=>Number.isFinite(x)&&x>=5),
+   'Minimum chance threshold retains only source values of 5% or higher');
   assert.equal(await select('max:0.5'),
    rows(51036).filter(row=>typeof row.p==='number'&&row.p<=0.5).length);
   assert.ok((await visible().evaluateAll(nodes=>nodes.map(x=>Number(x.dataset.rewardChance))))
-   .every(x=>Number.isFinite(x)&&x<=0.5));
-  assert.ok((await visible().evaluateAll(nodes=>nodes.map(x=>Number(x.dataset.rewardChance))))
-   .every(x=>Number.isFinite(x)&&x>=5));
+   .every(x=>Number.isFinite(x)&&x<=0.5),
+   'Maximum chance threshold retains only source values of 0.5% or lower');
   assert.equal(await page.locator('.wiki-chest-board').getAttribute('data-filtered'),'true');
   await page.locator('.wiki-chest-filter-reset').click();
   assert.equal(await chances().inputValue(),'all');
