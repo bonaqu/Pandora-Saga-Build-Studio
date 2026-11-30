@@ -81,6 +81,7 @@ import {runWikiSpawnReplacementSmoke} from './browser-wiki-spawn-replace.mjs';
 import {runChestRewardLayoutSmoke} from './browser-chest-reward.mjs';
 import {runChestRewardSearch1068Smoke} from './browser-chest-reward-search-1068.mjs';
 import {runChestChance1069Smoke} from './browser-chest-source-chance-1069.mjs';
+import {runChestRewardOrder1070Smoke} from './browser-chest-reward-order-1070.mjs';
 import {runChestCategoryFiltersSmoke} from './browser-chest-category-filters-20261117.mjs';
 import {runEncyclopediaPerformanceSmoke} from './browser-encyclopedia-performance.mjs';
 
@@ -181,6 +182,7 @@ const scenarios=[
   ['chest-reward-layout',runChestRewardLayoutSmoke],
   ['chest-category-filters',runChestCategoryFiltersSmoke],
   ['chest-source-chance-1069',runChestChance1069Smoke],
+  ['chest-reward-order-1070',runChestRewardOrder1070Smoke],
   ['chest-reward-search-1068',runChestRewardSearch1068Smoke],
   ['hidden-admin-entry',runAdminEntrySmoke],
   ['inline-skill-milestones',runInlineMilestonesSmoke]
