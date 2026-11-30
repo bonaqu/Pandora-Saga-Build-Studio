@@ -5206,6 +5206,20 @@ function renderWiki(root){
   }else if(row.type==='chest'){
    const chest=link(dataName('chest',row.id),'chest',row.id,'wiki-source-primary');
    line.append(withIcon(chest,wikiIcon('chest',row.id),'chest'));
+   // A chest can have several independent roll groups. Show the real
+   // group number only for multi-roll chests, never combine their chances.
+   const chestSource=wikiIndex.records('chest')[String(row.id)];
+   if(Array.isArray(chestSource?.rolls)&&chestSource.rolls.length>1&&
+    Number.isSafeInteger(row.roll)&&row.roll>=1&&
+    row.roll<=chestSource.rolls.length)
+    line.append(chestBind(h('small',{class:'wiki-source-meta wiki-source-roll'}),
+     'groupRollPrefix','text',String(row.roll)));
+   // 80106 has four differently sized rewards for the same item. Never
+   // hide their exact quantities behind a shared item name or chance.
+   if(Number.isSafeInteger(row.quantity)&&row.quantity>1&&
+    row.quantity<=999999)
+    line.append(h('small',{class:'wiki-source-meta wiki-source-quantity',
+     text:'×'+row.quantity}));
    // Only this reward variant has this source grade / Soul count.
    if(Number.isSafeInteger(row.plus)&&row.plus>0&&row.plus<=10)
     line.append(h('small',{class:'wiki-source-meta',text:'+'+row.plus}));

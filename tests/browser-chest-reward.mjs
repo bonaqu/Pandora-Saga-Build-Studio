@@ -116,6 +116,19 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await belt.count(),3);
   assert.deepEqual((await belt.allInnerTexts()).map(s=>
    Number(s.match(/Душ: (\d+)/)?.[1])).sort(),[1,2,3]);
+  // Chest 80106 lists four independently priced source quantities for
+  // the same crystal piece. Verify real rendered reward variants.
+  await sourceItem(80107);
+  const crystals=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/80106/"]')});
+  assert.equal(await crystals.count(),4);
+  assert.deepEqual((await crystals.allInnerTexts()).map(s=>
+   Number(s.match(/×(\d+)/)?.[1])).sort((a,b)=>a-b),[3,5,10,20]);
+  await sourceItem(21001);
+  const twoRolls=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/51004/"]')});
+  assert.equal(await twoRolls.count(),1);
+  assert.match(await twoRolls.innerText(),/Розыгрыш 2/);
   // The item details are a modal workbench: its heading legitimately
   // intercepts clicks on the page header until the user closes it.
   // Exercise the real close -> locale -> reopen workflow, not a force click.
@@ -129,6 +142,10 @@ export async function runChestRewardLayoutSmoke(browser,base){
    .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
   assert.match(await english.innerText(),/Souls: 2/);
   assert.match(await english.innerText(),/Chance within group: 100%/);
+  await sourceItem(21001);
+  const englishRoll=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/51004/"]')});
+  assert.match(await englishRoll.innerText(),/Roll 2/);
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}

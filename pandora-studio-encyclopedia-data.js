@@ -265,7 +265,11 @@ function build(data){
   for(const [i,group] of (chest.rolls||[]).entries())
    for(const row of group){
     if(row.i!=null)add(row.i,{type:'chest',id:String(chest.i),roll:i+1,
-     percent:typeof row.p==='number'?row.p:null,quantity:row.n??1,
+     percent:typeof row.p==='number'?row.p:null,
+     // A source quantity is numeric evidence, never a parsed display string.
+     // Only absence defaults to one; malformed explicit values stay unknown.
+     quantity:row.n===undefined?1:
+      Number.isSafeInteger(row.n)&&row.n>=1&&row.n<=999999?row.n:null,
      chestKind:chest.key!=null?'npc':'box',
      plus:Number.isSafeInteger(row.plus)&&row.plus>=0&&row.plus<=10?row.plus:null,
      soul:Number.isSafeInteger(row.soul)&&row.soul>=0&&row.soul<=3?row.soul:null});
