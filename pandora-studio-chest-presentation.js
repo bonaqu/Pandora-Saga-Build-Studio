@@ -167,5 +167,13 @@ function rewardVariantMatches(keys,soul='all',plus='all'){
   (plus==='all'||plus!=='invalid'&&keys?.plus===plus);
 }
 
-root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,equipmentSlots,categoryOrder});
+function rewardVariantSelection(row){
+ const values=rewardVariantKeys(row);
+ return {
+  soul:['unspecified','invalid'].includes(values.soul)?'all':values.soul,
+  plus:['unspecified','invalid'].includes(values.plus)?'all':values.plus
+ };
+}
+
+root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,equipmentSlots,categoryOrder});
 })(typeof window==='undefined'?globalThis:window);
