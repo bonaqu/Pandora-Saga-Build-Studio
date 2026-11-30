@@ -118,7 +118,8 @@ test('read-only Wiki wiring retains reset, RU/EN labels and existing filters',()
  assert.ok(app.includes("'data-reward-chance':window.PandoraStudioChestPresentation.rewardChanceKey(row)"));
  assert.ok(app.includes('const sourceChances=chestPresentation.rewardChanceFacets(groups)'));
  assert.ok(app.includes('chanceSelector)filterSelectors.push(chanceSelector)'));
- assert.ok(app.includes('rewardChanceMatches(card.dataset.rewardChance,chance)'));
+ assert.ok(app.includes("card.dataset.rewardChance,selected('chance',chance)"),
+  'Source chance selection must share the same matcher with preview counts');
  assert.ok(app.includes('chance===\'all\'&&position===null'));
  assert.ok(app.includes("wikiChestRewardFilter.chance='all'"));
  assert.ok(app.includes("wt('Шанс в строке от','Listed chance at least')"));
