@@ -83,6 +83,11 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
    throw Error('Malformed source skill requirement '+id);
   if(skill.learnable!==true)
    throw Error('Nonlearnable source must not enter learnable backlog '+id);
+  // Missing/null/zero/positive source predecessor identities are distinct.
+  // Never synthesize a null parent from an absent or corrupted field.
+  if(!Object.hasOwn(skill,'prereq')||!(skill.prereq===null||
+   skill.prereq===0||(Number.isSafeInteger(skill.prereq)&&skill.prereq>0)))
+   throw Error('Malformed source predecessor for skill '+id);
   // Source class membership is an exact integer flag. Truthy booleans,
   // strings or arrays must not impersonate a valid source class assignment.
   const sourceClasses=skill.classes;
@@ -104,7 +109,7 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
    id:Number(id),name:String(skill.name||''),skillType:skill.skillType??null,
    status:record.status,classification,
    charLevel:skill.charLevel??null,branch:skill.branch??null,
-   prereqSkillId:skill.prereq??null,
+   prereqSkillId:skill.prereq,
    requirements:(skill.reqs||[]).map(r=>({branch:r.branch,amount:r.amount})),
    sourceClassKeys:classKeys,
    sourceCapCandidateClassKeys:capCandidateKeys,
