@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {auditOsSkillExecutionGraph} from '../scripts/audit-os-skill-execution-graph.mjs';
 const catalog=JSON.parse(readFileSync(new URL('../data/os/skills.json',import.meta.url),'utf8'));
 const link=to=>({ep:'EP_SKILL_EXEC',dir:'TARGET',fv1:[0,0,0,to],fv2:[0,0,0,0]});
-const skill=(id,classes={},funcs=[])=>({id,name:'Fixture',learnable:true,classes,funcs});
+const skill=(id,classes,funcs=[])=>({id,name:'Fixture',learnable:true,classes,funcs});
 const chain=target=>({1:skill(1,{WARRIOR:1},[link(2)]),2:skill(2,target)});
 
 test('entire 571-skill execution catalog has 5700 canonical class flags',()=>{
