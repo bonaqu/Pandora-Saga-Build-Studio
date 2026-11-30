@@ -6506,6 +6506,33 @@ function renderWiki(root){
        wikiIcon('skill',String(nextId),wikiData.skills[String(nextId)]),'skill'));
     }
     if(prereqPane.childElementCount>1)detail.append(prereqPane);
+
+    // Exact catalog cost/timing differences between an explicit prerequisite
+    // pair. Never extrapolate damage, trigger chance or skill replacement.
+    const previousParameters=window.PandoraWikiSkillInsights
+     ?.prerequisiteParameterComparison?.({skillCatalog:wikiData.skills,id});
+    if(previousParameters){
+     const section=h('section',{class:'wiki-skill-source-insight wiki-prereq-parameters'});
+     section.append(h('h4',{text:wt('Сравнение с предыдущим умением',
+      'Comparison with prerequisite skill')}));
+     const oldLabel=dataName('skill',String(previousParameters.previousId));
+     section.append(h('p',{class:'muted',text:wt(
+      'Параметры каталога: '+oldLabel+' → '+dataName('skill',String(id))+
+       '. Это не расчёт итогового боевого эффекта.',
+      'Catalog parameters: '+oldLabel+' → '+dataName('skill',String(id))+
+       '. This is not a final combat-effect calculation.')}));
+     const rows=h('dl',{class:'item-fields'});
+     for(const change of previousParameters.changes){
+      const label={
+       mana:wt('Затраты ОМ','MP cost'),
+       cast:wt('Подготовка, с','Cast, sec'),
+       cooldown:wt('Перезарядка, с','Cooldown, sec')
+      }[change.key];
+      rows.append(h('dt',{text:label}),
+       h('dd',{text:String(change.before)+' → '+String(change.after)}));
+     }
+     section.append(rows);detail.append(section);
+    }
     renderClassEligibility(Object.keys(rec.classes||{}).filter(key=>rec.classes[key]),false);
     // Detailed source mechanics live in the Encyclopedia, not in the Book.
     // Notes are provided only by the existing verified OS model inspectors.

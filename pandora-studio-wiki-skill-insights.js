@@ -643,6 +643,38 @@ function sourceLinkedEvidence(skill,catalog,classes){
   paths:[spec.path.map(row=>row.id),...sidePaths],
   extra:[],pathKind:'damage',sourceOnly:true,finalAmount:null};
 }
+
+/**
+ * Compare only published resource/timing fields across an explicit skill
+ * predecessor ID. A prerequisite link is not proof of automatic replacement
+ * or of final combat damage, chance, duration, or server execution.
+ */
+function prerequisiteParameterComparison({skillCatalog,id}={}){
+ if(!skillCatalog||typeof skillCatalog!=='object'||Array.isArray(skillCatalog))
+  return null;
+ const currentId=Number(id),current=skillCatalog[String(currentId)];
+ if(!Number.isSafeInteger(currentId)||currentId<=0||
+  current?.id!==currentId||current.learnable!==true||
+  !Number.isSafeInteger(current.charLevel)||current.charLevel<0||
+  current.charLevel>55)return null;
+ const previousId=current.prereq;
+ if(!Number.isSafeInteger(previousId)||previousId<=0||
+  previousId===currentId)return null;
+ const previous=skillCatalog[String(previousId)];
+ if(previous?.id!==previousId||previous.learnable!==true)return null;
+ const keys=['mana','cast','cooldown'];
+ const valid=value=>typeof value==='number'&&Number.isFinite(value)&&
+  value>=0&&value<=1000000;
+ if(keys.some(key=>!valid(previous[key])||!valid(current[key])))
+  return null;
+ const changes=keys.filter(key=>previous[key]!==current[key])
+  .map(key=>({key,before:previous[key],after:current[key]}));
+ if(!changes.length)return null;
+ return {skillId:currentId,previousId,
+  sourceOnly:true,certainty:'catalog-parameters-only',
+  finalDamage:null,changes};
+}
+
 function inspect({skillCatalog,classes,id,calculator}={}){
  const skill=skillCatalog?.[String(id)];
  if(!skill||skill.id!==Number(id)||!skill.learnable||
@@ -783,5 +815,5 @@ function inspect({skillCatalog,classes,id,calculator}={}){
    sourceOnly:true,finalAmount:null}:null;
  return remember(result);
 }
-root.PandoraWikiSkillInsights=Object.freeze({inspect,officialPatchNotes});
+root.PandoraWikiSkillInsights=Object.freeze({inspect,officialPatchNotes,prerequisiteParameterComparison});
 })(typeof window==='undefined'?globalThis:window);
