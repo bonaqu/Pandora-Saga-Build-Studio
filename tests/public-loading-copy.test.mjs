@@ -10,11 +10,11 @@ function boot(lang){
   setAttribute(name,value){this[name]=value},focus(){},contains(){return false}};
  const status={textContent:''},document={body:{children:[]},getElementById:id=>
   id==='startupOverlay'?overlay:id==='startupStatus'?status:null};
- return Function('document','console','lang','scheduleOnlineRetry',prefix+
+ return Function('document','console','lang','scheduleOnlineRetry','window',prefix+
   'return {startupMessage,startupError,'+
    'overlay:document.getElementById("startupOverlay"),'+
    'status:document.getElementById("startupStatus")};')(
-  document,{warn(){}},lang,()=>{});
+  document,{warn(){}},lang,()=>{},{__psPrebootInert:null});
 }
 test('startup error hides raw backend exceptions and offers working UI actions',()=>{
  for(const lang of ['ru','en']){
