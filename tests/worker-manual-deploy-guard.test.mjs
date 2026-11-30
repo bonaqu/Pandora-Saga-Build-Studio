@@ -21,7 +21,12 @@ test('production Worker deployment requires explicit branch and target confirmat
  assert.match(workflow,/PS_D1_DATABASE_ID:/);
  assert.match(workflow,/node scripts\/prepare-config\.mjs/);
  assert.match(workflow,/wrangler@4 deploy --dry-run/);
- assert.match(workflow,/wrangler@4 deploy --keep-vars/);
+ assert.match(workflow,/run: node scripts\/retry-deploy\.mjs/);
+ const guardedDeploy=read('worker/scripts/retry-deploy.mjs');
+ assert.match(guardedDeploy,/\['--yes','wrangler@4','deploy','--keep-vars'\]/,
+  'The reviewed deploy wrapper must use Wrangler with the exact existing --keep-vars semantics');
+ assert.match(guardedDeploy,/DEPLOY_ATTEMPTS=3/);
+ assert.doesNotMatch(guardedDeploy,/\b(?:migrations apply|d1 execute)\b/i);
  assert.doesNotMatch(workflow,/wrangler@4 d1 (?:execute|migrations apply)/);
  assert.doesNotMatch(workflow,/\b(?:DELETE FROM|DROP TABLE|TRUNCATE TABLE|INSERT INTO)\b/i);
 });

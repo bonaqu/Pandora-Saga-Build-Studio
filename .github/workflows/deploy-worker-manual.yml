@@ -72,8 +72,8 @@ jobs:
           '
       - name: Compile Worker safely without upload
         run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/pandora-worker-preview --keep-vars
-      - name: Deploy Worker code while preserving dashboard variables and existing secrets
-        run: npx --yes wrangler@4 deploy --keep-vars
+      - name: Deploy Worker code with bounded transient API retry (no D1 migrations)
+        run: node scripts/retry-deploy.mjs
       - name: Verify GitHub catalog secret exists in the deployed Worker (read-only)
         run: |
           npx --yes wrangler@4 secret list --format json |
