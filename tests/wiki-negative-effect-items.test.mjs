@@ -220,8 +220,8 @@ test('source-based recipes preserve quantities and every venom consuming skill',
 
 test('indexed recipe links survive repeated queries, new snapshots and caller mutation',()=>{
  const sample={'1':{id:1,name:'Create',funcs:[
-  {ep:'EP_CONSUME_ITEM',fv1:[0,0,0,42],fv2:[0,0,0,2]},
-  {ep:'EP_ADDITION_ITEM',fv1:[0,0,0,43],fv2:[0,0,0,1]}
+  {ep:'EP_CONSUME_ITEM',dir:'CASTER',fv1:[0,0,0,42],fv2:[0,0,0,2]},
+  {ep:'EP_ADDITION_ITEM',dir:'TARGET',fv1:[0,0,0,43],fv2:[0,0,0,1]}
  ]}};
  const lookup=id=>root.PandoraWikiData.itemSkillRelations(id,sample);
  assert.equal(lookup(42).length,1);
@@ -231,7 +231,7 @@ test('indexed recipe links survive repeated queries, new snapshots and caller mu
  lookup(42).pop();
  assert.equal(lookup(42).length,1,'caller must not remove cached rows');
  const replacement={'2':{id:2,name:'Replace',funcs:[
-  {ep:'EP_CONSUME_ITEM',fv1:[0,0,0,42],fv2:[0,0,0,3]}
+  {ep:'EP_CONSUME_ITEM',dir:'CASTER',fv1:[0,0,0,42],fv2:[0,0,0,3]}
  ]}};
  assert.equal(root.PandoraWikiData.itemSkillRelations(42,replacement)[0].consumedQuantities['42'],3);
  assert.deepEqual(root.PandoraWikiData.itemSkillRelations(43,replacement),[]);

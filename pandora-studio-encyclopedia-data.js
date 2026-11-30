@@ -95,15 +95,32 @@ function utilityCategories(item,skills=null){
 // Ingredient and output links come only from the actual item IDs/quantities
 // in EP_CONSUME_ITEM and EP_ADDITION_ITEM. Missing quantity is not assumed 1.
 const skillRelationIndexes=new WeakMap();
-// Source material and result links may change when the editor updates this
-// same object in place. Fingerprint only the two actual source item families.
+// Only exact current source vectors may create a material/recipe link.
+// Corrupted in-place owner edits must not leave phantom item associations.
+function canonicalSkillItemEffect(effect,type){
+ if(!effect||typeof effect!=='object'||Array.isArray(effect)||
+  Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
+  effect.ep!==type||
+  (type==='EP_ADDITION_ITEM'?effect.dir!=='TARGET':
+   !['CASTER','TARGET'].includes(effect.dir))||
+  !Array.isArray(effect.fv1)||effect.fv1.length!==4||
+  !Array.isArray(effect.fv2)||effect.fv2.length!==4||
+  !effect.fv1.slice(0,3).every(n=>n===0)||
+  !effect.fv2.slice(0,3).every(n=>n===0)||
+  !Number.isSafeInteger(effect.fv1[3])||effect.fv1[3]<1||
+  !Number.isSafeInteger(effect.fv2[3])||effect.fv2[3]<1)return null;
+ return {itemId:effect.fv1[3],count:effect.fv2[3]};
+}
+// Fingerprint the ENTIRE relevant effect: direction, all FV slots and keys.
+// Fingerprinting only FV[3] kept stale links after an invalid owner edit.
 function itemSkillRelationRevision(skills){
  const rows=[];
  for(const [id,skill] of Object.entries(skills)){
   const effects=(Array.isArray(skill?.funcs)?skill.funcs:[])
    .filter(effect=>effect?.ep==='EP_CONSUME_ITEM'||
     effect?.ep==='EP_ADDITION_ITEM')
-   .map(effect=>[effect.ep,effect.fv1?.[3]??null,effect.fv2?.[3]??null]);
+   .map(effect=>[effect.ep,effect.dir,effect.fv1,effect.fv2,
+    Object.keys(effect).sort()]);
   if(effects.length)rows.push([id,skill?.id??null,skill?.name??null,effects]);
  }
  return JSON.stringify(rows);
@@ -116,12 +133,14 @@ function buildSkillRelationIndex(skills){
   const take=type=>{
    const ids=[],quantity={};
    for(const effect of skill.funcs){
-    const itemId=effect?.fv1?.[3];
-    if(effect?.ep!==type||!Number.isSafeInteger(itemId)||itemId<1)continue;
+    if(effect?.ep!==type)continue;
+    const source=canonicalSkillItemEffect(effect,type);
+    if(!source)continue;
+    const {itemId,count}=source;
+    const sum=(quantity[itemId]||0)+count;
+    if(!Number.isSafeInteger(sum))continue;
     if(!ids.includes(itemId))ids.push(itemId);
-    const count=effect.fv2?.[3];
-    if(Number.isSafeInteger(count)&&count>0)
-     quantity[itemId]=(quantity[itemId]||0)+count;
+    quantity[itemId]=sum;
    }
    return {ids,quantity};
   };

@@ -56,8 +56,9 @@ test('same-object numeric quantity changes show the actual new count, including 
   .find(row=>row.id===String(skill)).consumedQuantities[50056];
  assert.equal(count(),1);
  fx.fv2[3]=4;assert.equal(count(),4);
- fx.fv2[3]=-1;assert.equal(count(),undefined,
-  'Invalid amount is not silently normalized to one');
+ fx.fv2[3]=-1;assert.equal(relation(50056,catalog)
+  .find(row=>row.id===String(skill)),undefined,
+  'Invalid amount must not leave a phantom material link');
  fx.fv2[3]=1;assert.equal(count(),1);
 });
 test('same-object skill name, deletion and restoration invalidate relation cache',()=>{
