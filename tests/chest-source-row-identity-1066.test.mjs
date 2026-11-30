@@ -105,3 +105,26 @@ test('browser covers source quantity selection and safe full reset',()=>{
  assert.match(browser,/data-source-position/);
  assert.match(browser,/wiki-chest-filter-reset/);
 });
+
+
+test('canonical same-name item cards focus actual reward item IDs',()=>{
+ const items=JSON.parse(read('data/os/items.json'));
+ const full=env.PandoraWikiData.build({
+  chests:boxes,items,skills:{},souls:{},maps:{},monsters:{},drops:{},
+  trades:{trades:[],npcs:{}},tables:{zoneDrops:[]},instances:[],meta:{}
+ });
+ const aliases=[
+  {canonical:90054,actual:90069,chest:51005},
+  {canonical:90055,actual:90070,chest:51008}
+ ];
+ for(const {canonical,actual,chest} of aliases){
+  const row=full.sources(canonical).find(x=>
+   x.type==='chest'&&x.id===String(chest)&&x.itemId===String(actual));
+  assert.ok(row,'canonical item alias loses original reward '+actual);
+  const target=byId(chest);
+  assert.equal(api.rewardSourcePosition(row,target.rolls),'4:0');
+  assert.equal(row.itemId,String(actual));
+  assert.notEqual(row.itemId,String(canonical));
+ }
+ assert.match(read('pandora-studio-app.js'),/\.\.\.source,item:row\.itemId,position:/);
+});

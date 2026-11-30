@@ -245,6 +245,18 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await exactCrystals.first().getAttribute('data-source-position'),'1:3');
   assert.match(await exactCrystals.first().innerText(),/×3/);
   await page.locator('.wiki-chest-filter-reset').click();
+
+  // Several same-name item IDs collapse to one canonical Wiki card.
+  // Source navigation MUST match the concrete reward ID, not the card ID.
+  await sourceItem(90054);
+  const aliasedReward=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/51005/"]')});
+  assert.equal(await aliasedReward.count(),1);
+  await aliasedReward.locator('a[href^="#wiki/chest/51005/"]').click();
+  const actualAlias=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
+  assert.equal(await actualAlias.count(),1);
+  assert.equal(await actualAlias.first().getAttribute('data-reward-item'),'90069');
+  assert.equal(await actualAlias.first().getAttribute('data-source-position'),'4:0');
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}

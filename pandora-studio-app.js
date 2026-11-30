@@ -5215,7 +5215,10 @@ function renderWiki(root){
      // A source link points to THIS item/reward variant, not the item's
      // base socket capacity. Do not copy the selection into shareable URLs.
      wikiChestRewardFilter={id:String(displayId),type:'all',slot:'all',
-      ...source,item:String(itemId),position:
+      // The Encyclopedia can show a canonical same-name item ID that
+      // differs from the concrete item ID inside this chest reward.
+      // Always focus the source's actual reward item identity.
+      ...source,item:row.itemId,position:
        window.PandoraStudioChestPresentation.rewardSourcePosition(
         row,chestSource?.rolls)};
     });
