@@ -8394,36 +8394,40 @@ function renderWiki(root){
       // Gear facets are always discoverable from "All rewards".
       // Clicking a slot automatically activates Equipment; no hidden
       // second dropdown or prior category-selection step is required.
-      const slotChips=chestBind(h('div',{class:'wiki-chest-slot-filters',
-       role:'group'}),'filterEquipment','aria-label');
-      if(facets.types.equipment){
-       // Stable author-only D1 text. Never edit a game item, slot ID or count.
-       const slotHeading=h('small',{class:'wiki-chest-slot-label',
-        text:ownerCopy('wiki.chest','slotHeading','Тип экипировки','Equipment type')});
-       ownerCopyLabel(slotHeading,'wiki.chest','slotHeading',
-        'Тип экипировки','Equipment type');
-       slotChips.append(slotHeading);
-       for(const [key,ru,en] of [
-        ['all','Вся экипировка','All equipment'],...slotLabels
-       ]){
-        const amount=key==='all'?facets.types.equipment:facets.slots[key];
-        if(!amount)continue;
-        const chip=h('button',{type:'button',class:'wiki-chest-slot-option',
-         'data-chest-slot':key,'aria-pressed':'false'});
-        bindOwnerInterfaceText(chip,'wiki.chest.slot',key,ru,en,
-         'text',' · '+amount);
-        chip.onclick=()=>{
+      const slotFilter=facets.types.equipment?(()=>{
+        const wrapper=h('label',{class:'wiki-chest-variant-filter wiki-chest-slot-filter'});
+        const slotHeading=h('small',{text:ownerCopy(
+         'wiki.chest','slotHeading','Тип экипировки','Equipment type')});
+        ownerCopyLabel(slotHeading,'wiki.chest','slotHeading',
+         'Тип экипировки','Equipment type');
+        const select=chestBind(h('select',{
+         class:'wiki-chest-variant-select wiki-chest-slot-select'
+        }),'filterEquipment','aria-label');
+        for(const [key,ru,en] of [
+         ['all','Вся экипировка','All equipment'],...slotLabels
+        ]){
+         const amount=key==='all'?facets.types.equipment:facets.slots[key];
+         if(!amount)continue;
+         const option=h('option',{value:key});
+         bindOwnerInterfaceText(option,'wiki.chest.slot',key,ru,en,
+          'text',' · '+amount);
+         select.append(option);
+        }
+        if(![...select.options].some(option=>option.value===wikiChestRewardFilter.slot))
+         wikiChestRewardFilter.slot='all';
+        select.value=wikiChestRewardFilter.slot;
+        select.onchange=()=>{
          wikiChestRewardFilter.position=null;
          wikiChestRewardFilter.soul='all';
          wikiChestRewardFilter.type='equipment';
-         wikiChestRewardFilter.slot=key;
+         wikiChestRewardFilter.slot=select.value;
          typeFilter.value='equipment';
          applyRewardFilter();
         };
-        slotChips.append(chip);
-       }
-      }
-      const count=h('small',{class:'wiki-chest-filter-count',role:'status',
+        wrapper.append(slotHeading,select);
+        return wrapper;
+       })():null;
+       const count=h('small',{class:'wiki-chest-filter-count',role:'status',
        'aria-live':'polite'});
       const empty=chestBind(h('p',{class:'wiki-chest-filter-empty muted',hidden:true}),
        'filterEmpty');
@@ -8444,8 +8448,8 @@ function renderWiki(root){
        }});
       const toolbar=chestBind(h('div',{class:'wiki-chest-reward-filters',
        role:'group'},[typeFilter,...(rewardSearch?[rewardSearch]:[]),
-        ...filterSelectors,...(sortSelector?[sortSelector]:[]),count,sourceFocus,
-        resetFilters,...(facets.types.equipment?[slotChips]:[])]),
+        ...(slotFilter?[slotFilter]:[]),...filterSelectors,
+        ...(sortSelector?[sortSelector]:[]),count,sourceFocus,resetFilters]),
        'filterToolbar','aria-label');
       gallery.before(toolbar);gallery.after(empty);
       // Native <option> captions cannot contain an inline pencil. The
@@ -8508,10 +8512,6 @@ function renderWiki(root){
        sourceFocus.hidden=item==='all';
        if(item!=='all')sourceFocus.textContent=
         wt('Из карточки предмета: ','From item card: ')+dataName('item',item);
-       slotChips.hidden=type!=='all'&&type!=='equipment';
-       for(const chip of slotChips.querySelectorAll('[data-chest-slot]'))
-        chip.setAttribute('aria-pressed',String(type==='equipment'&&
-         chip.dataset.chestSlot===slot));
        // One predicate drives actual visibility and prospective choice
        // counts. A candidate choice replaces only ITS OWN selected facet.
        const matching=(card,overrideField=null,overrideValue=null)=>{
@@ -8687,6 +8687,7 @@ function renderWiki(root){
        wikiChestRewardFilter.soul='all';
        wikiChestRewardFilter.type=typeFilter.value;
        wikiChestRewardFilter.slot='all';
+        if(slotFilter)slotFilter.querySelector('select').value='all';
        applyRewardFilter();
       };
       applyRewardFilter();
