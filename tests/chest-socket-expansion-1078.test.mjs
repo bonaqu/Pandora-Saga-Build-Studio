@@ -34,26 +34,23 @@ test('all 45 official source chests retain all 592 independent reward rows',()=>
  }
  assert.equal(boxes.length,45);assert.equal(actual,592);
 });
-test('expand and collapse is a read-only player choice with accessible focus recovery',()=>{
+test('compact Soul groups keep every original source row without redundant expand buttons',()=>{
  const app=read('pandora-studio-app.js');
- assert.match(app,/wikiChestRewardFilter\.expandedSockets/);
- assert.match(app,/class:'wiki-chest-socket-toggle'/);
- assert.match(app,/'aria-expanded':String\(expanded\)/);
- assert.match(app,/next\.add\(groupKey\)/);
- assert.match(app,/next\.delete\(groupKey\)/);
- assert.match(app,/\.focus\(\{preventScroll:true\}\)/);
- assert.match(app,/if\(!expanded\)for\(const row of candidates\)/);
- assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-socket-toggle'));
+ assert.match(app,/class:'wiki-chest-socket-summary'/);
+ assert.match(app,/for\(const row of candidates\)/);
+ assert.match(app,/classList\.add\('is-socket-collapsed'\)/);
+ assert.doesNotMatch(app,/wiki-chest-socket-toggle|wiki-chest-socket-bulk|expandedSockets/);
 });
-test('RU/EN and three original source positions are tested in real Chromium',()=>{
+test('browser acceptance checks localized independent Soul-slot odds without extra controls',()=>{
  const smoke=read('tests/browser-chest-reward.mjs');
- for(const key of ['Показать варианты','Show variants','Collapse variants',
-  "position:'1:13'","position:'1:14'","position:'1:15'"])
+ for(const key of ['Soul slots: 1–3','1 slot — 0.45%','2 slots — 0.46%',
+  '3 slots — 0.35%',"position:'1:13'","position:'1:14'","position:'1:15'"])
   assert.ok(smoke.includes(key),key);
+ assert.ok(smoke.includes('.wiki-chest-socket-toggle'));
 });
-test('new socket toggle is keyboard discoverable without introducing a second catalog',()=>{
+test('no discarded presentation controls remain in the chest CSS',()=>{
  const css=read('pandora-studio-wiki-polish.css');
- assert.ok(css.includes('.wiki-chest-socket-toggle:focus-visible'));
- assert.ok(css.includes('.wiki-chest-reward.is-socket-collapsed{display:none!important}'));
- assert.ok(!read('pandora-studio-hero-book.js').includes('rewardSocketGroups('));
+ assert.ok(css.includes('.wiki-chest-reward.is-socket-collapsed'));
+ assert.ok(!css.includes('.wiki-chest-socket-toggle'));
+ assert.ok(!css.includes('.wiki-chest-socket-bulk'));
 });
