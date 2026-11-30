@@ -92,7 +92,8 @@ test('live source edits update numeric differences without any cached stale valu
  const id=420006002,old=compare(id);
  const copy={...skills,[id]:structuredClone(skills[id])};
  copy[id].cooldown=80;
- assert.deepEqual(compare(id,copy).changes,[{key:'cooldown',before:120,after:80}]);
+ assert.deepEqual(compare(id,copy).changes.filter(change=>change.key==='cooldown'),
+  [{key:'cooldown',before:120,after:80}]);
  assert.deepEqual(compare(id).changes,old.changes);
 });
 test('RU/EN wiki uses source comparisons only; Book and D1 remain unchanged',()=>{

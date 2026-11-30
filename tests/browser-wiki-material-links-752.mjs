@@ -11,7 +11,7 @@ export async function runWikiMaterialLinks752Smoke(browser,base){
  const skill=async id=>{
   await page.goto(base+'/#wiki/skill/'+id,{waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
-  await page.locator('.wiki-page .wiki-skill-source-insight').waitFor({
+  await page.locator('.wiki-page .wiki-skill-source-insight:not(.wiki-prereq-parameters):not(.wiki-successor-parameters)').waitFor({
    state:'visible',timeout:30000});
  };
  try{
@@ -63,9 +63,9 @@ export async function runWikiMaterialLinks752Smoke(browser,base){
   assert.match(await poison.innerText(),/Для применения нужно: 1 × Ядовитое зелье/);
   assert.equal(await poison.locator('a.wiki-link').getAttribute('href'),
    '#wiki/item/50056');
-  assert.match(await page.locator('.wiki-page .wiki-skill-source-insight').innerText(),
+  assert.match(await page.locator('.wiki-page .wiki-skill-source-insight:not(.wiki-prereq-parameters):not(.wiki-successor-parameters)').innerText(),
    /Эффект яда прекращается при смене оружия/);
-  const plainInsight=await page.locator('.wiki-page .wiki-skill-source-insight').innerText();
+  const plainInsight=await page.locator('.wiki-page .wiki-skill-source-insight:not(.wiki-prereq-parameters):not(.wiki-successor-parameters)').innerText();
   assert.match(plainInsight,/Действие умения/);
   assert.doesNotMatch(plainInsight,/Это сведения из игровых файлов|не рассчитанный урон/);
   await poison.locator('a.wiki-link').click();
@@ -107,7 +107,7 @@ export async function runWikiMaterialLinks752Smoke(browser,base){
     anchors.map(a=>a.getAttribute('href'))),
     expected.map(id=>'#wiki/skill/'+id));
    assert.match(await chain.innerText(),/Попадание:/);
-   assert.equal(await page.locator('.wiki-page .wiki-skill-source-insight').count(),1);
+   assert.equal(await page.locator('.wiki-page .wiki-skill-source-insight:not(.wiki-prereq-parameters):not(.wiki-successor-parameters)').count(),1);
   }
   await skill(410026001);
   assert.deepEqual(await page.locator('.wiki-page .wiki-skill-source-chain').nth(1)

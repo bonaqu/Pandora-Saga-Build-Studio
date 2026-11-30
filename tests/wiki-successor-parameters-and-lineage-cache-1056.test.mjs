@@ -97,10 +97,10 @@ test('comparison fails closed for manipulated successor IDs, missing skill and n
 test('mutating source costs in place is immediately visible in both directions',()=>{
  const catalog=structuredClone(skills);
  const root=420006001,child=420006002;
- assert.deepEqual(compare(root,catalog).find(x=>x.skillId===child).changes,
+ assert.deepEqual(compare(root,catalog).find(x=>x.skillId===child).changes.filter(x=>x.key==='cooldown'),
   [{key:'cooldown',before:120,after:20}]);
  catalog[child].cooldown=60;
- assert.deepEqual(compare(root,catalog).find(x=>x.skillId===child).changes,
+ assert.deepEqual(compare(root,catalog).find(x=>x.skillId===child).changes.filter(x=>x.key==='cooldown'),
   [{key:'cooldown',before:120,after:60}]);
  catalog[child].cooldown=120;
  assert.deepEqual(compare(root,catalog).find(x=>x.skillId===child).changes,

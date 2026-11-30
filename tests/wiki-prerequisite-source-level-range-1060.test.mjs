@@ -73,7 +73,7 @@ test('invalid child or parent hero levels do not create source deltas',()=>{
 });
 test('nonmatching mastery branches, amounts or reqLevel disable only the mastery row',()=>{
  const source=clone(),id=220001003,child=source[id],parent=source[child.prereq];
- const mastery=()=>comparison(id,source).changes.find(x=>x.key==='reqLevel');
+ const mastery=()=>comparison(id,source)?.changes.find(x=>x.key==='reqLevel');
  assert.ok(mastery());
  parent.reqs[0].amount=13;assert.equal(mastery(),undefined);
  parent.reqs[0].amount=12;assert.ok(mastery());

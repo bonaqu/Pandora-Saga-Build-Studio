@@ -30,7 +30,7 @@ const make=(isAdmin,editCalls=[])=>Function('h','ownerCopy','adminEditing','admi
 );
 test('all eleven fixed RU/EN source comparison captions have stable unique keys',()=>{
  assert.equal(keys.length,11);
- assert.equal(new Set(keys.map(x=>x[0])).size,8);
+ assert.equal(new Set(keys.map(x=>x[0])).size,keys.length);
  for(const [key,ru,en] of keys){
   assert.ok(app.includes("'"+key+"'"),'Missing source text key '+key);
   assert.ok(app.includes("'"+ru+"'"),'Missing RU default '+key);
