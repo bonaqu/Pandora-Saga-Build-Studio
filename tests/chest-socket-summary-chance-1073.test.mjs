@@ -82,6 +82,9 @@ test('labels name Soul slots and no Soul count facet remains in player UI',()=>{
  assert.ok(!app.includes('const socketGroups=!adminEditing&&!adminToken?'));
 
  assert.ok(app.includes('wiki-chest-socket-summary'));
+ assert.ok(app.includes("chestBind(h('strong'),'soulSlotsPrefix','text',slotRange)"),
+  'Collapsed socket group must use the same D1/CAS label as source reward rows');
+ assert.ok(!app.includes("h('strong',{text:wt('Слотов душ: ','Soul slots: ')+slotRange})"));
  assert.ok(css.includes('.wiki-chest-reward.is-socket-collapsed'));
  assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-socket-summary'));
 });

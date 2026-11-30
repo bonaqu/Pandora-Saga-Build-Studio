@@ -8540,7 +8540,7 @@ function renderWiki(root){
            chestPresentation.chance(entry.percent,lang);
          };
          const summary=h('div',{class:'wiki-chest-socket-summary',role:'note'},[
-          h('strong',{text:wt('Слотов душ: ','Soul slots: ')+slotRange}),
+          chestBind(h('strong'),'soulSlotsPrefix','text',slotRange),
           ...ordered.map(row=>h('small',{text:individualChance(row.entry)}))
          ]);
          const primarySlots=primary.querySelector('.wiki-reward-socket-count');
