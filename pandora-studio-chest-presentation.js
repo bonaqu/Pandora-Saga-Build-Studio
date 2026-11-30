@@ -176,6 +176,33 @@ function rewardVariantSelection(row){
 }
 
 
+// Exact source reward quantity, not an inferred inventory quantity.
+// Missing and explicit one are distinct provenance states; never coerce
+// invalid source entries to a plausible visible facet.
+function rewardQuantityKey(row){
+ const value=row?.n;
+ if(value==null)return 'unspecified';
+ return Number.isSafeInteger(value)&&value>=1&&value<=999999?
+  String(value):'invalid';
+}
+function rewardQuantityFacets(rolls){
+ const counts=Object.create(null);
+ let total=0;
+ for(const group of Array.isArray(rolls)?rolls:[]){
+  if(!Array.isArray(group))continue;
+  for(const row of group){
+   total++;
+   const key=rewardQuantityKey(row);
+   if(key==='invalid')continue;
+   counts[key]=(counts[key]||0)+1;
+  }
+ }
+ return {total,counts};
+}
+function rewardQuantityMatches(key,chosen='all'){
+ return chosen==='all'||(chosen!=='invalid'&&key===chosen);
+}
+
 function rewardSourcePosition(source,rolls){
  // Only an actual row from the same authoritative source snapshot may
  // identify an exact reward. A matching item name, Soul count or quantity
@@ -202,5 +229,5 @@ function rewardSourcePosition(source,rolls){
  return roll+':'+index;
 }
 
-root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardSourcePosition,equipmentSlots,categoryOrder});
+root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardQuantityKey,rewardQuantityFacets,rewardQuantityMatches,rewardSourcePosition,equipmentSlots,categoryOrder});
 })(typeof window==='undefined'?globalThis:window);
