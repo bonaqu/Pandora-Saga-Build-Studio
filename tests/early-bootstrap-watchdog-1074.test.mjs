@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const release=JSON.parse(readFileSync(new URL('../site-version.json',import.meta.url),'utf8')).release;
+const version='0.'+release.split('.').at(-1)+'.0';
 const prefix='<script>/* Bootstrap asset watchdog:';
 const start=html.indexOf(prefix);
 const finish=html.indexOf('</script>',start);
@@ -62,10 +64,10 @@ test('early HTML keeps unverified background inert and hands the original state 
 });
 
 test('inline safeguard precedes the external app module and preserves versions',()=>{
- assert.ok(start<html.indexOf('src="pandora-studio-app.js?v=2026.11.30.1074"'));
+ assert.ok(start<html.indexOf('src="pandora-studio-app.js?v='+release+'"'));
  assert.match(html,/data-state="loading"/);
- assert.equal((html.match(/2026\.11\.30\.1074/g)||[]).length,78);
- assert.equal((html.match(/Version: 0\.1074\.0/g)||[]).length,2);
+ assert.equal(html.split(release).length-1,78);
+ assert.equal(html.split('Version: '+version).length-1,2);
 });
 test('a failed primary JS asset immediately offers a manual retry, no automatic navigation',()=>{
  const h=harness();
