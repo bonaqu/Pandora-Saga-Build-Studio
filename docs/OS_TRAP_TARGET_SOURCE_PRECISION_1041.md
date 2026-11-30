@@ -20,3 +20,25 @@ Hero Book, and neither changes nor validates game-client final hit results.
 No original JSON catalog, Worker, D1, account or stored build is changed.
 Full exact-head Node/Chromium PR checks and independent read-only release
 acceptance remain mandatory.
+
+## Additional Chromium reliability fix: Wiki icon-manifest outage
+
+The full 0.1041.0 browser gate initially revealed a real
+`wiki-icons-offline` page exception:
+`Cannot read properties of null (reading 'records')`.
+A simultaneously invalidated Wiki index could be read by a previously
+mounted view when the asynchronous load completed. This is unrelated to
+trap damage but must block release until corrected.
+
+The mounted Wiki now displays a loading placeholder if its index was
+invalidated. Its pending-load completion only draws when the resolved index
+still **equals the current index**. On a superseded result, it retries
+the regular, source-verified loader at most three times, then shows the
+existing unavailable-message path. The current production policy remains
+online-D1-only, without falling back to checked-in JSON or changing
+snapshot provenance.
+
+The existing Chromium icon-manifest outage scenario now also closes and
+reopens the Wiki, confirming that the question-mark icons and current
+source records survive a second mount without page errors. Node and
+Chromium must pass again on the final 0.1041.0 commit.

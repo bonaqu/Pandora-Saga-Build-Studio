@@ -169,6 +169,19 @@ export async function runWikiIconManifestFallbackSmoke(browser,base){
   assert.equal(await page.locator('.wiki-list [data-wiki-record]').first()
    .locator('img[src*="skill_unknown.webp"]').count(),1,
    'Visible rows must agree with question-mark selection');
+  // Re-mount the already loaded Wiki while the icon manifest is still down.
+  // A previous async catalog completion must not call .records on a reset
+  // index or display a stale snapshot after navigation.
+  await page.locator('#dockClose').click();
+  await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="skill"]').click();
+  await page.locator('.wiki-skill-type').waitFor({state:'visible'});
+  await page.locator('.wiki-skill-type').selectOption('unknown');
+  await page.waitForFunction(()=>document.querySelectorAll(
+   '.wiki-list [data-wiki-record]').length>0);
+  assert.equal(await page.locator('.wiki-list [data-wiki-record]').first()
+   .locator('img[src*="skill_unknown.webp"]').count(),1,
+   'Re-mounted offline Wiki keeps its valid source records and art fallback');
   assert.deepEqual(errors,[]);
   console.log('Chromium icon manifest outage passed: truthful question-mark filter and no page errors');
  }finally{await context.close()}
