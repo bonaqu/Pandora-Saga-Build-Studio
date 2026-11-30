@@ -1616,10 +1616,6 @@ const wikiChestDisplayRows=Object.freeze([
  ["deleteGroup","Удалить группу","Delete group"],
  ["filterCategory","Тип награды в сундуке","Chest reward category"],
  ["filterEquipment","Типы экипировки","Equipment types"],
- ["filterRewardSoul","Душ в варианте награды","Souls in reward variant"],
- ["filterRewardPlus","Заточка варианта награды","Reward variant enhancement"],
- ["filterAnyVariant","Все варианты","All variants"],
- ["filterNotListed","Не указано","Not listed"],
  ["filterEmpty","В выбранной категории наград нет.","No rewards in this category."],
  ["filterToolbar","Фильтры наград сундука","Chest reward filters"],
  ["groupShowing","Показано: ","Showing: "],
@@ -8152,17 +8148,22 @@ function renderWiki(root){
        const values=Object.keys(counts).filter(v=>/^(0|[1-9][0-9]*)$/.test(v))
         .sort((a,b)=>Number(a)-Number(b));
        if(!values.length){wikiChestRewardFilter[field]='all';return null}
-       const select=chestBind(h('select',{
-        class:'wiki-chest-variant-select wiki-chest-variant-'+field
-       }),labelKey,'aria-label');
-       select.append(chestBind(h('option',{value:'all'}),'filterAnyVariant',
-        'text',' · '+sourceVariants.total));
+       const label=labelKey==='filterRewardSoul'?
+        wt('Душ в варианте награды','Souls in reward variant'):
+        wt('Заточка варианта награды','Reward variant enhancement');
+       const select=h('select',{
+        class:'wiki-chest-variant-select wiki-chest-variant-'+field,
+        'aria-label':label
+       });
+       select.append(h('option',{value:'all',
+        text:wt('Все варианты','All variants')+' · '+sourceVariants.total}));
        for(const value of values)select.append(h('option',{
         value,text:(field==='plus'?'+':'')+value+' · '+counts[value]
        }));
-       if(counts.unspecified)select.append(chestBind(
-        h('option',{value:'unspecified'}),'filterNotListed','text',
-        ' · '+counts.unspecified));
+       if(counts.unspecified)select.append(h('option',{
+        value:'unspecified',
+        text:wt('Не указано','Not listed')+' · '+counts.unspecified
+       }));
        if(![...select.options].some(option=>
         option.value===wikiChestRewardFilter[field]))
         wikiChestRewardFilter[field]='all';
@@ -8171,7 +8172,7 @@ function renderWiki(root){
         wikiChestRewardFilter[field]=select.value;applyRewardFilter();
        };
        const wrapper=h('label',{class:'wiki-chest-variant-filter'});
-       wrapper.append(chestBind(h('small'),labelKey),select);
+       wrapper.append(h('small',{text:label}),select);
        return wrapper;
       };
       const variantSelectors=[
