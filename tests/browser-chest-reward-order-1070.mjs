@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 export async function runChestRewardOrder1070Smoke(browser,base){
  const context=await browser.newContext({viewport:{width:1366,height:860}});
- await context.route('**/*',route=>route.request().url.startsWith(base+'/')?
+ await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
   route.continue():route.abort());
  const page=await context.newPage(),errors=[];
  page.on('pageerror',error=>errors.push(error.message));
