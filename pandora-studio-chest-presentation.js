@@ -175,5 +175,32 @@ function rewardVariantSelection(row){
  };
 }
 
-root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,equipmentSlots,categoryOrder});
+
+function rewardSourcePosition(source,rolls){
+ // Only an actual row from the same authoritative source snapshot may
+ // identify an exact reward. A matching item name, Soul count or quantity
+ // is insufficient when several independent variants share those values.
+ const roll=source?.roll,index=source?.rewardIndex;
+ if(!Number.isSafeInteger(roll)||roll<1||
+  !Number.isSafeInteger(index)||index<0||
+  !Array.isArray(rolls?.[roll-1]))return null;
+ const raw=rolls[roll-1][index];
+ if(!raw||!Number.isSafeInteger(raw.i)||raw.i<1||
+  source.itemId!==String(raw.i))return null;
+ const quantity=raw.n===undefined?1:
+  Number.isSafeInteger(raw.n)&&raw.n>=1&&raw.n<=999999?raw.n:null;
+ const chance=raw.p==null?null:
+  typeof raw.p==='number'&&Number.isFinite(raw.p)&&
+  raw.p>=0&&raw.p<=100?raw.p:null;
+ const variant=rewardVariantKeys(raw);
+ if(quantity===null||(raw.p!=null&&chance===null)||
+  variant.soul==='invalid'||variant.plus==='invalid')return null;
+ const soul=variant.soul==='unspecified'?null:Number(variant.soul);
+ const plus=variant.plus==='unspecified'?null:Number(variant.plus);
+ if(source.quantity!==quantity||source.percent!==chance||
+  source.soul!==soul||source.plus!==plus)return null;
+ return roll+':'+index;
+}
+
+root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardSourcePosition,equipmentSlots,categoryOrder});
 })(typeof window==='undefined'?globalThis:window);
