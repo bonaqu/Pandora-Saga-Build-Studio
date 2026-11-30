@@ -5192,6 +5192,9 @@ function renderWiki(root){
     text:row.percent+'%'}));
    if(row.kind==='conditional')line.append(h('small',{class:'wiki-source-meta',
     text:wt('Особый дроп','Conditional')}));
+   if(Number.isSafeInteger(row.slotAdd)&&row.slotAdd>0&&row.slotAdd<=3)
+    line.append(monsterBind(h('small',{class:'wiki-source-meta'}),
+     'slotsPrefix','text',String(row.slotAdd)));
    const locations=wikiIndex.locations(row.id).filter(loc=>loc.type==='map').slice(0,2);
    if(locations.length){
     const area=h('span',{class:'wiki-source-locations'});
@@ -5203,6 +5206,17 @@ function renderWiki(root){
   }else if(row.type==='chest'){
    const chest=link(dataName('chest',row.id),'chest',row.id,'wiki-source-primary');
    line.append(withIcon(chest,wikiIcon('chest',row.id),'chest'));
+   // Only this reward variant has this source grade / Soul count.
+   if(Number.isSafeInteger(row.plus)&&row.plus>0&&row.plus<=10)
+    line.append(h('small',{class:'wiki-source-meta',text:'+'+row.plus}));
+   if(Number.isSafeInteger(row.soul)&&row.soul>0&&row.soul<=3)
+    line.append(chestBind(h('small',{class:'wiki-source-meta'}),
+     'soulsPrefix','text',String(row.soul)));
+   if(typeof row.percent==='number'&&Number.isFinite(row.percent)&&
+    row.percent>=0&&row.percent<=100)
+    line.append(chestBind(h('small',{class:'wiki-source-chance'}),
+     'chanceWithinPrefix','text',
+     window.PandoraStudioChestPresentation.chance(row.percent,lang)));
   }else if(row.type==='zone'){
    line.append(link('◈ '+dataName('map',row.id),'map',row.id,'wiki-source-primary'));
   }else if(row.type==='owner-monster'){
@@ -5252,7 +5266,8 @@ function renderWiki(root){
   const seen=new Set();
   const ordered=adminEditing&&adminToken?[...found].sort((a,b)=>Number(Boolean(b.manual))-Number(Boolean(a.manual))):found;
   for(const row of ordered.slice(0,wikiSourceShown)){
-   const key=[row.type,row.id,row.kind,row.percent,row.condition,row.roll].join(':');
+   const key=[row.type,row.id,row.kind,row.percent,row.condition,row.roll,
+    row.plus,row.soul,row.slotAdd,row.quantity].join(':');
    if(seen.has(key))continue;
    seen.add(key);
    flow.append(sourceEntry(row,itemId));

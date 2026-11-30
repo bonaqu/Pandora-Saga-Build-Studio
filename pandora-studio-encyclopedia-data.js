@@ -266,7 +266,9 @@ function build(data){
    for(const row of group){
     if(row.i!=null)add(row.i,{type:'chest',id:String(chest.i),roll:i+1,
      percent:typeof row.p==='number'?row.p:null,quantity:row.n??1,
-     chestKind:chest.key!=null?'npc':'box'});
+     chestKind:chest.key!=null?'npc':'box',
+     plus:Number.isSafeInteger(row.plus)&&row.plus>=0&&row.plus<=10?row.plus:null,
+     soul:Number.isSafeInteger(row.soul)&&row.soul>=0&&row.soul<=3?row.soul:null});
    }
  for(const zone of data.tables?.zoneDrops||[])for(const group of zone.rows||[])for(const row of group.items||[]){
   if(row.i!=null)add(row.i,{type:'zone',id:String(zone.map),mobId:group.mob?String(group.mob):null,groupChance:group.base??null,perMember:group.perMember??null,groupSize:group.items.length});
@@ -510,7 +512,7 @@ function build(data){
  const allLocations=id=>uniqueRows(related('monster',id).flatMap(key=>mobLocations.get(key)||[]),
   row=>row.type+':'+row.id);
  const allDrops=id=>uniqueRows(related('monster',id).flatMap(key=>drops.get(key)||[]),
-  row=>[row.itemId,row.kind,row.percent,row.condition,row.quantity].join(':'));
+  row=>[row.itemId,row.kind,row.percent,row.condition,row.quantity,row.slotAdd].join(':'));
  // Normalize bilingual aliases once per chapter and live render, not on every keypress.
  // Weak callback keys let old view closures be collected after navigation.
  const translatedSearchTerms=new WeakMap();
