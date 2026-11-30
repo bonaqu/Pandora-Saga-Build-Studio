@@ -11,13 +11,13 @@ const items=JSON.parse(read('data/os/items.json'));
 const skills=JSON.parse(read('data/os/skills.json'));
 
 test('a Soul socket count requires an explicit source number, not JS coercion',()=>{
- for(const bad of ['2','0','32',true,false,[],[1],[2],{},NaN,Infinity,-1,1.5,33]){
+ for(const bad of ['2','0','32',true,false,[],[1],[2],{},NaN,Infinity,-1,1.5,4,33]){
   const item={id:13041,slot:'legs',soulslot:bad};
   assert.equal(P.socketCapacity(item),null,
    'corrupt slot count '+String(bad));
   assert.equal(P.canSocket('legs',item),false);
  }
- for(const count of [0,1,2,3,32]){
+ for(const count of [0,1,2,3]){
   const record={slot:'legs',soulslot:count};
   assert.equal(P.socketCapacity(record),count);
  }
@@ -44,7 +44,7 @@ test('Soul slot eligibility requires item slot identity and preserves manual ove
 
 test('Soul report does not imply known capacity from a corrupted cached value',()=>{
  const souls=[{id:101},null,{id:102}];
- for(const invalid of ['2',true,false,undefined,null,[],{},-1,33,1.5]){
+ for(const invalid of ['2',true,false,undefined,null,[],{},-1,4,32,33,1.5]){
   const result=P.socketReport(souls,invalid);
   assert.equal(result.unknown,true);
   assert.equal(result.capacity,null);
