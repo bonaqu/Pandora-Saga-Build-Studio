@@ -487,10 +487,12 @@ test('#390 actual monster, NPC trade, chest and item owner registries exclude un
    ['sellerMissing','deleteTrade','deleteAria','deleteConfirm',
     'deleteRecordButton','deleteRecordLinked','deleteRecordConfirm',
     'deleteRecordFailure']],
-  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',36,52,
+  // New runtime field remains owner-editable, not part of the installed
+  // 0.948.0 / 2,734-row immutable default snapshot.
+  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',37,52,
    ['certainHeading','oneGold','oneItem','keyUnlisted','contentsMissing',
     'contentsUnlisted','goldMissing','rewardMissing','deleteGroup',
-    'removeReward']],
+    'removeReward','filterQuantity']],
   ['wikiItemDisplayRows','wiki.item.text','wiki-item-display-authorial',29,54,
    ['levelRewardAbove','sourcesMissing']]
  ];

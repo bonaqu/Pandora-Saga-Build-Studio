@@ -55,7 +55,7 @@ test('item source click adjusts a local filter before existing Wiki navigation',
 test('reset exposes the entire chest without altering source percentages',()=>{
  const app=read('pandora-studio-app.js');
  assert.match(app,/class:'wiki-chest-filter-reset'/);
- assert.match(app,/soul:'all',plus:'all',item:'all'/);
+ assert.match(app,/soul:'all',plus:'all',quantity:'all',item:'all'/);
  assert.match(app,/sourceFocus.hidden=item==='all'/);
  assert.match(app,/card.dataset.rewardItem===item/);
  assert.match(app,/if\(unfiltered\)/);

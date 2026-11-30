@@ -168,7 +168,7 @@ function gearIssueLabel(message){
 function fresh(){return{race:null,gender:0,job:null,level:1,branch:3,points:Object.fromEntries(branches.map(b=>[b.id,0])),mastery:{},masteryFormat:2,masteryAuto:true,stats:Object.fromEntries(STATS.map(s=>[s,0])),equipment:{},souls:{},soulOwners:{},socketCapacities:{},refinements:{},gems:{},vitalsBuffs:{guildHp:0,guildMp:0,lifeSign:false},attributeBuffs:{guildAll:0,honorCuriosity:false,mounted:false,proelium:false,proeliumPotency:0,potionEffectsEnabled:false,guildLifeRecovery:0,guildManaRecovery:0,guildHealing:0,guildLevel:0,priestClass:'ENCHANTER',priestEnabled:true,priestSpi:134,priestBlessing:90,priestHymn:30,priestBenevolence:0,priestExorcism:26,allyPeaceSpi:134,allyPeaceHymn:30,allyNaturalLevel:45,allyHealingLevel:45,
  allyHealingSpi:134,allyHealingMastery:41,allyRegeneration:false,
  allyRestoration:false,combatFreeWind:false,nextMagicConcentration:false,priestGratia:false,priestLapisMedio:false,priestEncouragement:false,resistanceSkillIds:[],remakedSkillIds:[]},name:'Новый герой',profile:{guild:'',nation:'',rank:'',about:''},racialPassiveId:null}};
-let state=fresh(),activeTab=bootView.tab==='equipment'?'wiki':(['character','builds','wiki'].includes(bootView.tab)?bootView.tab:'character'),catalog={skills:null,equipment:null,souls:null,classes:null,meta:null,racialPassives:null,live:false},selectedSkill=null,selectedSlot=0,gearMode='equipment',builds=[],override={},adminToken='',adminEditing=false,lang=localStorage.getItem('ps-build-lang')==='en'?'en':'ru',catalogSource=null,officialEnglish=null,approvedSkillIdNames=null,compareIds=[],skillSearch='',skillOnlyAvailable=false,wikiShown=100,selectedSocket=0,characterPanelTab='character',iconManifest=null,wikiData=null,wikiIndex=null,wikiPending=null,wikiSelection={type:'item',id:null,highlight:null},wikiChestRewardFilter={id:null,type:'all',slot:'all',soul:'all',plus:'all',item:'all'},wikiSearch='',wikiItemType='equipment',wikiElementFilter='all',wikiEffectFilter='all',wikiSkillFilter=['player','racial','guild','special','variants','other','unknown','all'].includes(bootView.wikiSkillFilter)?bootView.wikiSkillFilter:'player',wikiItemLayout=bootView.wikiLayout==='grid'?'grid':'list',wikiItemEligibility='all';
+let state=fresh(),activeTab=bootView.tab==='equipment'?'wiki':(['character','builds','wiki'].includes(bootView.tab)?bootView.tab:'character'),catalog={skills:null,equipment:null,souls:null,classes:null,meta:null,racialPassives:null,live:false},selectedSkill=null,selectedSlot=0,gearMode='equipment',builds=[],override={},adminToken='',adminEditing=false,lang=localStorage.getItem('ps-build-lang')==='en'?'en':'ru',catalogSource=null,officialEnglish=null,approvedSkillIdNames=null,compareIds=[],skillSearch='',skillOnlyAvailable=false,wikiShown=100,selectedSocket=0,characterPanelTab='character',iconManifest=null,wikiData=null,wikiIndex=null,wikiPending=null,wikiSelection={type:'item',id:null,highlight:null},wikiChestRewardFilter={id:null,type:'all',slot:'all',soul:'all',plus:'all',quantity:'all',item:'all'},wikiSearch='',wikiItemType='equipment',wikiElementFilter='all',wikiEffectFilter='all',wikiSkillFilter=['player','racial','guild','special','variants','other','unknown','all'].includes(bootView.wikiSkillFilter)?bootView.wikiSkillFilter:'player',wikiItemLayout=bootView.wikiLayout==='grid'?'grid':'list',wikiItemEligibility='all';
 // A damaged browser draft must not prevent the independent saved-build library
 // from loading. Keep the original storage untouched for manual recovery.
 function safeStoredBuildRows(value){
@@ -1616,6 +1616,7 @@ const wikiChestDisplayRows=Object.freeze([
  ["deleteGroup","Удалить группу","Delete group"],
  ["filterCategory","Тип награды в сундуке","Chest reward category"],
  ["filterEquipment","Типы экипировки","Equipment types"],
+ ["filterQuantity","Количество в награде","Reward quantity"],
  ["filterEmpty","В выбранной категории наград нет.","No rewards in this category."],
  ["filterToolbar","Фильтры наград сундука","Chest reward filters"],
  ["groupShowing","Показано: ","Showing: "],
@@ -5215,6 +5216,7 @@ function renderWiki(root){
      // A source link points to THIS item/reward variant, not the item's
      // base socket capacity. Do not copy the selection into shareable URLs.
      wikiChestRewardFilter={id:String(displayId),type:'all',slot:'all',
+      quantity:'all',
       // The Encyclopedia can show a canonical same-name item ID that
       // differs from the concrete item ID inside this chest reward.
       // Always focus the source's actual reward item identity.
@@ -7932,7 +7934,7 @@ function renderWiki(root){
     // A new chest resets its filter; the same chest keeps its selection when
     // the page redraws, including an RU/EN language switch.
     if(wikiChestRewardFilter.id!==String(id))
-     wikiChestRewardFilter={id:String(id),type:'all',slot:'all',soul:'all',plus:'all',item:'all'};
+     wikiChestRewardFilter={id:String(id),type:'all',slot:'all',soul:'all',plus:'all',quantity:'all',item:'all'};
     const mapChest=rec.key!=null;
     if(mapChest){
      const notice=h('section',{class:'wiki-chest-opening',role:'note'});
@@ -8029,6 +8031,7 @@ function renderWiki(root){
        'data-roll-group':String(i+1),'data-reward-type':facet.type,
        'data-reward-slot':facet.slot||'',
        'data-reward-soul':variant.soul,'data-reward-plus':variant.plus,
+       'data-reward-quantity':window.PandoraStudioChestPresentation.rewardQuantityKey(row),
        'data-reward-item':row.i==null?'':String(row.i),
        'data-source-position':sourcePosition});
       const goldReward=Array.isArray(row.gold);
@@ -8208,6 +8211,45 @@ function renderWiki(root){
        variantSelector('soul','filterRewardSoul'),
        variantSelector('plus','filterRewardPlus')
       ].filter(Boolean);
+      // A single item may be listed at ×3 / ×5 / ×10 / ×20 in one chest.
+      // Keep one normalized choice per explicit source quantity; do not
+      // clutter uniform-quantity chests with an unnecessary dropdown.
+      const sourceQuantities=chestPresentation.rewardQuantityFacets(groups);
+      const quantityCounts=sourceQuantities.counts;
+      const quantityValues=Object.keys(quantityCounts).filter(
+       v=>/^[1-9][0-9]*$/.test(v)).sort((a,b)=>Number(a)-Number(b));
+      const quantitySelector=(()=>{
+       if(quantityValues.length<2&&
+          !(quantityValues.length&&quantityCounts.unspecified)){
+        wikiChestRewardFilter.quantity='all';
+        return null;
+       }
+       const select=h('select',{
+        class:'wiki-chest-variant-select wiki-chest-quantity-select',
+        'aria-label':chestCopy('filterQuantity')
+       });
+       select.append(h('option',{value:'all',
+        text:wt('Все варианты','All variants')+' · '+sourceQuantities.total}));
+       for(const value of quantityValues)select.append(h('option',{
+        value,text:'×'+value+' · '+quantityCounts[value]}));
+       if(quantityCounts.unspecified)select.append(h('option',{
+        value:'unspecified',
+        text:wt('Не указано','Not listed')+' · '+quantityCounts.unspecified}));
+       if(![...select.options].some(option=>
+         option.value===wikiChestRewardFilter.quantity))
+        wikiChestRewardFilter.quantity='all';
+       select.value=wikiChestRewardFilter.quantity;
+       select.onchange=()=>{
+        wikiChestRewardFilter.position=null;
+        wikiChestRewardFilter.quantity=select.value;
+        applyRewardFilter();
+       };
+       const wrapper=h('label',{
+        class:'wiki-chest-variant-filter wiki-chest-quantity-filter'});
+       wrapper.append(chestBind(h('small'),'filterQuantity'),select);
+       return wrapper;
+      })();
+      const filterSelectors=[...variantSelectors,quantitySelector].filter(Boolean);
 
       // Gear facets are always discoverable from "All rewards".
       // Clicking a slot automatically activates Equipment; no hidden
@@ -8251,14 +8293,14 @@ function renderWiki(root){
        type:'button',class:'wiki-chest-filter-reset',hidden:true,
        text:wt('Сбросить фильтры','Reset filters'),onclick:()=>{
         wikiChestRewardFilter={id:String(id),type:'all',slot:'all',
-         soul:'all',plus:'all',item:'all'};
+         soul:'all',plus:'all',quantity:'all',item:'all'};
         typeFilter.value='all';
-        for(const row of variantSelectors)
+        for(const row of filterSelectors)
          row.querySelector('select').value='all';
         applyRewardFilter();
        }});
       const toolbar=chestBind(h('div',{class:'wiki-chest-reward-filters',
-       role:'group'},[typeFilter,...variantSelectors,count,sourceFocus,
+       role:'group'},[typeFilter,...filterSelectors,count,sourceFocus,
         resetFilters,...(facets.types.equipment?[slotChips]:[])]),
        'filterToolbar','aria-label');
       gallery.before(toolbar);gallery.after(empty);
@@ -8278,10 +8320,11 @@ function renderWiki(root){
       const applyRewardFilter=()=>{
        const type=wikiChestRewardFilter.type,slot=wikiChestRewardFilter.slot;
        const soul=wikiChestRewardFilter.soul,plus=wikiChestRewardFilter.plus;
+       const quantity=wikiChestRewardFilter.quantity||'all';
        const item=wikiChestRewardFilter.item||'all';
        const position=wikiChestRewardFilter.position??null;
        const unfiltered=type==='all'&&slot==='all'&&soul==='all'&&
-        plus==='all'&&item==='all'&&position===null;
+        plus==='all'&&quantity==='all'&&item==='all'&&position===null;
        gallery.dataset.filtered=unfiltered?'false':'true';
        resetFilters.hidden=unfiltered;
        sourceFocus.hidden=item==='all';
@@ -8297,7 +8340,9 @@ function renderWiki(root){
          type:card.dataset.rewardType,slot:card.dataset.rewardSlot||null
         },type,slot)&&chestPresentation.rewardVariantMatches({
          soul:card.dataset.rewardSoul,plus:card.dataset.rewardPlus
-        },soul,plus)&&(item==='all'||card.dataset.rewardItem===item)&&
+        },soul,plus)&&chestPresentation.rewardQuantityMatches(
+         card.dataset.rewardQuantity,quantity)&&
+         (item==='all'||card.dataset.rewardItem===item)&&
          (position===null||card.dataset.sourcePosition===position);
         card.hidden=!visible;if(visible)shown++;
        }

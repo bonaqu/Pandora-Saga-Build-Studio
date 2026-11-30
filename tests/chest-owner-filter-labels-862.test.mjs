@@ -65,11 +65,13 @@ test('all category and slot labels are bound but runtime counts and identifiers 
  assert.match(app,/wikiChestRewardFilter\.type=typeFilter\.value/);
 });
 
-test('chest contents render 36 D1-authored RU/EN captions with numeric data separate',()=>{
+test('chest contents render 37 owner-editable RU/EN captions with numeric data separate',()=>{
  const block=app.slice(app.indexOf('const wikiChestDisplayRows='),app.indexOf('const wikiItemDisplayRows='));
  const found=[...block.matchAll(/^ \["([^"]+)","([^"]+)","([^"]+)"\],?$/gm)];
- assert.equal(found.length,36);
- assert.equal(new Set(found.map(row=>row[1])).size,36);
+ assert.equal(found.length,37);
+ assert.equal(new Set(found.map(row=>row[1])).size,37);
+ assert.ok(found.some(row=>row[1]==='filterQuantity'&&
+  row[2]==='Количество в награде'&&row[3]==='Reward quantity'));
  for(const [key,ru,en] of [
   ['contentsHeading','Содержимое сундука','Chest contents'],
   ['goldAmountPrefix','Золото:','Gold:'],
