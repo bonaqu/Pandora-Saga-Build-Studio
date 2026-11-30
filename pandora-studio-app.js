@@ -8443,6 +8443,7 @@ function renderWiki(root){
         typeFilter.value='all';
         for(const row of filterSelectors)
          row.querySelector('select').value='all';
+        if(slotFilter)slotFilter.querySelector('select').value='all';
         if(rewardSearch)rewardSearch.value='';
         applyRewardFilter();
        }});
@@ -8470,28 +8471,6 @@ function renderWiki(root){
       // All 35 currently source-confirmed socket groups are individually
       // navigable, but large chests need a reversible bulk affordance too.
       // Keep roll identities in the same source-only state as per-card toggles.
-      let visibleSocketKeys=[];
-      const bulkSocketToggle=socketGroups.length>1?h('button',{
-       type:'button',class:'wiki-chest-socket-bulk',hidden:true,
-       'aria-expanded':'false',
-       text:wt('Развернуть все группы','Expand all groups'),
-       onclick:()=>{
-        if(visibleSocketKeys.length<2)return;
-        const next=new Set(Array.isArray(wikiChestRewardFilter.expandedSockets)?
-         wikiChestRewardFilter.expandedSockets:[]);
-        const allExpanded=visibleSocketKeys.every(key=>next.has(key));
-        for(const key of visibleSocketKeys){
-         if(allExpanded)next.delete(key);else next.add(key);
-        }
-        wikiChestRewardFilter.expandedSockets=[...next];
-        applyRewardFilter();
-        bulkSocketToggle.focus({preventScroll:true});
-       }
-      }):null;
-      const renderedCards=h('small',{class:'wiki-chest-visible-cards',
-       role:'status',hidden:true});
-      toolbar.append(renderedCards);
-      if(bulkSocketToggle)toolbar.append(bulkSocketToggle);
       const applyRewardFilter=()=>{
        const type=wikiChestRewardFilter.type,slot=wikiChestRewardFilter.slot;
        const soul=wikiChestRewardFilter.soul,plus=wikiChestRewardFilter.plus;
@@ -8549,7 +8528,7 @@ function renderWiki(root){
         card.hidden=!visible;if(visible)shown++;
        }
        // An exact source row is not a grouped summary; show the original.
-       const availableGroupKeys=[];
+       
        if(position===null&&socketGroups.length){
         const byPosition=new Map(rewardCards.map(card=>
          [card.dataset.sourcePosition,card]));
@@ -8557,14 +8536,11 @@ function renderWiki(root){
         for(const group of socketGroups){
          // A collapsed slot summary must not make its individual source
          // variants unreachable. Source positions survive locale and sort.
-         const groupKey=group.entries.map(entry=>entry.position).join('|');
-         const expanded=Array.isArray(wikiChestRewardFilter.expandedSockets)&&
-          wikiChestRewardFilter.expandedSockets.includes(groupKey);
          const candidates=group.entries.map(entry=>
           ({entry,card:byPosition.get(entry.position)}))
           .filter(row=>row.card&&!row.card.hidden);
          if(candidates.length<2)continue;
-         availableGroupKeys.push(groupKey);
+         
          const primary=[...candidates].sort((a,b)=>
           visualOrder.get(a.card)-visualOrder.get(b.card))[0].card;
          const ordered=[...candidates].sort((a,b)=>a.entry.slots-b.entry.slots);
@@ -8572,7 +8548,7 @@ function renderWiki(root){
          const consecutive=numbers.every((n,i)=>i===0||n===numbers[i-1]+1);
          const slotRange=consecutive?numbers[0]+'–'+numbers.at(-1):
           numbers.join(', ');
-         if(!expanded)for(const row of candidates)
+         for(const row of candidates)
           if(row.card!==primary)row.card.classList.add('is-socket-collapsed');
          const individualChance=entry=>{
           const count=entry.slots;
@@ -8581,57 +8557,20 @@ function renderWiki(root){
           return count+' '+slotName+' — '+
            chestPresentation.chance(entry.percent,lang);
          };
-         const toggle=h('button',{
-          type:'button',class:'wiki-chest-socket-toggle',
-          'data-socket-group':groupKey,
-          'aria-expanded':String(expanded),
-          text:expanded?wt('Свернуть варианты','Collapse variants'):
-           wt('Показать варианты','Show variants'),
-          onclick:()=>{
-           const next=new Set(Array.isArray(wikiChestRewardFilter.expandedSockets)?
-            wikiChestRewardFilter.expandedSockets:[]);
-           if(next.has(groupKey))next.delete(groupKey);
-           else next.add(groupKey);
-           wikiChestRewardFilter.expandedSockets=[...next];
-           applyRewardFilter();
-           // Rerender replaces the clicked control: restore keyboard focus.
-           [...gallery.querySelectorAll('.wiki-chest-socket-toggle')]
-            .find(button=>button.dataset.socketGroup===groupKey)
-            ?.focus({preventScroll:true});
-          }
-         });
          const summary=h('div',{class:'wiki-chest-socket-summary',role:'note'},[
           chestBind(h('strong'),'soulSlotsPrefix','text',slotRange),
-          ...(expanded?[]:ordered.map(row=>
-           h('small',{text:individualChance(row.entry)}))),
-          toggle
+          ...ordered.map(row=>h('small',{text:individualChance(row.entry)}))
          ]);
          const primarySlots=primary.querySelector('.wiki-reward-socket-count');
-         if(primarySlots)primarySlots.hidden=!expanded;
+         if(primarySlots)primarySlots.hidden=true;
          const primaryPercent=primary.querySelector('.wiki-reward-percent');
-         if(primaryPercent)primaryPercent.hidden=!expanded;
+         if(primaryPercent)primaryPercent.hidden=true;
          primary.querySelector('.wiki-chest-reward-main')?.append(summary);
         }
        }
-       // 'Showing 140/140' counts SOURCE variants, while 35 currently
-       // compact socket groups can render only 82 on-screen cards. Report
-       // both, with no arithmetic over game chances or source data changes.
+       // Source variants remain individually indexed; group them visually without extra controls.
        const shownCards=rewardCards.filter(card=>!card.hidden&&
         !card.classList.contains('is-socket-collapsed')).length;
-       renderedCards.hidden=shownCards===shown;
-       renderedCards.textContent=renderedCards.hidden?'':wt(
-        'Карточек на экране: ','Cards shown: ')+shownCards;
-       visibleSocketKeys=availableGroupKeys;
-       if(bulkSocketToggle){
-        const allExpanded=visibleSocketKeys.length>0&&
-         visibleSocketKeys.every(key=>
-          (wikiChestRewardFilter.expandedSockets||[]).includes(key));
-        bulkSocketToggle.hidden=visibleSocketKeys.length<2;
-        bulkSocketToggle.setAttribute('aria-expanded',String(allExpanded));
-        bulkSocketToggle.textContent=allExpanded?
-         wt('Свернуть все группы','Collapse all groups'):
-         wt('Развернуть все группы','Expand all groups');
-       }
        // Only source-generated numeric options are updated. The owner
        // D1-editable category and slot labels remain untouched. Disabled
        // or removed zero-count options would conceal valid exploration.
@@ -8679,7 +8618,9 @@ function renderWiki(root){
        const certainBadge=certainBoard.querySelector('.wiki-chest-collection-head small');
        if(certainBadge)chestBind(certainBadge,'rewardsPrefix','text',
         String(visibleCertain));
-       chestBind(count,'showing','text',shown+' / '+facets.total);
+       const cardsSuffix=shownCards===shown?'':wt(
+        ' · Карточек: ',' · Cards: ')+shownCards;
+       chestBind(count,'showing','text',shown+' / '+facets.total+cardsSuffix);
        empty.hidden=shown!==0;
       };
       typeFilter.onchange=()=>{
