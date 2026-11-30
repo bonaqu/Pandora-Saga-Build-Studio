@@ -152,7 +152,7 @@ function rewardVariantKeys(row){
   return Number.isSafeInteger(raw)&&raw>=0&&raw<=limit?
    String(raw):'invalid';
  };
- return {soul:value('soul',3),plus:value('plus',20)};
+ return {soul:value('soul',3),plus:value('plus',10)};
 }
 // These metadata values belong to the exact reward row, not item defaults
 // or an equipped character's Soul-socket capacity.
@@ -285,7 +285,7 @@ function rewardSocketGroups(rolls){
     !Number.isSafeInteger(row.i)||row.i<1||
     !Number.isSafeInteger(row.soul)||row.soul<1||row.soul>3||
     row.n!=null&&(!Number.isSafeInteger(row.n)||row.n<1||row.n>999999)||
-    row.plus!=null&&(!Number.isSafeInteger(row.plus)||row.plus<0||row.plus>20)||
+    row.plus!=null&&(!Number.isSafeInteger(row.plus)||row.plus<0||row.plus>10)||
     typeof row.p!=='number'||!Number.isFinite(row.p)||row.p<0||row.p>100)return;
    const key=JSON.stringify([row.i,
     Object.hasOwn(row,'n')?row.n:'not-set',
