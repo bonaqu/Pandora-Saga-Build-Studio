@@ -159,6 +159,38 @@ export async function runChestRewardLayoutSmoke(browser,base){
   const availableRolls=await page.locator('.wiki-chest-group-name').allInnerTexts();
   assert.ok(availableRolls.some(value=>/Options · group 3/.test(value)),
    'Player chest card must show the exact third source roll number');
+
+  // 51036 has independent source Soul 1/2/3 variants in the same roll.
+  await page.goto(base+'/#wiki/chest/51036',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const soulSelect=page.locator('.wiki-chest-variant-soul');
+  await soulSelect.waitFor({state:'visible',timeout:30000});
+  assert.deepEqual(await soulSelect.locator('option').evaluateAll(nodes=>
+   nodes.map(node=>node.value)),['all','1','2','3','unspecified']);
+  const rows=page.locator('.wiki-chest-board .wiki-chest-reward');
+  assert.equal(await rows.count(),140);
+  await soulSelect.selectOption('2');
+  const visible=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
+  assert.ok(await visible.count()>0);
+  assert.ok(await visible.evaluateAll(nodes=>
+   nodes.every(node=>node.dataset.rewardSoul==='2')));
+  await page.locator('.wiki-chest-filter-type').selectOption('equipment');
+  assert.ok(await visible.evaluateAll(nodes=>nodes.every(node=>
+   node.dataset.rewardType==='equipment'&&node.dataset.rewardSoul==='2')));
+  assert.equal(await soulSelect.inputValue(),'2');
+  await soulSelect.selectOption('unspecified');
+  assert.ok(await visible.evaluateAll(nodes=>nodes.every(node=>
+   node.dataset.rewardSoul==='unspecified')));
+  // 51016 includes a different exact source variant with +3.
+  await page.goto(base+'/#wiki/chest/51016',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const plusSelect=page.locator('.wiki-chest-variant-plus');
+  await plusSelect.waitFor({state:'visible',timeout:30000});
+  assert.deepEqual(await plusSelect.locator('option').evaluateAll(nodes=>
+   nodes.map(node=>node.value)),['all','3','unspecified']);
+  await plusSelect.selectOption('3');
+  assert.ok(await page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])')
+   .evaluateAll(nodes=>nodes.length===1&&nodes[0].dataset.rewardPlus==='3'));
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}
