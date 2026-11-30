@@ -192,6 +192,34 @@ export async function runChestRewardLayoutSmoke(browser,base){
    .first().innerText()).includes('+3'));
   assert.equal(await page.locator('.wiki-chest-variant-plus').count(),0,
    'Level-up reward boxes intentionally do not show ordinary chest filters');
+
+  // Navigate FROM an exact item acquisition row, not directly by chest URL.
+  // Three belt entries point to the same chest and item ID but have distinct
+  // source Soul metadata. Normal in-page click must focus only the chosen row.
+  await sourceItem(21001);
+  const targetSource=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/51036/"]')})
+   .filter({hasText:'Souls: 2'});
+  assert.equal(await targetSource.count(),1);
+  await targetSource.locator('a[href^="#wiki/chest/51036/"]').click();
+  const focusedSelect=page.locator('.wiki-chest-variant-soul');
+  await focusedSelect.waitFor({state:'visible',timeout:30000});
+  assert.equal(await focusedSelect.inputValue(),'2',
+   'The item-to-chest link must preselect the source Soul variant');
+  assert.match(new URL(page.url()).hash,/^#wiki\/chest\/51036\/21001$/);
+  const focusedCards=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
+  assert.equal(await focusedCards.count(),1,
+   'Only the actual belt row with Soul 2 should remain visible');
+  assert.ok(await focusedCards.first().evaluate(node=>
+   node.dataset.rewardItem==='21001'&&node.dataset.rewardSoul==='2'));
+  assert.match(await page.locator('.wiki-chest-source-focus').innerText(),
+   /From item card:/);
+  const reset=page.locator('.wiki-chest-filter-reset');
+  await reset.click();
+  assert.equal(await focusedSelect.inputValue(),'all');
+  assert.equal(await focusedCards.count(),140);
+  assert.equal(await reset.isVisible(),false);
+  assert.equal(await page.locator('.wiki-chest-source-focus').isVisible(),false);
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}
