@@ -66,6 +66,7 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
   const ownerBefore=await page.evaluate(()=>window.PandoraStudioOwnerUpdateState?.());
   assert.equal(ownerBefore?.editing,true,'Owner session must remain active before editing socket capacity');
   await row.dblclick();
+  assert.deepEqual(errors,[],'Opening the owner socket editor must not throw a browser exception');
   // Capture the real DOM state before waiting: if some owner handler intercepts
   // the event, the diagnostic reveals its editable ancestor without credentials.
   const ownerClickState=await page.evaluate(()=>{
@@ -78,7 +79,6 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
      edit:node.getAttribute('data-edit-key')});
    return {ancestry:ancestors,html:row?.outerHTML.slice(0,400),
     ownerState:window.PandoraStudioOwnerUpdateState?.(),
-    ownerTrace:document.documentElement.dataset.ownerSocketDebug||'not-reached',
     authIndicator:document.querySelector('#authState')?.textContent,
     dialog:document.querySelector('.inline-owner-editor')?.textContent?.slice(0,200),
     focused:document.activeElement?.outerHTML?.slice(0,280),
