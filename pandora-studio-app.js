@@ -5255,7 +5255,7 @@ function renderWiki(root){
     line.append(h('small',{class:'wiki-source-meta wiki-source-quantity',
      text:'×'+row.quantity}));
    // Only this reward variant has this source grade / Soul count.
-   if(Number.isSafeInteger(row.plus)&&row.plus>=0&&row.plus<=20)
+   if(Number.isSafeInteger(row.plus)&&row.plus>=0&&row.plus<=10)
     line.append(h('small',{class:'wiki-source-meta',text:'+'+row.plus}));
    if(Number.isSafeInteger(row.soul)&&row.soul>=0&&row.soul<=3)
     line.append(chestBind(h('small',{class:'wiki-source-meta'}),
@@ -8095,7 +8095,7 @@ function renderWiki(root){
        rewardMeta.append(quantity);
       }else if(row.n!=null&&row.n!==1)rewardMeta.append(h('span',{class:'wiki-reward-quantity',
        text:'×'+row.n}));
-      if(Number.isSafeInteger(row.plus)&&row.plus>=0&&row.plus<=20)rewardMeta.append(h('small',{class:'wiki-reward-enhance',
+      if(Number.isSafeInteger(row.plus)&&row.plus>=0&&row.plus<=10)rewardMeta.append(h('small',{class:'wiki-reward-enhance',
        text:'+'+row.plus}));
       if(Number.isSafeInteger(row.soul)&&row.soul>=0&&row.soul<=3)rewardMeta.append(chestBind(
        h('small',{class:'wiki-reward-enhance wiki-reward-socket-count'}),'soulSlotsPrefix','text',String(row.soul)));
