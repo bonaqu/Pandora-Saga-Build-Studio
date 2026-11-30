@@ -12,7 +12,7 @@ const portion=(begin,end)=>{
 
 test('a tentative D1 boot never commits migrated character data before source verification',()=>{
  const loader=portion('async function loadCatalog(', 'let ownerWikiRefreshId=');
- assert.match(loader,/async function loadCatalog\(\{archive=false,commit=true\}=\{\}\)/);
+ assert.match(loader,/async function loadCatalog\(\{archive=false,commit=true,signal=null\}=\{\}\)/);
  assert.match(loader,/applyGameLocale\(\{persistReconciled:commit\}\)/);
  assert.match(loader,/if\(commit\)persist\(\)/);
  assert.match(loader,/ensureEnglishCatalog\(\{persistReconciled:commit\}\)/);
@@ -22,8 +22,8 @@ test('a tentative D1 boot never commits migrated character data before source ve
  assert.match(overrides,/await refreshOwnerCatalog\(\{persistReconciled:commit\}\)/);
  const boot=portion('async function startStudio(', "$('startupRetry').onclick");
  assert.match(boot,/structuredClone\(state\)/);
- assert.match(boot,/loadCatalog\(\{archive,commit:false\}\)/);
- assert.match(boot,/loadOverrides\(\{strict:true,commit:false\}\)/);
+ assert.match(boot,/loadCatalog\(\{archive,commit:false,signal:bootSignal\}\)/);
+ assert.match(boot,/loadOverrides\(\{strict:true,commit:false,signal:bootSignal\}\)/);
  assert.match(boot,/if\(confirmed.status!=='ready'\)throw Error/);
  assert.match(boot,/if\(libraryScopeId\(\)===draftOwner\)state=originalDraft/);
  assert.ok(boot.indexOf('if(confirmed.status')<boot.indexOf('const draftSaved=persist()'),
@@ -145,7 +145,8 @@ test('character startup cancels sibling D1 reads on failure and rejects mixed sn
   'Mixed D1 snapshots must stop before bounded JSON parsing');
  assert.match(loader,/const response=await window\.PandoraStudioOnlineGate\.untilAbort\(/,
   'Character fetch adapters must obey the same checkpoint deadline');
- assert.match(loader,/if\(signal\.aborted\)throw signal\.reason/);
+ assert.match(loader,/if\(requestSignal\.aborted\)throw requestSignal\.reason/);
+ assert.match(loader,/if\(signal\?\.aborted\)throw signal\.reason/);
  assert.ok(loader.indexOf('if(!archive&&snapshots.size!==1)')<
    loader.indexOf('catalogSource=data'),
   'Never commit an unverified catalog');
