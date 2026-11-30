@@ -7,7 +7,13 @@ const gate={};
 Function('window',read('pandora-studio-online-gate.js'))(gate);
 const source=app.slice(app.indexOf('let skillLabelsReady=null;'),app.indexOf('// Published Pages never silently'));
 function create(readAsset,delay=8){
- const signal={timeout:()=>AbortSignal.timeout(delay)};
+ // Node's native AbortSignal.timeout is unref'ed: hold the event loop for
+ // synthetic pending adapters, otherwise test runner cancels the scenario.
+ const controller=new AbortController();
+ const signal={timeout:()=>{
+  setTimeout(()=>controller.abort(new DOMException('Timed out','TimeoutError')),delay);
+  return controller.signal;
+ }};
  const window={PandoraStudioOnlineGate:gate.PandoraStudioOnlineGate,
   PandoraStudioLiveRead:{get:readAsset}};
  const instance=Function('window','AbortSignal','approvedSkillIdNames',
