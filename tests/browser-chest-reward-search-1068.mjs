@@ -57,6 +57,50 @@ export async function runChestRewardSearch1068Smoke(browser,base){
   assert.equal(await page.locator('.wiki-chest-filter-type').inputValue(),'equipment');
   await page.locator('.wiki-chest-filter-reset').click();
   assert.equal(await visible().count(),140);
+  // When entering a chest via a particular item, user input must release
+  // both the source-row restriction and the visually selected gear slot.
+  await page.goto(base+'/#wiki/item/21001',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const sourceLink=page.locator('.wiki-source-token a[href^="#wiki/chest/51036/"]').first();
+  await sourceLink.waitFor({state:'visible',timeout:30000});
+  await sourceLink.click();
+  const slotPicker=page.locator('.wiki-chest-slot-select');
+  await slotPicker.waitFor({state:'visible',timeout:30000});
+  assert.equal(await page.locator('.wiki-chest-source-focus').isVisible(),true);
+  await slotPicker.selectOption('weapon');
+  assert.equal(await page.locator('.wiki-chest-filter-type').inputValue(),'equipment');
+  assert.equal(await slotPicker.inputValue(),'weapon');
+  // At 820px the fully engaged toolbar must not spread to a third row.
+  await page.setViewportSize({width:820,height:860});
+  const layout=await page.locator('.wiki-chest-reward-filters').evaluate(el=>{
+   const visible=[...el.children].filter(node=>{
+    const rect=node.getBoundingClientRect();
+    return !node.hidden&&rect.width>0&&rect.height>0&&
+     getComputedStyle(node).display!=='none';
+   });
+   const tops=visible.map(node=>Math.round(node.getBoundingClientRect().top));
+   const pageOverflow=Math.max(document.body.scrollWidth,
+    document.documentElement.scrollWidth)-document.documentElement.clientWidth;
+   return {rows:new Set(tops).size,pageOverflow,controls:visible.length};
+  });
+  assert.ok(layout.rows<=2,'Active 820px chest filters exceed two rows: '+JSON.stringify(layout));
+  assert.ok(layout.pageOverflow<=15,'820px chest filters overflow: '+JSON.stringify(layout));
+  await page.setViewportSize({width:1366,height:860});
+  await filter('21001');
+  assert.equal(await page.locator('.wiki-chest-source-focus').isVisible(),false);
+  assert.equal(await page.locator('.wiki-chest-filter-type').inputValue(),'all');
+  assert.equal(await slotPicker.inputValue(),'all');
+  assert.equal(await visible().count(),3);
+  assert.deepEqual((await visible().evaluateAll(nodes=>nodes.map(node=>node.dataset.rewardSoul)))
+   .sort(),['1','2','3']);
+  await filter('нет-такой-награды');
+  await page.locator('.wiki-chest-filter-reset').click();
+  assert.equal(await search().inputValue(),'');
+  assert.equal(await slotPicker.inputValue(),'all');
+  assert.equal(await search().evaluate(el=>el===document.activeElement),true,
+   'After reset the now-hidden Reset button must yield focus to chest search');
+  assert.equal(await visible().count(),140);
+
   // The same search remains selected after a locale switch and Wiki redraw.
   await filter('21001');
   await page.locator('#dockClose').click();

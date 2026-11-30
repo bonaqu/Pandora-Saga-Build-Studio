@@ -8385,6 +8385,9 @@ function renderWiki(root){
          typeFilter.value='all';
          for(const row of filterSelectors)
           row.querySelector('select').value='all';
+         // The source-item search also releases the visible equipment facet.
+         // Do not display "Weapons" while actually searching all rewards.
+         if(slotFilter)slotFilter.querySelector('select').value='all';
         }
         wikiChestRewardFilter.query=rewardSearch.value.slice(0,120);
         applyRewardFilter();
@@ -8446,6 +8449,8 @@ function renderWiki(root){
         if(slotFilter)slotFilter.querySelector('select').value='all';
         if(rewardSearch)rewardSearch.value='';
         applyRewardFilter();
+        // The Reset button hides itself; keep keyboard focus inside filters.
+        (rewardSearch||typeFilter).focus({preventScroll:true});
        }});
       const toolbar=chestBind(h('div',{class:'wiki-chest-reward-filters',
        role:'group'},[typeFilter,...(rewardSearch?[rewardSearch]:[]),
@@ -8468,9 +8473,8 @@ function renderWiki(root){
       }
       const socketGroups=!adminEditing?
        chestPresentation.rewardSocketGroups(groups):[];
-      // All 35 currently source-confirmed socket groups are individually
-      // navigable, but large chests need a reversible bulk affordance too.
-      // Keep roll identities in the same source-only state as per-card toggles.
+      // Source socket variants stay separately addressable by exact row.
+      // Their compact read-only summary needs no extra expansion controls.
       const applyRewardFilter=()=>{
        const type=wikiChestRewardFilter.type,slot=wikiChestRewardFilter.slot;
        const soul=wikiChestRewardFilter.soul,plus=wikiChestRewardFilter.plus;
@@ -8628,7 +8632,7 @@ function renderWiki(root){
        wikiChestRewardFilter.soul='all';
        wikiChestRewardFilter.type=typeFilter.value;
        wikiChestRewardFilter.slot='all';
-        if(slotFilter)slotFilter.querySelector('select').value='all';
+       if(slotFilter)slotFilter.querySelector('select').value='all';
        applyRewardFilter();
       };
       applyRewardFilter();

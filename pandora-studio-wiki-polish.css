@@ -41,7 +41,9 @@
  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));
  align-items:stretch;gap:8px;
 }
-@media(max-width:900px){
+/* Five compact controls per row through small laptop/tablet-landscape sizes;
+   avoid turning active filters into a third row at 820px. */
+@media(max-width:760px){
  .wiki-chest-reward-filters{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(max-width:600px){
