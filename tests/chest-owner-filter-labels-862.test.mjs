@@ -53,9 +53,9 @@ test('malformed or out-of-limit copy falls back to authoritative bilingual defau
 
 test('all category and slot labels are bound but runtime counts and identifiers never are',()=>{
  assert.match(app,/bindOwnerInterfaceText\(option,'wiki\.chest\.category',\s*key,ru,en,'text',' · '\+count\)/);
- assert.match(app,/bindOwnerInterfaceText\(chip,'wiki\.chest\.slot',key,ru,en,\s*'text',' · '\+amount\)/);
+ assert.match(app,/bindOwnerInterfaceText\(option,'wiki\.chest\.slot',key,ru,en,\s*'text',' · '\+amount\)/);
  assert.match(app,/const option=h\('option',\{value:key\}\)/);
- assert.match(app,/'data-chest-slot':key,'aria-pressed':'false'/);
+ assert.match(app,/class:'wiki-chest-variant-select wiki-chest-slot-select'/);
  assert.match(app,/const categoryCopy=ownerInterfaceEditor\('wiki\.chest\.category',\s*categories/);
  assert.match(app,/const slotCopy=facets\.types\.equipment\?ownerInterfaceEditor\(/);
  assert.match(app,/if\(adminEditing&&adminToken\)\{\s*const categoryCopy=/);
