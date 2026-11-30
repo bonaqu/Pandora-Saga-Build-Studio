@@ -23,7 +23,7 @@ const validSourceCapMap=job=>{
    /^[a-z][a-z0-9_]*$/.test(branch)&&nonnegativeSourceInt(value));
 };
 const sourceCapCandidate=(skill,job)=>{
- const level=skill.charLevel??0;
+ const level=skill.charLevel;
  if(!nonnegativeSourceInt(level)||level>55||
     !validMasteryRequirements(skill)||!validSourceCapMap(job))return false;
  // Exact source integer caps only. Number("90"), missing branches or
@@ -78,7 +78,7 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
   if(!statusSet.has(record.status))continue;
   // A malformed source requirement is not "unavailable": refusing the
   // report prevents corrupted facts from being ranked as parity work.
-  if(!nonnegativeSourceInt(skill.charLevel??0)||
+  if(!nonnegativeSourceInt(skill.charLevel)||
      !validMasteryRequirements(skill))
    throw Error('Malformed source skill requirement '+id);
   if(skill.learnable!==true)
