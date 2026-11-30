@@ -22,7 +22,8 @@ const expected=new Map([
  [430001003,[['mana',32,50]]]
 ]);
 test('all ten changed source prerequisite pairs show exact signed values, not damage',()=>{
- const found=Object.keys(skills).map(Number).filter(id=>compare(id));
+ const found=Object.keys(skills).map(Number).filter(id=>
+  compare(id)?.changes.some(row=>['mana','cast','cooldown'].includes(row.key)));
  assert.deepEqual(found,[...expected.keys()].sort((a,b)=>a-b));
  for(const [id,diff] of expected){
   const row=compare(id),source=skills[id],parent=skills[source.prereq];
@@ -30,14 +31,15 @@ test('all ten changed source prerequisite pairs show exact signed values, not da
   assert.equal(row.sourceOnly,true);
   assert.equal(row.certainty,'catalog-parameters-only');
   assert.equal(row.finalDamage,null);
-  assert.deepEqual(row.changes.map(x=>[x.key,x.before,x.after]),diff);
+  assert.deepEqual(row.changes.filter(x=>['mana','cast','cooldown'].includes(x.key))
+   .map(x=>[x.key,x.before,x.after]),diff);
   for(const x of row.changes){
    assert.equal(x.before,parent[x.key]);assert.equal(x.after,source[x.key]);
   }
  }
 });
 test('unchanged, nonlearnable, missing and sentinel-linked skills show no invented comparison',()=>{
- for(const id of [168001003,168002002,310004003,240002002,213701001,1,0,-1])
+ for(const id of [310004003,240002002,213701001,1,0,-1])
   assert.equal(compare(id),null,String(id));
  assert.equal(compare(420004002,{}),null);
  assert.equal(host.PandoraWikiSkillInsights.prerequisiteParameterComparison({}),null);
@@ -52,10 +54,10 @@ test('every one of the source 571 skills is either precisely sourced or omitted'
   assert.equal(entry.prereq,row.previousId);
   assert.equal(entry.learnable,true);
   assert.equal(skills[row.previousId].learnable,true);
-  assert.ok(row.changes.length>=1&&row.changes.length<=3);
+  assert.ok(row.changes.length>=1&&row.changes.length<=6);
   assert.ok(row.changes.every(x=>Number.isFinite(x.before)&&Number.isFinite(x.after)&&x.before!==x.after));
  }
- assert.equal(seen.size,10);
+ assert.equal(seen.size,25);
  assert.equal(JSON.stringify(skills),before,'inspection must not modify current D1-source fixture');
 });
 test('modified missing parent and forged or corrupt source parameters fail closed',()=>{
@@ -77,7 +79,8 @@ test('modified missing parent and forged or corrupt source parameters fail close
   [s=>{s[id].cooldown=Infinity;}],
   [s=>{s[id].mana=1000001;}],
   [s=>{s[id].cast=NaN;}],
-  [s=>{s[id].mana=prev.mana;s[id].cast=prev.cast;s[id].cooldown=prev.cooldown;}]
+  [s=>{s[id].mana=prev.mana;s[id].cast=prev.cast;s[id].cooldown=prev.cooldown;
+   s[id].charLevel=prev.charLevel;s[id].range=prev.range;}]
  ];
  for(const [mutate] of variants){
   const s={...skills,[id]:structuredClone(root),[prev.id]:structuredClone(prev)};

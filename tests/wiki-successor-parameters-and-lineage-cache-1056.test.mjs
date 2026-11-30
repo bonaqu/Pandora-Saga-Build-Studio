@@ -29,13 +29,14 @@ test('all ten changed source pairs have reciprocal source-only successor compari
  });
  assert.deepEqual(rows,expected);
 });
-test('all 571 source IDs have consistent index and only ten differing successors',()=>{
+test('all 571 source IDs keep exactly ten cost/time-changing successors',()=>{
  const initial=JSON.stringify(skills);
  const seen=new Set();
  for(const s of Object.values(skills)){
   const linked=successor(s.id);
   assert.ok(linked.every(next=>skills[next].prereq===s.id));
-  for(const row of compare(s.id)){
+  for(const row of compare(s.id).filter(row=>
+   row.changes.some(change=>['mana','cast','cooldown'].includes(change.key)))){
    assert.equal(row.previousId,s.id);
    assert.ok(linked.includes(row.skillId));
    assert.ok(!seen.has(row.skillId));
@@ -102,7 +103,8 @@ test('mutating source costs in place is immediately visible in both directions',
  assert.deepEqual(compare(root,catalog).find(x=>x.skillId===child).changes,
   [{key:'cooldown',before:120,after:60}]);
  catalog[child].cooldown=120;
- assert.deepEqual(compare(root,catalog),[]);
+ assert.deepEqual(compare(root,catalog).find(x=>x.skillId===child).changes,
+  [{key:'charLevel',before:0,after:50}]);
  assert.ok(successor(root,catalog).includes(child));
 });
 test('successor navigator keeps defensive copies and is stable across non-lineage edits',()=>{

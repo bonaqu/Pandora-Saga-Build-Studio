@@ -16,7 +16,10 @@ const keys=[
  ['skillCompareSuccessorCaveat','Изменения относительно этого умения по данным каталога. Доступность улучшений и итоговый боевой результат не проверены.','Changes relative to this skill from the catalog. Upgrade availability and final combat results are unverified.'],
  ['skillCompareManaLabel','Затраты ОМ','MP cost'],
  ['skillCompareCastLabel','Подготовка, с','Cast, sec'],
- ['skillCompareCooldownLabel','Перезарядка, с','Cooldown, sec']
+ ['skillCompareCooldownLabel','Перезарядка, с','Cooldown, sec'],
+ ['skillCompareHeroLevelLabel','Уровень героя','Hero level'],
+ ['skillCompareMasteryLabel','Порог мастерства','Mastery requirement'],
+ ['skillCompareRangeLabel','Дальность (каталог)','Range (catalog)']
 ];
 const make=(isAdmin,editCalls=[])=>Function('h','ownerCopy','adminEditing','adminToken','ownerCopyLabel',
  copyCode+'\nreturn {comparisonCopy,comparisonLabels};')(
@@ -25,8 +28,8 @@ const make=(isAdmin,editCalls=[])=>Function('h','ownerCopy','adminEditing','admi
  isAdmin,isAdmin?'token':'',
  (...args)=>editCalls.push(args)
 );
-test('all eight fixed RU/EN source comparison captions have stable unique keys',()=>{
- assert.equal(keys.length,8);
+test('all eleven fixed RU/EN source comparison captions have stable unique keys',()=>{
+ assert.equal(keys.length,11);
  assert.equal(new Set(keys.map(x=>x[0])).size,8);
  for(const [key,ru,en] of keys){
   assert.ok(app.includes("'"+key+"'"),'Missing source text key '+key);
@@ -51,11 +54,11 @@ test('guest sees canonical RU text and cannot trigger owner caption writes',()=>
  assert.equal(b.text,keys[2][1]);
  assert.equal(edits.length,0);
 });
-test('numeric cost and time labels share three stable editor keys both directions',()=>{
+test('source labels for costs, level, mastery, and range share six editable keys',()=>{
  const {comparisonLabels}=make(false);
- for(const [name,index] of [['mana',5],['cast',6],['cooldown',7]])
+ for(const [name,index] of [['mana',5],['cast',6],['cooldown',7],['charLevel',8],['reqLevel',9],['range',10]])
   assert.deepEqual(comparisonLabels[name],keys[index]);
- assert.equal(Object.keys(comparisonLabels).length,3);
+ assert.equal(Object.keys(comparisonLabels).length,6);
  assert.equal((section.match(/comparisonLabels\[change\.key\]/g)||[]).length,2);
  assert.equal((section.match(/comparisonCopy\('dt',\.\.\.field\)/g)||[]).length,2);
 });

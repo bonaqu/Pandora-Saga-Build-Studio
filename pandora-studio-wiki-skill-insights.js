@@ -661,14 +661,39 @@ function prerequisiteParameterComparison({skillCatalog,id}={}){
  if(!Number.isSafeInteger(previousId)||previousId<=0||
   previousId===currentId)return null;
  const previous=skillCatalog[String(previousId)];
- if(previous?.id!==previousId||previous.learnable!==true)return null;
+ if(previous?.id!==previousId||previous.learnable!==true||
+  !Number.isSafeInteger(previous.charLevel)||previous.charLevel<0||
+  previous.charLevel>55)return null;
+ // One shared class is required in BOTH directions of Wiki navigation.
+ // A predecessor ID is source data, not proof of an executable upgrade.
+ if(!Object.keys(current.classes||{}).some(job=>
+  current.classes[job]===1&&previous.classes?.[job]===1))return null;
  const keys=['mana','cast','cooldown'];
  const valid=value=>typeof value==='number'&&Number.isFinite(value)&&
   value>=0&&value<=1000000;
  if(keys.some(key=>!valid(previous[key])||!valid(current[key])))
   return null;
- const changes=keys.filter(key=>previous[key]!==current[key])
-  .map(key=>({key,before:previous[key],after:current[key]}));
+ const changes=[];
+ if(previous.charLevel!==current.charLevel)
+  changes.push({key:'charLevel',before:previous.charLevel,after:current.charLevel});
+ // reqLevel is compared ONLY when both single-branch source requirements
+ // exactly agree with their own reqLevel and address the SAME branch.
+ const exactSingleReq=record=>Array.isArray(record.reqs)&&
+  record.reqs.length===1&&record.reqs[0]?.branch===record.branch&&
+  Number.isSafeInteger(record.reqLevel)&&record.reqLevel>=0&&
+  record.reqs[0].amount===record.reqLevel;
+ if(exactSingleReq(previous)&&exactSingleReq(current)&&
+  previous.reqs[0].branch===current.reqs[0].branch&&
+  previous.reqLevel!==current.reqLevel)
+  changes.push({key:'reqLevel',before:previous.reqLevel,after:current.reqLevel});
+ for(const key of keys)if(previous[key]!==current[key])
+  changes.push({key,before:previous[key],after:current[key]});
+ // Raw source range is comparable only when BOTH records explicitly
+ // exclude weapon-derived distance. Never infer final projectile reach.
+ if(previous.rangeFromWeapon===false&&current.rangeFromWeapon===false&&
+  valid(previous.range)&&valid(current.range)&&
+  previous.range!==current.range)
+  changes.push({key:'range',before:previous.range,after:current.range});
  if(!changes.length)return null;
  return {skillId:currentId,previousId,
   sourceOnly:true,certainty:'catalog-parameters-only',
