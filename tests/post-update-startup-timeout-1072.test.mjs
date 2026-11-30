@@ -9,8 +9,8 @@ const source=app.slice(app.indexOf('let skillLabelsReady=null;'),app.indexOf('//
 function create(readAsset,delay=8){
  // Node's native AbortSignal.timeout is unref'ed: hold the event loop for
  // synthetic pending adapters, otherwise test runner cancels the scenario.
- const controller=new AbortController();
  const signal={timeout:()=>{
+  const controller=new AbortController();
   setTimeout(()=>controller.abort(new DOMException('Timed out','TimeoutError')),delay);
   return controller.signal;
  }};
