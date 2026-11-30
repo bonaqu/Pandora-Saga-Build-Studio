@@ -6533,6 +6533,38 @@ function renderWiki(root){
      }
      section.append(rows);detail.append(section);
     }
+
+    // Show exact next-variant source deltas from the same class-scoped Wiki
+    // successor list, without inferring character availability or upgrades.
+    const successorParameters=window.PandoraWikiSkillInsights
+     ?.successorParameterComparisons?.({
+      skillCatalog:wikiData.skills,id,successorIds:nextSkills
+     })||[];
+    if(successorParameters.length){
+     const section=h('section',{class:'wiki-skill-source-insight wiki-successor-parameters'});
+     section.append(h('h4',{text:wt('Параметры следующих умений',
+      'Next skill parameters')}),
+      h('p',{class:'muted',text:wt(
+       'Изменения относительно этого умения по данным каталога. Доступность улучшений и итоговый боевой результат не проверены.',
+       'Changes relative to this skill from the catalog. Upgrade availability and final combat results are unverified.')}));
+     for(const successor of successorParameters){
+      const block=h('div',{class:'wiki-skill-source-chain'});
+      block.append(wikiLink(dataName('skill',String(successor.skillId)),
+       'skill',String(successor.skillId)));
+      const fields=h('dl',{class:'item-fields'});
+      for(const change of successor.changes){
+       const label={
+        mana:wt('Затраты ОМ','MP cost'),
+        cast:wt('Подготовка, с','Cast, sec'),
+        cooldown:wt('Перезарядка, с','Cooldown, sec')
+       }[change.key];
+       fields.append(h('dt',{text:label}),
+        h('dd',{text:String(change.before)+' → '+String(change.after)}));
+      }
+      block.append(fields);section.append(block);
+     }
+     detail.append(section);
+    }
     renderClassEligibility(Object.keys(rec.classes||{}).filter(key=>rec.classes[key]),false);
     // Detailed source mechanics live in the Encyclopedia, not in the Book.
     // Notes are provided only by the existing verified OS model inspectors.

@@ -675,6 +675,32 @@ function prerequisiteParameterComparison({skillCatalog,id}={}){
   finalDamage:null,changes};
 }
 
+/**
+ * Source-only successor comparisons using the same fail-closed predecessor
+ * proof and the Encyclopedia's currently visible, class-matched ID list.
+ * A successor ID alone does not establish a legal character build.
+ */
+function successorParameterComparisons({skillCatalog,id,successorIds}={}){
+ const rootId=Number(id),root=skillCatalog?.[String(rootId)];
+ if(!Number.isSafeInteger(rootId)||rootId<=0||
+  root?.id!==rootId||root.learnable!==true||
+  !Array.isArray(successorIds))return [];
+ const seen=new Set(),rows=[];
+ for(const candidate of successorIds.slice(0,8)){
+  if(!Number.isSafeInteger(candidate)||candidate<=0||
+   seen.has(candidate))continue;
+  seen.add(candidate);
+  const proof=prerequisiteParameterComparison({
+   skillCatalog,id:candidate});
+  if(!proof||proof.previousId!==rootId)continue;
+  const next=skillCatalog[String(candidate)];
+  if(!Object.keys(next.classes||{}).some(job=>
+    next.classes[job]===1&&root.classes?.[job]===1))continue;
+  rows.push(proof);
+ }
+ return rows;
+}
+
 function inspect({skillCatalog,classes,id,calculator}={}){
  const skill=skillCatalog?.[String(id)];
  if(!skill||skill.id!==Number(id)||!skill.learnable||
@@ -815,5 +841,5 @@ function inspect({skillCatalog,classes,id,calculator}={}){
    sourceOnly:true,finalAmount:null}:null;
  return remember(result);
 }
-root.PandoraWikiSkillInsights=Object.freeze({inspect,officialPatchNotes,prerequisiteParameterComparison});
+root.PandoraWikiSkillInsights=Object.freeze({inspect,officialPatchNotes,prerequisiteParameterComparison,successorParameterComparisons});
 })(typeof window==='undefined'?globalThis:window);
