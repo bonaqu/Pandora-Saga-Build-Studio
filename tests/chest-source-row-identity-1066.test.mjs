@@ -91,7 +91,8 @@ test('source focus does not change item defaults, chance or group totals',()=>{
 });
 test('UI retains original source-row identity across sorting and language redraw',()=>{
  const app=read('pandora-studio-app.js');
- assert.match(app,/'data-source-position':String\(i\+1\)\+':'\+rowIndex/);
+ assert.match(app,/const sourcePosition=String\(i\+1\)\+':'\+rowIndex/);
+ assert.match(app,/'data-source-position':sourcePosition/);
  assert.match(app,/rewardSourcePosition\(\s*row,chestSource\?\.rolls\)/);
  assert.match(app,/card\.dataset\.sourcePosition===position/);
  assert.match(app,/wikiChestRewardFilter\.position=null/);
