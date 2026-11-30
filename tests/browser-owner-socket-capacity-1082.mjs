@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+// Isolated real Chromium; no production D1 or account mutations.
+export async function runOwnerSocketCapacity1082Smoke(browser,base){
+ const context=await browser.newContext({viewport:{width:1366,height:850}});
+ const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
+ const values={},writes=[],errors=[];
+ await context.addInitScript(()=>{
+  localStorage.setItem('ps-build-studio.v1',JSON.stringify({
+   race:1,gender:0,job:7,level:45,name:'Soul capacity owner QA',
+   equipment:{5:{id:13041,name:'Железные поножи'}},
+   socketCapacities:{'5:13041':2},souls:{},refinements:{},gems:{}
+  }));
+ });
+ await context.route('**/*',route=>{
+  const req=route.request(),url=req.url();
+  if(url.startsWith(base+'/'))return route.continue();
+  if(!url.startsWith(api+'/'))return route.abort();
+  const headers={'access-control-allow-origin':'*',
+   'access-control-allow-headers':'Authorization,Content-Type',
+   'access-control-allow-methods':'GET,POST,OPTIONS'};
+  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+  const reply=(payload,status=200)=>route.fulfill({status,headers,
+   contentType:'application/json',body:JSON.stringify(payload)});
+  const path=new URL(url).pathname;
+  if(path==='/api/overrides')return reply({values});
+  if(path==='/api/admin/login')return reply({
+   token:'a'.repeat(43),expires:Date.now()+600000
+  });
+  if(path==='/api/admin/override'){
+   const data=req.postDataJSON();
+   assert.equal(req.headers().authorization,'Bearer '+'a'.repeat(43));
+   assert.equal(data.expectedValue,Object.hasOwn(values,data.key)?values[data.key]:null);
+   if(data.key.startsWith('itemslots.')&&!/^[0-3]$/.test(data.value))
+    return reply({error:'Invalid socket count (0-3)'},400);
+   values[data.key]=data.value;writes.push({key:data.key,value:data.value});
+   return reply({ok:true,key:data.key,value:data.value,conditional:true});
+  }
+  if(path==='/api/admin/reset'){
+   const data=req.postDataJSON();
+   assert.equal(data.expectedValue,values[data.key]);
+   if(!Object.hasOwn(values,data.key))return reply({code:'OWNER_EDIT_CONFLICT'},409);
+   delete values[data.key];writes.push({key:data.key,reset:true});
+   return reply({ok:true,key:data.key,deleted:true,conditional:true});
+  }
+  return route.abort();
+ });
+ const page=await context.newPage();
+ page.on('pageerror',error=>errors.push(error.message));
+ try{
+  await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  await page.locator('.equipment-slot[data-slot-index="5"].equipped')
+   .waitFor({state:'visible',timeout:20000});
+  await page.keyboard.press('Control+Alt+Shift+P');
+  await page.getByRole('dialog',{name:'Служебный вход'})
+   .waitFor({state:'visible',timeout:15000});
+  await page.locator('input[placeholder="Пароль администратора"]')
+   .fill('Correct admin password!');
+  await page.locator('.modal').getByRole('button',{name:'Войти',exact:true}).click();
+  await page.locator('#ownerDock').waitFor({state:'visible',timeout:15000});
+  await page.locator('.equipment-slot[data-slot-index="5"]').click();
+  await page.locator('#stagePicker [data-stage-tab="details"]').click();
+  const row=page.locator('#stagePicker .stage-rich-fields dd[data-edit-key="itemslots.13041"]');
+  await row.waitFor({state:'visible',timeout:12000});
+  assert.equal((await row.innerText()).trim(),'0/2');
+  await row.dblclick();
+  const input=row.locator('input[type="number"]');
+  await input.waitFor({state:'visible',timeout:6000});
+  assert.equal(await input.getAttribute('min'),'0');
+  assert.equal(await input.getAttribute('max'),'3');
+  assert.equal(await input.getAttribute('step'),'1');
+  assert.equal(await input.getAttribute('aria-label'),'Базовые слоты душ предмета');
+  assert.equal(await input.inputValue(),'1',
+   'Source default must not be inferred from equipped copy status 0/2');
+  for(const bad of ['4','32','-1','1.5','01']){
+   await input.fill(bad);await input.press('Enter');
+   assert.equal(await input.count(),1,'Bad '+bad+' must keep owner draft open');
+   assert.equal(writes.length,0,'Bad '+bad+' must not send a D1 request');
+  }
+  await input.fill('0');await input.press('Enter');
+  await page.waitForFunction(()=>
+   document.querySelector('#stagePicker .stage-rich-fields dd[data-edit-key="itemslots.13041"] input')===null,
+   null,{timeout:15000});
+  assert.equal(values['itemslots.13041'],'0');
+  assert.deepEqual(writes.map(x=>[x.key,x.value]),[['itemslots.13041','0']]);
+  assert.equal((await row.innerText()).trim(),'0/2',
+   'Existing equipped copy still uses its separately saved two Soul slots');
+  const saved=JSON.parse(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')));
+  assert.equal(saved.socketCapacities['5:13041'],2);
+  await row.dblclick();
+  const active=row.locator('input[type="number"]');
+  await active.waitFor({state:'visible'});
+  assert.equal(await active.inputValue(),'0');
+  await active.press('Escape');
+  assert.equal(writes.length,1,'Cancel must not produce an extra owner write');
+  assert.deepEqual(errors,[]);
+  console.log('Chromium owner socket capacity: invalid inputs blocked, explicit zero CAS, per-copy 2 unchanged');
+ }finally{await context.close()}
+}

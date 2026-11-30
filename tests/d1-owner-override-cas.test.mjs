@@ -254,3 +254,26 @@ test('real owner CAS client releases saving state after hung headers/JSON withou
  assert.equal(malformed.status().saveState,'error',
   'A malformed Worker adapter must not leave a pending owner write forever');
 });
+
+test('D1 owner legacy Soul slots accept only canonical 0–3 with CAS and no invalid writes',async()=>{
+ const cloud=env(),slotKey='itemslots.13041';
+ const put=(value,expectedValue)=>send(cloud,'/api/admin/override',
+  {key:slotKey,value,expectedValue});
+ for(const bad of ['4','32','33','-1','1.5','01','3e0','true','NaN','']){
+  const result=await put(bad,null);
+  assert.equal(result.status,400,'Reject '+JSON.stringify(bad));
+  assert.equal(lock.values.size,0,'Invalid '+JSON.stringify(bad)+' must not write D1');
+ }
+ let previous=null;
+ for(const good of ['0','1','2','3']){
+  const saved=await put(good,previous);
+  assert.equal(saved.status,200,'Accept '+good);
+  assert.equal(lock.values.get(slotKey),good);
+  previous=good;
+ }
+ assert.equal((await put('0','1')).status,409,'Stale CAS cannot overwrite valid Soul slots');
+ assert.equal(lock.values.get(slotKey),'3');
+ const restored=await send(cloud,'/api/admin/reset',{key:slotKey,expectedValue:'3'});
+ assert.equal(restored.status,200);
+ assert.equal(lock.values.size,0,'Explicit Undo should restore the D1 default');
+});
