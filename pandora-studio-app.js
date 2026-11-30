@@ -5391,6 +5391,17 @@ function renderWiki(root){
   detail.append(add);
  };
  const draw=(detailOnly=false)=>{
+   // A concurrent catalog refresh may invalidate the index while an older
+   // Wiki view or icon-manifest fallback is still mounted. Never use null
+   // as an index, and never render stale records from a different snapshot.
+   if(!wikiIndex){
+    if(root.isConnected){
+     browse.replaceChildren(h('p',{class:'muted',
+      text:wt('Загружаю записи…','Loading entries…')}));
+     detail.replaceChildren();
+    }
+    return;
+   }
    if(lastWikiIndex!==wikiIndex||lastWikiEnglish!==officialEnglish||
     lastWikiLanguage!==lang){
     nameCache.clear();searchCache.clear();wikiResultsCache=null;
@@ -8231,8 +8242,19 @@ function renderWiki(root){
  if(wikiIndex)draw();
  else{
   browse.append(h('p',{class:'muted',text:wt('Загружаю записи…','Loading entries…')}));
-  loadWiki().then(()=>{if(root.isConnected&&activeTab==='wiki')draw()}).catch(e=>{
-   if(!root.isConnected)return;
+  // A stale load can settle after invalidateWikiCatalog() reset wikiIndex.
+  // Retry the CURRENT loader before drawing; a successful stale Promise is
+  // not proof that this mounted view still has a usable catalog index.
+  const drawWhenCurrent=async()=>{
+   for(let attempt=0;attempt<3;attempt++){
+    const index=await loadWiki();
+    if(!root.isConnected||activeTab!=='wiki')return;
+    if(index&&index===wikiIndex){draw();return;}
+   }
+   throw Error('Не удалось получить актуальный индекс Энциклопедии');
+  };
+  void drawWhenCurrent().catch(e=>{
+   if(!root.isConnected||activeTab!=='wiki')return;
    browse.replaceChildren();
    detail.replaceChildren(h('p',{class:'item-incompatible',text:wt('Данные вики недоступны: ','Encyclopedia unavailable: ')+e.message}));
   });
