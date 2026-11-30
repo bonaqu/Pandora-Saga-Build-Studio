@@ -81,6 +81,7 @@ import {runWikiSpawnReplacementSmoke} from './browser-wiki-spawn-replace.mjs';
 import {runChestRewardLayoutSmoke} from './browser-chest-reward.mjs';
 import {runBootstrapAssetGuard1074Smoke} from './browser-bootstrap-asset-guard-1074.mjs';
 import {runBootstrapDependencyGuard1075Smoke} from './browser-bootstrap-dependency-guard-1075.mjs';
+import {runBootstrapRuntimeGuard1076Smoke} from './browser-bootstrap-runtime-guard-1076.mjs';
 import {runChestRewardSearch1068Smoke} from './browser-chest-reward-search-1068.mjs';
 import {runChestChance1069Smoke} from './browser-chest-source-chance-1069.mjs';
 import {runChestRewardOrder1070Smoke} from './browser-chest-reward-order-1070.mjs';
@@ -183,6 +184,7 @@ const scenarios=[
   ['wiki-source-retry',runWikiTransientSourceRecoverySmoke],
   ['bootstrap-asset-guard-1074',runBootstrapAssetGuard1074Smoke],
   ['bootstrap-dependency-guard-1075',runBootstrapDependencyGuard1075Smoke],
+  ['bootstrap-runtime-guard-1076',runBootstrapRuntimeGuard1076Smoke],
   ['chest-reward-layout',runChestRewardLayoutSmoke],
   ['chest-category-filters',runChestCategoryFiltersSmoke],
   ['chest-source-chance-1069',runChestChance1069Smoke],
