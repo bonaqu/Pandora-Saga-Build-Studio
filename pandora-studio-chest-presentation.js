@@ -203,6 +203,49 @@ function rewardQuantityMatches(key,chosen='all'){
  return chosen==='all'||(chosen!=='invalid'&&key===chosen);
 }
 
+// Displayed per-row p is source data, NOT a calculated overall
+// probability across rolls. Null/absent and invalid values stay distinct.
+const rewardChanceThresholds=Object.freeze([0.1,0.5,1,5,10,20,50]);
+function rewardChanceKey(row){
+ const p=row?.p;
+ if(p==null)return 'unspecified';
+ return typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=100?
+  String(p):'invalid';
+}
+function rewardChanceFacets(rolls){
+ let total=0,sourceListed=0,unspecified=0,invalid=0;
+ const counts=Object.fromEntries(rewardChanceThresholds.map(p=>[String(p),0]));
+ for(const group of Array.isArray(rolls)?rolls:[]){
+  if(!Array.isArray(group))continue;
+  for(const row of group){
+   total++;
+   const key=rewardChanceKey(row);
+   if(key==='unspecified'){unspecified++;continue}
+   if(key==='invalid'){invalid++;continue}
+   sourceListed++;
+   for(const minimum of rewardChanceThresholds)
+    if(Number(key)>=minimum)counts[String(minimum)]++;
+  }
+ }
+ const choices=[],observed=new Set();
+ for(const minimum of rewardChanceThresholds){
+  const count=counts[String(minimum)];
+  if(count>0&&count<total&&!observed.has(count)){
+   choices.push({minimum:String(minimum),count});
+   observed.add(count);
+  }
+ }
+ return {total,sourceListed,unspecified,invalid,choices};
+}
+function rewardChanceMatches(key,chosen='all'){
+ if(chosen==='all')return true;
+ if(chosen==='unspecified')return key==='unspecified';
+ if(!rewardChanceThresholds.some(p=>String(p)===chosen))return false;
+ if(key==='unspecified'||key==='invalid'||key==null)return false;
+ const n=Number(key);
+ return key!==''&&Number.isFinite(n)&&n>=0&&n<=100&&n>=Number(chosen);
+}
+
 function rewardSourcePosition(source,rolls){
  // Only an actual row from the same authoritative source snapshot may
  // identify an exact reward. A matching item name, Soul count or quantity
@@ -229,5 +272,5 @@ function rewardSourcePosition(source,rolls){
  return roll+':'+index;
 }
 
-root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardQuantityKey,rewardQuantityFacets,rewardQuantityMatches,rewardSourcePosition,equipmentSlots,categoryOrder});
+root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardQuantityKey,rewardQuantityFacets,rewardQuantityMatches,rewardChanceKey,rewardChanceFacets,rewardChanceMatches,rewardSourcePosition,equipmentSlots,categoryOrder});
 })(typeof window==='undefined'?globalThis:window);
