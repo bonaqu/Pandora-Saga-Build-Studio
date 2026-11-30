@@ -691,3 +691,14 @@
 .wiki-chest-socket-toggle:focus-visible{
  outline:2px solid #f1bf7b;outline-offset:2px;
 }
+
+/* Source row counts and currently rendered cards differ in collapsed groups. */
+.wiki-chest-visible-cards{font-size:11px;color:#d9bd91;
+ font-variant-numeric:tabular-nums;white-space:normal}
+.wiki-chest-visible-cards[hidden],.wiki-chest-socket-bulk[hidden]{display:none!important}
+.wiki-chest-socket-bulk{justify-self:start;max-width:100%;
+ padding:7px 10px;border:1px solid #97744b;border-radius:5px;
+ background:#392819;color:#f2d19d;font:600 11px/1.35 Manrope,Arial,sans-serif;
+ cursor:pointer;text-align:left}
+.wiki-chest-socket-bulk:hover{background:#513820;border-color:#deb171}
+.wiki-chest-socket-bulk:focus-visible{outline:2px solid #f1bf7b;outline-offset:2px}

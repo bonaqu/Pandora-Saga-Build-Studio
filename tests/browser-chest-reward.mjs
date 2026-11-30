@@ -123,6 +123,21 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await ruBelt.first().locator('.wiki-chest-socket-toggle').getAttribute('aria-expanded'),'true');
   await ruBelt.first().locator('.wiki-chest-socket-toggle').click();
   assert.equal(await ruBelt.count(),1);
+  // One big chest has 140 source rows but only 82 collapsed cards.
+  const sourceCardCount=page.locator('.wiki-chest-visible-cards');
+  const allSocketGroups=page.locator('.wiki-chest-socket-bulk');
+  assert.match(await sourceCardCount.innerText(),/Карточек на экране: 82/);
+  assert.equal(await allSocketGroups.innerText(),'Развернуть все группы');
+  assert.equal(await allSocketGroups.getAttribute('aria-expanded'),'false');
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:visible').count(),82);
+  await allSocketGroups.click();
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:visible').count(),140);
+  assert.equal(await allSocketGroups.getAttribute('aria-expanded'),'true');
+  assert.equal(await allSocketGroups.innerText(),'Свернуть все группы');
+  assert.equal(await sourceCardCount.isVisible(),false);
+  await allSocketGroups.click();
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:visible').count(),82);
+  assert.match(await sourceCardCount.innerText(),/Карточек на экране: 82/);
   await sourceItem(13041);
   const leggings=page.locator('.wiki-page .wiki-source-token')
    .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
@@ -211,6 +226,8 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.match(await socketSummary.innerText(),/1 slot — 0.45%/);
   assert.match(await socketSummary.innerText(),/2 slots — 0.46%/);
   assert.match(await socketSummary.innerText(),/3 slots — 0.35%/);
+  assert.match(await page.locator('.wiki-chest-visible-cards').innerText(),/Cards shown: 82/);
+  assert.equal(await page.locator('.wiki-chest-socket-bulk').innerText(),'Expand all groups');
   const expand=socketSummary.locator('.wiki-chest-socket-toggle');
   assert.equal(await expand.innerText(),'Show variants');
   assert.equal(await expand.getAttribute('aria-expanded'),'false');
@@ -229,6 +246,12 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await expandedBelt.first().locator('.wiki-chest-socket-toggle').innerText(),'Collapse variants');
   await expandedBelt.first().locator('.wiki-chest-socket-toggle').click();
   assert.equal(await groupedBelt.count(),1);
+  await page.locator('.wiki-chest-socket-bulk').click();
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:visible').count(),140);
+  assert.equal(await page.locator('.wiki-chest-socket-bulk').innerText(),'Collapse all groups');
+  await page.locator('.wiki-chest-socket-bulk').click();
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:visible').count(),82);
+  assert.match(await page.locator('.wiki-chest-visible-cards').innerText(),/Cards shown: 82/);
   await page.locator('.wiki-chest-filter-type').selectOption('equipment');
   assert.equal(await groupedBelt.count(),1);
   // 51016 includes a different exact source variant with +3.
