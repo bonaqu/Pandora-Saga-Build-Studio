@@ -49,7 +49,7 @@ export async function runChestCategoryFiltersSmoke(browser,base){
   await openChest(51036); // Ancient King: actual 127 source reward variants
   const toolbar=page.locator('.wiki-chest-reward-filters');
   const type=toolbar.locator('.wiki-chest-filter-type');
-  const slots=toolbar.locator('.wiki-chest-slot-filters');
+  const slots=toolbar.locator('.wiki-chest-slot-select');
   assert.equal(await toolbar.count(),1);
   assert.equal(await toolbar.getAttribute('data-owner-interface-section'),'wiki.chest.text');
   assert.equal(await page.locator('.wiki-chest-group-name').first().getAttribute('data-owner-interface-section'),'wiki.chest.text');
@@ -89,12 +89,12 @@ export async function runChestCategoryFiltersSmoke(browser,base){
   assert.equal(await slots.isVisible(),true,
    'Equipment slots must be discoverable before selecting Equipment');
   assert.equal(await slots.getAttribute('aria-label'),'Типы экипировки');
-  assert.ok(await slots.locator('[data-chest-slot="body"]').count()>0);
-  assert.ok(await slots.locator('[data-chest-slot="weapon"]').count()>0);
+  assert.ok(await slots.locator('option[value="body"]').count()>0);
+  assert.ok(await slots.locator('option[value="weapon"]').count()>0);
   // A direct slot click also chooses Equipment: one interaction, not two.
-  await slots.locator('[data-chest-slot="body"]').click();
+  await slots.selectOption('body');
   assert.equal(await type.inputValue(),'equipment');
-  assert.equal(await slots.locator('[data-chest-slot="body"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await slots.inputValue(),'body');
   assert.equal(await verifyFacets('equipment','body'),sourceSlot(51036,'body'));
   assert.ok((await toolbar.locator('.wiki-chest-filter-count').innerText()).includes(
    sourceSlot(51036,'body')+' / '+sourceRows(51036).length));
@@ -105,7 +105,7 @@ export async function runChestCategoryFiltersSmoke(browser,base){
   const maxCardWidth=await cards().evaluateAll(nodes=>Math.max(...nodes.map(
    node=>node.getBoundingClientRect().width)));
   assert.ok(maxCardWidth<=341,'A small filtered result must not stretch to a huge card: '+maxCardWidth);
-  await slots.locator('[data-chest-slot="weapon"]').click();
+  await slots.selectOption('weapon');
   assert.equal(await verifyFacets('equipment','weapon'),sourceSlot(51036,'weapon'));
   // Exercise a genuinely incomplete row at the current browser width.
   // 39 weapons may divide evenly into 3 columns, so try several real source
@@ -113,7 +113,7 @@ export async function runChestCategoryFiltersSmoke(browser,base){
   let incompleteRows=[];
   let incompleteSlot=null;
   for(const candidate of ['weapon','belt','head','shield','feet','ring','body']){
-   await slots.locator('[data-chest-slot="'+candidate+'"]').click();
+   await slots.selectOption(candidate);
    const found=await page.locator('.wiki-chest-group:not([hidden])').evaluateAll(sections=>{
     const output=[];
     for(const section of sections){
@@ -147,22 +147,22 @@ export async function runChestCategoryFiltersSmoke(browser,base){
   assert.equal(await slots.isVisible(),true,
    'Equipment facets must remain discoverable under All rewards');
   assert.equal(await page.locator('.wiki-chest-board').getAttribute('data-filtered'),'false');
-  await slots.locator('[data-chest-slot="all"]').click();
+  await slots.selectOption('all');
   assert.equal(await verifyFacets('equipment'),sourceRows(51036).filter(row=>
    catalogItems[row.i]?.slot).length);
-  assert.equal(await slots.locator('[data-chest-slot="all"]').getAttribute('aria-pressed'),'true');
-  // Test the wide set of equipment facets at phone width, not just gold boxes.
+  assert.equal(await slots.inputValue(),'all');
+  // Test the select containing equipment facets at phone width, not just gold boxes.
   await page.setViewportSize({width:390,height:844});
   const mobileFacets=await page.evaluate(()=>{
-   const box=document.querySelector('.wiki-chest-slot-filters')?.getBoundingClientRect();
+   const box=document.querySelector('.wiki-chest-slot-filter')?.getBoundingClientRect();
    return {overflow:Math.max(document.body.scrollWidth,
     document.documentElement.scrollWidth)-document.documentElement.clientWidth,
-    chipsWidth:box?.width||0};
+    selectWidth:box?.width||0};
   });
   assert.ok(mobileFacets.overflow<=15,
    'Ancient King equipment facet row must not overflow mobile: '+JSON.stringify(mobileFacets));
-  assert.ok(mobileFacets.chipsWidth<=390);
-  await slots.locator('[data-chest-slot="body"]').click();
+  assert.ok(mobileFacets.selectWidth<=390);
+  await slots.selectOption('body');
   assert.equal(await verifyFacets('equipment','body'),sourceSlot(51036,'body'));
   await page.setViewportSize({width:1366,height:860});
 
