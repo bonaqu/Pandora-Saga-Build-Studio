@@ -87,7 +87,13 @@ test('edit UI keeps the native group index and does not rewrite source arrays',(
  assert.match(app,/data-roll-group':String\(i\+1\)/);
  assert.match(app,/PandoraStudioChestPresentation\.orderedGroups\(groups\)/);
  assert.match(app,/PandoraStudioChestPresentation\.orderedRewards\(group\)/);
- assert.match(app,/if\(!adminEditing&&!adminToken&&listedSingle\)certainItems.append\(options.firstElementChild\)/);
+ // The view still moves a guaranteed reward into the compact grid,
+ // but now retains its original source roll number on the card.
+ assert.match(app,/if\(!adminEditing&&!adminToken&&listedSingle\)\{/);
+ assert.match(app,/const guaranteed=options.firstElementChild/);
+ assert.match(app,/if\(groups.length>1\)guaranteed.prepend\(chestBind/);
+ assert.match(app,/'groupRollPrefix','text',String\(i\+1\)/);
+ assert.match(app,/certainItems.append\(guaranteed\)/);
  assert.match(app,/changeChest\(groups.map\(\(g,gi\)=>gi!==i\?g:/);
  assert.match(app,/editWikiValue\(chance,row.p,\{type:'number',min:0,max:100/);
  assert.match(app,/if\(type==='number'&&value===null&&before===''\)\{finished=true;restore\(\);return\}/);
