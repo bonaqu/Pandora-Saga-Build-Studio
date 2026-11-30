@@ -184,13 +184,14 @@ export async function runChestRewardLayoutSmoke(browser,base){
   // 51016 includes a different exact source variant with +3.
   await page.goto(base+'/#wiki/chest/51016',{waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
-  const plusSelect=page.locator('.wiki-chest-variant-plus');
-  await plusSelect.waitFor({state:'visible',timeout:30000});
-  assert.deepEqual(await plusSelect.locator('option').evaluateAll(nodes=>
-   nodes.map(node=>node.value)),['all','3','unspecified']);
-  await plusSelect.selectOption('3');
-  assert.ok(await page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])')
-   .evaluateAll(nodes=>nodes.length===1&&nodes[0].dataset.rewardPlus==='3'));
+  // A level-up reward box keeps its original compact UI, not category
+  // selectors. The confirmed +3 stays visible on its source reward card.
+  await page.locator('.wiki-chest-reward[data-reward-plus="3"]')
+   .first().waitFor({state:'visible',timeout:30000});
+  assert.ok((await page.locator('.wiki-chest-reward[data-reward-plus="3"]')
+   .first().innerText()).includes('+3'));
+  assert.equal(await page.locator('.wiki-chest-variant-plus').count(),0,
+   'Level-up reward boxes intentionally do not show ordinary chest filters');
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}
