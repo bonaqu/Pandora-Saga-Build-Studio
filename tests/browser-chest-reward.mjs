@@ -132,6 +132,23 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await crystals.count(),4);
   assert.deepEqual((await crystals.allInnerTexts()).map(s=>
    Number(s.match(/×(\d+)/)?.[1])).sort((a,b)=>a-b),[3,5,10,20]);
+  // Explicit quantity variants: filter four rows without changing odds.
+  await page.goto(base+'/#wiki/chest/80106',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const quantityPickerRu=page.locator('.wiki-chest-quantity-select');
+  await quantityPickerRu.waitFor({state:'visible',timeout:30000});
+  assert.deepEqual(await quantityPickerRu.locator('option').evaluateAll(nodes=>
+   nodes.map(node=>node.value)),['all','3','5','10','20']);
+  const quantityCards=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
+  assert.equal(await quantityCards.count(),4);
+  await quantityPickerRu.selectOption('10');
+  assert.equal(await quantityCards.count(),1);
+  assert.equal(await quantityCards.first().getAttribute('data-reward-quantity'),'10');
+  await quantityPickerRu.selectOption('3');
+  assert.equal(await quantityCards.count(),1);
+  assert.equal(await quantityCards.first().getAttribute('data-reward-quantity'),'3');
+  await page.locator('.wiki-chest-filter-reset').click();
+  assert.equal(await quantityCards.count(),4);
   await sourceItem(21001);
   const twoRolls=page.locator('.wiki-page .wiki-source-token')
    .filter({has:page.locator('a[href^="#wiki/chest/51004/"]')});
@@ -160,6 +177,15 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.ok(availableRolls.some(value=>/Options · group 3/.test(value)),
    'Player chest card must show the exact third source roll number');
 
+  // English quantity labels and values follow the same source parameters.
+  await page.goto(base+'/#wiki/chest/80106',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const englishQuantity=page.locator('.wiki-chest-quantity-filter');
+  await englishQuantity.waitFor({state:'visible',timeout:30000});
+  assert.match(await englishQuantity.innerText(),/Reward quantity/);
+  await englishQuantity.locator('select').selectOption('20');
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])').count(),1);
+  await page.locator('.wiki-chest-filter-reset').click();
   // 51036 has independent source Soul 1/2/3 variants in the same roll.
   await page.goto(base+'/#wiki/chest/51036',{waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
