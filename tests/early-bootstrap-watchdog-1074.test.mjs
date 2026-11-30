@@ -46,7 +46,7 @@ test('early HTML keeps unverified background inert and hands the original state 
  assert.equal(h.prelocked.inert,true);
  assert.equal(h.scriptTag.inert,false,'the required external JS must still load');
  const handoff=h.window.__psPrebootInert;
- assert.ok(handoff?.before instanceof Object);
+ assert.equal(typeof handoff?.before?.get,'function');
  assert.equal(handoff.before.get(h.background),false);
  assert.equal(handoff.before.get(h.prelocked),true);
  const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8');
