@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 const rootDocs=new Set(['README.md','ROADMAP.md','CHANGELOG.md','AGENTS.md']);
 export function isDocumentationPath(path){
  return typeof path==='string' &&
-  (rootDocs.has(path) || /^docs\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.md$/.test(path));
+  (rootDocs.has(path) || /^docs\/(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)*[A-Za-z0-9][A-Za-z0-9._-]*\.md$/.test(path));
 }
 export function pureDocumentationPaths(paths){
  return Array.isArray(paths)&&paths.length>0&&paths.length<=64&&
@@ -15,6 +15,7 @@ export function pureDocumentationPaths(paths){
 }
 export function docsOnlyImpact({event,parents,changes}={}){
  return event==='pull_request'&&parents===2&&Array.isArray(changes)&&
+  changes.every(item=>item&&typeof item.path==='string')&&
   pureDocumentationPaths(changes.map(item=>item.path))&&
   changes.every(item=>(item.status==='M'||item.status==='A')&&item.mode==='100644');
 }
