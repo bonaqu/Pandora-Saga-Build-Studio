@@ -28,7 +28,8 @@ test('docs-only PR: source, tests, configuration and front-end changes always de
   'scripts/release-version.mjs','scripts/docs-ci-mode.mjs','tests/foo.test.mjs',
   'data/os/items.json','assets/game-image.webp','pandora-studio-theme.css',
   'pandora-studio-app.js','docs/embedded.html','docs/config.json',
-  'docs/../worker/index.js','docs/README.md/asset.js'
+  'docs/../worker/index.js','docs/../README.md','docs/./README.md',
+  'docs/.metadata/README.md','docs/README.md/asset.js'
  ];
  for(const path of hazardous){
   assert.equal(isDocumentationPath(path),false,path);
@@ -48,6 +49,7 @@ test('docs-only PR: fail closed on empty, duplicate, unknown event, merge, renam
  for(const mode of ['100755','120000','160000'])
   assert.equal(docsOnlyImpact(candidate(['README.md'],'M',mode)),false,mode);
  assert.equal(docsOnlyImpact({event:'pull_request',parents:2,changes:null}),false);
+ assert.equal(docsOnlyImpact({event:'pull_request',parents:2,changes:[null]}),false);
  const huge=Array.from({length:65},(_,i)=>'docs/entry-'+i+'.md');
  assert.equal(docsOnlyImpact(candidate(huge)),false);
 });
