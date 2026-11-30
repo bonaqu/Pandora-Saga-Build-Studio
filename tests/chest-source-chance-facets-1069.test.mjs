@@ -101,7 +101,8 @@ test('multi-roll level chests remain separate source groups',()=>{
  assert.equal(report.total,17);
  assert.ok(report.choices.length>0);
  const app=read('pandora-studio-app.js');
- assert.ok(app.includes("if(groups.length!==1||facets.total<15||!sourceChances.choices.length)"));
+ assert.ok(app.includes("if(groups.length!==1||facets.total<15||"));
+ assert.ok(app.includes("!sourceChances.choices.length&&!sourceChances.maxChoices.length)"));
 });
 test('source chance filter intersects the previously published facets',()=>{
  const chest=get(51036);
@@ -122,7 +123,7 @@ test('read-only Wiki wiring retains reset, RU/EN labels and existing filters',()
   'Source chance selection must share the same matcher with preview counts');
  assert.ok(app.includes('chance===\'all\'&&position===null'));
  assert.ok(app.includes("wikiChestRewardFilter.chance='all'"));
- assert.ok(app.includes("wt('Шанс в строке от','Listed chance at least')"));
+ assert.ok(app.includes("wt('Шанс в строке','Listed reward chance')"));
  assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-chance-filter'));
 });
 test('a source chance is never a server-proven chest-wide drop chance',()=>{

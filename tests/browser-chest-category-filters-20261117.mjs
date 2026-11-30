@@ -58,7 +58,7 @@ export async function runChestCategoryFiltersSmoke(browser,base){
   const sourceSoulCount=sourceRows(51036).filter(row=>row.soul>0).length;
   assert.ok(sourceSoulCount>0,'This source chest must exercise socket-count labels');
   const soulCountLabels=page.locator(
-   '.wiki-chest-board .wiki-reward-enhance[data-owner-interface-key="soulsPrefix"]');
+   '.wiki-chest-board .wiki-reward-enhance[data-owner-interface-key="soulSlotsPrefix"]');
   assert.equal(await soulCountLabels.count(),sourceSoulCount,
    'Every listed socket amount uses the D1 caption without dropping any rewards');
   const sourceSoulCounts=sourceRows(51036).filter(row=>row.soul>0)
@@ -68,6 +68,19 @@ export async function runChestCategoryFiltersSmoke(browser,base){
    .sort((a,b)=>a-b));
   assert.deepEqual(renderedSoulCounts,sourceSoulCounts,
    'Owner-editable caption cannot alter the original numeric Soul amounts');
+  // 35 source-verified groups collapse only the visual cards in chest
+  // 51036. Each of the 140 original variants, socket values and odds stays
+  // in the DOM for exact source links and independently filterable records.
+  const sourceCardCount=sourceRows(51036).length;
+  const collapsed=page.locator('.wiki-chest-board .wiki-chest-reward.is-socket-collapsed');
+  const groupedTitles=page.locator(
+   '.wiki-chest-socket-summary strong[data-owner-interface-key="soulSlotsPrefix"]');
+  assert.equal(await groupedTitles.count(),35);
+  assert.equal(await collapsed.count(),58);
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:visible').count(),
+   sourceCardCount-58,'Grouped cards stay visually compact');
+  assert.equal(await cards().count(),sourceCardCount,
+   'Grouping cannot delete source reward variants');
   assert.equal(await page.locator(
    '#detailContent [data-owner-copy-section="wiki.chest.text"]').count(),0,
    'No chest D1 inline editor may appear in a guest session');

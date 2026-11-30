@@ -226,6 +226,7 @@ function rewardChanceKey(row){
 function rewardChanceFacets(rolls){
  let total=0,sourceListed=0,unspecified=0,invalid=0;
  const counts=Object.fromEntries(rewardChanceThresholds.map(p=>[String(p),0]));
+ const maximumCounts=Object.fromEntries(rewardChanceThresholds.map(p=>[String(p),0]));
  for(const group of Array.isArray(rolls)?rolls:[]){
   if(!Array.isArray(group))continue;
   for(const row of group){
@@ -236,6 +237,8 @@ function rewardChanceFacets(rolls){
    sourceListed++;
    for(const minimum of rewardChanceThresholds)
     if(Number(key)>=minimum)counts[String(minimum)]++;
+   for(const maximum of rewardChanceThresholds)
+    if(Number(key)<=maximum)maximumCounts[String(maximum)]++;
   }
  }
  const choices=[],observed=new Set();
@@ -246,15 +249,57 @@ function rewardChanceFacets(rolls){
    observed.add(count);
   }
  }
- return {total,sourceListed,unspecified,invalid,choices};
+ const maxChoices=[],seenMax=new Set();
+ for(const maximum of rewardChanceThresholds){
+  const count=maximumCounts[String(maximum)];
+  if(count>0&&count<total&&!seenMax.has(count)){
+   maxChoices.push({maximum:String(maximum),count});
+   seenMax.add(count);
+  }
+ }
+ return {total,sourceListed,unspecified,invalid,choices,maxChoices};
 }
 function rewardChanceMatches(key,chosen='all'){
  if(chosen==='all')return true;
  if(chosen==='unspecified')return key==='unspecified';
- if(!rewardChanceThresholds.some(p=>String(p)===chosen))return false;
+ const maximum=typeof chosen==='string'&&chosen.startsWith('max:');
+ const threshold=maximum?chosen.slice(4):chosen;
+ if(!rewardChanceThresholds.some(p=>String(p)===threshold))return false;
  if(key==='unspecified'||key==='invalid'||key==null)return false;
  const n=Number(key);
- return key!==''&&Number.isFinite(n)&&n>=0&&n<=100&&n>=Number(chosen);
+ return key!==''&&Number.isFinite(n)&&n>=0&&n<=100&&
+  (maximum?n<=Number(threshold):n>=Number(threshold));
+}
+
+// Collapse only display-identical item rewards with distinct source Soul
+// socket counts, within ONE independent roll. Keep original rows, indices
+// and per-variant listed odds; never invent their aggregate probability.
+function rewardSocketGroups(rolls){
+ const output=[],knownFields=new Set(['i','n','plus','soul','p']);
+ for(const [rollIndex,group] of (Array.isArray(rolls)?rolls:[]).entries()){
+  if(!Array.isArray(group))continue;
+  const buckets=new Map();
+  group.forEach((row,index)=>{
+   if(!row||typeof row!=='object'||Array.isArray(row)||
+    Object.keys(row).some(key=>!knownFields.has(key))||
+    !Number.isSafeInteger(row.i)||row.i<1||
+    !Number.isSafeInteger(row.soul)||row.soul<1||row.soul>3||
+    row.n!=null&&(!Number.isSafeInteger(row.n)||row.n<1||row.n>999999)||
+    row.plus!=null&&(!Number.isSafeInteger(row.plus)||row.plus<0||row.plus>10)||
+    typeof row.p!=='number'||!Number.isFinite(row.p)||row.p<0||row.p>100)return;
+   const key=JSON.stringify([row.i,
+    Object.hasOwn(row,'n')?row.n:'not-set',
+    Object.hasOwn(row,'plus')?row.plus:'not-set']);
+   if(!buckets.has(key))buckets.set(key,[]);
+   buckets.get(key).push({position:(rollIndex+1)+':'+index,
+    slots:row.soul,percent:row.p});
+  });
+  for(const entries of buckets.values()){
+   if(entries.length<2||new Set(entries.map(row=>row.slots)).size!==entries.length)continue;
+   output.push({roll:rollIndex+1,entries:entries.sort((a,b)=>a.slots-b.slots)});
+  }
+ }
+ return output;
 }
 
 function rewardSourcePosition(source,rolls){
@@ -283,5 +328,5 @@ function rewardSourcePosition(source,rolls){
  return roll+':'+index;
 }
 
-root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,rewardSortModes,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardQuantityKey,rewardQuantityFacets,rewardQuantityMatches,rewardChanceKey,rewardChanceFacets,rewardChanceMatches,rewardSourcePosition,equipmentSlots,categoryOrder});
+root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,rewardSortModes,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardQuantityKey,rewardQuantityFacets,rewardQuantityMatches,rewardChanceKey,rewardChanceFacets,rewardChanceMatches,rewardSocketGroups,rewardSourcePosition,equipmentSlots,categoryOrder});
 })(typeof window==='undefined'?globalThis:window);

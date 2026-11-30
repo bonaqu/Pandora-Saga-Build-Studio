@@ -150,8 +150,10 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   await chestPanel.locator('summary').click();
   const chestKeys=await chestPanel.locator('[data-owner-copy-id]').evaluateAll(
    nodes=>nodes.map(node=>node.dataset.ownerCopyId));
-  assert.equal(chestKeys.length,37,'All chest captions belong to one owner panel');
-  assert.equal(new Set(chestKeys).size,37,'No duplicate chest editor rows');
+  assert.equal(chestKeys.length,38,'All chest captions belong to one owner panel');
+  assert.equal(new Set(chestKeys).size,chestKeys.length,'No duplicate chest editor rows');
+  assert.ok(chestKeys.includes('soulSlotsPrefix'),
+   'New Soul slots caption must have independent owner D1 CAS edit key');
   assert.ok(chestKeys.includes('filterQuantity'),
    'Runtime quantity filter uses the existing owner copy panel');
   assert.ok(chestKeys.includes('goldAmountPrefix'),

@@ -65,11 +65,11 @@ test('all category and slot labels are bound but runtime counts and identifiers 
  assert.match(app,/wikiChestRewardFilter\.type=typeFilter\.value/);
 });
 
-test('chest contents render 37 owner-editable RU/EN captions with numeric data separate',()=>{
+test('chest contents render 38 owner-editable RU/EN captions with numeric data separate',()=>{
  const block=app.slice(app.indexOf('const wikiChestDisplayRows='),app.indexOf('const wikiItemDisplayRows='));
  const found=[...block.matchAll(/^ \["([^"]+)","([^"]+)","([^"]+)"\],?$/gm)];
- assert.equal(found.length,37);
- assert.equal(new Set(found.map(row=>row[1])).size,37);
+ assert.equal(found.length,38);
+ assert.equal(new Set(found.map(row=>row[1])).size,38);
  assert.ok(found.some(row=>row[1]==='filterQuantity'&&
   row[2]==='Количество в награде'&&row[3]==='Reward quantity'));
  for(const [key,ru,en] of [
@@ -88,7 +88,7 @@ test('chest contents render 37 owner-editable RU/EN captions with numeric data s
  assert.match(app,/ownerInterfaceEditor\(\s*'wiki\.chest\.text',wikiChestDisplayRows/);
  assert.match(app,/chestBind\(groupCount,'groupShowing'/);
  assert.match(app,/chestBind\(count,'showing'/);
- assert.match(app,/chestBind\(\s*h\('small',\{class:'wiki-reward-enhance'\}\),'soulsPrefix'/);
+ assert.match(app,/chestBind\(\s*h\('small',\{class:'wiki-reward-enhance wiki-reward-socket-count'\}\),'soulSlotsPrefix'/);
  assert.match(app,/groupCount\.removeAttribute\('data-owner-interface-bindings'\)/,
   'Switching a guaranteed 100% group back to all must detach obsolete text binding');
  assert.match(app,/chestBind\(quantity,'quantityHint','aria-description'\)/);
