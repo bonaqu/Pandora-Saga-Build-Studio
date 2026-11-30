@@ -30,8 +30,15 @@ jobs:
         id: catalog
         shell: bash
         run: echo "mode=$(node scripts/catalog-ci-mode.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Classify verified Markdown-only PR with no runtime changes
+        id: docs
+        shell: bash
+        run: echo "mode=$(node scripts/docs-ci-mode.mjs)" >> "$GITHUB_OUTPUT"
       - name: Check release metadata and HTML asset versions
         run: npm run release:check
+      - name: Verify docs-only classifier and release guards (no runtime impact)
+        if: steps.docs.outputs.mode == 'docs'
+        run: node --test tests/docs-only-ci-mode-1083.test.mjs tests/release-updates.test.mjs
       - name: Verify catalog snapshot and publication contracts (data-only fast lane)
         if: steps.catalog.outputs.mode == 'catalog'
         run: |
@@ -43,13 +50,13 @@ jobs:
             tests/catalog-prepublish-mechanics-810.test.mjs \
             tests/catalog-durable-backup-809.test.mjs
       - name: Run full Node test suite (all code and unknown PR changes)
-        if: steps.catalog.outputs.mode != 'catalog'
+        if: steps.catalog.outputs.mode != 'catalog' && steps.docs.outputs.mode != 'docs' && steps.docs.outputs.mode != 'docs'
         run: npm test
       - name: Syntax-check opt-in cloud lifecycle script without writing to D1
         run: node --check scripts/check-live-d1-ephemeral.mjs
       - name: Audit original local game icons (manifest and WebP)
-        if: steps.catalog.outputs.mode != 'catalog'
+        if: steps.catalog.outputs.mode != 'catalog' && steps.docs.outputs.mode != 'docs'
         run: npm run assets:audit
       - name: Report source-only RU/EN name coverage
-        if: steps.catalog.outputs.mode != 'catalog'
+        if: steps.catalog.outputs.mode != 'catalog' && steps.docs.outputs.mode != 'docs'
         run: npm run locales:audit
