@@ -21,7 +21,7 @@ function harness({language='ru',storageError=false}={}){
   classList:{remove(name){if(name==='is-finished')this.removed=true}},
   setAttribute(name,value){this[name]=value},
   focus(){focusCalls++}};
- const retry={onclick:null};
+ const retry=Object.assign(copyNode(),{onclick:null});
  byId.startupOverlay=overlay;byId.startupRetry=retry;
  byId.startupTitle=copyNode();byId.startupMicro=copyNode();
  byId.startupStatus={textContent:''};
