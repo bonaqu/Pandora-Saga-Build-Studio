@@ -51,13 +51,14 @@ test('#390 production startup pins exact current manifest before CAS and final r
  assert.match(startup,/const editorialReady=archive\|\|typeof window\.PandoraEditorialDefaults\?\.loadPinned!=='function'/);
  assert.match(startup,/PandoraEditorialDefaults\.loadPinned\(EDITORIAL_DEFAULTS_PIN,/);
  assert.match(startup,/endpoint:API\+'\/api\/editorial-defaults'/);
- assert.match(startup,/signal:AbortSignal\.timeout\(6000\)/);
- assert.ok(startup.indexOf('const editorialReady=')<startup.indexOf('await loadCatalog('),
+ assert.match(startup,/const editorialSignal=AbortSignal\.any\(\[bootSignal,AbortSignal\.timeout\(6000\)\]\)/);
+ assert.match(startup,/signal:editorialSignal/);
+ assert.ok(startup.indexOf('const editorialReady=')<startup.indexOf('await untilStartup(()=>loadCatalog('),
   'Optional fetch must overlap game catalog loading');
- assert.ok(startup.indexOf('await editorialReady;')<
-  startup.indexOf('await loadOverrides({strict:true,commit:false});'),
+ assert.ok(startup.indexOf('await untilStartup(()=>editorialReady);')<
+  startup.indexOf('await untilStartup(()=>loadOverrides({strict:true,commit:false,signal:bootSignal}));'),
   'Only fully verified defaults may become source fallback before owner CAS');
- assert.ok(startup.indexOf('await editorialReady;')<
+ assert.ok(startup.indexOf('await untilStartup(()=>editorialReady);')<
   startup.indexOf('applyGameLocale({persistReconciled:false});'),
   'Initial render must use the installed snapshot, not late popup edits');
 });

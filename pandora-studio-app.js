@@ -90,9 +90,12 @@ function startupError(error){
  setBootCopy('startupTitle','Нет подключения к игровым данным','Game data connection unavailable');
  setBootCopy('startupMicro','Для запуска необходим проверенный каталог игры.',
   'A verified game catalog is required to start.');
+ const timedOut=error?.name==='TimeoutError'||error?.name==='AbortError';
  $('startupStatus').textContent=lang==='en'?
-  'Could not verify current game data. Check your connection and retry.':
-  'Не удалось проверить актуальные игровые данные. Проверь соединение и повтори попытку.';
+  timedOut?'Game data loading took too long. Retry the connection; your saved builds are preserved.':
+   'Could not verify current game data. Check your connection and retry.':
+  timedOut?'Загрузка игровых данных затянулась. Повтори подключение — сохранённые билды не удаляются.':
+   'Не удалось проверить актуальные игровые данные. Проверь соединение и повтори попытку.';
  focusStartupRetry();
  scheduleOnlineRetry();
 }
@@ -13155,14 +13158,17 @@ async function ensureEnglishCatalog({persistReconciled=true}={}){
  const snapshot=activeCatalogSnapshot;
  const source=catalogArchived?'./data/os/strings.en.json':API+'/api/catalog/stringsEn.json';
  englishCatalogPending=(async()=>{
-  const response=await (catalogArchived?fetch:window.PandoraStudioLiveRead.get)(source,
-   {cache:'no-cache',signal:AbortSignal.timeout(30000)});
+  const signal=AbortSignal.timeout(30000);
+  const response=await window.PandoraStudioOnlineGate.untilAbort(()=>
+   (catalogArchived?fetch:window.PandoraStudioLiveRead.get)(source,
+    {cache:'no-cache',signal}),signal);
   if(!response.ok)throw Error('Английский каталог: HTTP '+response.status);
   if(!catalogArchived&&response.headers.get('x-ps-catalog')!=='d1')
    throw Error('Английский каталог: источник D1 не подтверждён');
   if(!catalogArchived&&response.headers.get('x-ps-catalog-snapshot')!==snapshot)
    throw Error('Версия английского перевода не совпадает с текущей D1');
-  const data=await response.json(),expected=catalogSource?.meta?.localeCounts?.en||{};
+  const data=await window.PandoraStudioOnlineGate.untilAbort(()=>response.json(),signal),
+   expected=catalogSource?.meta?.localeCounts?.en||{};
   if(data.locale!=='en'||['items','skills','monsters','souls','classes'].some(
      key=>Object.keys(data[key]||{}).length!==Number(expected[key])))
    throw Error('Английский каталог неполон или не совпадает с версией игры');
@@ -13173,7 +13179,7 @@ async function ensureEnglishCatalog({persistReconciled=true}={}){
  })().finally(()=>{englishCatalogPending=null});
  return englishCatalogPending;
 }
-async function loadCatalog({archive=false,commit=true}={}){
+async function loadCatalog({archive=false,commit=true,signal=null}={}){
  // A future caller cannot re-enable the retired public archive path even by
  // passing a truthy flag. Only isolated localhost fixtures may use it.
  if(archive&&typeof location!=='undefined'&&
@@ -13188,12 +13194,12 @@ async function loadCatalog({archive=false,commit=true}={}){
   const read=archive?fetch:window.PandoraStudioLiveRead.get;
   // One broken/corrupt D1 dataset cancels its sibling downloads. Local
   // fixtures retain their same isolated archive-only handling.
-  const signal=AbortSignal.any([batchSignal,AbortSignal.timeout(30000)]);
+  const requestSignal=AbortSignal.any([batchSignal,AbortSignal.timeout(30000)]);
   // The same cancel/timeout contract covers response headers and the JSON
   // body even if a custom fetch adapter ignores its AbortSignal.
   const response=await window.PandoraStudioOnlineGate.untilAbort(
    ()=>read(base+'/'+name+'.json',{
-    cache:archive?'default':'no-cache',signal}),signal);
+    cache:archive?'default':'no-cache',signal:requestSignal}),requestSignal);
   if(!response.ok)throw Error(name+' HTTP '+response.status);
   if(!archive){
    // Confirm both the published snapshot and its D1 origin for every
@@ -13207,10 +13213,11 @@ async function loadCatalog({archive=false,commit=true}={}){
     throw Error('В ходе загрузки изменилась версия каталога Cloudflare D1');
   }
   const payload=await window.PandoraStudioOnlineGate.untilAbort(
-   ()=>response.json(),signal);
-  if(signal.aborted)throw signal.reason||Error('Загрузка каталога отменена');
+   ()=>response.json(),requestSignal);
+  if(requestSignal.aborted)throw requestSignal.reason||Error('Загрузка каталога отменена');
   return [name,payload];
- });
+ },{signal});
+ if(signal?.aborted)throw signal.reason||Error('Загрузка каталога отменена');
  if(version!==catalogLoadVersion)return;
  if(!archive&&snapshots.size!==1)
   throw Error('Не подтверждена единая версия каталога Cloudflare D1');
@@ -13265,6 +13272,7 @@ async function loadCatalog({archive=false,commit=true}={}){
   if(!pathGroupTouched)
    selectedSkillGroup=window.PandoraGameNavigation.branchGroup(state.branch)?.id||'melee';
  if(lang==='en')await ensureEnglishCatalog({persistReconciled:commit});
+ if(signal?.aborted)throw signal.reason||Error('Загрузка каталога отменена');
  if(version!==catalogLoadVersion)return;
 
  invalidateWikiCatalog({dropSnapshot:true});
@@ -13299,8 +13307,9 @@ function applyPlannerOverride(raw){
  if(cap)cap.textContent=String(model.maxLevel());
  return applied;
 }
-async function loadOverrides({strict=false,commit=true}={}){try{
+async function loadOverrides({strict=false,commit=true,signal=null}={}){try{
  const response=await apiRequest('/api/overrides',null,'');
+ if(signal?.aborted)throw signal.reason||Error('Загрузка переводов отменена');
  override=response.values||{};
  applyPlannerOverride(override[window.PandoraLevelProgression.KEY]??null);
  window.PandoraUILocale.setOverrides(override);
@@ -13595,17 +13604,28 @@ if(typeof ResizeObserver!=='undefined'){
  if(portraitStage)new ResizeObserver(syncOriginPanelHeight).observe(portraitStage);
 }
 render();
-const skillLabelsReady=window.PandoraStudioLiveRead.get(
- './data/localization/remaked-skill-identity.v1.json',{
- cache:'default',signal:AbortSignal.timeout(30000)})
- .then(response=>{
-  if(!response.ok)throw Error('Перевод умений: HTTP '+response.status);
-  return response.json();
- }).then(mapping=>{
-  if(mapping?.originalEntries!==205||!mapping.skillLabelsById)
-   throw Error('Не удалось проверить русский перевод умений');
-  approvedSkillIdNames=mapping.skillLabelsById;
- });
+// A failed/stalled static language map must never pin future start attempts.
+// The entire response (headers + JSON) shares a deadline, even when an adapter
+// ignores AbortSignal. Retry creates a fresh request after a failed attempt.
+let skillLabelsReady=null;
+function ensureSkillLabelsReady(){
+ if(approvedSkillIdNames)return Promise.resolve();
+ if(skillLabelsReady)return skillLabelsReady;
+ const signal=AbortSignal.timeout(30000);
+ const untilAbort=window.PandoraStudioOnlineGate.untilAbort;
+ skillLabelsReady=untilAbort(()=>
+  window.PandoraStudioLiveRead.get(
+   './data/localization/remaked-skill-identity.v1.json',{cache:'default',signal}),signal)
+  .then(response=>{
+   if(!response.ok)throw Error('Перевод умений: HTTP '+response.status);
+   return untilAbort(()=>response.json(),signal);
+  }).then(mapping=>{
+   if(mapping?.originalEntries!==205||!mapping.skillLabelsById)
+    throw Error('Не удалось проверить русский перевод умений');
+   approvedSkillIdNames=mapping.skillLabelsById;
+  }).catch(error=>{skillLabelsReady=null;throw error});
+ return skillLabelsReady;
+}
 // Published Pages never silently falls back to bundled game files.
 // Localhost keeps its fixture catalog solely for development and Chromium CI.
 const localCatalogHost=['127.0.0.1','localhost'].includes(location.hostname);
@@ -13895,6 +13915,10 @@ async function startStudio({archive=false}={}){
  if(startupRunning)return;
  startupRunning=true;
  const attempt=++startupAttempt;
+ // Protect the entire sequential startup from a hung source, JSON adapter,
+ // optional copy load or Wiki bootstrap. The fail-closed error exposes Retry.
+ const bootSignal=AbortSignal.timeout(105000);
+ const untilStartup=work=>window.PandoraStudioOnlineGate.untilAbort(work,bootSignal);
  const draftOwner=libraryScopeId(),originalDraft=structuredClone(state);
  startupMessage(
   archive?'Открываем сохранённую копию игры…':'Загружаем игровые данные…',
@@ -13904,32 +13928,33 @@ async function startStudio({archive=false}={}){
   // catalog request. Never wait for it after the game-data gate has opened.
   // On a disabled/missing/corrupt snapshot, loadPinned resolves false and the
   // existing source text + owner CAS remains unchanged.
+  const editorialSignal=AbortSignal.any([bootSignal,AbortSignal.timeout(6000)]);
   const editorialReady=archive||typeof window.PandoraEditorialDefaults?.loadPinned!=='function'?
    Promise.resolve(false):
-   window.PandoraEditorialDefaults.loadPinned(EDITORIAL_DEFAULTS_PIN,{
-    endpoint:API+'/api/editorial-defaults',
-    signal:AbortSignal.timeout(6000)
-   });
-  const loaded=await loadCatalog({archive,commit:false});
+   window.PandoraStudioOnlineGate.untilAbort(()=>
+    window.PandoraEditorialDefaults.loadPinned(EDITORIAL_DEFAULTS_PIN,{
+     endpoint:API+'/api/editorial-defaults',signal:editorialSignal
+    }),editorialSignal).catch(()=>false);
+  const loaded=await untilStartup(()=>loadCatalog({archive,commit:false,signal:bootSignal}));
   if(attempt!==startupAttempt||!loaded)return;
   startupMessage('Проверяем игровые данные и переводы…','Validating game data and translations…');
-  await skillLabelsReady;
+  await untilStartup(()=>ensureSkillLabelsReady());
   // Install only a completely SHA-verified, explicitly pinned snapshot BEFORE
   // applying owner overrides or the final locale/render pass.
-  await editorialReady;
-  if(!archive)await loadOverrides({strict:true,commit:false});
+  await untilStartup(()=>editorialReady);
+  if(!archive)await untilStartup(()=>loadOverrides({strict:true,commit:false,signal:bootSignal}));
   if(attempt!==startupAttempt)return;
-  if(activeTab==='wiki')await loadWiki();
+  if(activeTab==='wiki')await untilStartup(()=>loadWiki());
   if(attempt!==startupAttempt)return;
   // A publication can happen between the character catalog and the later
   // override/Wiki requests. Recheck their exact live state before unlocking
   // the public editor, not only during subsequent reconnects.
   if(!archive){
-   const confirmed=await window.PandoraStudioOnlineGate.inspect({
+   const confirmed=await untilStartup(()=>window.PandoraStudioOnlineGate.inspect({
     api:API,fetcher:window.PandoraStudioLiveRead.get,expectedSnapshot:activeCatalogSnapshot,
     expectedOverrides:override,expectedCounts:catalogSource?.meta?.counts,
-    signal:AbortSignal.timeout(30000)
-   });
+    signal:AbortSignal.any([bootSignal,AbortSignal.timeout(30000)])
+   }));
    if(confirmed.status!=='ready')throw Error('Game data changed during startup');
   }
   if(attempt!==startupAttempt)return;
@@ -13959,6 +13984,8 @@ async function startStudio({archive=false}={}){
   }
  }catch(error){
   if(attempt===startupAttempt){
+   // Invalidate any late source completion before presenting Retry.
+   if(bootSignal.aborted){catalogLoadVersion++;wikiLoadController?.abort()}
    // A failed D1 attempt must not leave tentative equipment or skill changes
    // in memory, even when the next retry uses a different catalog snapshot.
    if(libraryScopeId()===draftOwner)state=originalDraft;

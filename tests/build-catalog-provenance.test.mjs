@@ -14,7 +14,7 @@ const cut=(start,end)=>{
 
 // Test the actual production functions against synthetic HTTP responses,
 // not merely a regex in source. They reject *before* mutating game state.
-const coreCode=cut('async function loadCatalog({archive=false,commit=true}={})',
+const coreCode=cut('async function loadCatalog({archive=false,commit=true,signal=null}={})',
  'let ownerWikiRefreshId=0;');
 function core(fetcher){
  // Isolated production-loader evaluation: emulate the registered GET transport
@@ -33,11 +33,12 @@ function core(fetcher){
   coreCode+'\nreturn loadCatalog;')(window,fetcher,AbortSignal,'https://worker.invalid',0);
 }
 const englishCode=cut('async function ensureEnglishCatalog({persistReconciled=true}={}){',
- 'async function loadCatalog({archive=false,commit=true}={})');
+ 'async function loadCatalog({archive=false,commit=true,signal=null}={})');
 const locales=['items','skills','monsters','souls','classes'];
 function english(fetcher,archive=false){
  const catalog={meta:{localeCounts:{en:Object.fromEntries(locales.map(x=>[x,0]))}}};
- const window={PandoraStudioLiveRead:{get:(url,opts)=>fetcher(url,opts)}};
+ const window={PandoraStudioOnlineGate:gateHost.PandoraStudioOnlineGate,
+  PandoraStudioLiveRead:{get:(url,opts)=>fetcher(url,opts)}};
  return new Function('window','fetch','AbortSignal','API','catalogSource',
   'catalogArchived','officialEnglish','officialEnglishSnapshot',
   'activeCatalogSnapshot','englishCatalogPending','lang','applyGameLocale',
