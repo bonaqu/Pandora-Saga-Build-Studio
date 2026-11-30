@@ -111,6 +111,18 @@ export async function runChestRewardLayoutSmoke(browser,base){
    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
    await page.locator('.wiki-page .wiki-source-flow').waitFor({state:'visible',timeout:30000});
   };
+  // The grouped source rows must remain openable in ordinary Russian UI.
+  await page.goto(base+'/#wiki/chest/51036',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const ruBelt=page.locator('.wiki-chest-board .wiki-chest-reward[data-reward-item="21001"]:visible');
+  assert.equal(await ruBelt.count(),1);
+  const ruToggle=ruBelt.locator('.wiki-chest-socket-toggle');
+  assert.equal(await ruToggle.innerText(),'Показать варианты');
+  await ruToggle.click();
+  assert.equal(await ruBelt.count(),3);
+  assert.equal(await ruBelt.first().locator('.wiki-chest-socket-toggle').getAttribute('aria-expanded'),'true');
+  await ruBelt.first().locator('.wiki-chest-socket-toggle').click();
+  assert.equal(await ruBelt.count(),1);
   await sourceItem(13041);
   const leggings=page.locator('.wiki-page .wiki-source-token')
    .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
@@ -199,6 +211,24 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.match(await socketSummary.innerText(),/1 slot — 0.45%/);
   assert.match(await socketSummary.innerText(),/2 slots — 0.46%/);
   assert.match(await socketSummary.innerText(),/3 slots — 0.35%/);
+  const expand=socketSummary.locator('.wiki-chest-socket-toggle');
+  assert.equal(await expand.innerText(),'Show variants');
+  assert.equal(await expand.getAttribute('aria-expanded'),'false');
+  await expand.click();
+  const expandedBelt=page.locator('.wiki-chest-board .wiki-chest-reward[data-reward-item="21001"]:visible');
+  assert.equal(await expandedBelt.count(),3);
+  const actual=await expandedBelt.evaluateAll(nodes=>nodes.map(node=>({
+   position:node.dataset.sourcePosition,slots:node.dataset.rewardSoul,
+   chance:node.querySelector('.wiki-reward-percent')?.textContent?.trim()
+  })).sort((a,b)=>a.slots.localeCompare(b.slots)));
+  assert.deepEqual(actual,[
+   {position:'1:13',slots:'1',chance:'0.45%'},
+   {position:'1:14',slots:'2',chance:'0.46%'},
+   {position:'1:15',slots:'3',chance:'0.35%'}
+  ]);
+  assert.equal(await expandedBelt.first().locator('.wiki-chest-socket-toggle').innerText(),'Collapse variants');
+  await expandedBelt.first().locator('.wiki-chest-socket-toggle').click();
+  assert.equal(await groupedBelt.count(),1);
   await page.locator('.wiki-chest-filter-type').selectOption('equipment');
   assert.equal(await groupedBelt.count(),1);
   // 51016 includes a different exact source variant with +3.

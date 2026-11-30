@@ -679,3 +679,15 @@
  font-size:11px;color:#dac6a7;line-height:1.4}
 .wiki-chest-socket-summary strong{font-size:11px;color:#f4d39e}
 .wiki-chest-socket-summary small{font-size:10px;color:#cdb79b}
+
+/* Source-listed socket variants can be opened individually without changing odds. */
+.wiki-chest-socket-toggle{
+ align-self:flex-start;max-width:100%;padding:5px 9px;margin-top:3px;
+ border:1px solid #97744b;border-radius:5px;background:#342516;
+ color:#f2d19d;font:600 11px/1.35 Manrope,Arial,sans-serif;
+ cursor:pointer;text-align:left;
+}
+.wiki-chest-socket-toggle:hover{background:#503721;border-color:#d6a86a}
+.wiki-chest-socket-toggle:focus-visible{
+ outline:2px solid #f1bf7b;outline-offset:2px;
+}

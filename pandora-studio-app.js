@@ -8529,6 +8529,11 @@ function renderWiki(root){
          [card.dataset.sourcePosition,card]));
         const visualOrder=new Map(rewardCards.map((card,index)=>[card,index]));
         for(const group of socketGroups){
+         // A collapsed slot summary must not make its individual source
+         // variants unreachable. Source positions survive locale and sort.
+         const groupKey=group.entries.map(entry=>entry.position).join('|');
+         const expanded=Array.isArray(wikiChestRewardFilter.expandedSockets)&&
+          wikiChestRewardFilter.expandedSockets.includes(groupKey);
          const candidates=group.entries.map(entry=>
           ({entry,card:byPosition.get(entry.position)}))
           .filter(row=>row.card&&!row.card.hidden);
@@ -8540,7 +8545,7 @@ function renderWiki(root){
          const consecutive=numbers.every((n,i)=>i===0||n===numbers[i-1]+1);
          const slotRange=consecutive?numbers[0]+'–'+numbers.at(-1):
           numbers.join(', ');
-         for(const row of candidates)
+         if(!expanded)for(const row of candidates)
           if(row.card!==primary)row.card.classList.add('is-socket-collapsed');
          const individualChance=entry=>{
           const count=entry.slots;
@@ -8549,14 +8554,35 @@ function renderWiki(root){
           return count+' '+slotName+' — '+
            chestPresentation.chance(entry.percent,lang);
          };
+         const toggle=h('button',{
+          type:'button',class:'wiki-chest-socket-toggle',
+          'data-socket-group':groupKey,
+          'aria-expanded':String(expanded),
+          text:expanded?wt('Свернуть варианты','Collapse variants'):
+           wt('Показать варианты','Show variants'),
+          onclick:()=>{
+           const next=new Set(Array.isArray(wikiChestRewardFilter.expandedSockets)?
+            wikiChestRewardFilter.expandedSockets:[]);
+           if(next.has(groupKey))next.delete(groupKey);
+           else next.add(groupKey);
+           wikiChestRewardFilter.expandedSockets=[...next];
+           applyRewardFilter();
+           // Rerender replaces the clicked control: restore keyboard focus.
+           [...gallery.querySelectorAll('.wiki-chest-socket-toggle')]
+            .find(button=>button.dataset.socketGroup===groupKey)
+            ?.focus({preventScroll:true});
+          }
+         });
          const summary=h('div',{class:'wiki-chest-socket-summary',role:'note'},[
           chestBind(h('strong'),'soulSlotsPrefix','text',slotRange),
-          ...ordered.map(row=>h('small',{text:individualChance(row.entry)}))
+          ...(expanded?[]:ordered.map(row=>
+           h('small',{text:individualChance(row.entry)}))),
+          toggle
          ]);
          const primarySlots=primary.querySelector('.wiki-reward-socket-count');
-         if(primarySlots)primarySlots.hidden=true;
+         if(primarySlots)primarySlots.hidden=!expanded;
          const primaryPercent=primary.querySelector('.wiki-reward-percent');
-         if(primaryPercent)primaryPercent.hidden=true;
+         if(primaryPercent)primaryPercent.hidden=!expanded;
          primary.querySelector('.wiki-chest-reward-main')?.append(summary);
         }
        }
