@@ -640,3 +640,19 @@
 @media(max-width:600px){
  .wiki-chest-variant-filter{max-width:100%;flex:1 1 148px}
 }
+
+/* Exact source reward focus: clear is a real action, not an inert badge. */
+.wiki-chest-source-focus{
+ flex:0 1 auto;min-width:0;max-width:100%;
+ font-size:11px;color:#edc58e;overflow-wrap:anywhere;
+}
+.wiki-chest-filter-reset{
+ min-height:34px;padding:5px 9px;border:1px solid #947047;
+ border-radius:5px;background:#312216;color:#f0d7b4;
+ font-size:12px;cursor:pointer;
+}
+.wiki-chest-filter-reset[hidden]{display:none!important}
+.wiki-chest-filter-reset:hover{background:#51361e;border-color:#deb171}
+.wiki-chest-filter-reset:focus-visible{
+ outline:2px solid #eaca8b;outline-offset:2px;
+}
