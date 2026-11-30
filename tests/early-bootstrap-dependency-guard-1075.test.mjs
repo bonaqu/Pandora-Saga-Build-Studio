@@ -65,6 +65,7 @@ test('optional updater and non-JavaScript resources cannot falsely block the cat
  const h=harness();
  for(const [name,tag] of [
   ['pandora-studio-update-manager.js?v=2026.11.30.1075','SCRIPT'],
+  ['pandora-studio-editorial-defaults-client.js?v=2026.11.30.1075','SCRIPT'],
   ['unrelated.js?v=2026.11.30.1075','SCRIPT'],
   ['pandora-studio-app.js.map','SCRIPT'],
   ['pandora-studio-app.js?v=2026.11.30.1075','IMG']

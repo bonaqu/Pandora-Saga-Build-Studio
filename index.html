@@ -103,7 +103,10 @@
   const src=String(node.src||'');
   const filename=src.split('?')[0].split('/').pop();
   return /^pandora-(?:studio|os)-[a-z0-9-]+[.]js$/.test(filename)&&
-   filename!=='pandora-studio-update-manager.js';
+   !['pandora-studio-update-manager.js',
+     // Standalone read-only editorial defaults are explicitly optional:
+     // their absence must leave the canonical D1 + verified source labels.
+     'pandora-studio-editorial-defaults-client.js'].includes(filename);
  };
  window.addEventListener('error',event=>{
   if(requiredStartupScript(event?.target))fail('asset');
