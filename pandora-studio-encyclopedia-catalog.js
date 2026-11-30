@@ -528,7 +528,7 @@ function validate(input){
       requireRef(Number.isSafeInteger(row.n)&&row.n>=1&&row.n<=999999,
        'количество награды сундука');
      if(row.plus!=null)
-      requireRef(Number.isSafeInteger(row.plus)&&row.plus>=0&&row.plus<=20,
+      requireRef(Number.isSafeInteger(row.plus)&&row.plus>=0&&row.plus<=10,
        'заточка награды сундука');
      if(row.soul!=null)
       requireRef(Number.isSafeInteger(row.soul)&&row.soul>=0&&row.soul<=3,
