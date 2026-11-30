@@ -38,6 +38,15 @@ export function auditOsClassLevelSkillMatrix({
  const knownIds=new Set(Object.keys(skills));
  if(sourceShape.summary.skillCount!==knownIds.size)
   throw Error('Class matrix source census mismatch');
+ // Validate EVERY skill's source membership before any synthetic preview;
+ // an unused source record must not hide a malformed class assignment.
+ for(const [id,skill] of Object.entries(skills)){
+  const assigned=skill.classes;
+  if(!object(assigned)||Object.entries(assigned).some(([key,flag])=>
+   !/^[A-Z][A-Z0-9_]*$/.test(key)||flag!==1||
+   !Object.hasOwn(classes,key)))
+   throw Error('Invalid source class assignment for skill '+id);
+ }
  const discovered=new Set(),problems=[];
  const totals={scenarios:0,rows:0,numericRows:0,modeledRows:0,
   unavailableRows:0,sourceIdsInspected:0,errors:0};
@@ -90,7 +99,9 @@ export function auditOsClassLevelSkillMatrix({
     if(seen.has(id))
      report(job,level,'Duplicate source ID across preview groups '+id);
     seen.add(id);
-    if(!row.recipient&&!skill?.classes?.[job])
+    if(row.recipient!==undefined&&typeof row.recipient!=='boolean')
+     report(job,level,'Invalid recipient flag for source ID '+id);
+    if(row.recipient!==true&&skill.classes[job]!==1)
      report(job,level,'Foreign class skill presented as self '+id);
     if(typeof row.available!=='boolean')
      report(job,level,'Missing availability state '+id);
