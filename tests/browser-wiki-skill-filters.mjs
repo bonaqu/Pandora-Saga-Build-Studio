@@ -186,3 +186,54 @@ export async function runWikiIconManifestFallbackSmoke(browser,base){
   console.log('Chromium icon manifest outage passed: truthful question-mark filter and no page errors');
  }finally{await context.close()}
 }
+
+export async function runWikiTransientSourceRecoverySmoke(browser,base){
+ // Both languages must recover from a failed live Wiki snapshot request
+ // through the existing verified source loader, without any D1 mutation.
+ for(const [locale,buttonLabel,prefix] of [
+  ['ru','Повторить загрузку','Данные вики недоступны:'],
+  ['en','Retry loading','Encyclopedia unavailable:']
+ ]){
+  const context=await browser.newContext({viewport:{width:1120,height:820}});
+  await context.route('**/*',route=>
+   route.request().url().startsWith(base+'/')?route.continue():route.abort());
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  try{
+   await page.addInitScript(lang=>localStorage.setItem('ps-build-lang',lang),locale);
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>/571/.test(
+    document.querySelector('#catalogStatus')?.textContent||''),
+    null,{timeout:30000});
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   const patched=await page.evaluate(()=>{
+    const real=window.PandoraWikiCatalog;
+    if(!real||typeof real.load!=='function')return false;
+    let first=true;
+    window.PandoraWikiCatalog=Object.freeze({...real,
+     load:async (...args)=>{
+      if(first){first=false;throw Error('transient wiki fixture')}
+      return real.load(...args);
+     }});
+    return true;
+   });
+   assert.equal(patched,true,'Wiki loader fixture should be installable');
+   await page.locator('#nav [data-tab="wiki"]').click();
+   // First Wiki mount must show the injected failure. Opening a second
+   // chapter before retry would start another load and mask the error.
+   const retry=page.getByRole('button',{name:buttonLabel,exact:true});
+   await retry.waitFor({state:'visible',timeout:20000});
+   assert.match(await page.locator('.wiki-page .item-incompatible').innerText(),
+    new RegExp(prefix+'.*transient wiki fixture'));
+   await retry.click();
+   await page.locator('.wiki-list [data-wiki-record]').first().waitFor({
+    state:'visible',timeout:30000});
+   await page.locator('[data-wiki-chapter="skill"]').click();
+   await page.locator('[data-wiki-record="161202001"]').waitFor({
+    state:'visible',timeout:30000});
+   assert.equal(await page.getByRole('button',{name:buttonLabel,exact:true}).count(),0);
+   assert.deepEqual(errors,[],'No uncaught exceptions after a '+locale+' retry');
+  }finally{await context.close()}
+ }
+ console.log('Chromium Wiki source retry passed: RU/EN transient failure, explicit verified re-fetch');
+}

@@ -8251,13 +8251,31 @@ function renderWiki(root){
     if(!root.isConnected||activeTab!=='wiki')return;
     if(index&&index===wikiIndex){draw();return;}
    }
-   throw Error('Не удалось получить актуальный индекс Энциклопедии');
+   throw Error('WIKI_INDEX_STALE');
   };
-  void drawWhenCurrent().catch(e=>{
+  const wikiRetryLoading=()=>h('p',{class:'muted',
+   text:wt('Загружаю записи…','Loading entries…')});
+  const showWikiLoadError=e=>{
    if(!root.isConnected||activeTab!=='wiki')return;
    browse.replaceChildren();
-   detail.replaceChildren(h('p',{class:'item-incompatible',text:wt('Данные вики недоступны: ','Encyclopedia unavailable: ')+e.message}));
-  });
+   const details=e?.message==='WIKI_INDEX_STALE'?
+    wt('Не удалось получить актуальный индекс Энциклопедии',
+     'Could not load a current Encyclopedia index'):String(e?.message||e);
+   const note=h('p',{class:'item-incompatible',
+    text:wt('Данные вики недоступны: ','Encyclopedia unavailable: ')+details});
+   const retry=h('button',{type:'button',class:'button-action',
+    text:wt('Повторить загрузку','Retry loading')});
+   retry.onclick=()=>{
+    retry.disabled=true;
+    browse.replaceChildren(wikiRetryLoading());
+    detail.replaceChildren();
+    // Always use the same verified source loader; no archive or stale
+    // snapshot fallback is allowed when a player manually retries.
+    void drawWhenCurrent().catch(showWikiLoadError);
+   };
+   detail.replaceChildren(note,retry);
+  };
+  void drawWhenCurrent().catch(showWikiLoadError);
  }
 }
 
