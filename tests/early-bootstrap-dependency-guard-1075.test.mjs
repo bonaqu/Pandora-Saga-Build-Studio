@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const html=read('index.html'),app=read('pandora-studio-app.js');
+const release=JSON.parse(read('site-version.json')).release;
 const anchor='<script>/* Bootstrap asset watchdog:';
 const start=html.indexOf(anchor),end=html.indexOf('</script>',start);
 assert.ok(start>0&&end>start,'Inline watchdog missing');
@@ -35,9 +36,9 @@ function harness(language='ru'){
 test('current bundled startup dependencies are separately versioned',()=>{
  for(const basename of ['pandora-studio-app.js','pandora-studio-online-gate.js',
   'pandora-os-character-calculator.js','pandora-studio-live-read.js']){
-  assert.ok(html.includes('src="'+basename+'?v=2026.11.30.1075"'));
+  assert.ok(html.includes('src="'+basename+'?v='+release+'"'));
  }
- assert.equal((html.match(/2026\.11\.30\.1075/g)||[]).length,78);
+ assert.equal(html.split(release).length-1,78);
 });
 test('failed required classic JS dependencies immediately block startup',()=>{
  for(const basename of [
