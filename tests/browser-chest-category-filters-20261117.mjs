@@ -91,7 +91,7 @@ export async function runChestCategoryFiltersSmoke(browser,base){
   assert.equal(await slots.getAttribute('aria-label'),'Типы экипировки');
   assert.ok(await slots.locator('option[value="body"]').count()>0);
   assert.ok(await slots.locator('option[value="weapon"]').count()>0);
-  // A direct slot click also chooses Equipment: one interaction, not two.
+  // A direct slot selection also chooses Equipment: one interaction, not two.
   await slots.selectOption('body');
   assert.equal(await type.inputValue(),'equipment');
   assert.equal(await slots.inputValue(),'body');

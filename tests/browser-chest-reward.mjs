@@ -310,7 +310,7 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await chosenAlias.first().getAttribute('data-reward-item'),'90069');
   assert.equal(await chosenAlias.first().getAttribute('data-source-position'),'4:0');
   // Boundary source-only vector: tests the actual browser-loaded model
-  // without publishing an invented +20 gameplay item or editing D1.
+  // without publishing an invented refinement above +10 or editing D1.
   const sourceMax=await page.evaluate(()=>{
    const M=window.PandoraStudioChestPresentation;
    const reward={i:13041,n:1,p:100,soul:0,plus:10};

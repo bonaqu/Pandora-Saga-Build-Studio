@@ -130,3 +130,25 @@ test('large chest search, reset and mobile styling keep existing facets',()=>{
  assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-reward-search'),
   'General reward catalog must not become a Hero Book stat');
 });
+
+test('item-origin search clears both model and displayed equipment slot facet',()=>{
+ const app=read('pandora-studio-app.js');
+ const start=app.indexOf('rewardSearch.oninput=()=>{');
+ const end=app.indexOf("}else wikiChestRewardFilter.query='';",start);
+ assert.ok(start>0&&end>start,'Chest search callback must remain mounted');
+ const handler=app.slice(start,end);
+ assert.match(handler,/wikiChestRewardFilter\.slot='all'/);
+ assert.match(handler,/if\(slotFilter\)slotFilter\.querySelector\('select'\)\.value='all'/);
+ assert.match(handler,/wikiChestRewardFilter\.item='all'/);
+ const reset=app.slice(app.indexOf("class:'wiki-chest-filter-reset'"),app.indexOf("const toolbar=chestBind(h('div',{class:'wiki-chest-reward-filters'"));
+ assert.match(reset,/\(rewardSearch\|\|typeFilter\)\.focus\(\{preventScroll:true\}\)/);
+});
+test('source-item search and active layout are covered in real RU/EN Chromium',()=>{
+ const script=read('tests/browser-chest-reward-search-1068.mjs');
+ assert.match(script,/sourceLink\.click\(\)/);
+ assert.match(script,/await slotPicker\.selectOption\('weapon'\)/);
+ assert.match(script,/slotPicker\.inputValue\(\),'all'/);
+ assert.match(script,/layout\.rows<=2/);
+ assert.match(script,/document\.activeElement/);
+ assert.ok(read('pandora-studio-wiki-polish.css').includes('@media(max-width:760px)'));
+});
