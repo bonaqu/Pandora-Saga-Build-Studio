@@ -158,6 +158,21 @@ function summary(record,icon,kind='item',context=null){
   if(field)context?.editLabel?.(dt,'field.'+field[0],field[1],field[2]);
   if(kind==='item'&&field?.[0]==='slots'){
    dd.dataset.editKey='itemslots.'+record.id;
+   if(context?.canEdit&&typeof context.onEditSourceSocketDefault==='function'){
+    // A real second click must activate the inline numeric editor even
+    // when another owner interaction consumes the later dblclick event.
+    // The existing delegated dblclick remains as a safe fallback.
+    dd.tabIndex=0;
+    dd.setAttribute('aria-keyshortcuts','F2');
+    dd.addEventListener('click',event=>{
+     if(event.detail===2)context.onEditSourceSocketDefault(dd);
+    });
+    dd.addEventListener('keydown',event=>{
+     if(event.key!=='F2')return;
+     event.preventDefault();event.stopPropagation();
+     context.onEditSourceSocketDefault(dd);
+    });
+   }
    if(Number.isInteger(context?.capacity)&&context.capacity>0){
     // Quiet, accessible status: muted amber for some Souls, green only when full.
     // Empty is neutral; zero-capacity items remain plain "0".

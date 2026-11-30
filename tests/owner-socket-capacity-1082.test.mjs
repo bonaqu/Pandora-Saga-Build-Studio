@@ -25,3 +25,13 @@ test('owner item-slot edit reads source default and enforces 0–3 before D1',()
  assert.match(worker,/Invalid socket count \(0-3\)/);
  assert.doesNotMatch(worker,/Invalid socket count \(0-32\)/);
 });
+
+test('equipped Soul count has an actual direct edit gesture and keyboard access',()=>{
+ const app=read('pandora-studio-app.js');
+ const ui=read('pandora-studio-equipment-ui.js');
+ assert.match(app,/onEditSourceSocketDefault:node=>inlineWikiText\(node\)/);
+ assert.match(ui,/if\(context\?\.canEdit&&typeof context\.onEditSourceSocketDefault==='function'\)/);
+ assert.match(ui,/if\(event\.detail===2\)context\.onEditSourceSocketDefault\(dd\)/);
+ assert.match(ui,/dd\.setAttribute\('aria-keyshortcuts','F2'\)/);
+ assert.match(ui,/if\(event\.key!=='F2'\)return/);
+});

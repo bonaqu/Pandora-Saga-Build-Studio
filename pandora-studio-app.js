@@ -2843,6 +2843,7 @@ function renderStagePicker(focusSearch=false){
    bindInterfaceText:(node,key,ru,en,attribute='text',suffix='')=>
     bindOwnerInterfaceText(node,'equipment',key,ru,en,attribute,suffix),
    canEdit:Boolean(adminEditing&&adminToken),
+   onEditSourceSocketDefault:node=>inlineWikiText(node),
    record,item:equipped,slot:key,capacity,
    issue:record?equipmentIssue(record,selectedSlot):[],
    slotLabel:(lang==='en'?'Slot: ':'Слот: ')+gearSlotName(selectedSlot),
@@ -12740,7 +12741,10 @@ function inlineWikiText(el){
  const matched=/^(item|itemdesc)\.([0-9]{1,15})$/.exec(key);
  const slotMatch=/^itemslots\.([0-9]{1,15})$/.exec(key);
  const source=matched?wikiData?.items?.[matched[2]]:null;
- const defaultItem=slotMatch?catalogSource?.items?.[slotMatch[1]]:null;
+ // The same verified D1 snapshot also populates equipped catalog entries;
+ // retain authoring if the Wiki index has not been opened yet.
+ const defaultItem=slotMatch?(catalogSource?.items?.[slotMatch[1]]||
+  catalog.equipment?.[slotMatch[1]]):null;
  if(slotMatch&&!defaultItem)return;
  const desc=key.startsWith('itemdesc.')||key.startsWith('skilldesc.');
  // "0/2" denotes occupied/available in this equipped copy, not its
