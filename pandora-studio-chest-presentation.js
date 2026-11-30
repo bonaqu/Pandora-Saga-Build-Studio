@@ -134,5 +134,38 @@ function rewardMatches(category,type='all',slot='all'){
  return type!=='equipment'||slot==='all'||category.slot===slot;
 }
 
-root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,equipmentSlots,categoryOrder});
+function rewardVariantKeys(row){
+ const value=(field,limit)=>{
+  const raw=row?.[field];
+  if(raw==null)return 'unspecified';
+  return Number.isSafeInteger(raw)&&raw>=0&&raw<=limit?
+   String(raw):'invalid';
+ };
+ return {soul:value('soul',3),plus:value('plus',10)};
+}
+// These metadata values belong to the exact reward row, not item defaults
+// or an equipped character's Soul-socket capacity.
+function rewardVariantFacets(rolls){
+ const soul=Object.create(null),plus=Object.create(null);
+ let total=0;
+ for(const group of Array.isArray(rolls)?rolls:[]){
+  if(!Array.isArray(group))continue;
+  for(const row of group){
+   total++;
+   const keys=rewardVariantKeys(row);
+   for(const [field,counts] of [['soul',soul],['plus',plus]]){
+    const value=keys[field];
+    if(value==='invalid')continue;
+    counts[value]=(counts[value]||0)+1;
+   }
+  }
+ }
+ return {total,soul,plus};
+}
+function rewardVariantMatches(keys,soul='all',plus='all'){
+ return (soul==='all'||soul!=='invalid'&&keys?.soul===soul)&&
+  (plus==='all'||plus!=='invalid'&&keys?.plus===plus);
+}
+
+root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,equipmentSlots,categoryOrder});
 })(typeof window==='undefined'?globalThis:window);

@@ -145,7 +145,7 @@ test('the implementation excludes every source-backed level-up reward box',()=>{
  assert.match(app,/if\(!wikiIndex\.rewardChest\(id\)&&groups\.length\)/);
  assert.match(app,/const facet=window\.PandoraStudioChestPresentation\.rewardCategory\(/);
  assert.match(app,/'data-roll-group':String\(i\+1\),'data-reward-type':facet\.type/);
- assert.match(app,/wikiChestRewardFilter=\{id:String\(id\),type:'all',slot:'all'\}/);
+ assert.match(app,/wikiChestRewardFilter=\{id:String\(id\),type:'all',slot:'all',soul:'all',plus:'all'\}/);
  assert.match(app,/window\.PandoraStudioChestPresentation\.orderedGroups\(groups\)/);
  assert.match(app,/window\.PandoraStudioChestPresentation\.orderedRewards\(group\)/);
  assert.ok(app.includes('ri===rowIndex?{...r,n}:r'),
