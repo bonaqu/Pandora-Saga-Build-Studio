@@ -50,7 +50,8 @@ test('falsy and missing class flags do not silently erase assignments',()=>{
 
 test('invalid class maps fail instead of appearing classless',()=>{
  for(const bad of [null,undefined,[],[1],'WIZARD',true]){
-  assert.throws(()=>audit({1:skill(1,bad)}),
+  const source=skill(1);source.classes=bad;
+  assert.throws(()=>audit({1:source}),
    /Invalid source class assignment/,String(bad));
  }
 });
