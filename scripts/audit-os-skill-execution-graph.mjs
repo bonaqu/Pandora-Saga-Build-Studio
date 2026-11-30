@@ -14,6 +14,14 @@ export const EXECUTION_REFERENCE_FAMILIES=Object.freeze([
 ]);
 const families=new Set(EXECUTION_REFERENCE_FAMILIES);
 const numericSort=(a,b)=>Number(a)-Number(b);
+const sourceClassKeys=(skill,id)=>{
+ const assigned=skill?.classes;
+ if(!assigned||typeof assigned!=='object'||Array.isArray(assigned)||
+   Object.entries(assigned).some(([key,value])=>
+     !/^[A-Z][A-Z0-9_]*$/.test(key)||value!==1))
+  throw Error('Malformed execution-graph source class assignment '+id);
+ return Object.keys(assigned);
+};
 
 export function auditOsSkillExecutionGraph(skills){
  if(!skills||typeof skills!=='object'||Array.isArray(skills))
@@ -22,6 +30,9 @@ export function auditOsSkillExecutionGraph(skills){
  // carry malformed source data, and an unsafe FV value is not a valid input.
  auditOsEffectFamilies(skills);
  const ids=Object.keys(skills).sort(numericSort);
+ // Validate every source record, even those not used by an EP link.
+ const sourceClasses=new Map(ids.map(id=>[id,sourceClassKeys(skills[id],id)]));
+ const sourceClassFlags=[...sourceClasses.values()].reduce((n,keys)=>n+keys.length,0);
  const known=new Set(ids),outgoing=new Map(),incoming=new Map();
  const edges=[],zeroTargets=[],missingTargets=[],invalidTargets=[];
  for(const key of ids)outgoing.set(Number(key),[]);
@@ -40,7 +51,7 @@ export function auditOsSkillExecutionGraph(skills){
     missingTargets.push(evidence);return;
    }
    const edge={...evidence,targetLearnable:skills[String(to)].learnable===true,
-    targetClassAssigned:Object.values(skills[String(to)].classes||{}).some(Boolean)};
+    targetClassAssigned:sourceClasses.get(String(to)).length>0};
    edges.push(edge);outgoing.get(id).push(edge);
    if(!incoming.has(to))incoming.set(to,[]);
    incoming.get(to).push(edge);
@@ -48,7 +59,7 @@ export function auditOsSkillExecutionGraph(skills){
  }
  const roots=ids.map(Number).filter(id=>{
   const skill=skills[String(id)];
-  return skill.learnable===true&&Object.values(skill.classes||{}).some(Boolean);
+  return skill.learnable===true&&sourceClasses.get(String(id)).length>0;
  });
  const visited=new Set(),queue=[...roots];
  while(queue.length){
@@ -96,7 +107,7 @@ export function auditOsSkillExecutionGraph(skills){
   chains.push({rootId:root,paths});
  }
  const classlessTargets=[...incoming.keys()].filter(id=>
-  !Object.values(skills[String(id)].classes||{}).some(Boolean)).sort((a,b)=>a-b);
+  sourceClasses.get(String(id)).length===0).sort((a,b)=>a-b);
  const unreachableTargets=[...incoming.keys()].filter(id=>!visited.has(id)).sort((a,b)=>a-b);
  const multiParentTargets=[...incoming].filter(([,refs])=>
   new Set(refs.map(x=>x.from)).size>1).map(([id,refs])=>({
@@ -106,7 +117,7 @@ export function auditOsSkillExecutionGraph(skills){
   source:'checked-in current OS skill snapshot, no production D1 operation',
   certainty:'source-link-candidates-only: FV1[3] matching a skill ID is NOT proof of trigger timing, chance, damage or actual server execution',
   families:EXECUTION_REFERENCE_FAMILIES,
-  summary:{skillCount:ids.length,referenceEdges:edges.length,
+  summary:{skillCount:ids.length,sourceClassFlags,referenceEdges:edges.length,
    zeroPlaceholders:zeroTargets.length,missingTargets:missingTargets.length,
    invalidTargets:invalidTargets.length,cycleCount:cycles.length,
    classAssignedLearnableRoots:roots.length,
