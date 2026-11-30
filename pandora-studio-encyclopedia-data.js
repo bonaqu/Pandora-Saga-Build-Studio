@@ -137,15 +137,26 @@ function itemSkillRelations(id,skills=null){
 }
 // Source prereq lineage for Wiki navigation, cached by the live skill snapshot.
 const skillNextIndexes=new WeakMap();
+// The live owner editor can modify this catalog without changing identity.
+// Rebuild navigation only when skill IDs, prereqs or class flags change.
+function skillLineageRevision(skills){
+ return JSON.stringify(Object.entries(skills).map(([key,skill])=>[
+  key,skill?.id??null,skill?.prereq??null,skill?.learnable??null,
+  Object.entries(skill?.classes||{}).filter(([,flag])=>flag===1)
+   .map(([job])=>job).sort()
+ ]));
+}
 function skillSuccessors(id,skills=null){
  const key=Number(id);
  if(!Number.isSafeInteger(key)||key<1||!skills||
   typeof skills!=='object'||Array.isArray(skills))return [];
- let index=skillNextIndexes.get(skills);
- if(!index){
-  index=new Map();
-  for(const entry of Object.values(skills)){
+ const revision=skillLineageRevision(skills);
+ let cached=skillNextIndexes.get(skills);
+ if(!cached||cached.revision!==revision){
+  const index=new Map();
+  for(const [sourceKey,entry] of Object.entries(skills)){
    if(entry?.learnable!==true||!Number.isSafeInteger(entry.id)||
+    String(entry.id)!==sourceKey||
     !Number.isSafeInteger(entry.prereq)||entry.prereq<1)continue;
    const parent=skills[String(entry.prereq)];
    if(parent?.id!==entry.prereq||parent.learnable!==true)continue;
@@ -156,9 +167,9 @@ function skillSuccessors(id,skills=null){
    rows.push(entry.id);index.set(entry.prereq,rows);
   }
   for(const rows of index.values())rows.sort((a,b)=>a-b);
-  skillNextIndexes.set(skills,index);
+  cached={revision,index};skillNextIndexes.set(skills,cached);
  }
- return (index.get(key)||[]).slice();
+ return (cached.index.get(key)||[]).slice();
 }
 function build(data){
  const sources=new Map(),drops=new Map(),npcTrades=new Map();
