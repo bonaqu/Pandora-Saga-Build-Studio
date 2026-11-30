@@ -95,10 +95,24 @@ function utilityCategories(item,skills=null){
 // Ingredient and output links come only from the actual item IDs/quantities
 // in EP_CONSUME_ITEM and EP_ADDITION_ITEM. Missing quantity is not assumed 1.
 const skillRelationIndexes=new WeakMap();
+// Source material and result links may change when the editor updates this
+// same object in place. Fingerprint only the two actual source item families.
+function itemSkillRelationRevision(skills){
+ const rows=[];
+ for(const [id,skill] of Object.entries(skills)){
+  const effects=(Array.isArray(skill?.funcs)?skill.funcs:[])
+   .filter(effect=>effect?.ep==='EP_CONSUME_ITEM'||
+    effect?.ep==='EP_ADDITION_ITEM')
+   .map(effect=>[effect.ep,effect.fv1?.[3]??null,effect.fv2?.[3]??null]);
+  if(effects.length)rows.push([id,skill?.id??null,skill?.name??null,effects]);
+ }
+ return JSON.stringify(rows);
+}
 function buildSkillRelationIndex(skills){
  const byItem=new Map();
  for(const [skillId,skill]of Object.entries(skills)){
-  if(!skill||!Array.isArray(skill.funcs))continue;
+  if(!skill||!Array.isArray(skill.funcs)||!Number.isSafeInteger(Number(skillId))||
+  skill.id!==Number(skillId)||String(skill.id)!==skillId)continue;
   const take=type=>{
    const ids=[],quantity={};
    for(const effect of skill.funcs){
@@ -128,12 +142,18 @@ function itemSkillRelations(id,skills=null){
  const key=Number(id);
  if(!Number.isSafeInteger(key)||key<1||!skills||
   typeof skills!=='object'||Array.isArray(skills))return [];
- let byItem=skillRelationIndexes.get(skills);
- if(!byItem){
-  byItem=buildSkillRelationIndex(skills);
-  skillRelationIndexes.set(skills,byItem);
+ const revision=itemSkillRelationRevision(skills);
+ let cached=skillRelationIndexes.get(skills);
+ if(!cached||cached.revision!==revision){
+  cached={revision,byItem:buildSkillRelationIndex(skills)};
+  skillRelationIndexes.set(skills,cached);
  }
- return (byItem.get(key)||[]).slice();
+ // Returned rows must not corrupt this shared read-only relationship index.
+ return (cached.byItem.get(key)||[]).map(row=>({
+  ...row,consumes:[...row.consumes],produces:[...row.produces],
+  consumedQuantities:{...row.consumedQuantities},
+  producedQuantities:{...row.producedQuantities}
+ }));
 }
 // Source prereq lineage for Wiki navigation, cached by the live skill snapshot.
 const skillNextIndexes=new WeakMap();
