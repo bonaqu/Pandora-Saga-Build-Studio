@@ -582,7 +582,8 @@ function render(root,api){
    issue:api.issue||[],
    gem:globalThis.PandoraEnchantModel?.normalizeForSlot?.(slot,gems),
    capacity:cap,socketedCount:plan.asSocketArray(souls).slice(0,Math.max(0,cap??0))
-    .filter(Boolean).length,tables:gameTables,copyLabel:copy,editLabel:editable}));
+    .filter(Boolean).length,tables:gameTables,copyLabel:copy,editLabel:editable,
+   canEdit:api.canEdit,onEditSourceSocketDefault:api.onEditSourceSocketDefault}));
   if(plan.supportsSoulSlot(slot)&&typeof api.updateSocketCapacity==='function'){
    const frame=el('fieldset',{class:'stage-enchant-fieldset stage-soul-capacity-fieldset'});
    frame.append(editable(el('legend',{text:copy('socketCapacityHeading',
