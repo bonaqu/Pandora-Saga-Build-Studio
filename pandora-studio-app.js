@@ -6515,9 +6515,12 @@ function renderWiki(root){
      return node;
     };
     const comparisonLabels={
+     charLevel:['skillCompareHeroLevelLabel','Уровень героя','Hero level'],
+     reqLevel:['skillCompareMasteryLabel','Порог мастерства','Mastery requirement'],
      mana:['skillCompareManaLabel','Затраты ОМ','MP cost'],
      cast:['skillCompareCastLabel','Подготовка, с','Cast, sec'],
-     cooldown:['skillCompareCooldownLabel','Перезарядка, с','Cooldown, sec']
+     cooldown:['skillCompareCooldownLabel','Перезарядка, с','Cooldown, sec'],
+     range:['skillCompareRangeLabel','Дальность (каталог)','Range (catalog)']
     };
 
     // Exact catalog cost/timing differences between an explicit prerequisite
