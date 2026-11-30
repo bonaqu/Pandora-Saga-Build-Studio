@@ -3,7 +3,7 @@
 // shutting down. Abort that particular request, never let an unhandled
 // route.fetch rejection kill the entire runner. Navigation/network failures
 // remain visible as failed browser requests and fail their own assertions.
-const transientTransport=/ECONNRESET|ECONNREFUSED|ERR_CONNECTION_(?:RESET|REFUSED)|Target page, context or browser has been closed|Request aborted|route.*(?:handled|closed)/i;
+const transientTransport=/socket hang up|ECONNRESET|ECONNREFUSED|ERR_CONNECTION_(?:RESET|REFUSED)|Target page, context or browser has been closed|Request aborted|route.*(?:handled|closed)/i;
 export async function relayLocalAsset(route,url){
  try{
   const response=await route.fetch({url});
