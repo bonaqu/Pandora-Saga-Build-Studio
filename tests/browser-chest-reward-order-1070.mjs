@@ -37,9 +37,20 @@ export async function runChestRewardOrder1070Smoke(browser,base){
   assert.deepEqual(new Set(rows.map(x=>x.position)),baseline);
   await page.locator('.wiki-chest-reward-search').fill('21001');
   assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])').count(),3);
+  const optionText=async threshold=>page.locator(
+   '.wiki-chest-chance-select option[value="'+threshold+'"]').textContent();
+  assert.match(await optionText('0.1'),/ · 3$/);
+  assert.match(await optionText('0.5'),/ · 0$/);
+  const soul=page.locator('.wiki-chest-variant-soul');
+  assert.match(await soul.locator('option[value="2"]').textContent(),/ · 1$/);
+  await soul.selectOption('2');
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])').count(),1);
+  assert.match(await optionText('0.1'),/ · 1$/);
+  assert.match(await optionText('0.5'),/ · 0$/);
   assert.equal(await sort().inputValue(),'chance-asc');
   await page.locator('.wiki-chest-filter-reset').click();
   assert.equal(await cards().count(),140);
+  assert.match(await optionText('0.5'),/ · 49$/);
   assert.equal(await sort().inputValue(),'chance-asc','Filter reset must preserve ordering');
   await sort().selectOption('source');
   rows=await ordered();
@@ -52,6 +63,10 @@ export async function runChestRewardOrder1070Smoke(browser,base){
   await sort().selectOption('chance-asc');
   rows=await ordered();
   assert.ok(rows.every((x,i)=>i===0||rows[i-1].chance<=x.chance));
+  await page.locator('.wiki-chest-reward-search').fill('21001');
+  assert.match(await optionText('0.5'),/ · 0$/);
+  await page.locator('.wiki-chest-filter-reset').click();
+  assert.match(await optionText('0.5'),/ · 49$/);
   await page.setViewportSize({width:390,height:844});
   const overflow=await page.evaluate(()=>
    Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-

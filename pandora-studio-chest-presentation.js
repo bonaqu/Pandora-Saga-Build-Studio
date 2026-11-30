@@ -6,8 +6,8 @@
 // Descending source-listed chance, then original order for equal or unknown
 // entries. Each roll stays in its own independent group; no fake aggregate
 // probability, no reordering of the source and no changes to editor indices.
-const chanceKey=row=>typeof row?.p==='number'&&Number.isFinite(row.p)?
- row.p:Number.NEGATIVE_INFINITY;
+const chanceKey=row=>typeof row?.p==='number'&&Number.isFinite(row.p)&&
+ row.p>=0&&row.p<=100?row.p:Number.NEGATIVE_INFINITY;
 // Visual order only: never replace editor indices or rewrite source records.
 // A missing/invalid chance stays last even in rare-first mode.
 const rewardSortModes=Object.freeze(['chance-desc','chance-asc','source']);

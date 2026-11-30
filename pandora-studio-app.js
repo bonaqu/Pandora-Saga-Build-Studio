@@ -8457,20 +8457,54 @@ function renderWiki(root){
        for(const chip of slotChips.querySelectorAll('[data-chest-slot]'))
         chip.setAttribute('aria-pressed',String(type==='equipment'&&
          chip.dataset.chestSlot===slot));
-       let shown=0;
-       for(const card of gallery.querySelectorAll('.wiki-chest-reward')){
-        const visible=chestPresentation.rewardMatches({
+       // One predicate drives actual visibility and prospective choice
+       // counts. A candidate choice replaces only ITS OWN selected facet.
+       const matching=(card,overrideField=null,overrideValue=null)=>{
+        const selected=(field,current)=>overrideField===field?overrideValue:current;
+        return chestPresentation.rewardMatches({
          type:card.dataset.rewardType,slot:card.dataset.rewardSlot||null
-        },type,slot)&&chestPresentation.rewardVariantMatches({
-         soul:card.dataset.rewardSoul,plus:card.dataset.rewardPlus
-        },soul,plus)&&chestPresentation.rewardQuantityMatches(
-         card.dataset.rewardQuantity,quantity)&&
-         chestPresentation.rewardChanceMatches(card.dataset.rewardChance,chance)&&
+        },selected('type',type),selected('slot',slot))&&
+         chestPresentation.rewardVariantMatches({
+          soul:card.dataset.rewardSoul,plus:card.dataset.rewardPlus
+         },selected('soul',soul),selected('plus',plus))&&
+         chestPresentation.rewardQuantityMatches(
+          card.dataset.rewardQuantity,selected('quantity',quantity))&&
+         chestPresentation.rewardChanceMatches(
+          card.dataset.rewardChance,selected('chance',chance))&&
          (item==='all'||card.dataset.rewardItem===item)&&
-         (position===null||card.dataset.sourcePosition===position)&&
+         // A manual facet selection removes source-row focus. Counts
+         // predict that action, retaining only the focused item ID.
+         (position===null||overrideField!==null||
+          card.dataset.sourcePosition===position)&&
          (exactItemId===null?nameMatches(card.dataset.rewardSearch||''):
           card.dataset.rewardItem===exactItemId);
+       };
+       const rewardCards=[...gallery.querySelectorAll('.wiki-chest-reward')];
+       let shown=0;
+       for(const card of rewardCards){
+        const visible=matching(card);
         card.hidden=!visible;if(visible)shown++;
+       }
+       // Only source-generated numeric options are updated. The owner
+       // D1-editable category and slot labels remain untouched. Disabled
+       // or removed zero-count options would conceal valid exploration.
+       for(const [field,selector] of [
+        ['soul','.wiki-chest-variant-soul'],
+        ['plus','.wiki-chest-variant-plus'],
+        ['quantity','.wiki-chest-quantity-select'],
+        ['chance','.wiki-chest-chance-select']
+       ]){
+        const select=toolbar.querySelector(selector);
+        if(!select)continue;
+        for(const option of select.options){
+         const caption=option.dataset.baseLabel||
+          option.textContent.replace(/ · [0-9]+$/,'');
+         option.dataset.baseLabel=caption;
+         let prospective=0;
+         for(const card of rewardCards)
+          if(matching(card,field,option.value))prospective++;
+         option.textContent=caption+' · '+prospective;
+        }
        }
        for(const section of gallery.querySelectorAll('.wiki-chest-group')){
         const groupCards=[...section.querySelectorAll('.wiki-chest-reward')];
