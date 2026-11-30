@@ -82,7 +82,7 @@ export async function runChestRewardSearch1068Smoke(browser,base){
    // different TOP coordinates even when they occupy the same CSS row.
    // The computed grid tracks reveal the true layout, not fake row counts.
    const style=getComputedStyle(el);
-   const tracks=value=>value.trim().split(/\\s+/).filter(Boolean).length;
+   const tracks=value=>value.trim().split(/\s+/).filter(Boolean).length;
    const pageOverflow=Math.max(document.body.scrollWidth,
     document.documentElement.scrollWidth)-document.documentElement.clientWidth;
    return {rows:tracks(style.gridTemplateRows),
