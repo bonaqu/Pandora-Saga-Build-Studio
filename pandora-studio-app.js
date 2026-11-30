@@ -7975,11 +7975,12 @@ function renderWiki(root){
       h('small',{text:listedSingle?'100%':''}),
       h('span',{class:'wiki-chest-chevron','aria-hidden':'true',text:'⌄'})
      ]);
-     const groupNameKey=adminEditing&&adminToken?
-      (group.length>1?'groupOptionsPrefix':'groupRollPrefix'):
-      (group.length>1?'groupOptions':'groupReward');
+     // Show the exact source roll number to players as well as editors:
+     // generic "Reward" labels cannot be matched to the roll shown on
+     // the item's acquisition card, especially for independent groups.
+     const groupNameKey=group.length>1?'groupOptionsPrefix':'groupRollPrefix';
      chestBind(heading.querySelector('.wiki-chest-group-name'),groupNameKey,
-      'text',adminEditing&&adminToken?String(i+1):'');
+      'text',String(i+1));
      const groupCount=heading.querySelector('small');
      if(groupCount){
       groupCount.classList.add('wiki-chest-group-count');
@@ -8082,8 +8083,15 @@ function renderWiki(root){
      const section=h('details',{class:'wiki-chest-group'+
       (group.length>1?' wiki-chest-alternatives':'')},[heading,options]);
      section.open=true;
-     if(!adminEditing&&!adminToken&&listedSingle)certainItems.append(options.firstElementChild);
-     else gallery.append(section);
+     if(!adminEditing&&!adminToken&&listedSingle){
+      const guaranteed=options.firstElementChild;
+      // The collection flattens 100%-listed rolls into separate cards.
+      // Preserve their original independent roll identity in the card.
+      if(groups.length>1)guaranteed.prepend(chestBind(
+       h('small',{class:'wiki-chest-guaranteed-roll'}),
+       'groupRollPrefix','text',String(i+1)));
+      certainItems.append(guaranteed);
+     }else gallery.append(section);
     }
     if(!adminEditing&&!adminToken&&chestView.listed100.length)gallery.prepend(certainBoard);
     detail.append(gallery);
