@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const source=JSON.parse(readFileSync(new URL('../data/os/chests.json',import.meta.url),'utf8'));
+const items=JSON.parse(readFileSync(new URL('../data/os/items.json',import.meta.url),'utf8'));
+const english=JSON.parse(readFileSync(new URL('../data/os/strings.en.json',import.meta.url),'utf8')).items;
+const chests=[...source.boxes,...source.npc];
+const rows=id=>chests.find(x=>x.i===id).rolls.flat();
+export async function runChestRewardSearch1068Smoke(browser,base){
+ const context=await browser.newContext({viewport:{width:1366,height:860}});
+ await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
+  route.continue():route.abort());
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',err=>errors.push(err.message));
+ const open=async id=>{
+  if(await page.locator('#dockClose').isVisible())
+   await page.locator('#dockClose').click();
+  await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="chest"]').click();
+  await page.locator('[data-wiki-record="'+id+'"]').click();
+  await page.locator('.wiki-chest-board').waitFor({state:'visible',timeout:30000});
+ };
+ const visible=()=>page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
+ const search=()=>page.locator('.wiki-chest-reward-filters .wiki-chest-reward-search');
+ const filter=async value=>{await search().fill(value);return visible().count()};
+ try{
+  await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+  await open(51036);
+  assert.equal(await visible().count(),140);
+  assert.equal(await search().count(),1);
+  assert.equal(await search().getAttribute('type'),'search');
+  assert.equal(await search().getAttribute('data-ps-noncredential-search'),'true');
+  assert.equal(await filter('21001'),3);
+  assert.equal(await visible().filter({has:page.locator('[data-reward-item="21001"]')}).count(),0);
+  assert.deepEqual((await visible().evaluateAll(nodes=>nodes.map(x=>x.dataset.rewardItem))),
+   ['21001','21001','21001']);
+  assert.ok((await search().inputValue()).includes('21001'));
+  assert.equal(await filter('Пояс')>=3,true);
+  assert.equal(await filter('BELT')>=3,true);
+  assert.equal(await filter('несуществующий-предмет'),0);
+  assert.equal(await page.locator('.wiki-chest-filter-empty').isVisible(),true);
+  assert.equal(await page.locator('.wiki-chest-filter-reset').isVisible(),true);
+  await page.locator('.wiki-chest-filter-reset').click();
+  assert.equal(await search().inputValue(),'');
+  assert.equal(await visible().count(),140);
+  // Search must intersect, not replace, other user-selected facets.
+  await page.locator('.wiki-chest-filter-type').selectOption('equipment');
+  assert.equal(await filter('21001'),3);
+  assert.equal(await page.locator('.wiki-chest-filter-type').inputValue(),'equipment');
+  await page.locator('.wiki-chest-filter-reset').click();
+  assert.equal(await visible().count(),140);
+  // The same search remains selected after a locale switch and Wiki redraw.
+  await filter('21001');
+  await page.locator('#dockClose').click();
+  await page.locator('#locale [data-locale="en"]').click();
+  await open(51036);
+  assert.equal(await search().inputValue(),'21001');
+  assert.equal(await visible().count(),3);
+  assert.equal(await filter('Belt')>=3,true);
+  assert.equal(await filter('Пояс')>=3,true);
+  await page.setViewportSize({width:390,height:844});
+  const overflow=await page.evaluate(()=>
+   Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-
+    document.documentElement.clientWidth);
+  assert.ok(overflow<=15,'Mobile search input overflow: '+overflow);
+  await page.setViewportSize({width:1366,height:860});
+  await open(51060);
+  assert.equal(await visible().count(),15);
+  assert.equal(await search().count(),1);
+  const sameId=String(rows(51060)[0].i);
+  assert.equal(await filter(sameId),15);
+  await open(80106);
+  assert.equal(await visible().count(),4);
+  assert.equal(await search().count(),0,
+   'Small chests do not need an intrusive search input');
+  assert.deepEqual(errors,[]);
+  console.log('Chromium reward search: 140-row chest, RU/EN identity, filters, reset, mobile and small chests');
+ }finally{await context.close()}
+}

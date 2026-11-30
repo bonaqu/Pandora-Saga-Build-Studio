@@ -79,6 +79,7 @@ import {runOwnerDualSessionCasSmoke} from './browser-owner-dual-session-cas.mjs'
 import {runWikiOwnerEnglishSyncSmoke} from './browser-wiki-owner-english-sync.mjs';
 import {runWikiSpawnReplacementSmoke} from './browser-wiki-spawn-replace.mjs';
 import {runChestRewardLayoutSmoke} from './browser-chest-reward.mjs';
+import {runChestRewardSearch1068Smoke} from './browser-chest-reward-search-1068.mjs';
 import {runChestCategoryFiltersSmoke} from './browser-chest-category-filters-20261117.mjs';
 import {runEncyclopediaPerformanceSmoke} from './browser-encyclopedia-performance.mjs';
 
@@ -178,6 +179,7 @@ const scenarios=[
   ['wiki-source-retry',runWikiTransientSourceRecoverySmoke],
   ['chest-reward-layout',runChestRewardLayoutSmoke],
   ['chest-category-filters',runChestCategoryFiltersSmoke],
+  ['chest-reward-search-1068',runChestRewardSearch1068Smoke],
   ['hidden-admin-entry',runAdminEntrySmoke],
   ['inline-skill-milestones',runInlineMilestonesSmoke]
  ];
