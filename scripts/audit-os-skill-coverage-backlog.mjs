@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {auditOsSkillFormulaCoverage} from './audit-os-skill-formulas.mjs';
-import {auditOsSkillExecutionGraph} from './audit-os-skill-execution-graph.mjs';
+import {auditOsSkillExecutionGraph,EXECUTION_REFERENCE_FAMILIES} from './audit-os-skill-execution-graph.mjs';
 
 const numericSort=(a,b)=>a-b;
 const statusSet=new Set(['unmodeled-learnable','source-access-limited']);
@@ -53,8 +53,32 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
    throw Error('Unmatched or duplicate formula coverage skill '+key);
   rowsById.set(key,entry);
  }
+ // Reconstruct the exact source execution links, not just endpoint IDs.
+ // Every graph edge must correspond to one existing EP reference at its
+ // original effect index, and none can disappear or be duplicated.
+ const graphFamilies=new Set(EXECUTION_REFERENCE_FAMILIES),expectedEdges=new Map();
+ for(const [from,skill] of Object.entries(skills)){
+  for(const [effectIndex,effect] of (skill.funcs||[]).entries()){
+   const to=effect?.fv1?.[3];
+   if(!graphFamilies.has(effect?.ep)||!Number.isSafeInteger(to)||to<=0||
+      !known.has(String(to)))continue;
+   expectedEdges.set(from+':'+effectIndex,{
+    from:Number(from),to,ep:effect.ep,effectIndex
+   });
+  }
+ }
+ if((graph.summary?.referenceEdges!==undefined&&
+     graph.summary.referenceEdges!==expectedEdges.size)||
+    graph.edges.length!==expectedEdges.size)
+  throw Error('Execution graph edges disagree with source snapshot');
  const incoming=new Map(),outgoing=new Map();
  for(const edge of graph.edges){
+  const key=edge.from+':'+edge.effectIndex;
+  const source=expectedEdges.get(key);
+  if(!source||edge.from!==source.from||edge.to!==source.to||
+     edge.ep!==source.ep||edge.effectIndex!==source.effectIndex)
+   throw Error('Execution graph edge does not match source effect '+key);
+  expectedEdges.delete(key);
   if(!known.has(String(edge.from))||!known.has(String(edge.to)))
    throw Error('Execution edge points outside current skill snapshot');
   const target={from:edge.from,to:edge.to,ep:edge.ep,effectIndex:edge.effectIndex};
@@ -63,6 +87,8 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
   incoming.get(edge.to).push(target);
   outgoing.get(edge.from).push(target);
  }
+ if(expectedEdges.size)
+  throw Error('Execution graph omitted source link '+expectedEdges.keys().next().value);
  const statusCounts={'unmodeled-learnable':0,'source-access-limited':0};
  const categoryCounts={
   'source-cap-candidate':0,
