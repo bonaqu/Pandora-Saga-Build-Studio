@@ -14075,6 +14075,8 @@ async function startStudio({archive=false}={}){
  }
 }
 $('startupRetry').onclick=()=>{
+ // Missing required JavaScript cannot be repaired by retrying D1.
+ if(startupOverlay.dataset.bootAssetError==='1'){window.location.reload();return}
  if(liveGateReason==='changed'){reloadVerifiedCatalog();return}
  if(liveGateReason==='storage'){leaveLiveGate();return}
  if(liveGateReason==='offline'){void checkLiveConnection({force:true});return}
@@ -14086,7 +14088,9 @@ $('startupRetry').onclick=()=>{
  void startStudio();
 };
 // Local fixture mode is never exposed as a player-facing fallback.
-void startStudio({archive:localCatalogHost});
+// A failed prerequisite script leaves the static fail-closed page intact.
+if(startupOverlay.dataset.bootAssetError!=='1')
+ void startStudio({archive:localCatalogHost});
 void window.PandoraAccountUI.init({
  baseUrl:API,
  onCopyReady:bindAccountCopyEditors,
