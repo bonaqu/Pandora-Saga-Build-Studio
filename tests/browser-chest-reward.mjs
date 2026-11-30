@@ -254,9 +254,15 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await aliasedReward.count(),1);
   await aliasedReward.locator('a[href^="#wiki/chest/51005/"]').click();
   const actualAlias=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
-  assert.equal(await actualAlias.count(),1);
-  assert.equal(await actualAlias.first().getAttribute('data-reward-item'),'90069');
-  assert.equal(await actualAlias.first().getAttribute('data-source-position'),'4:0');
+  assert.equal(await actualAlias.count(),5,
+   'Level-up chests retain all independent guaranteed rewards');
+  assert.equal(await page.locator('.wiki-chest-filter-reset').count(),0,
+   'Level-up chests intentionally have no ordinary reward filter toolbar');
+  const chosenAlias=page.locator('.wiki-chest-board .wiki-chest-reward.highlighted:not([hidden])');
+  assert.equal(await chosenAlias.count(),1,
+   'Only the actual source record should be highlighted within the full list');
+  assert.equal(await chosenAlias.first().getAttribute('data-reward-item'),'90069');
+  assert.equal(await chosenAlias.first().getAttribute('data-source-position'),'4:0');
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}

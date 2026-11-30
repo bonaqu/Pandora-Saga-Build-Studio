@@ -8013,14 +8013,24 @@ function renderWiki(root){
       const facet=window.PandoraStudioChestPresentation.rewardCategory(
        row,wikiData.items,wikiData.souls,chestIds);
       const variant=window.PandoraStudioChestPresentation.rewardVariantKeys(row);
+      // Ordinary chests can filter by exact source position. Level-up
+      // chests deliberately keep their compact list; still highlight ONLY
+      // the original reward row, even when its ID is a same-name alias.
+      const sourcePosition=String(i+1)+':'+rowIndex;
+      const positionalFocus=wikiChestRewardFilter.id===String(id)&&
+       wikiChestRewardFilter.position!=null;
+      const focused=positionalFocus?
+       wikiChestRewardFilter.position===sourcePosition&&
+        wikiChestRewardFilter.item===String(row.i):
+       wikiSelection.highlight===String(row.i);
       const option=h('div',{class:'wiki-chest-reward'+
        (nextChest?' wiki-chest-reward-nested':'')+
-       (wikiSelection.highlight===String(row.i)?' highlighted':''),
+       (focused?' highlighted':''),
        'data-roll-group':String(i+1),'data-reward-type':facet.type,
        'data-reward-slot':facet.slot||'',
        'data-reward-soul':variant.soul,'data-reward-plus':variant.plus,
        'data-reward-item':row.i==null?'':String(row.i),
-       'data-source-position':String(i+1)+':'+rowIndex});
+       'data-source-position':sourcePosition});
       const goldReward=Array.isArray(row.gold);
       const goldAmount=goldReward?
        window.PandoraStudioChestPresentation.goldAmount(row,lang):null;

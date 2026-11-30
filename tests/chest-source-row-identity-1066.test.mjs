@@ -128,3 +128,15 @@ test('canonical same-name item cards focus actual reward item IDs',()=>{
  }
  assert.match(read('pandora-studio-app.js'),/\.\.\.source,item:row\.itemId,position:/);
 });
+
+test('level-up chests keep the full list while highlighting one source alias',()=>{
+ const app=read('pandora-studio-app.js');
+ const browser=read('tests/browser-chest-reward.mjs');
+ assert.match(app,/const positionalFocus=wikiChestRewardFilter\.id===String\(id\)/);
+ assert.match(app,/wikiChestRewardFilter\.position===sourcePosition/);
+ assert.match(app,/wikiChestRewardFilter\.item===String\(row\.i\)/);
+ assert.match(app,/focused\?' highlighted':''/);
+ assert.match(browser,/Level-up chests retain all independent guaranteed rewards/);
+ assert.match(browser,/chosenAlias\.count\(\),1/);
+ assert.match(browser,/chosenAlias\.first\(\)\.getAttribute\('data-reward-item'\),'90069'/);
+});

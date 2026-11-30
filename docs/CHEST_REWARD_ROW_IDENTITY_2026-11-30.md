@@ -13,3 +13,7 @@ Merely filtering by item ID, Soul capacity or refinement cannot select one of th
 The position helper verifies the current source row identity, item ID, quantity, listed chance, Soul and plus values before applying a narrow selection. Missing/corrupt/stale positional metadata fails closed to the old broader view. All 586 item reward rows, the ambiguous examples, browser navigation and RU/EN rendering are covered by regressions. Sorting does not rewrite the editor indices, chances or item definitions. State remains a transient same-tab UI focus; URLs, equipment Souls, game formulas and production D1 remain unchanged.
 
 This is evidence of **catalog reward variants**, not a verified final loot-roll probability algorithm and not proof of how any individual item instance was obtained. Open issue [#237](https://github.com/bonaqu/Pandora-Saga-Build-Studio/issues/237) remains unresolved on item-instance origins.
+
+## Level-up reward box exception
+
+Level-up reward boxes intentionally have no filtering toolbar. For these source rows, navigating from the item card preserves every listed reward in its original compact layout and marks only the verified original item and source position as highlighted; it does **not** hide unrelated guaranteed rewards or add a new filter. Ordinary chests continue to filter the displayed list to the exact selected row.
