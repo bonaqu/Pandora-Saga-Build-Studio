@@ -8033,6 +8033,10 @@ function renderWiki(root){
        'data-reward-soul':variant.soul,'data-reward-plus':variant.plus,
        'data-reward-quantity':window.PandoraStudioChestPresentation.rewardQuantityKey(row),
        'data-reward-item':row.i==null?'':String(row.i),
+       // Search original RU + approved EN names and the *actual* source
+       // reward ID. Do not lose same-name aliases during navigation.
+       'data-reward-search':row.i==null?'gold золото':
+        String(row.i)+' '+searchTerms('item',String(row.i)),
        'data-source-position':sourcePosition});
       const goldReward=Array.isArray(row.gold);
       const goldAmount=goldReward?
@@ -8250,6 +8254,41 @@ function renderWiki(root){
        return wrapper;
       })();
       const filterSelectors=[...variantSelectors,quantitySelector].filter(Boolean);
+      // A 140-row chest is hard to navigate by slot and socket filters alone.
+      // Reuse the already D1-editable Wiki search labels and shared
+      // non-credential search guard; no new editorial-defaults keys.
+      const rewardSearch=facets.total>=15?h('input',{
+       type:'search',class:'wiki-chest-reward-search',
+       value:wikiChestRewardFilter.query||'',maxlength:'120',
+       placeholder:wt('Поиск по названию','Search by name'),
+       'aria-label':wt('Поиск по энциклопедии','Search encyclopedia')
+      }):null;
+      if(rewardSearch){
+       bindOwnerInterfaceText(rewardSearch,'wiki-ui','searchPlaceholder',
+        'Поиск по названию','Search by name','placeholder');
+       bindOwnerInterfaceText(rewardSearch,'wiki-ui','searchAria',
+        'Поиск по энциклопедии','Search encyclopedia','aria-label');
+       rewardSearch.oninput=()=>{
+        // A new manual query should not silently remain pinned to the
+        // exact source-item link selected earlier. Other manual facets
+        // keep filtering unless they came from that source focus.
+        const fromItem=wikiChestRewardFilter.item!=='all';
+        wikiChestRewardFilter.position=null;
+        wikiChestRewardFilter.item='all';
+        if(fromItem){
+         wikiChestRewardFilter.type='all';
+         wikiChestRewardFilter.slot='all';
+         wikiChestRewardFilter.soul='all';
+         wikiChestRewardFilter.plus='all';
+         wikiChestRewardFilter.quantity='all';
+         typeFilter.value='all';
+         for(const row of filterSelectors)
+          row.querySelector('select').value='all';
+        }
+        wikiChestRewardFilter.query=rewardSearch.value.slice(0,120);
+        applyRewardFilter();
+       };
+      }else wikiChestRewardFilter.query='';
 
       // Gear facets are always discoverable from "All rewards".
       // Clicking a slot automatically activates Equipment; no hidden
@@ -8297,10 +8336,12 @@ function renderWiki(root){
         typeFilter.value='all';
         for(const row of filterSelectors)
          row.querySelector('select').value='all';
+        if(rewardSearch)rewardSearch.value='';
         applyRewardFilter();
        }});
       const toolbar=chestBind(h('div',{class:'wiki-chest-reward-filters',
-       role:'group'},[typeFilter,...filterSelectors,count,sourceFocus,
+       role:'group'},[typeFilter,...(rewardSearch?[rewardSearch]:[]),
+        ...filterSelectors,count,sourceFocus,
         resetFilters,...(facets.types.equipment?[slotChips]:[])]),
        'filterToolbar','aria-label');
       gallery.before(toolbar);gallery.after(empty);
@@ -8323,8 +8364,14 @@ function renderWiki(root){
        const quantity=wikiChestRewardFilter.quantity||'all';
        const item=wikiChestRewardFilter.item||'all';
        const position=wikiChestRewardFilter.position??null;
+       const searchQuery=String(wikiChestRewardFilter.query||'').trim();
+       // Compiled once per user interaction, not once per reward card.
+       const exactItemId=/^[1-9][0-9]*$/.test(searchQuery)?searchQuery:null;
+       const nameMatches=exactItemId===null?
+        window.PandoraSearchField.compile(searchQuery):null;
        const unfiltered=type==='all'&&slot==='all'&&soul==='all'&&
-        plus==='all'&&quantity==='all'&&item==='all'&&position===null;
+        plus==='all'&&quantity==='all'&&item==='all'&&
+        position===null&&searchQuery==='';
        gallery.dataset.filtered=unfiltered?'false':'true';
        resetFilters.hidden=unfiltered;
        sourceFocus.hidden=item==='all';
@@ -8343,7 +8390,9 @@ function renderWiki(root){
         },soul,plus)&&chestPresentation.rewardQuantityMatches(
          card.dataset.rewardQuantity,quantity)&&
          (item==='all'||card.dataset.rewardItem===item)&&
-         (position===null||card.dataset.sourcePosition===position);
+         (position===null||card.dataset.sourcePosition===position)&&
+         (exactItemId===null?nameMatches(card.dataset.rewardSearch||''):
+          card.dataset.rewardItem===exactItemId);
         card.hidden=!visible;if(visible)shown++;
        }
        for(const section of gallery.querySelectorAll('.wiki-chest-group')){
@@ -8382,6 +8431,22 @@ function renderWiki(root){
        applyRewardFilter();
       };
       applyRewardFilter();
+      // RU startup may show the chest before the strictly snapshot-verified
+      // English catalog finishes its nonblocking prefetch. Once it arrives,
+      // upgrade the SAME existing reward cards' search terms in place. Do
+      // not recreate the search input, lose a typed query or fire owner blur.
+      if(rewardSearch&&!officialEnglish){
+       void ensureEnglishCatalog({persistReconciled:false}).then(english=>{
+        if(!english||!rewardSearch.isConnected)return;
+        searchCache.clear();
+        for(const rewardCard of gallery.querySelectorAll('.wiki-chest-reward')){
+         const rewardId=rewardCard.dataset.rewardItem;
+         if(rewardId)rewardCard.dataset.rewardSearch=
+          rewardId+' '+searchTerms('item',rewardId);
+        }
+        applyRewardFilter();
+       }).catch(error=>console.info('Chest reward EN search deferred',error.message));
+      }
      }
     }
     if(adminEditing&&adminToken)detail.append(chestBind(h('button',{type:'button',
