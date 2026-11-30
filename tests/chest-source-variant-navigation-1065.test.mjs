@@ -72,7 +72,8 @@ test('source focus remains accessible in bilingual and mobile layouts',()=>{
 test('real Chromium enters from item ID 21001 and clears exact variant focus',()=>{
  const browser=read('tests/browser-chest-reward.mjs');
  assert.match(browser,/targetSource\.locator\('a\[href\^="#wiki\/chest\/51036\/"\]'\)\.click/);
- assert.match(browser,/focusedSelect\.inputValue\(\)/);
+ assert.match(browser,/wiki-chest-variant-soul'\)\.count\(\),0/);
+ assert.match(browser,/node\.dataset\.rewardItem==='21001'&&node\.dataset\.rewardSoul==='2'/);
  assert.match(browser,/focusedCards\.count\(\),1/);
  assert.match(browser,/focusedCards\.count\(\),140/);
  assert.match(browser,/reset\.click\(\)/);
