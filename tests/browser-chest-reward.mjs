@@ -116,7 +116,14 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await belt.count(),3);
   assert.deepEqual((await belt.allInnerTexts()).map(s=>
    Number(s.match(/Душ: (\d+)/)?.[1])).sort(),[1,2,3]);
+  // The item details are a modal workbench: its heading legitimately
+  // intercepts clicks on the page header until the user closes it.
+  // Exercise the real close -> locale -> reopen workflow, not a force click.
+  await page.locator('#dockClose').click();
+  await page.locator('.detail.is-open').waitFor({state:'hidden',timeout:10000});
   await page.locator('#locale [data-locale="en"]').click();
+  await page.locator('#locale [data-locale="en"][aria-pressed="true"]')
+   .waitFor({state:'visible',timeout:10000});
   await sourceItem(13041);
   const english=page.locator('.wiki-page .wiki-source-token')
    .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
