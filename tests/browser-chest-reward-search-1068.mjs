@@ -34,6 +34,11 @@ export async function runChestRewardSearch1068Smoke(browser,base){
   assert.deepEqual((await visible().evaluateAll(nodes=>nodes.map(x=>x.dataset.rewardItem))),
    ['21001','21001','21001']);
   assert.ok((await search().inputValue()).includes('21001'));
+  assert.ok(rows(51036).some(row=>row.i===2221));
+  assert.equal(await filter('221'),rows(51036).filter(row=>row.i===221).length);
+  assert.ok((await visible().evaluateAll(nodes=>nodes.map(x=>x.dataset.rewardItem)))
+   .every(id=>id==='221'));
+  assert.equal(await filter('2221'),rows(51036).filter(row=>row.i===2221).length);
   assert.equal(await filter('Пояс')>=3,true);
   assert.equal(await filter('BELT')>=3,true);
   assert.equal(await filter('несуществующий-предмет'),0);

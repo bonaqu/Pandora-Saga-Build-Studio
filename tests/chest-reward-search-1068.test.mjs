@@ -62,6 +62,14 @@ test('query matching is case, whitespace, NFKC and e/ё insensitive',()=>{
  assert.ok(search.matches('Ｂｅｌｔ','belt'));
  assert.equal(search.matches('21001 Пояс Belt','Belt 80107'),false);
 });
+test('numeric-only search refuses substring ID collisions',()=>{
+ const all=rows(51036);
+ assert.ok(all.some(row=>row.i===221)&&all.some(row=>row.i===2221));
+ assert.ok(selected(51036,'221').length>all.filter(row=>row.i===221).length);
+ const app=read('pandora-studio-app.js');
+ assert.ok(app.includes('const exactItemId=/^[1-9][0-9]*$/.test(searchQuery)'));
+ assert.ok(app.includes('card.dataset.rewardItem===exactItemId'));
+});
 test('search and source quantity are independent facets',()=>{
  const material=rows(80106),count=material.filter(row=>
   search.matches(corpus(row),'fragment')&&model.rewardQuantityMatches(
@@ -90,6 +98,8 @@ test('real search is wired into the reward cards, not the global encyclopedia fi
  assert.match(app,/'data-reward-search':row\.i==null\?'gold золото':/);
  assert.match(app,/String\(row\.i\)\+' '\+searchTerms\('item',String\(row\.i\)\)/);
  assert.match(app,/PandoraSearchField\.compile\(searchQuery\)/);
+ assert.ok(app.includes('const exactItemId=/^[1-9][0-9]*$/.test(searchQuery)'));
+ assert.ok(app.includes('card.dataset.rewardItem===exactItemId'));
  assert.match(app,/nameMatches\(card\.dataset\.rewardSearch\|\|''\)/);
  assert.match(app,/const fromItem=wikiChestRewardFilter\.item!=='all'/);
  assert.match(app,/wikiChestRewardFilter\.position=null/);

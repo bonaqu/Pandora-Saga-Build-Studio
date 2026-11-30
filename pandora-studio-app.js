@@ -8366,7 +8366,9 @@ function renderWiki(root){
        const position=wikiChestRewardFilter.position??null;
        const searchQuery=String(wikiChestRewardFilter.query||'').trim();
        // Compiled once per user interaction, not once per reward card.
-       const nameMatches=window.PandoraSearchField.compile(searchQuery);
+       const exactItemId=/^[1-9][0-9]*$/.test(searchQuery)?searchQuery:null;
+       const nameMatches=exactItemId===null?
+        window.PandoraSearchField.compile(searchQuery):null;
        const unfiltered=type==='all'&&slot==='all'&&soul==='all'&&
         plus==='all'&&quantity==='all'&&item==='all'&&
         position===null&&searchQuery==='';
@@ -8389,7 +8391,8 @@ function renderWiki(root){
          card.dataset.rewardQuantity,quantity)&&
          (item==='all'||card.dataset.rewardItem===item)&&
          (position===null||card.dataset.sourcePosition===position)&&
-         nameMatches(card.dataset.rewardSearch||'');
+         (exactItemId===null?nameMatches(card.dataset.rewardSearch||''):
+          card.dataset.rewardItem===exactItemId);
         card.hidden=!visible;if(visible)shown++;
        }
        for(const section of gallery.querySelectorAll('.wiki-chest-group')){
