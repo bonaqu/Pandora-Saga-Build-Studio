@@ -37,7 +37,7 @@ test('current OS Skill Effects: 28 jobs × 55 levels remain read-only and model-
 });
 
 test('matrix rejects invalid catalogs and unsupported level ranges',()=>{
- const basic={skills:{1:{id:1,learnable:true,classes:{WIZARD:1}}},
+ const basic={skills:{1:{id:1,learnable:true,classes:{WIZARD:1},funcs:[]}},
   classes:{WIZARD:{branchCaps:{element:55}}}};
  const preview=()=>({verified:false,offense:[],defense:[],movement:[],utility:[]});
  assert.throws(()=>auditOsClassLevelSkillMatrix({...basic,maxLevel:56,
@@ -50,7 +50,7 @@ test('matrix rejects invalid catalogs and unsupported level ranges',()=>{
 });
 
 test('matrix fails closed for unverified outputs mislabeled as server verified',()=>{
- const basic={skills:{1:{id:1,learnable:true,classes:{WIZARD:1}}},
+ const basic={skills:{1:{id:1,learnable:true,classes:{WIZARD:1},funcs:[]}},
   classes:{WIZARD:{branchCaps:{element:55}}}};
  const falseVerified=()=>({verified:true,offense:[],defense:[],
   movement:[],utility:[]});

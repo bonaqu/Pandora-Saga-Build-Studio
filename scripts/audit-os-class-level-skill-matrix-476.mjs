@@ -4,6 +4,7 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {auditOsEffectFamilies} from './audit-os-effect-families.mjs';
 
 const groupNames=Object.freeze(['offense','defense','movement','utility']);
 const weapons=Object.freeze(['BARE_HAND','1H_SWORD','BOW','CROSSBOW']);
@@ -30,7 +31,13 @@ export function auditOsClassLevelSkillMatrix({
  const classKeys=Object.keys(classes).sort();
  if(!classKeys.length||!Object.keys(skills).length)
   throw Error('Empty source skill/class catalog');
+ // Reuse the canonical ID, EP, direction and FV1/FV2 validator on ALL
+ // current skill rows, including skills that no preview can yet display.
+ // A 28×55 matrix must not be green on a damaged unused source record.
+ const sourceShape=auditOsEffectFamilies(skills);
  const knownIds=new Set(Object.keys(skills));
+ if(sourceShape.summary.skillCount!==knownIds.size)
+  throw Error('Class matrix source census mismatch');
  const discovered=new Set(),problems=[];
  const totals={scenarios:0,rows:0,numericRows:0,modeledRows:0,
   unavailableRows:0,sourceIdsInspected:0,errors:0};
@@ -116,6 +123,9 @@ export function auditOsClassLevelSkillMatrix({
   certainty:'synthetic source-contract regression only; modelOnly != live server formula, no D1 reads or writes',
   parameters:{classes:classKeys.length,levels:1+'..'+maxLevel,
    weapons:[...weapons],mastery:'zero through level 49; class cap at 50+'},
+  sourceCounts:{skillRecords:sourceShape.summary.skillCount,
+   effectRecords:sourceShape.summary.effectCount,
+   distinctEffectFamilies:sourceShape.summary.distinctFamilies},
   totals,byClass,problems
  };
 }
