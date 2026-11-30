@@ -9,6 +9,12 @@ import {auditOsSkillExecutionGraph,EXECUTION_REFERENCE_FAMILIES} from './audit-o
 
 const numericSort=(a,b)=>a-b;
 const statusSet=new Set(['unmodeled-learnable','source-access-limited']);
+const coverageStatusNames=Object.freeze([
+ 'numeric-preview','coefficient-model','source-parameter',
+ 'qualitative-preview','passive-source','internal-or-triggered-source',
+ 'source-access-limited','unmodeled-learnable'
+]);
+const coverageStatusSet=new Set(coverageStatusNames);
 const nonnegativeSourceInt=n=>Number.isSafeInteger(n)&&n>=0;
 const validMasteryRequirements=skill=>Array.isArray(skill?.reqs)&&
  skill.reqs.every(req=>req&&typeof req==='object'&&!Array.isArray(req)&&
@@ -41,18 +47,41 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
   !graph?.edges||!Array.isArray(graph.edges))
   throw Error('Expected complete source, class, formula-coverage and execution-graph snapshots');
  const ids=Object.keys(skills).sort((a,b)=>Number(a)-Number(b));
+ // Validate every source identity, including modeled and internal records
+ // absent from the source-coverage backlog itself.
+ for(const id of ids){
+  const n=Number(id),record=skills[id];
+  if(!Number.isSafeInteger(n)||n<=0||String(n)!==id||
+     record?.id!==n||!Array.isArray(record.funcs))
+   throw Error('Invalid full-source backlog skill identity '+id);
+ }
  const known=new Set(ids);
  if(coverage.rows.length!==ids.length||
   coverage.summary?.skillRecords!==ids.length||
   graph.summary?.skillCount!==ids.length)
   throw Error('Coverage/graph/source snapshot sizes differ');
  const rowsById=new Map();
+ const observedCoverageStatuses=Object.fromEntries(
+  coverageStatusNames.map(name=>[name,0]));
  for(const entry of coverage.rows){
   const key=String(entry.id);
   if(!known.has(key)||rowsById.has(key))
    throw Error('Unmatched or duplicate formula coverage skill '+key);
+  if(!coverageStatusSet.has(entry.status))
+   throw Error('Unknown source formula-coverage status '+key);
+  observedCoverageStatuses[entry.status]++;
   rowsById.set(key,entry);
  }
+ const providedStatuses=coverage.summary?.statuses;
+ if(!providedStatuses||typeof providedStatuses!=='object'||
+    Array.isArray(providedStatuses))
+  throw Error('Missing source formula-coverage status census');
+ // Synthetic fixtures may omit counters or supply accurate partial
+ // counters. Every supplied count must agree with the source rows; the
+ // output always reconstructs the COMPLETE eight-status census.
+ if(Object.entries(providedStatuses).some(([name,count])=>
+    !coverageStatusSet.has(name)||count!==observedCoverageStatuses[name]))
+  throw Error('Formula coverage status census mismatch');
  // Reconstruct the exact source execution links, not just endpoint IDs.
  // Every graph edge must correspond to one existing EP reference at its
  // original effect index, and none can disappear or be duplicated.
@@ -181,7 +210,7 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
   certainty:'source-coverage backlog only: class-cap candidate != legal build; EP/FV data != server formula; no production D1 access or writes',
   summary:{
    sourceSkills:ids.length,
-   formulaCoverageStatuses:{...coverage.summary.statuses},
+   formulaCoverageStatuses:observedCoverageStatuses,
    backlogSkills:rows.length,
    statusCounts,categoryCounts,typeCounts,
    distinctBacklogEffectFamilies:families.length,
