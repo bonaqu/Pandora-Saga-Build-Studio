@@ -77,6 +77,10 @@ jobs:
             node tests/browser-smoke.mjs "--only=$BROWSER_SCENARIO"
           elif [[ "${{ steps.catalog.outputs.mode }}" == 'catalog' ]]; then
             node tests/browser-smoke.mjs --catalog
+          elif [[ "${{ steps.suite.outputs.mode }}" == 'docs' ]]; then
+            # Keep a real Chromium desktop/mobile startup and editor smoke, 
+            # skip unrelated account/gameplay flows for verified Markdown-only PRs.
+            node tests/browser-smoke.mjs --docs
           elif [[ "${{ steps.suite.outputs.mode }}" == 'quick' ]]; then
             node tests/browser-smoke.mjs --quick
           elif [[ "${{ steps.suite.outputs.mode }}" == 'layout' ]]; then
