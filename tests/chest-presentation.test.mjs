@@ -86,7 +86,7 @@ test('edit UI keeps the native group index and does not rewrite source arrays',(
  const app=readFileSync(new URL('pandora-studio-app.js',root),'utf8');
  assert.match(app,/data-roll-group':String\(i\+1\)/);
  assert.match(app,/PandoraStudioChestPresentation\.orderedGroups\(groups\)/);
- assert.match(app,/PandoraStudioChestPresentation\.orderedRewards\(group\)/);
+ assert.match(app,/PandoraStudioChestPresentation\.orderedRewards\(group,\s*adminEditing&&adminToken\?'chance-desc'/);
  // The view still moves a guaranteed reward into the compact grid,
  // but now retains its original source roll number on the card.
  assert.match(app,/if\(!adminEditing&&!adminToken&&listedSingle\)\{/);
