@@ -860,10 +860,14 @@ export function buildEditorialDefaultsManifest(){
    ['sellerMissing','deleteTrade','deleteAria','deleteConfirm',
     'deleteRecordButton','deleteRecordLinked','deleteRecordConfirm',
     'deleteRecordFailure']],
-  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',36,
+  // 0.1067 adds an author-editable runtime filter label. Do not silently
+  // reseed the already-published, immutable 0.948.0 / 2,734-row D1
+  // defaults. The key can still use the existing owner-copy CAS/Undo path,
+  // but must be excluded from this historical migration snapshot.
+  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',37,
    ['certainHeading','oneGold','oneItem','keyUnlisted','contentsMissing',
     'contentsUnlisted','goldMissing','rewardMissing','deleteGroup',
-    'removeReward']],
+    'removeReward','filterQuantity']],
   ['wikiItemDisplayRows','wiki.item.text','wiki-item-display-authorial',29,
    ['levelRewardAbove','sourcesMissing']]
  ];

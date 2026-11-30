@@ -86,3 +86,15 @@ test('owner-editable caption reuses existing compact responsive select styling',
  assert.ok(app.includes('wiki-chest-variant-filter wiki-chest-quantity-filter'));
  assert.ok(css.includes('.wiki-chest-variant-select:focus-visible'));
 });
+
+test('quantity caption cannot alter the installed 0.948.0 editorial defaults',async()=>{
+ const {buildEditorialDefaultsManifest}=await import('../scripts/plan-editorial-d1-defaults.mjs');
+ const manifest=buildEditorialDefaultsManifest();
+ assert.equal(manifest.release,'0.948.0');
+ assert.equal(manifest.records.length,2734);
+ assert.ok(!manifest.records.some(row=>
+  row.recordKey==='guideedit.book.wiki.chest.text.filter-quantity'));
+ const policy=read('scripts/plan-editorial-d1-defaults.mjs');
+ assert.match(policy,/\['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',37,/);
+ assert.match(policy,/'removeReward','filterQuantity'/);
+});

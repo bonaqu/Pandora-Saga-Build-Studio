@@ -18,9 +18,15 @@ numbers are neither coerced nor offered as valid amounts.
 Uniform-quantity chest 51036 does not gain a redundant filter.
 The 28 multi-roll level-up boxes remain deliberately unfiltered.
 
+The new RU/EN caption keeps the existing owner-copy binding but is
+explicitly excluded from the **immutable 0.948.0 editorial-defaults**
+migration snapshot. The published 2,734 rows and their digest must
+remain unchanged. The owner may customize the new runtime key without
+rewriting historical defaults.
+
 No server loot algorithm, actual acquired amount, missing probability,
 game-client damage or Soul creation mechanics are inferred. Game JSON,
 Worker/D1, hero builds and probability values are not modified.
-Eleven independent Node regressions inspect the full current source,
+Twelve independent Node regressions inspect the full current source,
 and real Chromium checks RU/EN and reset; required release acceptance
 includes postmerge Pages and read-only Worker/D1 separately.
