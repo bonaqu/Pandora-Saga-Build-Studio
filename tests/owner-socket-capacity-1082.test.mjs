@@ -31,7 +31,8 @@ test('equipped Soul count has an actual direct edit gesture and keyboard access'
  const ui=read('pandora-studio-equipment-ui.js');
  assert.match(app,/onEditSourceSocketDefault:node=>inlineWikiText\(node\)/);
  assert.match(ui,/if\(context\?\.canEdit&&typeof context\.onEditSourceSocketDefault==='function'\)/);
- assert.match(ui,/if\(event\.detail===2\)context\.onEditSourceSocketDefault\(dd\)/);
+ assert.match(ui,/dd\.addEventListener\('dblclick',event=>\{/);
+ assert.match(ui,/event\.preventDefault\(\);event\.stopPropagation\(\)/);
  assert.match(ui,/dd\.setAttribute\('aria-keyshortcuts','F2'\)/);
  assert.match(ui,/if\(event\.key!=='F2'\)return/);
 });
