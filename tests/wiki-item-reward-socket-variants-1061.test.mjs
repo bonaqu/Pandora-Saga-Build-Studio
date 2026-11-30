@@ -44,7 +44,7 @@ test('every one of 45 published chests retains own grade, Soul count and chance'
    const source=rows(reward.i).filter(s=>s.type==='chest'&&
     s.id===String(chest.i)&&s.roll===i+1&&
     s.percent===(typeof reward.p==='number'?reward.p:null)&&
-    s.plus===(Number.isSafeInteger(reward.plus)&&reward.plus>=0&&reward.plus<=10?reward.plus:null)&&
+    s.plus===(Number.isSafeInteger(reward.plus)&&reward.plus>=0&&reward.plus<=20?reward.plus:null)&&
     s.soul===(Number.isSafeInteger(reward.soul)&&reward.soul>=0&&reward.soul<=3?reward.soul:null));
    assert.ok(source.length>0, 'Lost reward '+reward.i+' from '+chest.i);
    verified++;

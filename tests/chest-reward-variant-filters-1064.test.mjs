@@ -26,7 +26,7 @@ test('invalid Souls are not a known source count',()=>{
   assert.equal(view.rewardVariantKeys({soul:bad}).soul,'invalid');
 });
 test('invalid refinements are not a valid source plus',()=>{
- for(const bad of ['3',-1,0.5,NaN,Infinity,11])
+ for(const bad of ['3',-1,0.5,NaN,Infinity,21])
   assert.equal(view.rewardVariantKeys({plus:bad}).plus,'invalid');
 });
 test('140 reward records of chest 51036 carry 123 known Soul variants',()=>{
@@ -56,7 +56,7 @@ test('metadata filters support intersection without guessing probabilities',()=>
  assert.equal(view.rewardVariantMatches(x,'all','all'),true);
 });
 test('unknown or corrupt source does not become an omitted source',()=>{
- const facet=view.rewardVariantFacets([[{soul:4,plus:11},
+ const facet=view.rewardVariantFacets([[{soul:4,plus:21},
   {soul:null,plus:null},{soul:1,plus:2}]]);
  assert.equal(facet.total,3);assert.equal(facet.soul.unspecified,1);
  assert.equal(facet.plus.unspecified,1);assert.equal(facet.soul['1'],1);

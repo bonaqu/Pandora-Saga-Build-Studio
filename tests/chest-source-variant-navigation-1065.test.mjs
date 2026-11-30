@@ -28,7 +28,7 @@ test('omitted and null source variants never imply zero or fake Souls',()=>{
 test('corrupt vectors and future unknown types never preselect source counts',()=>{
  for(const bad of ['2',-1,2.1,NaN,Infinity,4])
   assert.equal(view.rewardVariantSelection({soul:bad}).soul,'all');
- for(const bad of ['3',-1,0.5,NaN,Infinity,11])
+ for(const bad of ['3',-1,0.5,NaN,Infinity,21])
   assert.equal(view.rewardVariantSelection({plus:bad}).plus,'all');
 });
 test('reward source focus never mutates the canonical catalog',()=>{
