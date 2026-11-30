@@ -1148,7 +1148,7 @@ if(path==='/api/admin/override'&&method==='POST'){
  if(key.startsWith('chestedit.')&&!validWikiChestEdit(value))return no('Invalid chest contents',400);
  if(key.startsWith('spawnedit.')&&!validWikiSpawns(value))return no('Invalid monster spawn assignments',400);
  if(key.startsWith('visual.')&&!/^(?:assets\/[A-Za-z0-9_.-]+\.(?:png|webp|jpe?g)|https:\/\/pandorasaga-os\.com\/icons\/(?:items|souls|skills)\/[A-Za-z0-9_-]+\.webp(?:\?v=[0-9]{1,12})?)$/.test(value.trim()))return no('Unapproved image source',400);
- if(key.startsWith('itemslots.')&&!/^(?:[0-9]|[12][0-9]|3[0-2])$/.test(value.trim()))return no('Invalid socket count (0-32)',400);
+ if(key.startsWith('itemslots.')&&!/^[0-3]$/.test(value.trim()))return no('Invalid socket count (0-3)',400);
  // Refuse old cached admin clients: their unguarded writes can silently
  // overwrite another browser's edit. Refresh is necessary before retrying.
  if(!Object.hasOwn(data,'expectedValue'))

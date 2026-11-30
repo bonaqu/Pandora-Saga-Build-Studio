@@ -14,9 +14,9 @@ function socketCapacity(record,override=null){
  if(Number.isInteger(override)&&override>=0&&override<=3)return override;
  if(record.soulslot===null||record.soulslot===undefined)return null;
  // Game-source capacity is an explicit integer, never coerced from a string,
- // boolean or array. Preserve valid 0..32 source range and 0..3 copy overrides.
+ // boolean or array. Source and per-equipped-copy limits are both 0..3.
  const n=record.soulslot;
- return Number.isSafeInteger(n)&&n>=0&&n<=32?n:null;
+ return Number.isSafeInteger(n)&&n>=0&&n<=3?n:null;
 }
 function equippedSocketCapacity(state,slot,equipment,record){
  const key=refinementKey(slot,equipment);
@@ -29,7 +29,7 @@ function socketReport(souls,capacity){
  const all=asSocketArray(souls),count=all.filter(Boolean).length;
  // An invalid cached capacity is UNKNOWN, not implicit 0/1/2 slots.
  // Preserve every stored Soul; report inactive/extra positions separately.
- const valid=Number.isSafeInteger(capacity)&&capacity>=0&&capacity<=32;
+ const valid=Number.isSafeInteger(capacity)&&capacity>=0&&capacity<=3;
  const normalized=valid?capacity:null;
  const excess=normalized===null?count:all.slice(normalized).filter(Boolean).length;
  return {all,count,excess,capacity:normalized,unknown:normalized===null};

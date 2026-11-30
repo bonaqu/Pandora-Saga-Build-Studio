@@ -2296,7 +2296,8 @@ function changeTab(tab){
 function itemWithOverrides(rec){
  if(!rec)return null;
  const val=override['itemslots.'+rec.id];
- const slots=val!==undefined&&/^(?:[0-9]|[12][0-9]|3[0-2])$/.test(String(val))?Number(val):rec.soulslot;
+ // Invalid old D1 values remain stored but cannot change a playable item.
+ const slots=typeof val==='string'&&/^[0-3]$/.test(val)?Number(val):rec.soulslot;
  return {...rec,name:editableValue('item.'+rec.id,rec.name),
   desc:editableValue('itemdesc.'+rec.id,rec.desc),soulslot:slots};
 }
@@ -12121,7 +12122,7 @@ function editor(el){
     h('button',{type:'button',text:'✕','aria-label':'Закрыть редактор',onclick:closeInlineEditor}));
   const input=visual?ownerPlainTextField({class:'owner-plain-path',
    'aria-label':'Путь к изображению',value:original,placeholder:'assets/image.webp'}):
-   slotEdit?h('input',{type:'number',min:'0',max:'32',step:'1',value:original,'aria-label':'Число слотов душ'}):
+   slotEdit?h('input',{type:'number',min:'0',max:'3',step:'1',value:original,'aria-label':'Базовые слоты душ предмета'}):
     ownerPlainTextField({multiline:true,rows:key.startsWith('skilldesc.')?5:3,
    class:'owner-plain-multiline','aria-label':'Редактируемый текст'});
   if(!visual){input.value=original;
@@ -12147,8 +12148,9 @@ function editor(el){
   save.onclick=async()=>{
     if(editIsSaving)return;
     const value=input.value.trim();
-    if(slotEdit?!/^(?:[0-9]|[12][0-9]|3[0-2])$/.test(value):visual?!allowedArtwork(value):(!value||value.length>((key.startsWith('skilldesc.')||key.startsWith('itemdesc.'))?2000:240))){
-      feedback.textContent=visual?'Недопустимый путь: разрешены assets/ и иконки актуального игрового сервера.':'Некорректная длина текста.';return;
+    if(slotEdit?!/^[0-3]$/.test(value):visual?!allowedArtwork(value):(!value||value.length>((key.startsWith('skilldesc.')||key.startsWith('itemdesc.'))?2000:240))){
+      feedback.textContent=slotEdit?'Допустимое число слотов душ: 0–3.':
+       visual?'Недопустимый путь: разрешены assets/ и иконки актуального игрового сервера.':'Некорректная длина текста.';return;
     }
     if(value===previous){closeInlineEditor();return;}
     editIsSaving=true;save.disabled=true;reset.disabled=true;
@@ -12218,7 +12220,7 @@ function guardOwnerInput(input){
  input.addEventListener('focus',()=>{input.readOnly=false},{once:true});
  return input;
 }
-function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,integer=false,onCommit,onCommitted,onFinished}={}){
+function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,integer=false,strictInteger=false,numericLabel=null,numberError=null,onCommit,onCommitted,onFinished}={}){
  if(!adminEditing||!adminToken||
   node.querySelector('input,select,textarea,[data-owner-text-field]'))return;
  const before=String(initial??''),visibleNodes=[...node.childNodes];
@@ -12239,7 +12241,7 @@ function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,int
    'aria-label':type==='textarea'?ownerSay('Изменить описание','Edit description'):
     ownerSay('Изменить значение','Edit value')}):
   h('input',{type:'number',class:'wiki-inline-input',
-   'aria-label':ownerSay('Изменить значение','Edit value'),min:String(min),max:String(max),
+   'aria-label':numericLabel||ownerSay('Изменить значение','Edit value'),min:String(min),max:String(max),
    step:integer?'1':'any'});
  if(type==='select'){
   for(const option of options){
@@ -12259,8 +12261,9 @@ function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,int
   const value=type==='number'?(raw.trim()===''?null:Number(raw)):raw.trim();
   if(type==='number'&&value===null&&before===''){finished=true;restore();return}
    if(type==='number'&&(value===null||!Number.isFinite(value)||value<min||value>max||
-   (integer&&!Number.isInteger(value)))){
-   control.setCustomValidity(ownerSay('Введите корректное значение',
+   (integer&&!Number.isInteger(value))||
+   (strictInteger&&!/^(?:0|[1-9][0-9]*)$/.test(raw.trim())))){
+   control.setCustomValidity(numberError||ownerSay('Введите корректное значение',
     'Enter a valid value'));control.reportValidity();control.focus();return;
   }
   if(type!=='number'&&type!=='select'&&(value.length>2000||(!value&&type==='text'))){
@@ -12735,19 +12738,50 @@ function inlineWikiText(el){
  const key=el?.dataset?.editKey;
  if(!adminEditing||!adminToken||!key)return;
  const matched=/^(item|itemdesc)\.([0-9]{1,15})$/.exec(key);
+ const slotMatch=/^itemslots\.([0-9]{1,15})$/.exec(key);
  const source=matched?wikiData?.items?.[matched[2]]:null;
+ const defaultItem=slotMatch?catalogSource?.items?.[slotMatch[1]]:null;
+ if(slotMatch&&!defaultItem)return;
  const desc=key.startsWith('itemdesc.')||key.startsWith('skilldesc.');
- const raw=source?String(source[desc?'desc':'name']??''):el.textContent;
+ // "0/2" denotes occupied/available in this equipped copy, not its
+ // source default. Keep physical copy and authored catalog independent.
+ const raw=slotMatch?String(itemWithOverrides(defaultItem).soulslot??''):
+  source?String(source[desc?'desc':'name']??''):el.textContent;
  const lookup=key=>dataNameForEditor(key);
  const value=desc?window.PandoraItemPresentation.descriptionText(raw,lookup,lang):raw;
- editWikiValue(el,value,{type:desc?'textarea':'text',onCommit:async next=>{
-  if(matched)return saveWikiItemField(matched[2],desc?'desc':'name',
-   desc?window.PandoraItemPresentation.restoreReferences(next,raw,lookup,lang):next);
-  if(!next||next.length>(desc?2000:240))throw Error('Некорректная длина текста');
-  const previous=activeOverride(key);
-  await apiRequest('/api/admin/override',{key,value:next});
-  override[key]=next;ownerEdits.push({key,before:previous,after:next});refreshOwnerCatalog();
- }});
+ editWikiValue(el,value,{
+  type:slotMatch?'number':desc?'textarea':'text',min:0,max:slotMatch?3:100000,
+  integer:Boolean(slotMatch),strictInteger:Boolean(slotMatch),
+  numericLabel:slotMatch?wt('Базовые слоты душ предмета','Item default Soul slots'):null,
+  numberError:slotMatch?wt('Введите целое число слотов от 0 до 3',
+   'Enter an integer Soul slot count from 0 to 3'):null,
+  onCommit:async next=>{
+   if(slotMatch){
+    if(!Number.isSafeInteger(next)||next<0||next>3)throw Error(
+     wt('Допустимо 0–3 слота душ','Allowed: 0–3 Soul slots'));
+    const previous=activeOverride(key);
+    const serialized=String(next),baseline=defaultItem.soulslot;
+    if(serialized===previous)return;
+    if(next===baseline){
+     // Only an explicit owner action may remove an old or redundant
+     // override. Retain the usual CAS precondition and Undo history.
+     if(previous===null)return;
+     await apiRequest('/api/admin/reset',{key});
+     delete override[key];ownerEdits.push({key,before:previous,after:null});
+    }else{
+     await apiRequest('/api/admin/override',{key,value:serialized});
+     override[key]=serialized;ownerEdits.push({key,before:previous,after:serialized});
+    }
+    await refreshOwnerCatalog();return;
+   }
+   if(matched)return saveWikiItemField(matched[2],desc?'desc':'name',
+    desc?window.PandoraItemPresentation.restoreReferences(next,raw,lookup,lang):next);
+   if(!next||next.length>(desc?2000:240))throw Error('Некорректная длина текста');
+   const previous=activeOverride(key);
+   await apiRequest('/api/admin/override',{key,value:next});
+   override[key]=next;ownerEdits.push({key,before:previous,after:next});refreshOwnerCatalog();
+  }
+ });
 }
 
 /* Editorial copy for administrative dialogs uses the same authenticated
