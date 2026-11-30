@@ -31,11 +31,36 @@ function harness({language='ru',storageError=false}={}){
   addEventListener(type,fn){listeners[type]=fn},
   setTimeout(fn,delay){timers.push({fn,delay});return timers.length}
  };
- const document={getElementById(id){requests++;return byId[id]||null}};
+ const background={tagName:'HEADER',inert:false};
+ const prelocked={tagName:'MAIN',inert:true};
+ const scriptTag={tagName:'SCRIPT',inert:false};
+ const document={body:{children:[overlay,background,prelocked,scriptTag]},
+  getElementById(id){requests++;return byId[id]||null}};
  runInNewContext(script,{document,window,localStorage},{timeout:2000});
- return {overlay,retry,timers,listeners,byId,
+ return {overlay,retry,timers,listeners,byId,window,background,prelocked,scriptTag,
   reloadCount:()=>reloads,focusCount:()=>focusCalls,requestCount:()=>requests};
 }
+test('early HTML keeps unverified background inert and hands the original state to the app',()=>{
+ const h=harness();
+ assert.equal(h.background.inert,true);
+ assert.equal(h.prelocked.inert,true);
+ assert.equal(h.scriptTag.inert,false,'the required external JS must still load');
+ const handoff=h.window.__psPrebootInert;
+ assert.ok(handoff?.before instanceof Object);
+ assert.equal(handoff.before.get(h.background),false);
+ assert.equal(handoff.before.get(h.prelocked),true);
+ const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8');
+ assert.match(app,/const prebootInert=window\.__psPrebootInert;/);
+ assert.match(app,/prebootInert\?\.disconnect\?\.\(\);/);
+ assert.match(app,/const startupInertBefore=prebootInert\?\.before instanceof Map/);
+ assert.match(app,/delete window\.__psPrebootInert;/);
+ // On successful D1 startup, the adopted map returns each element's
+ // original keyboard/accessibility behavior rather than unlocking all.
+ for(const [element,wasInert] of handoff.before)element.inert=wasInert;
+ assert.equal(h.background.inert,false);
+ assert.equal(h.prelocked.inert,true);
+});
+
 test('inline safeguard precedes the external app module and preserves versions',()=>{
  assert.ok(start<html.indexOf('src="pandora-studio-app.js?v=2026.11.30.1074"'));
  assert.match(html,/data-state="loading"/);

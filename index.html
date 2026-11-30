@@ -41,6 +41,25 @@
  try{english=localStorage.getItem('ps-build-lang')==='en'}catch{}
  overlay.dataset.language=english?'en':'ru';
  overlay.setAttribute('aria-label',english?'Loading game data':'Загрузка игровых данных');
+ // The first HTML screen must also block keyboard and accessibility access
+ // to the unverified editor BEFORE the external app module can start.
+ // Hand the original values to the app so a successful D1 check restores
+ // exactly the prior state, including pre-existing inert elements.
+ const inertBefore=new Map();
+ const protectBackground=()=>{
+  if(overlay.hidden||overlay.dataset.bootCompleted==='1')return;
+  for(const child of document.body?.children||[]){
+   if(child===overlay||child.tagName==='SCRIPT')continue;
+   if(!inertBefore.has(child))inertBefore.set(child,Boolean(child.inert));
+   child.inert=true;
+  }
+ };
+ const inertObserver=typeof MutationObserver==='function'?
+  new MutationObserver(protectBackground):null;
+ protectBackground();
+ inertObserver?.observe(document.body,{childList:true});
+ window.__psPrebootInert={before:inertBefore,
+  disconnect:()=>inertObserver?.disconnect()};
  const copy=(id,ru,en)=>{
   const node=document.getElementById(id);
   const local=node?.querySelector('[data-boot-ru]');

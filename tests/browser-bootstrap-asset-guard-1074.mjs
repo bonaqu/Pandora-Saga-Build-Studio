@@ -22,6 +22,8 @@ export async function runBootstrapAssetGuard1074Smoke(browser,base){
   const retry=page.locator('#startupRetry');
   assert.equal(await retry.isVisible(),true);
   assert.match(await retry.innerText(),/Обновить страницу/);
+  assert.equal(await page.locator('header.top').evaluate(node=>node.inert),true,
+   'Unverified editor must not be keyboard-focusable before app JS');
   assert.equal(refused,1);
   // A click is a user-authorized refresh; it must not open the editor or
   // bypass the D1-only catalog gate while the app module is still missing.
