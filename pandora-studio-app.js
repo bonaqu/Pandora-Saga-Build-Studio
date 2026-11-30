@@ -168,7 +168,7 @@ function gearIssueLabel(message){
 function fresh(){return{race:null,gender:0,job:null,level:1,branch:3,points:Object.fromEntries(branches.map(b=>[b.id,0])),mastery:{},masteryFormat:2,masteryAuto:true,stats:Object.fromEntries(STATS.map(s=>[s,0])),equipment:{},souls:{},soulOwners:{},socketCapacities:{},refinements:{},gems:{},vitalsBuffs:{guildHp:0,guildMp:0,lifeSign:false},attributeBuffs:{guildAll:0,honorCuriosity:false,mounted:false,proelium:false,proeliumPotency:0,potionEffectsEnabled:false,guildLifeRecovery:0,guildManaRecovery:0,guildHealing:0,guildLevel:0,priestClass:'ENCHANTER',priestEnabled:true,priestSpi:134,priestBlessing:90,priestHymn:30,priestBenevolence:0,priestExorcism:26,allyPeaceSpi:134,allyPeaceHymn:30,allyNaturalLevel:45,allyHealingLevel:45,
  allyHealingSpi:134,allyHealingMastery:41,allyRegeneration:false,
  allyRestoration:false,combatFreeWind:false,nextMagicConcentration:false,priestGratia:false,priestLapisMedio:false,priestEncouragement:false,resistanceSkillIds:[],remakedSkillIds:[]},name:'Новый герой',profile:{guild:'',nation:'',rank:'',about:''},racialPassiveId:null}};
-let state=fresh(),activeTab=bootView.tab==='equipment'?'wiki':(['character','builds','wiki'].includes(bootView.tab)?bootView.tab:'character'),catalog={skills:null,equipment:null,souls:null,classes:null,meta:null,racialPassives:null,live:false},selectedSkill=null,selectedSlot=0,gearMode='equipment',builds=[],override={},adminToken='',adminEditing=false,lang=localStorage.getItem('ps-build-lang')==='en'?'en':'ru',catalogSource=null,officialEnglish=null,approvedSkillIdNames=null,compareIds=[],skillSearch='',skillOnlyAvailable=false,wikiShown=100,selectedSocket=0,characterPanelTab='character',iconManifest=null,wikiData=null,wikiIndex=null,wikiPending=null,wikiSelection={type:'item',id:null,highlight:null},wikiChestRewardFilter={id:null,type:'all',slot:'all'},wikiSearch='',wikiItemType='equipment',wikiElementFilter='all',wikiEffectFilter='all',wikiSkillFilter=['player','racial','guild','special','variants','other','unknown','all'].includes(bootView.wikiSkillFilter)?bootView.wikiSkillFilter:'player',wikiItemLayout=bootView.wikiLayout==='grid'?'grid':'list',wikiItemEligibility='all';
+let state=fresh(),activeTab=bootView.tab==='equipment'?'wiki':(['character','builds','wiki'].includes(bootView.tab)?bootView.tab:'character'),catalog={skills:null,equipment:null,souls:null,classes:null,meta:null,racialPassives:null,live:false},selectedSkill=null,selectedSlot=0,gearMode='equipment',builds=[],override={},adminToken='',adminEditing=false,lang=localStorage.getItem('ps-build-lang')==='en'?'en':'ru',catalogSource=null,officialEnglish=null,approvedSkillIdNames=null,compareIds=[],skillSearch='',skillOnlyAvailable=false,wikiShown=100,selectedSocket=0,characterPanelTab='character',iconManifest=null,wikiData=null,wikiIndex=null,wikiPending=null,wikiSelection={type:'item',id:null,highlight:null},wikiChestRewardFilter={id:null,type:'all',slot:'all',soul:'all',plus:'all'},wikiSearch='',wikiItemType='equipment',wikiElementFilter='all',wikiEffectFilter='all',wikiSkillFilter=['player','racial','guild','special','variants','other','unknown','all'].includes(bootView.wikiSkillFilter)?bootView.wikiSkillFilter:'player',wikiItemLayout=bootView.wikiLayout==='grid'?'grid':'list',wikiItemEligibility='all';
 // A damaged browser draft must not prevent the independent saved-build library
 // from loading. Keep the original storage untouched for manual recovery.
 function safeStoredBuildRows(value){
@@ -1616,6 +1616,10 @@ const wikiChestDisplayRows=Object.freeze([
  ["deleteGroup","Удалить группу","Delete group"],
  ["filterCategory","Тип награды в сундуке","Chest reward category"],
  ["filterEquipment","Типы экипировки","Equipment types"],
+ ["filterRewardSoul","Душ в варианте награды","Souls in reward variant"],
+ ["filterRewardPlus","Заточка варианта награды","Reward variant enhancement"],
+ ["filterAnyVariant","Все варианты","All variants"],
+ ["filterNotListed","Не указано","Not listed"],
  ["filterEmpty","В выбранной категории наград нет.","No rewards in this category."],
  ["filterToolbar","Фильтры наград сундука","Chest reward filters"],
  ["groupShowing","Показано: ","Showing: "],
@@ -7916,7 +7920,7 @@ function renderWiki(root){
     // A new chest resets its filter; the same chest keeps its selection when
     // the page redraws, including an RU/EN language switch.
     if(wikiChestRewardFilter.id!==String(id))
-     wikiChestRewardFilter={id:String(id),type:'all',slot:'all'};
+     wikiChestRewardFilter={id:String(id),type:'all',slot:'all',soul:'all',plus:'all'};
     const mapChest=rec.key!=null;
     if(mapChest){
      const notice=h('section',{class:'wiki-chest-opening',role:'note'});
@@ -7996,11 +8000,13 @@ function renderWiki(root){
       const nextChest=chestIds.has(String(row.i))&&String(row.i)!==String(id);
       const facet=window.PandoraStudioChestPresentation.rewardCategory(
        row,wikiData.items,wikiData.souls,chestIds);
+      const variant=window.PandoraStudioChestPresentation.rewardVariantKeys(row);
       const option=h('div',{class:'wiki-chest-reward'+
        (nextChest?' wiki-chest-reward-nested':'')+
        (wikiSelection.highlight===String(row.i)?' highlighted':''),
        'data-roll-group':String(i+1),'data-reward-type':facet.type,
-       'data-reward-slot':facet.slot||''});
+       'data-reward-slot':facet.slot||'',
+       'data-reward-soul':variant.soul,'data-reward-plus':variant.plus});
       const goldReward=Array.isArray(row.gold);
       const goldAmount=goldReward?
        window.PandoraStudioChestPresentation.goldAmount(row,lang):null;
@@ -8138,6 +8144,41 @@ function renderWiki(root){
       if(![...typeFilter.options].some(option=>option.value===wikiChestRewardFilter.type))
        wikiChestRewardFilter.type='all';
       typeFilter.value=wikiChestRewardFilter.type;
+      // Source-only reward variants, never base equipment sockets.
+      // Keep choices across RU/EN and owner-editor rerenders.
+      const sourceVariants=chestPresentation.rewardVariantFacets(groups);
+      const variantSelector=(field,labelKey)=>{
+       const counts=sourceVariants[field];
+       const values=Object.keys(counts).filter(v=>/^(0|[1-9][0-9]*)$/.test(v))
+        .sort((a,b)=>Number(a)-Number(b));
+       if(!values.length){wikiChestRewardFilter[field]='all';return null}
+       const select=chestBind(h('select',{
+        class:'wiki-chest-variant-select wiki-chest-variant-'+field
+       }),labelKey,'aria-label');
+       select.append(chestBind(h('option',{value:'all'}),'filterAnyVariant',
+        'text',' · '+sourceVariants.total));
+       for(const value of values)select.append(h('option',{
+        value,text:(field==='plus'?'+':'')+value+' · '+counts[value]
+       }));
+       if(counts.unspecified)select.append(chestBind(
+        h('option',{value:'unspecified'}),'filterNotListed','text',
+        ' · '+counts.unspecified));
+       if(![...select.options].some(option=>
+        option.value===wikiChestRewardFilter[field]))
+        wikiChestRewardFilter[field]='all';
+       select.value=wikiChestRewardFilter[field];
+       select.onchange=()=>{
+        wikiChestRewardFilter[field]=select.value;applyRewardFilter();
+       };
+       const wrapper=h('label',{class:'wiki-chest-variant-filter'});
+       wrapper.append(chestBind(h('small'),labelKey),select);
+       return wrapper;
+      };
+      const variantSelectors=[
+       variantSelector('soul','filterRewardSoul'),
+       variantSelector('plus','filterRewardPlus')
+      ].filter(Boolean);
+
       // Gear facets are always discoverable from "All rewards".
       // Clicking a slot automatically activates Equipment; no hidden
       // second dropdown or prior category-selection step is required.
@@ -8173,7 +8214,7 @@ function renderWiki(root){
       const empty=chestBind(h('p',{class:'wiki-chest-filter-empty muted',hidden:true}),
        'filterEmpty');
       const toolbar=chestBind(h('div',{class:'wiki-chest-reward-filters',
-       role:'group'},[typeFilter,count,...(facets.types.equipment?[slotChips]:[])]),
+       role:'group'},[typeFilter,...variantSelectors,count,...(facets.types.equipment?[slotChips]:[])]),
        'filterToolbar','aria-label');
       gallery.before(toolbar);gallery.after(empty);
       // Native <option> captions cannot contain an inline pencil. The
@@ -8191,7 +8232,8 @@ function renderWiki(root){
       }
       const applyRewardFilter=()=>{
        const type=wikiChestRewardFilter.type,slot=wikiChestRewardFilter.slot;
-       gallery.dataset.filtered=type==='all'?'false':'true';
+       const soul=wikiChestRewardFilter.soul,plus=wikiChestRewardFilter.plus;
+       gallery.dataset.filtered=type==='all'&&soul==='all'&&plus==='all'?'false':'true';
        slotChips.hidden=type!=='all'&&type!=='equipment';
        for(const chip of slotChips.querySelectorAll('[data-chest-slot]'))
         chip.setAttribute('aria-pressed',String(type==='equipment'&&
@@ -8200,7 +8242,9 @@ function renderWiki(root){
        for(const card of gallery.querySelectorAll('.wiki-chest-reward')){
         const visible=chestPresentation.rewardMatches({
          type:card.dataset.rewardType,slot:card.dataset.rewardSlot||null
-        },type,slot);
+        },type,slot)&&chestPresentation.rewardVariantMatches({
+         soul:card.dataset.rewardSoul,plus:card.dataset.rewardPlus
+        },soul,plus);
         card.hidden=!visible;if(visible)shown++;
        }
        for(const section of gallery.querySelectorAll('.wiki-chest-group')){

@@ -621,3 +621,22 @@
  display:block;width:max-content;max-width:100%;margin:0 0 2px;
  color:#d5b68b;font-size:11px;font-weight:600;line-height:1.35;
 }
+
+/* Read-only per-reward Soul/refinement metadata; no inferred item capacity. */
+.wiki-chest-variant-filter{
+ display:inline-flex;flex-direction:column;justify-content:center;gap:3px;
+ min-width:138px;max-width:215px;flex:0 1 190px;
+ color:#d5b68b;font-size:11px;line-height:1.35;
+}
+.wiki-chest-variant-filter>small{font-size:11px;font-weight:600}
+.wiki-chest-variant-select{
+ width:100%;min-width:0;min-height:35px;border-radius:5px;
+ border:1px solid #947047;background:#2c1f17;color:#f0d7b4;
+ padding:5px 8px;font-size:12px;
+}
+.wiki-chest-variant-select:focus-visible{
+ outline:2px solid #eaca8b;outline-offset:2px;
+}
+@media(max-width:600px){
+ .wiki-chest-variant-filter{max-width:100%;flex:1 1 148px}
+}
