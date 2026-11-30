@@ -12222,6 +12222,8 @@ function guardOwnerInput(input){
  return input;
 }
 function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,integer=false,strictInteger=false,numericLabel=null,numberError=null,onCommit,onCommitted,onFinished}={}){
+ if(node?.dataset?.editKey?.startsWith('itemslots.')&&['localhost','127.0.0.1'].includes(location.hostname))
+  document.documentElement.dataset.ownerSocketDebug+=';editor-entry:auth='+Boolean(adminEditing&&adminToken)+';existing='+Boolean(node.querySelector('input,select,textarea,[data-owner-text-field]'));
  if(!adminEditing||!adminToken||
   node.querySelector('input,select,textarea,[data-owner-text-field]'))return;
  const before=String(initial??''),visibleNodes=[...node.childNodes];
@@ -12301,7 +12303,11 @@ function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,int
   if(control.setCustomValidity)control.setCustomValidity('');
   node.querySelector('.ui-content-inline-error')?.remove();
  };
- control.onblur=()=>{if(type==='select'){if(!saving){finished=true;restore()}}else void save()};
+ control.onblur=()=>{
+  if(node?.dataset?.editKey?.startsWith('itemslots.')&&['localhost','127.0.0.1'].includes(location.hostname))
+   document.documentElement.dataset.ownerSocketDebug+=';blurred';
+  if(type==='select'){if(!saving){finished=true;restore()}}else void save()
+ };
  control.onchange=()=>{if(type==='select')void save()};
  control.onkeydown=e=>{
   if(saving){e.preventDefault();e.stopPropagation();return}
@@ -12314,6 +12320,8 @@ function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,int
   }
  };
  node.replaceChildren(control);control.focus();
+ if(node?.dataset?.editKey?.startsWith('itemslots.')&&['localhost','127.0.0.1'].includes(location.hostname))
+  document.documentElement.dataset.ownerSocketDebug+=';mounted='+Boolean(node.querySelector('input[type="number"]'));
  if(type==='number')control.select();
  else if(type==='text')window.getSelection()?.selectAllChildren(control);
 }
@@ -12737,6 +12745,8 @@ async function saveWikiAcquisitions(itemId,rows){
 }
 function inlineWikiText(el){
  const key=el?.dataset?.editKey;
+ if(key?.startsWith('itemslots.')&&['localhost','127.0.0.1'].includes(location.hostname))
+  document.documentElement.dataset.ownerSocketDebug='entered:auth='+Boolean(adminEditing&&adminToken);
  if(!adminEditing||!adminToken||!key)return;
  const matched=/^(item|itemdesc)\.([0-9]{1,15})$/.exec(key);
  const slotMatch=/^itemslots\.([0-9]{1,15})$/.exec(key);
@@ -12745,6 +12755,8 @@ function inlineWikiText(el){
  // retain authoring if the Wiki index has not been opened yet.
  const defaultItem=slotMatch?(catalogSource?.items?.[slotMatch[1]]||
   catalog.equipment?.[slotMatch[1]]):null;
+ if(slotMatch&&['localhost','127.0.0.1'].includes(location.hostname))
+  document.documentElement.dataset.ownerSocketDebug+=';source='+Boolean(defaultItem);
  if(slotMatch&&!defaultItem)return;
  const desc=key.startsWith('itemdesc.')||key.startsWith('skilldesc.');
  // "0/2" denotes occupied/available in this equipped copy, not its
