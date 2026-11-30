@@ -12,7 +12,7 @@ const statusSet=new Set(['unmodeled-learnable','source-access-limited']);
 const nonnegativeSourceInt=n=>Number.isSafeInteger(n)&&n>=0;
 const validMasteryRequirements=skill=>Array.isArray(skill?.reqs)&&
  skill.reqs.every(req=>req&&typeof req==='object'&&!Array.isArray(req)&&
-  typeof req.branch==='string'&&req.branch.length>0&&
+  typeof req.branch==='string'&&/^[a-z][a-z0-9_]*$/.test(req.branch)&&
   nonnegativeSourceInt(req.amount));
 // An empty requirement list must not turn a missing or corrupted class
 // mastery-cap map into positive evidence of skill availability.
