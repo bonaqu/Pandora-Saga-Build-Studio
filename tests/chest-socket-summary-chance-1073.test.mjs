@@ -73,7 +73,9 @@ test('all 45 chests keep every original source row and chance after grouping',()
 });
 test('labels name Soul slots and no Soul count facet remains in player UI',()=>{
  const app=read('pandora-studio-app.js'),css=read('pandora-studio-wiki-polish.css');
- assert.ok(app.includes('["soulsPrefix","Слотов душ: ","Soul slots: "]'));
+ assert.ok(app.includes('["soulsPrefix","Душ: ","Souls: "]'));
+ assert.ok(app.includes('["soulSlotsPrefix","Слотов душ: ","Soul slots: "]'));
+ assert.ok(app.includes("'soulSlotsPrefix','text',String(row.soul)"));
  assert.ok(!app.includes("variantSelector('soul','filterRewardSoul')"));
  assert.ok(app.includes('chestPresentation.rewardSocketGroups(groups)'));
  assert.ok(app.includes('wiki-chest-socket-summary'));

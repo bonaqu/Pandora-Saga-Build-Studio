@@ -864,10 +864,10 @@ export function buildEditorialDefaultsManifest(){
   // reseed the already-published, immutable 0.948.0 / 2,734-row D1
   // defaults. The key can still use the existing owner-copy CAS/Undo path,
   // but must be excluded from this historical migration snapshot.
-  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',37,
+  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',38,
    ['certainHeading','oneGold','oneItem','keyUnlisted','contentsMissing',
     'contentsUnlisted','goldMissing','rewardMissing','deleteGroup',
-    'removeReward','filterQuantity']],
+    'removeReward','filterQuantity','soulSlotsPrefix']],
   ['wikiItemDisplayRows','wiki.item.text','wiki-item-display-authorial',29,
    ['levelRewardAbove','sourcesMissing']]
  ];

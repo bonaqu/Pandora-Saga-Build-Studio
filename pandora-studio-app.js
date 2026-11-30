@@ -1613,7 +1613,10 @@ const wikiChestDisplayRows=Object.freeze([
  ["chanceAria","Шанс внутри группы. Двойной клик — изменить","Chance within this roll. Double-click to edit"],
  ["chanceHint","Двойной клик — изменить шанс внутри группы","Double-click to edit the chance within this group"],
  ["chanceWithinPrefix","Шанс внутри группы: ","Chance within group: "],
- ["soulsPrefix","Слотов душ: ","Soul slots: "],
+ // Historical 0.948.0 D1 default: preserve its exact SHA and owner edits.
+ ["soulsPrefix","Душ: ","Souls: "],
+ // New runtime CAS key; the immutable 2734-row editorial snapshot excludes it.
+ ["soulSlotsPrefix","Слотов душ: ","Soul slots: "],
  ["removeReward","Удалить награду из сундука","Remove chest reward"],
  ["addItem","+ Предмет","+ Item"],
  ["deleteGroup","Удалить группу","Delete group"],
@@ -5246,7 +5249,7 @@ function renderWiki(root){
     line.append(h('small',{class:'wiki-source-meta',text:'+'+row.plus}));
    if(Number.isSafeInteger(row.soul)&&row.soul>0&&row.soul<=3)
     line.append(chestBind(h('small',{class:'wiki-source-meta'}),
-     'soulsPrefix','text',String(row.soul)));
+     'soulSlotsPrefix','text',String(row.soul)));
    if(typeof row.percent==='number'&&Number.isFinite(row.percent)&&
     row.percent>=0&&row.percent<=100)
     line.append(chestBind(h('small',{class:'wiki-source-chance'}),
@@ -8085,7 +8088,7 @@ function renderWiki(root){
       if(row.plus!=null&&row.plus>0)rewardMeta.append(h('small',{class:'wiki-reward-enhance',
        text:'+'+row.plus}));
       if(row.soul!=null&&row.soul>0)rewardMeta.append(chestBind(
-       h('small',{class:'wiki-reward-enhance wiki-reward-socket-count'}),'soulsPrefix','text',String(row.soul)));
+       h('small',{class:'wiki-reward-enhance wiki-reward-socket-count'}),'soulSlotsPrefix','text',String(row.soul)));
       if(adminEditing&&adminToken){
        const chance=h('small',{class:'wiki-reward-percent wiki-edit-value',
         text:window.PandoraStudioChestPresentation.chance(row.p,lang)});
