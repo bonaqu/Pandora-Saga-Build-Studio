@@ -14,10 +14,18 @@ const validMasteryRequirements=skill=>Array.isArray(skill?.reqs)&&
  skill.reqs.every(req=>req&&typeof req==='object'&&!Array.isArray(req)&&
   typeof req.branch==='string'&&req.branch.length>0&&
   nonnegativeSourceInt(req.amount));
+// An empty requirement list must not turn a missing or corrupted class
+// mastery-cap map into positive evidence of skill availability.
+const validSourceCapMap=job=>{
+ const caps=job?.branchCaps;
+ return caps&&typeof caps==='object'&&!Array.isArray(caps)&&
+  Object.keys(caps).length>0&&Object.entries(caps).every(([branch,value])=>
+   /^[a-z][a-z0-9_]*$/.test(branch)&&nonnegativeSourceInt(value));
+};
 const sourceCapCandidate=(skill,job)=>{
  const level=skill.charLevel??0;
  if(!nonnegativeSourceInt(level)||level>55||
-    !validMasteryRequirements(skill))return false;
+    !validMasteryRequirements(skill)||!validSourceCapMap(job))return false;
  // Exact source integer caps only. Number("90"), missing branches or
  // negative / fractional thresholds cannot authorize a build candidate.
  return skill.reqs.every(req=>{
