@@ -159,13 +159,14 @@ function summary(record,icon,kind='item',context=null){
   if(kind==='item'&&field?.[0]==='slots'){
    dd.dataset.editKey='itemslots.'+record.id;
    if(context?.canEdit&&typeof context.onEditSourceSocketDefault==='function'){
-    // A real second click must activate the inline numeric editor even
-    // when another owner interaction consumes the later dblclick event.
-    // The existing delegated dblclick remains as a safe fallback.
+    // Open only after the complete double-click gesture. Opening during
+    // its second click can immediately blur the input and auto-save/close it.
+    // Direct F2 remains available without requiring mouse interaction.
     dd.tabIndex=0;
     dd.setAttribute('aria-keyshortcuts','F2');
-    dd.addEventListener('click',event=>{
-     if(event.detail===2)context.onEditSourceSocketDefault(dd);
+    dd.addEventListener('dblclick',event=>{
+     event.preventDefault();event.stopPropagation();
+     context.onEditSourceSocketDefault(dd);
     });
     dd.addEventListener('keydown',event=>{
      if(event.key!=='F2')return;
