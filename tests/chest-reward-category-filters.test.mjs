@@ -145,11 +145,11 @@ test('the implementation excludes every source-backed level-up reward box',()=>{
  assert.match(app,/if\(!wikiIndex\.rewardChest\(id\)&&groups\.length\)/);
  assert.match(app,/const facet=window\.PandoraStudioChestPresentation\.rewardCategory\(/);
  assert.match(app,/'data-roll-group':String\(i\+1\),'data-reward-type':facet\.type/);
- assert.match(app,/wikiChestRewardFilter=\{id:String\(id\),type:'all',slot:'all',soul:'all',plus:'all',quantity:'all',item:'all',chance:'all'\}/);
+ assert.match(app,/wikiChestRewardFilter=\{id:String\(id\),type:'all',slot:'all',soul:'all',plus:'all',quantity:'all',item:'all',chance:'all',sort:'chance-desc'\}/);
  assert.match(app,/chance==='all'&&position===null&&searchQuery===''/,
   'Restoring the same chest must clear the new chance facet too');
  assert.match(app,/window\.PandoraStudioChestPresentation\.orderedGroups\(groups\)/);
- assert.match(app,/window\.PandoraStudioChestPresentation\.orderedRewards\(group\)/);
+ assert.match(app,/window\.PandoraStudioChestPresentation\.orderedRewards\(group,\s*adminEditing&&adminToken\?'chance-desc'/);
  assert.ok(app.includes('ri===rowIndex?{...r,n}:r'),
   'Editor reward index must not be reindexed by category filtering');
  assert.match(app,/data-reward-slot/);

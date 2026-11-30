@@ -8,9 +8,20 @@
 // probability, no reordering of the source and no changes to editor indices.
 const chanceKey=row=>typeof row?.p==='number'&&Number.isFinite(row.p)?
  row.p:Number.NEGATIVE_INFINITY;
-function orderedRewards(entries){
- return (Array.isArray(entries)?entries:[]).map((row,index)=>({index,row}))
-  .sort((a,b)=>chanceKey(b.row)-chanceKey(a.row)||a.index-b.index);
+// Visual order only: never replace editor indices or rewrite source records.
+// A missing/invalid chance stays last even in rare-first mode.
+const rewardSortModes=Object.freeze(['chance-desc','chance-asc','source']);
+function orderedRewards(entries,mode='chance-desc'){
+ const source=(Array.isArray(entries)?entries:[]).map((row,index)=>({index,row}));
+ if(mode==='source')return source;
+ if(mode==='chance-asc')return source.sort((a,b)=>{
+  const left=chanceKey(a.row),right=chanceKey(b.row);
+  if(left===Number.NEGATIVE_INFINITY)return right===Number.NEGATIVE_INFINITY?
+   a.index-b.index:1;
+  if(right===Number.NEGATIVE_INFINITY)return -1;
+  return left-right||a.index-b.index;
+ });
+ return source.sort((a,b)=>chanceKey(b.row)-chanceKey(a.row)||a.index-b.index);
 }
 function orderedGroups(rolls){
  return (Array.isArray(rolls)?rolls:[]).map((entries,index)=>({index,entries}))
@@ -272,5 +283,5 @@ function rewardSourcePosition(source,rolls){
  return roll+':'+index;
 }
 
-root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardQuantityKey,rewardQuantityFacets,rewardQuantityMatches,rewardChanceKey,rewardChanceFacets,rewardChanceMatches,rewardSourcePosition,equipmentSlots,categoryOrder});
+root.PandoraStudioChestPresentation=Object.freeze({analyze,chance,goldAmount,goldLabel,orderedRewards,rewardSortModes,orderedGroups,rewardCategory,rewardFilters,rewardMatches,rewardVariantKeys,rewardVariantFacets,rewardVariantMatches,rewardVariantSelection,rewardQuantityKey,rewardQuantityFacets,rewardQuantityMatches,rewardChanceKey,rewardChanceFacets,rewardChanceMatches,rewardSourcePosition,equipmentSlots,categoryOrder});
 })(typeof window==='undefined'?globalThis:window);
