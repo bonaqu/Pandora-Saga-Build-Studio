@@ -194,7 +194,8 @@ export async function runEquipmentLocaleSmoke(browser,base){
   await page.waitForFunction(()=>location.hash==='#wiki/skill/260006001');
   // The original party skill owns real class access; the variant does not.
   assert.equal(await page.locator('.wiki-skill-access-notice').count(),0);
-  // Chest contents are shown as one visible list; original roll boundaries remain in the data.
+  // Guaranteed rewards stay in one compact list, but each retains its
+  // source roll number to support exact item-acquisition navigation.
   await page.goto(base+'/#wiki/chest/51003',{waitUntil:'domcontentloaded'});
   await page.locator('.wiki-chest-listed-100 .wiki-chest-reward').first().waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('.wiki-chest-listed-100 .wiki-chest-reward').count(),5,
@@ -209,8 +210,10 @@ export async function runEquipmentLocaleSmoke(browser,base){
   assert.ok(await page.locator('.wiki-chest-alternatives').count()>=1);
   assert.equal(await page.locator('.wiki-chest-alternatives .wiki-chest-reward').count(),7);
   const rollHeading=await page.locator('.wiki-chest-alternatives .wiki-chest-group-summary').innerText();
-  assert.match(rollHeading,/Возможные награды/);
-  assert.doesNotMatch(rollHeading,/группа [0-9]|Розыгрыш|таблице/);
+  // Public chest headings now use the SAME numbered source roll as the
+  // item-acquisition card, not the former generic option caption.
+  assert.match(rollHeading,/Варианты · группа 3/);
+  assert.doesNotMatch(rollHeading,/Возможные награды|таблице/);
   assert.equal(await page.locator('.wiki-chest-probability-note').count(),0);
   await page.locator('.wiki-return-button').click();
   await page.waitForFunction(()=>location.hash==='#wiki/chest/51003');

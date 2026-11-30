@@ -42,6 +42,11 @@ export async function runChestRewardLayoutSmoke(browser,base){
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
   await openChest();
   await verify('ru');
+  // Five individually guaranteed rewards preserve their actual OS roll
+  // indices even when moved from groups into the compact assured grid.
+  const guaranteedRolls=page.locator('.wiki-chest-assured-grid .wiki-chest-guaranteed-roll');
+  assert.deepEqual((await guaranteedRolls.allInnerTexts()).sort(),
+   ['Розыгрыш 1','Розыгрыш 2','Розыгрыш 3','Розыгрыш 4','Розыгрыш 5']);
   assert.ok(await page.locator('.wiki-chest-assured-grid .wiki-chest-reward').count()>1,
    'The real scout chest should display its 100%-listed rewards');
   // Synthetic two-reward view using real chest card DOM and production CSS:
@@ -74,6 +79,9 @@ export async function runChestRewardLayoutSmoke(browser,base){
   await page.locator('#locale [data-locale="en"]').click();
   await openChest();
   await verify('en');
+  assert.deepEqual((await page.locator('.wiki-chest-assured-grid .wiki-chest-guaranteed-roll')
+   .allInnerTexts()).sort(),
+   ['Roll 1','Roll 2','Roll 3','Roll 4','Roll 5']);
   // Source NPC chest 52002 includes real gold-only reward ranges (no item
   // ID). These must not become ghost item links or hidden "undefined" rows.
   const openNpcChest=async()=>{
@@ -146,6 +154,11 @@ export async function runChestRewardLayoutSmoke(browser,base){
   const englishRoll=page.locator('.wiki-page .wiki-source-token')
    .filter({has:page.locator('a[href^="#wiki/chest/51004/"]')});
   assert.match(await englishRoll.innerText(),/Roll 2/);
+  await page.goto(base+'/#wiki/chest/51004',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const availableRolls=await page.locator('.wiki-chest-group-name').allInnerTexts();
+  assert.ok(availableRolls.some(value=>/Options · group 3/.test(value)),
+   'Player chest card must show the exact third source roll number');
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}
