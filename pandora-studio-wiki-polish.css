@@ -13,7 +13,16 @@
  border:1px solid #85643e;background:#241a13;color:#efcc9d;
  font:500 12px Manrope,Arial,sans-serif;
 }
+/* Same 36px input rhythm as category and quantity selects. The shared
+   non-credential guard protects search focus even in Yandex Browser. */
+.wiki-chest-reward-filters .wiki-chest-reward-search{
+ box-sizing:border-box;width:100%;max-width:310px;min-width:0;
+ min-height:36px;border:1px solid #85643e;border-radius:6px;
+ background:#241a13;color:#efcc9d;padding:7px 10px;
+ font:500 12px Manrope,Arial,sans-serif;
+}
 .wiki-chest-reward-filters select:focus-visible,
+.wiki-chest-reward-filters .wiki-chest-reward-search:focus-visible,
 .wiki-chest-slot-option:focus-visible{
  outline:2px solid #e7b878;outline-offset:2px;
 }
@@ -60,7 +69,10 @@
  .wiki-chest-reward-filters{
   grid-template-columns:minmax(0,1fr);gap:7px;
  }
- .wiki-chest-reward-filters select{width:100%}
+ .wiki-chest-reward-filters select,
+ .wiki-chest-reward-filters .wiki-chest-reward-search{
+  width:100%;max-width:100%;
+ }
  .wiki-chest-reward-filters .wiki-chest-filter-count{
   text-align:left;white-space:normal;
  }
