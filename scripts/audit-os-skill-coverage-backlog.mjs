@@ -9,13 +9,21 @@ import {auditOsSkillExecutionGraph} from './audit-os-skill-execution-graph.mjs';
 
 const numericSort=(a,b)=>a-b;
 const statusSet=new Set(['unmodeled-learnable','source-access-limited']);
+const nonnegativeSourceInt=n=>Number.isSafeInteger(n)&&n>=0;
+const validMasteryRequirements=skill=>Array.isArray(skill?.reqs)&&
+ skill.reqs.every(req=>req&&typeof req==='object'&&!Array.isArray(req)&&
+  typeof req.branch==='string'&&req.branch.length>0&&
+  nonnegativeSourceInt(req.amount));
 const sourceCapCandidate=(skill,job)=>{
- const lvl=skill.charLevel??0;
- if(!Number.isFinite(lvl)||lvl>55)return false;
- const reqs=skill.reqs||[];
- return Array.isArray(reqs)&&reqs.every(req=>
-  typeof req.branch==='string'&&Number.isFinite(req.amount)&&
-  Number(job.branchCaps?.[req.branch]??0)>=req.amount);
+ const level=skill.charLevel??0;
+ if(!nonnegativeSourceInt(level)||level>55||
+    !validMasteryRequirements(skill))return false;
+ // Exact source integer caps only. Number("90"), missing branches or
+ // negative / fractional thresholds cannot authorize a build candidate.
+ return skill.reqs.every(req=>{
+  const cap=job.branchCaps?.[req.branch];
+  return nonnegativeSourceInt(cap)&&cap>=req.amount;
+ });
 };
 
 export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
@@ -60,6 +68,11 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
   if(skill?.id!==Number(id)||!Array.isArray(skill.funcs))
    throw Error('Malformed current OS skill '+id);
   if(!statusSet.has(record.status))continue;
+  // A malformed source requirement is not "unavailable": refusing the
+  // report prevents corrupted facts from being ranked as parity work.
+  if(!nonnegativeSourceInt(skill.charLevel??0)||
+     !validMasteryRequirements(skill))
+   throw Error('Malformed source skill requirement '+id);
   if(skill.learnable!==true)
    throw Error('Nonlearnable source must not enter learnable backlog '+id);
   const classKeys=Object.keys(skill.classes||{}).filter(key=>Boolean(skill.classes[key])).sort();
