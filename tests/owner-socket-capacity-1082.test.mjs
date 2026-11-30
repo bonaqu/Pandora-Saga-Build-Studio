@@ -30,6 +30,9 @@ test('owner item-slot edit reads source default and enforces 0–3 before D1',()
  assert.match(app,/slotEdit\?h\('input',\{type:'number',min:'0',max:'3'/);
  assert.match(app,/if\(next===baseline\)/);
  assert.match(worker,/Invalid socket count \(0-3\)/);
+ assert.match(worker,/ownerSoulSocketMax:3/);
+ const workerDeploy=read('.github/workflows/deploy-worker-manual.yml');
+ assert.match(workerDeploy,/caps\?\.ownerSoulSocketMax===3/);
  assert.doesNotMatch(worker,/Invalid socket count \(0-32\)/);
 });
 
