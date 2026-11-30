@@ -234,7 +234,9 @@ export async function runChestRewardLayoutSmoke(browser,base){
    /From item card:/);
   const reset=page.locator('.wiki-chest-filter-reset');
   await reset.click();
-  assert.equal(await focusedSelect.inputValue(),'all');
+  assert.equal(await page.locator('.wiki-chest-variant-soul').count(),0);
+  assert.equal(await page.locator('.wiki-chest-reward[data-reward-item="21001"]:visible').count(),1,
+   'After clearing source focus the three original belts collapse again');
   assert.equal(await focusedCards.count(),140);
   assert.equal(await reset.isVisible(),false);
   assert.equal(await page.locator('.wiki-chest-source-focus').isVisible(),false);
