@@ -60,7 +60,7 @@ test('full source retains all 45 chests, 592 rows and 35 compact groups',()=>{
 });
 test('real browser checks compact count and RU/EN exact source links',()=>{
  const smoke=read('tests/browser-chest-reward.mjs');
- for(const part of ['Карточек: 82','Cards: 82',':visible').count(),82',
+ for(const part of ['Карточек: 82','Cards: 82',".wiki-chest-board .wiki-chest-reward:visible').count(),82",
   "position:'1:13'","position:'1:14'","position:'1:15'"])
   assert.ok(smoke.includes(part),part);
 });
