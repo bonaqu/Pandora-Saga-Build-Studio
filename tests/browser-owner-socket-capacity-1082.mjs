@@ -64,6 +64,23 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
   await row.waitFor({state:'visible',timeout:12000});
   assert.equal((await row.innerText()).trim(),'0/2');
   await row.dblclick();
+  // Capture the real DOM state before waiting: if some owner handler intercepts
+  // the event, the diagnostic reveals its editable ancestor without credentials.
+  const ownerClickState=await page.evaluate(()=>{
+   const row=document.querySelector('#stagePicker .stage-rich-fields dd[data-edit-key="itemslots.13041"]');
+   const ancestors=[];let node=row;
+   for(let i=0;node&&i<6;i++,node=node.parentElement)
+    ancestors.push({tag:node.tagName,cls:node.className,
+     owner:node.getAttribute('data-owner-record'),
+     field:node.getAttribute('data-owner-field'),
+     edit:node.getAttribute('data-edit-key')});
+   return {ancestry:ancestors,html:row?.outerHTML.slice(0,400),
+    dialog:document.querySelector('.inline-owner-editor')?.textContent?.slice(0,200),
+    focused:document.activeElement?.outerHTML?.slice(0,280),
+    inputFound:!!row?.querySelector('input[type="number"]')};
+  });
+  assert.equal(ownerClickState.inputFound,true,
+   'Owner double-click must mount numeric editor: '+JSON.stringify(ownerClickState));
   const input=row.locator('input[type="number"]');
   await input.waitFor({state:'visible',timeout:6000});
   assert.equal(await input.getAttribute('min'),'0');
