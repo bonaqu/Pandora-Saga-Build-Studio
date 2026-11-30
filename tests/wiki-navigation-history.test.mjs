@@ -26,8 +26,12 @@ test('selected deep links outside the initial page remain visible without expand
 test('cached encyclopedia avoids duplicate draws and cross-category searches are cleared',()=>{
  const app=get('pandora-studio-app.js');
  assert.match(app,/if\(wikiIndex\)draw\(\);\s*else\{/);
- assert.match(app,/loadWiki\(\)\.then/);
- assert.match(app,/browse\.replaceChildren\(\);\s*detail\.replaceChildren/);
+ assert.match(app,/const drawWhenCurrent=async\(\)=>/);
+ assert.match(app,/const index=await loadWiki\(\)/);
+ assert.match(app,/if\(index&&index===wikiIndex\)\{draw\(\);return;\}/);
+ assert.match(app,/void drawWhenCurrent\(\)\.catch\(showWikiLoadError\)/);
+ assert.match(app,/browse\.replaceChildren\(\);\s*const details=/);
+ assert.match(app,/detail\.replaceChildren\(note,retry\)/);
  assert.match(app,/if\(activeTab!=='wiki'\|\|wikiSelection\.type!==type\)\{wikiSearch='';wikiShown=100\}/);
 });
 test('deep-linked trade materials bypass an equipment-only filter without breaking the category',()=>{
