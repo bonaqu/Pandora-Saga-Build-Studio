@@ -101,7 +101,8 @@ test('multi-roll level chests remain separate source groups',()=>{
  assert.equal(report.total,17);
  assert.ok(report.choices.length>0);
  const app=read('pandora-studio-app.js');
- assert.ok(app.includes("if(groups.length!==1||facets.total<15||!sourceChances.choices.length)"));
+ assert.ok(app.includes("if(groups.length!==1||facets.total<15||"));
+ assert.ok(app.includes("!sourceChances.choices.length&&!sourceChances.maxChoices.length)"));
 });
 test('source chance filter intersects the previously published facets',()=>{
  const chest=get(51036);
