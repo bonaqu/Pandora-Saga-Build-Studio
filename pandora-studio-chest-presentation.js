@@ -285,7 +285,7 @@ function rewardSocketGroups(rolls){
     !Number.isSafeInteger(row.i)||row.i<1||
     !Number.isSafeInteger(row.soul)||row.soul<1||row.soul>3||
     row.n!=null&&(!Number.isSafeInteger(row.n)||row.n<1||row.n>999999)||
-    row.plus!=null&&(!Number.isSafeInteger(row.plus)||row.plus<0||row.plus>10)||
+    row.plus!=null&&(!Number.isSafeInteger(row.plus)||row.plus<0||row.plus>20)||
     typeof row.p!=='number'||!Number.isFinite(row.p)||row.p<0||row.p>100)return;
    const key=JSON.stringify([row.i,
     Object.hasOwn(row,'n')?row.n:'not-set',

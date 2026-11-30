@@ -57,6 +57,25 @@ test('two grade variants of same item keep independent original positions',()=>{
  assert.equal(M.rewardVariantMatches(M.rewardVariantKeys(rolls[0][1]),'0','20'),true);
  assert.equal(M.rewardVariantMatches(M.rewardVariantKeys(rolls[0][0]),'0','20'),false);
 });
+
+test('valid source +20 groups independent Soul variants without merging their probabilities',()=>{
+ const rows=[[{i:21001,n:1,soul:1,plus:20,p:0.45},
+  {i:21001,n:1,soul:2,plus:20,p:0.46},
+  {i:21001,n:1,soul:3,plus:10,p:0.35}]];
+ const groups=M.rewardSocketGroups(rows);
+ assert.equal(groups.length,1);
+ assert.deepEqual(plain(groups[0].entries),[
+  {position:'1:0',slots:1,percent:0.45},
+  {position:'1:1',slots:2,percent:0.46}
+ ]);
+ assert.equal(rows[0][2].plus,10,'different source refinement stays independent');
+});
+test('source grade 21 and malformed metadata cannot join a Soul variant group',()=>{
+ const rows=[[{i:21001,n:1,soul:1,plus:21,p:0.45},
+  {i:21001,n:1,soul:2,plus:21,p:0.46}]];
+ assert.equal(M.rewardSocketGroups(rows).length,0);
+});
+
 test('exact source position fails if original grade changes after index build',()=>{
  const v=make(20);v.rolls[0][0].plus=19;
  assert.equal(M.rewardSourcePosition(v.source,v.rolls),null);
