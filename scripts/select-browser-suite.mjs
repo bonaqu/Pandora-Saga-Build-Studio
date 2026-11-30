@@ -2,6 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {pureDocumentationPaths,fromVerifiedDocsMerge} from './docs-ci-mode.mjs';
 
 export function normalizeForReleaseOnly(path,contents){
  if(path==='index.html')return contents
@@ -29,6 +30,7 @@ const layoutSensitive=/\.css$/;
 
 export function selectBrowserSuite(changedPaths,{releaseOnlyFiles=[]}={}){
  if(!Array.isArray(changedPaths)||!changedPaths.length)return 'full';
+ if(pureDocumentationPaths(changedPaths))return 'docs';
  const releaseOnly=new Set(releaseOnlyFiles);
  if(!changedPaths.every(p=>harmless.test(p)||layoutSensitive.test(p)||releaseOnly.has(p)))
   return 'full';
@@ -52,7 +54,10 @@ export function selectFromPrMerge(){
   const after=normalizeForReleaseOnly(p,runGit(['show','HEAD:'+p]));
   if(before===after)releaseOnlyFiles.push(p);
  }
- return selectBrowserSuite(changed,{releaseOnlyFiles});
+ const selected=selectBrowserSuite(changed,{releaseOnlyFiles});
+ // Do not trust a path suffix alone: symlinks, renames, deleted files and
+ // non-PR checkouts must never enter the minimized docs-only browser lane.
+ return selected==='docs'&&!fromVerifiedDocsMerge()?'full':selected;
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
