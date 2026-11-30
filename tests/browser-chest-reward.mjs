@@ -105,21 +105,21 @@ export async function runChestRewardLayoutSmoke(browser,base){
   };
   await sourceItem(13041);
   const leggings=page.locator('.wiki-page .wiki-source-token')
-   .filter({has:page.locator('a[href="#wiki/chest/51016"]')});
+   .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
   assert.equal(await leggings.count(),1);
   assert.match(await leggings.innerText(),/\+3/);
   assert.match(await leggings.innerText(),/Душ: 2/);
   assert.match(await leggings.innerText(),/Шанс внутри группы: 100%/);
   await sourceItem(21001);
   const belt=page.locator('.wiki-page .wiki-source-token')
-   .filter({has:page.locator('a[href="#wiki/chest/51036"]')});
+   .filter({has:page.locator('a[href^="#wiki/chest/51036/"]')});
   assert.equal(await belt.count(),3);
   assert.deepEqual((await belt.allInnerTexts()).map(s=>
    Number(s.match(/Душ: (\d+)/)?.[1])).sort(),[1,2,3]);
   await page.locator('#locale [data-locale="en"]').click();
   await sourceItem(13041);
   const english=page.locator('.wiki-page .wiki-source-token')
-   .filter({has:page.locator('a[href="#wiki/chest/51016"]')});
+   .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
   assert.match(await english.innerText(),/Souls: 2/);
   assert.match(await english.innerText(),/Chance within group: 100%/);
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
