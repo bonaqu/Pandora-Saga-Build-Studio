@@ -41,11 +41,11 @@ export async function runChestRewardOrder1070Smoke(browser,base){
    '.wiki-chest-chance-select option[value="'+threshold+'"]').textContent();
   assert.match(await optionText('0.1'),/ · 3$/);
   assert.match(await optionText('0.5'),/ · 0$/);
-  const soul=page.locator('.wiki-chest-variant-soul');
-  assert.match(await soul.locator('option[value="2"]').textContent(),/ · 1$/);
-  await soul.selectOption('2');
-  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])').count(),1);
-  assert.match(await optionText('0.1'),/ · 1$/);
+  assert.equal(await page.locator('.wiki-chest-variant-soul').count(),0);
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward[data-reward-item="21001"]:visible').count(),1);
+  await page.locator('.wiki-chest-chance-select').selectOption('max:0.5');
+  assert.equal(await page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])').count(),3);
+  assert.match(await optionText('0.1'),/ · 3$/);
   assert.match(await optionText('0.5'),/ · 0$/);
   assert.equal(await sort().inputValue(),'chance-asc');
   await page.locator('.wiki-chest-filter-reset').click();

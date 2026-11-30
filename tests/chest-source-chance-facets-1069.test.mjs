@@ -122,7 +122,7 @@ test('read-only Wiki wiring retains reset, RU/EN labels and existing filters',()
   'Source chance selection must share the same matcher with preview counts');
  assert.ok(app.includes('chance===\'all\'&&position===null'));
  assert.ok(app.includes("wikiChestRewardFilter.chance='all'"));
- assert.ok(app.includes("wt('Шанс в строке от','Listed chance at least')"));
+ assert.ok(app.includes("wt('Шанс в строке','Listed reward chance')"));
  assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-chance-filter'));
 });
 test('a source chance is never a server-proven chest-wide drop chance',()=>{

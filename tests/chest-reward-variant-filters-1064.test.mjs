@@ -75,7 +75,7 @@ test('UI uses the same facet model in the live reward card loop',()=>{
  const app=read('pandora-studio-app.js'),css=read('pandora-studio-wiki-polish.css');
  assert.match(app,/'data-reward-soul':variant.soul,'data-reward-plus':variant.plus/);
  assert.match(app,/rewardVariantMatches\(/);
- assert.match(app,/variantSelector\('soul','filterRewardSoul'\)/);
+ assert.doesNotMatch(app,/variantSelector\('soul','filterRewardSoul'\)/);
  assert.match(app,/variantSelector\('plus','filterRewardPlus'\)/);
  assert.match(css,/\.wiki-chest-variant-select:focus-visible/);
  assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-variant'));

@@ -668,3 +668,14 @@
 .wiki-chest-filter-reset:focus-visible{
  outline:2px solid #eaca8b;outline-offset:2px;
 }
+
+/* Present equivalent slot-count variants together; keep every source row. */
+.wiki-chest-board .wiki-chest-reward.is-socket-collapsed{display:none!important}
+.wiki-chest-board .wiki-reward-percent[hidden],
+.wiki-chest-board .wiki-reward-socket-count[hidden]{display:none!important}
+.wiki-chest-socket-summary{display:flex;flex-direction:column;gap:3px;
+ padding:7px 8px;margin-top:3px;min-width:0;
+ border:1px solid #735b3d;border-radius:5px;background:#1f1812;
+ font-size:11px;color:#dac6a7;line-height:1.4}
+.wiki-chest-socket-summary strong{font-size:11px;color:#f4d39e}
+.wiki-chest-socket-summary small{font-size:10px;color:#cdb79b}

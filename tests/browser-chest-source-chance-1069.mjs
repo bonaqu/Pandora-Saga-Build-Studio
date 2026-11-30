@@ -27,11 +27,15 @@ export async function runChestChance1069Smoke(browser,base){
   await open(51036);
   assert.equal(await visible().count(),140);
   assert.equal(await chances().count(),1);
-  assert.match(await chances().getAttribute('aria-label'),/Минимальный указанный шанс/);
+  assert.match(await chances().getAttribute('aria-label'),/Шанс в строке/);
   assert.equal(await select('0.1'),113);
   assert.equal(await select('0.5'),49);
   assert.equal(await select('1'),18);
   assert.equal(await select('5'),2);
+  assert.equal(await select('max:0.5'),
+   rows(51036).filter(row=>typeof row.p==='number'&&row.p<=0.5).length);
+  assert.ok((await visible().evaluateAll(nodes=>nodes.map(x=>Number(x.dataset.rewardChance))))
+   .every(x=>Number.isFinite(x)&&x<=0.5));
   assert.ok((await visible().evaluateAll(nodes=>nodes.map(x=>Number(x.dataset.rewardChance))))
    .every(x=>Number.isFinite(x)&&x>=5));
   assert.equal(await page.locator('.wiki-chest-board').getAttribute('data-filtered'),'true');
@@ -52,7 +56,7 @@ export async function runChestChance1069Smoke(browser,base){
   await open(51036);
   assert.equal(await chances().inputValue(),'1');
   assert.equal(await visible().count(),18);
-  assert.match(await chances().getAttribute('aria-label'),/Minimum listed chance/);
+  assert.match(await chances().getAttribute('aria-label'),/Listed reward chance/);
   await page.setViewportSize({width:390,height:844});
   const overflow=await page.evaluate(()=>
    Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-

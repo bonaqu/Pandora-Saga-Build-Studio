@@ -1613,7 +1613,7 @@ const wikiChestDisplayRows=Object.freeze([
  ["chanceAria","Шанс внутри группы. Двойной клик — изменить","Chance within this roll. Double-click to edit"],
  ["chanceHint","Двойной клик — изменить шанс внутри группы","Double-click to edit the chance within this group"],
  ["chanceWithinPrefix","Шанс внутри группы: ","Chance within group: "],
- ["soulsPrefix","Душ: ","Souls: "],
+ ["soulsPrefix","Слотов душ: ","Soul slots: "],
  ["removeReward","Удалить награду из сундука","Remove chest reward"],
  ["addItem","+ Предмет","+ Item"],
  ["deleteGroup","Удалить группу","Delete group"],
@@ -8085,7 +8085,7 @@ function renderWiki(root){
       if(row.plus!=null&&row.plus>0)rewardMeta.append(h('small',{class:'wiki-reward-enhance',
        text:'+'+row.plus}));
       if(row.soul!=null&&row.soul>0)rewardMeta.append(chestBind(
-       h('small',{class:'wiki-reward-enhance'}),'soulsPrefix','text',String(row.soul)));
+       h('small',{class:'wiki-reward-enhance wiki-reward-socket-count'}),'soulsPrefix','text',String(row.soul)));
       if(adminEditing&&adminToken){
        const chance=h('small',{class:'wiki-reward-percent wiki-edit-value',
         text:window.PandoraStudioChestPresentation.chance(row.p,lang)});
@@ -8212,16 +8212,16 @@ function renderWiki(root){
        select.value=wikiChestRewardFilter[field];
        select.onchange=()=>{
         wikiChestRewardFilter.position=null;
+        wikiChestRewardFilter.soul='all';
         wikiChestRewardFilter[field]=select.value;applyRewardFilter();
        };
        const wrapper=h('label',{class:'wiki-chest-variant-filter'});
        wrapper.append(h('small',{text:label}),select);
        return wrapper;
       };
-      const variantSelectors=[
-       variantSelector('soul','filterRewardSoul'),
-       variantSelector('plus','filterRewardPlus')
-      ].filter(Boolean);
+      // Socket counts remain in the item data, not in a public filter.
+      // An acquisition source still pins its exact original reward index.
+      const variantSelectors=[variantSelector('plus','filterRewardPlus')].filter(Boolean);
       // A single item may be listed at ×3 / ×5 / ×10 / ×20 in one chest.
       // Keep one normalized choice per explicit source quantity; do not
       // clutter uniform-quantity chests with an unnecessary dropdown.
@@ -8252,6 +8252,7 @@ function renderWiki(root){
        select.value=wikiChestRewardFilter.quantity;
        select.onchange=()=>{
         wikiChestRewardFilter.position=null;
+        wikiChestRewardFilter.soul='all';
         wikiChestRewardFilter.quantity=select.value;
         applyRewardFilter();
        };
@@ -8264,15 +8265,23 @@ function renderWiki(root){
       // No normalization or combined chance across independent roll groups.
       const sourceChances=chestPresentation.rewardChanceFacets(groups);
       const chanceSelector=(()=>{
-       if(groups.length!==1||facets.total<15||!sourceChances.choices.length){
+       if(groups.length!==1||facets.total<15||
+        !sourceChances.choices.length&&!sourceChances.maxChoices.length){
         wikiChestRewardFilter.chance='all';return null;
        }
        const select=h('select',{
         class:'wiki-chest-variant-select wiki-chest-chance-select',
-        'aria-label':wt('Минимальный указанный шанс','Minimum listed chance')
+        'aria-label':wt('Шанс в строке','Listed reward chance')
        });
        select.append(h('option',{value:'all',
         text:wt('Все шансы','All listed chances')+' · '+sourceChances.total}));
+       // <= is the primary way to locate low-chance rewards.
+       for(const entry of sourceChances.maxChoices){
+        const label=new Intl.NumberFormat(lang==='en'?'en-US':'ru-RU').format(
+         Number(entry.maximum));
+        select.append(h('option',{value:'max:'+entry.maximum,
+         text:'≤ '+label+'% · '+entry.count}));
+       }
        for(const entry of sourceChances.choices){
         const label=new Intl.NumberFormat(lang==='en'?'en-US':'ru-RU').format(
          Number(entry.minimum));
@@ -8288,12 +8297,13 @@ function renderWiki(root){
        select.value=wikiChestRewardFilter.chance;
        select.onchange=()=>{
         wikiChestRewardFilter.position=null;
+        wikiChestRewardFilter.soul='all';
         wikiChestRewardFilter.chance=select.value;applyRewardFilter();
        };
        const wrapper=h('label',{
         class:'wiki-chest-variant-filter wiki-chest-chance-filter'});
        wrapper.append(h('small',{
-        text:wt('Шанс в строке от','Listed chance at least')}),select);
+        text:wt('Шанс в строке','Listed reward chance')}),select);
        return wrapper;
       })();
       // Reorder mounted cards without recreating Wiki links, changing source
@@ -8322,6 +8332,7 @@ function renderWiki(root){
           if(card)options.append(card);
          }
         }
+        applyRewardFilter(); // Re-select the visible representative.
        };
        const wrapper=h('label',{
         class:'wiki-chest-variant-filter wiki-chest-sort-filter'});
@@ -8390,6 +8401,7 @@ function renderWiki(root){
          'text',' · '+amount);
         chip.onclick=()=>{
          wikiChestRewardFilter.position=null;
+         wikiChestRewardFilter.soul='all';
          wikiChestRewardFilter.type='equipment';
          wikiChestRewardFilter.slot=key;
          typeFilter.value='equipment';
@@ -8436,6 +8448,8 @@ function renderWiki(root){
         'Названия типов экипировки','Equipment slot labels'):null;
        toolbar.after(...[categoryCopy,slotCopy].filter(Boolean));
       }
+      const socketGroups=!adminEditing&&!adminToken?
+       chestPresentation.rewardSocketGroups(groups):[];
       const applyRewardFilter=()=>{
        const type=wikiChestRewardFilter.type,slot=wikiChestRewardFilter.slot;
        const soul=wikiChestRewardFilter.soul,plus=wikiChestRewardFilter.plus;
@@ -8484,9 +8498,54 @@ function renderWiki(root){
        };
        const rewardCards=[...gallery.querySelectorAll('.wiki-chest-reward')];
        let shown=0;
+       // The original rows are untouched: sorting, exact acquisition links
+       // and per-source filtering all remain independent of visual grouping.
        for(const card of rewardCards){
+        card.classList.remove('is-socket-collapsed');
+        card.querySelector('.wiki-chest-socket-summary')?.remove();
+        const slots=card.querySelector('.wiki-reward-socket-count');
+        if(slots)slots.hidden=false;
+        const percent=card.querySelector('.wiki-reward-percent');
+        if(percent)percent.hidden=false;
         const visible=matching(card);
         card.hidden=!visible;if(visible)shown++;
+       }
+       // An exact source row is not a grouped summary; show the original.
+       if(position===null&&socketGroups.length){
+        const byPosition=new Map(rewardCards.map(card=>
+         [card.dataset.sourcePosition,card]));
+        const visualOrder=new Map(rewardCards.map((card,index)=>[card,index]));
+        for(const group of socketGroups){
+         const candidates=group.entries.map(entry=>
+          ({entry,card:byPosition.get(entry.position)}))
+          .filter(row=>row.card&&!row.card.hidden);
+         if(candidates.length<2)continue;
+         const primary=[...candidates].sort((a,b)=>
+          visualOrder.get(a.card)-visualOrder.get(b.card))[0].card;
+         const ordered=[...candidates].sort((a,b)=>a.entry.slots-b.entry.slots);
+         const numbers=ordered.map(row=>row.entry.slots);
+         const consecutive=numbers.every((n,i)=>i===0||n===numbers[i-1]+1);
+         const slotRange=consecutive?numbers[0]+'–'+numbers.at(-1):
+          numbers.join(', ');
+         for(const row of candidates)
+          if(row.card!==primary)row.card.classList.add('is-socket-collapsed');
+         const individualChance=entry=>{
+          const count=entry.slots;
+          const slotName=lang==='en'?(count===1?'slot':'slots'):
+           count===1?'слот':count<=4?'слота':'слотов';
+          return count+' '+slotName+' — '+
+           chestPresentation.chance(entry.percent,lang);
+         };
+         const summary=h('div',{class:'wiki-chest-socket-summary',role:'note'},[
+          h('strong',{text:wt('Слотов душ: ','Soul slots: ')+slotRange}),
+          ...ordered.map(row=>h('small',{text:individualChance(row.entry)}))
+         ]);
+         const primarySlots=primary.querySelector('.wiki-reward-socket-count');
+         if(primarySlots)primarySlots.hidden=true;
+         const primaryPercent=primary.querySelector('.wiki-reward-percent');
+         if(primaryPercent)primaryPercent.hidden=true;
+         primary.querySelector('.wiki-chest-reward-main')?.append(summary);
+        }
        }
        // Only source-generated numeric options are updated. The owner
        // D1-editable category and slot labels remain untouched. Disabled
@@ -8540,6 +8599,7 @@ function renderWiki(root){
       };
       typeFilter.onchange=()=>{
        wikiChestRewardFilter.position=null;
+       wikiChestRewardFilter.soul='all';
        wikiChestRewardFilter.type=typeFilter.value;
        wikiChestRewardFilter.slot='all';
        applyRewardFilter();

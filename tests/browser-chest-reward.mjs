@@ -116,14 +116,14 @@ export async function runChestRewardLayoutSmoke(browser,base){
    .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
   assert.equal(await leggings.count(),1);
   assert.match(await leggings.innerText(),/\+3/);
-  assert.match(await leggings.innerText(),/Душ: 2/);
+  assert.match(await leggings.innerText(),/Слотов душ: 2/);
   assert.match(await leggings.innerText(),/Шанс внутри группы: 100%/);
   await sourceItem(21001);
   const belt=page.locator('.wiki-page .wiki-source-token')
    .filter({has:page.locator('a[href^="#wiki/chest/51036/"]')});
   assert.equal(await belt.count(),3);
   assert.deepEqual((await belt.allInnerTexts()).map(s=>
-   Number(s.match(/Душ: (\d+)/)?.[1])).sort(),[1,2,3]);
+   Number(s.match(/Слотов душ: (\d+)/)?.[1])).sort(),[1,2,3]);
   // Chest 80106 lists four independently priced source quantities for
   // the same crystal piece. Verify real rendered reward variants.
   await sourceItem(80107);
@@ -165,7 +165,7 @@ export async function runChestRewardLayoutSmoke(browser,base){
   await sourceItem(13041);
   const english=page.locator('.wiki-page .wiki-source-token')
    .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
-  assert.match(await english.innerText(),/Souls: 2/);
+  assert.match(await english.innerText(),/Soul slots: 2/);
   assert.match(await english.innerText(),/Chance within group: 100%/);
   await sourceItem(21001);
   const englishRoll=page.locator('.wiki-page .wiki-source-token')
@@ -189,24 +189,18 @@ export async function runChestRewardLayoutSmoke(browser,base){
   // 51036 has independent source Soul 1/2/3 variants in the same roll.
   await page.goto(base+'/#wiki/chest/51036',{waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
-  const soulSelect=page.locator('.wiki-chest-variant-soul');
-  await soulSelect.waitFor({state:'visible',timeout:30000});
-  assert.deepEqual(await soulSelect.locator('option').evaluateAll(nodes=>
-   nodes.map(node=>node.value)),['all','1','2','3','unspecified']);
+  assert.equal(await page.locator('.wiki-chest-variant-soul').count(),0);
   const rows=page.locator('.wiki-chest-board .wiki-chest-reward');
   assert.equal(await rows.count(),140);
-  await soulSelect.selectOption('2');
-  const visible=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
-  assert.ok(await visible.count()>0);
-  assert.ok(await visible.evaluateAll(nodes=>
-   nodes.every(node=>node.dataset.rewardSoul==='2')));
+  const groupedBelt=page.locator('.wiki-chest-board .wiki-chest-reward[data-reward-item="21001"]:visible');
+  assert.equal(await groupedBelt.count(),1);
+  const socketSummary=groupedBelt.locator('.wiki-chest-socket-summary');
+  assert.match(await socketSummary.innerText(),/Soul slots: 1–3/);
+  assert.match(await socketSummary.innerText(),/1 slot — 0.45%/);
+  assert.match(await socketSummary.innerText(),/2 slots — 0.46%/);
+  assert.match(await socketSummary.innerText(),/3 slots — 0.35%/);
   await page.locator('.wiki-chest-filter-type').selectOption('equipment');
-  assert.ok(await visible.evaluateAll(nodes=>nodes.every(node=>
-   node.dataset.rewardType==='equipment'&&node.dataset.rewardSoul==='2')));
-  assert.equal(await soulSelect.inputValue(),'2');
-  await soulSelect.selectOption('unspecified');
-  assert.ok(await visible.evaluateAll(nodes=>nodes.every(node=>
-   node.dataset.rewardSoul==='unspecified')));
+  assert.equal(await groupedBelt.count(),1);
   // 51016 includes a different exact source variant with +3.
   await page.goto(base+'/#wiki/chest/51016',{waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
@@ -225,13 +219,11 @@ export async function runChestRewardLayoutSmoke(browser,base){
   await sourceItem(21001);
   const targetSource=page.locator('.wiki-page .wiki-source-token')
    .filter({has:page.locator('a[href^="#wiki/chest/51036/"]')})
-   .filter({hasText:'Souls: 2'});
+   .filter({hasText:'Soul slots: 2'});
   assert.equal(await targetSource.count(),1);
   await targetSource.locator('a[href^="#wiki/chest/51036/"]').click();
-  const focusedSelect=page.locator('.wiki-chest-variant-soul');
-  await focusedSelect.waitFor({state:'visible',timeout:30000});
-  assert.equal(await focusedSelect.inputValue(),'2',
-   'The item-to-chest link must preselect the source Soul variant');
+  assert.equal(await page.locator('.wiki-chest-variant-soul').count(),0,
+   'An exact source link does not bring back the removed facet');
   assert.match(new URL(page.url()).hash,/^#wiki\/chest\/51036\/21001$/);
   const focusedCards=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
   assert.equal(await focusedCards.count(),1,
