@@ -98,7 +98,38 @@ export async function runChestRewardLayoutSmoke(browser,base){
   const ruGold=(await page.locator('.wiki-chest-gold-reward').first().innerText())
    .replace(/\s/g,' ');
   assert.equal(ruGold,'Золото: 1 000–4 999');
-  assert.deepEqual(errors,[],'Browser JS error in scout or NPC chests');
+  const sourceItem=async itemId=>{
+   await page.goto(base+'/#wiki/item/'+itemId,{waitUntil:'domcontentloaded'});
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await page.locator('.wiki-page .wiki-source-flow').waitFor({state:'visible',timeout:30000});
+  };
+  await sourceItem(13041);
+  const leggings=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
+  assert.equal(await leggings.count(),1);
+  assert.match(await leggings.innerText(),/\+3/);
+  assert.match(await leggings.innerText(),/Душ: 2/);
+  assert.match(await leggings.innerText(),/Шанс внутри группы: 100%/);
+  await sourceItem(21001);
+  const belt=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/51036/"]')});
+  assert.equal(await belt.count(),3);
+  assert.deepEqual((await belt.allInnerTexts()).map(s=>
+   Number(s.match(/Душ: (\d+)/)?.[1])).sort(),[1,2,3]);
+  // The item details are a modal workbench: its heading legitimately
+  // intercepts clicks on the page header until the user closes it.
+  // Exercise the real close -> locale -> reopen workflow, not a force click.
+  await page.locator('#dockClose').click();
+  await page.locator('.detail.is-open').waitFor({state:'hidden',timeout:10000});
+  await page.locator('#locale [data-locale="en"]').click();
+  await page.locator('#locale [data-locale="en"][aria-pressed="true"]')
+   .waitFor({state:'visible',timeout:10000});
+  await sourceItem(13041);
+  const english=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/51016/"]')});
+  assert.match(await english.innerText(),/Souls: 2/);
+  assert.match(await english.innerText(),/Chance within group: 100%/);
+  assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}
 }
