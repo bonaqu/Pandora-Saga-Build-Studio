@@ -126,7 +126,7 @@ test('large chest search, reset and mobile styling keep existing facets',()=>{
  assert.match(app,/if\(rewardSearch\)rewardSearch\.value=''/);
  assert.match(app,/\.\.\.\(rewardSearch\?\[rewardSearch\]:\[\]\)/);
  assert.match(css,/\.wiki-chest-reward-filters \.wiki-chest-reward-search/);
- assert.match(css,/@media\(max-width:520px\)/);
+ assert.match(css,/@media\(max-width:600px\)/);
  assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-reward-search'),
   'General reward catalog must not become a Hero Book stat');
 });
