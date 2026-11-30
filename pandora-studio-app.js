@@ -6507,28 +6507,41 @@ function renderWiki(root){
     }
     if(prereqPane.childElementCount>1)detail.append(prereqPane);
 
+    // Only fixed RU/EN labels are owner-editable. Names, links, source cost,
+    // preparation/cooldown and unknown combat effects must stay read-only.
+    const comparisonCopy=(tag,key,ru,en)=>{
+     const node=h(tag,{text:ownerCopy('wiki-ui',key,ru,en)});
+     if(adminEditing&&adminToken)ownerCopyLabel(node,'wiki-ui',key,ru,en);
+     return node;
+    };
+    const comparisonLabels={
+     mana:['skillCompareManaLabel','Затраты ОМ','MP cost'],
+     cast:['skillCompareCastLabel','Подготовка, с','Cast, sec'],
+     cooldown:['skillCompareCooldownLabel','Перезарядка, с','Cooldown, sec']
+    };
+
     // Exact catalog cost/timing differences between an explicit prerequisite
     // pair. Never extrapolate damage, trigger chance or skill replacement.
     const previousParameters=window.PandoraWikiSkillInsights
      ?.prerequisiteParameterComparison?.({skillCatalog:wikiData.skills,id});
     if(previousParameters){
      const section=h('section',{class:'wiki-skill-source-insight wiki-prereq-parameters'});
-     section.append(h('h4',{text:wt('Сравнение с предыдущим умением',
-      'Comparison with prerequisite skill')}));
+     section.append(comparisonCopy('h4','skillComparePrerequisiteHeading',
+      'Сравнение с предыдущим умением','Comparison with prerequisite skill'));
      const oldLabel=dataName('skill',String(previousParameters.previousId));
-     section.append(h('p',{class:'muted',text:wt(
-      'Параметры каталога: '+oldLabel+' → '+dataName('skill',String(id))+
-       '. Это не расчёт итогового боевого эффекта.',
-      'Catalog parameters: '+oldLabel+' → '+dataName('skill',String(id))+
-       '. This is not a final combat-effect calculation.')}));
+     const note=h('p',{class:'muted'});
+     note.append(comparisonCopy('span','skillCompareSourceLead',
+      'Параметры каталога:','Catalog parameters:'),
+      document.createTextNode(' '+oldLabel+' → '+dataName('skill',String(id))+'. '),
+      comparisonCopy('span','skillCompareCombatCaveat',
+       'Это не расчёт итогового боевого эффекта.',
+       'This is not a final combat-effect calculation.'));
+     section.append(note);
      const rows=h('dl',{class:'item-fields'});
      for(const change of previousParameters.changes){
-      const label={
-       mana:wt('Затраты ОМ','MP cost'),
-       cast:wt('Подготовка, с','Cast, sec'),
-       cooldown:wt('Перезарядка, с','Cooldown, sec')
-      }[change.key];
-      rows.append(h('dt',{text:label}),
+      const field=comparisonLabels[change.key];
+      if(!field)continue;
+      rows.append(comparisonCopy('dt',...field),
        h('dd',{text:String(change.before)+' → '+String(change.after)}));
      }
      section.append(rows);detail.append(section);
@@ -6542,23 +6555,22 @@ function renderWiki(root){
      })||[];
     if(successorParameters.length){
      const section=h('section',{class:'wiki-skill-source-insight wiki-successor-parameters'});
-     section.append(h('h4',{text:wt('Параметры следующих умений',
-      'Next skill parameters')}),
-      h('p',{class:'muted',text:wt(
-       'Изменения относительно этого умения по данным каталога. Доступность улучшений и итоговый боевой результат не проверены.',
-       'Changes relative to this skill from the catalog. Upgrade availability and final combat results are unverified.')}));
+     section.append(comparisonCopy('h4','skillCompareSuccessorHeading',
+      'Параметры следующих умений','Next skill parameters'),
+      h('p',{class:'muted'},[
+       comparisonCopy('span','skillCompareSuccessorCaveat',
+        'Изменения относительно этого умения по данным каталога. Доступность улучшений и итоговый боевой результат не проверены.',
+        'Changes relative to this skill from the catalog. Upgrade availability and final combat results are unverified.')
+      ]));
      for(const successor of successorParameters){
       const block=h('div',{class:'wiki-skill-source-chain'});
       block.append(wikiLink(dataName('skill',String(successor.skillId)),
        'skill',String(successor.skillId)));
       const fields=h('dl',{class:'item-fields'});
       for(const change of successor.changes){
-       const label={
-        mana:wt('Затраты ОМ','MP cost'),
-        cast:wt('Подготовка, с','Cast, sec'),
-        cooldown:wt('Перезарядка, с','Cooldown, sec')
-       }[change.key];
-       fields.append(h('dt',{text:label}),
+       const field=comparisonLabels[change.key];
+       if(!field)continue;
+       fields.append(comparisonCopy('dt',...field),
         h('dd',{text:String(change.before)+' → '+String(change.after)}));
       }
       block.append(fields);section.append(block);
