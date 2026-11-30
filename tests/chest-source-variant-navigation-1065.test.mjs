@@ -48,7 +48,8 @@ test('item source click adjusts a local filter before existing Wiki navigation',
  assert.match(app,/if\(typeof beforeOpen==='function'\)beforeOpen\(displayId\);/);
  assert.match(app,/openWiki\(type,displayId,highlight\);/);
  assert.match(app,/rewardVariantSelection\(row\)/);
- assert.match(app,/item:String\(itemId\)/);
+ // Canonical Wiki item IDs may differ from the actual source reward ID.
+ assert.match(app,/item:row\.itemId/);
  assert.match(app,/'data-reward-item':row.i==null\?'':String\(row.i\)/);
 });
 test('reset exposes the entire chest without altering source percentages',()=>{

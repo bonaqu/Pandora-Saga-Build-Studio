@@ -5208,18 +5208,23 @@ function renderWiki(root){
   }else if(row.type==='npc'){
    line.append(link('♙ '+dataName('npc',row.id),'npc',row.id,'wiki-source-primary'));
   }else if(row.type==='chest'){
+   const chestSource=wikiIndex.records('chest')[String(row.id)];
    const chest=link(dataName('chest',row.id),'chest',row.id,
     'wiki-source-primary',displayId=>{
      const source=window.PandoraStudioChestPresentation.rewardVariantSelection(row);
      // A source link points to THIS item/reward variant, not the item's
      // base socket capacity. Do not copy the selection into shareable URLs.
      wikiChestRewardFilter={id:String(displayId),type:'all',slot:'all',
-      ...source,item:String(itemId)};
+      // The Encyclopedia can show a canonical same-name item ID that
+      // differs from the concrete item ID inside this chest reward.
+      // Always focus the source's actual reward item identity.
+      ...source,item:row.itemId,position:
+       window.PandoraStudioChestPresentation.rewardSourcePosition(
+        row,chestSource?.rolls)};
     });
    line.append(withIcon(chest,wikiIcon('chest',row.id),'chest'));
    // A chest can have several independent roll groups. Show the real
    // group number only for multi-roll chests, never combine their chances.
-   const chestSource=wikiIndex.records('chest')[String(row.id)];
    if(Array.isArray(chestSource?.rolls)&&chestSource.rolls.length>1&&
     Number.isSafeInteger(row.roll)&&row.roll>=1&&
     row.roll<=chestSource.rolls.length)
@@ -8008,13 +8013,24 @@ function renderWiki(root){
       const facet=window.PandoraStudioChestPresentation.rewardCategory(
        row,wikiData.items,wikiData.souls,chestIds);
       const variant=window.PandoraStudioChestPresentation.rewardVariantKeys(row);
+      // Ordinary chests can filter by exact source position. Level-up
+      // chests deliberately keep their compact list; still highlight ONLY
+      // the original reward row, even when its ID is a same-name alias.
+      const sourcePosition=String(i+1)+':'+rowIndex;
+      const positionalFocus=wikiChestRewardFilter.id===String(id)&&
+       wikiChestRewardFilter.position!=null;
+      const focused=positionalFocus?
+       wikiChestRewardFilter.position===sourcePosition&&
+        wikiChestRewardFilter.item===String(row.i):
+       wikiSelection.highlight===String(row.i);
       const option=h('div',{class:'wiki-chest-reward'+
        (nextChest?' wiki-chest-reward-nested':'')+
-       (wikiSelection.highlight===String(row.i)?' highlighted':''),
+       (focused?' highlighted':''),
        'data-roll-group':String(i+1),'data-reward-type':facet.type,
        'data-reward-slot':facet.slot||'',
        'data-reward-soul':variant.soul,'data-reward-plus':variant.plus,
-       'data-reward-item':row.i==null?'':String(row.i)});
+       'data-reward-item':row.i==null?'':String(row.i),
+       'data-source-position':sourcePosition});
       const goldReward=Array.isArray(row.gold);
       const goldAmount=goldReward?
        window.PandoraStudioChestPresentation.goldAmount(row,lang):null;
@@ -8181,6 +8197,7 @@ function renderWiki(root){
         wikiChestRewardFilter[field]='all';
        select.value=wikiChestRewardFilter[field];
        select.onchange=()=>{
+        wikiChestRewardFilter.position=null;
         wikiChestRewardFilter[field]=select.value;applyRewardFilter();
        };
        const wrapper=h('label',{class:'wiki-chest-variant-filter'});
@@ -8214,6 +8231,7 @@ function renderWiki(root){
         bindOwnerInterfaceText(chip,'wiki.chest.slot',key,ru,en,
          'text',' · '+amount);
         chip.onclick=()=>{
+         wikiChestRewardFilter.position=null;
          wikiChestRewardFilter.type='equipment';
          wikiChestRewardFilter.slot=key;
          typeFilter.value='equipment';
@@ -8261,8 +8279,9 @@ function renderWiki(root){
        const type=wikiChestRewardFilter.type,slot=wikiChestRewardFilter.slot;
        const soul=wikiChestRewardFilter.soul,plus=wikiChestRewardFilter.plus;
        const item=wikiChestRewardFilter.item||'all';
+       const position=wikiChestRewardFilter.position??null;
        const unfiltered=type==='all'&&slot==='all'&&soul==='all'&&
-        plus==='all'&&item==='all';
+        plus==='all'&&item==='all'&&position===null;
        gallery.dataset.filtered=unfiltered?'false':'true';
        resetFilters.hidden=unfiltered;
        sourceFocus.hidden=item==='all';
@@ -8278,7 +8297,8 @@ function renderWiki(root){
          type:card.dataset.rewardType,slot:card.dataset.rewardSlot||null
         },type,slot)&&chestPresentation.rewardVariantMatches({
          soul:card.dataset.rewardSoul,plus:card.dataset.rewardPlus
-        },soul,plus)&&(item==='all'||card.dataset.rewardItem===item);
+        },soul,plus)&&(item==='all'||card.dataset.rewardItem===item)&&
+         (position===null||card.dataset.sourcePosition===position);
         card.hidden=!visible;if(visible)shown++;
        }
        for(const section of gallery.querySelectorAll('.wiki-chest-group')){
@@ -8311,6 +8331,7 @@ function renderWiki(root){
        empty.hidden=shown!==0;
       };
       typeFilter.onchange=()=>{
+       wikiChestRewardFilter.position=null;
        wikiChestRewardFilter.type=typeFilter.value;
        wikiChestRewardFilter.slot='all';
        applyRewardFilter();

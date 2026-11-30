@@ -220,6 +220,49 @@ export async function runChestRewardLayoutSmoke(browser,base){
   assert.equal(await focusedCards.count(),140);
   assert.equal(await reset.isVisible(),false);
   assert.equal(await page.locator('.wiki-chest-source-focus').isVisible(),false);
+
+  // Same item + identical Soul/refine metadata may have DIFFERENT source
+  // quantities and listed chances. Navigate to the original group/row,
+  // not every row with the same item ID.
+  await sourceItem(80107);
+  const crystalSource=quantity=>page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/80106/"]')})
+   .filter({hasText:'×'+quantity});
+  assert.equal(await crystalSource(20).count(),1);
+  await crystalSource(20).locator('a[href^="#wiki/chest/80106/"]').click();
+  const exactCrystals=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
+  assert.equal(await exactCrystals.count(),1,
+   'Item 80107 ×20 must not also select ×10/×5/×3');
+  assert.equal(await exactCrystals.first().getAttribute('data-source-position'),'1:0');
+  assert.match(await exactCrystals.first().innerText(),/×20/);
+  assert.match(new URL(page.url()).hash,/^#wiki\/chest\/80106\/80107$/);
+  await page.locator('.wiki-chest-filter-reset').click();
+  assert.ok(await exactCrystals.count()>1);
+  await sourceItem(80107);
+  assert.equal(await crystalSource(3).count(),1);
+  await crystalSource(3).locator('a[href^="#wiki/chest/80106/"]').click();
+  assert.equal(await exactCrystals.count(),1);
+  assert.equal(await exactCrystals.first().getAttribute('data-source-position'),'1:3');
+  assert.match(await exactCrystals.first().innerText(),/×3/);
+  await page.locator('.wiki-chest-filter-reset').click();
+
+  // Several same-name item IDs collapse to one canonical Wiki card.
+  // Source navigation MUST match the concrete reward ID, not the card ID.
+  await sourceItem(90054);
+  const aliasedReward=page.locator('.wiki-page .wiki-source-token')
+   .filter({has:page.locator('a[href^="#wiki/chest/51005/"]')});
+  assert.equal(await aliasedReward.count(),1);
+  await aliasedReward.locator('a[href^="#wiki/chest/51005/"]').click();
+  const actualAlias=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
+  assert.equal(await actualAlias.count(),5,
+   'Level-up chests retain all independent guaranteed rewards');
+  assert.equal(await page.locator('.wiki-chest-filter-reset').count(),0,
+   'Level-up chests intentionally have no ordinary reward filter toolbar');
+  const chosenAlias=page.locator('.wiki-chest-board .wiki-chest-reward.highlighted:not([hidden])');
+  assert.equal(await chosenAlias.count(),1,
+   'Only the actual source record should be highlighted within the full list');
+  assert.equal(await chosenAlias.first().getAttribute('data-reward-item'),'90069');
+  assert.equal(await chosenAlias.first().getAttribute('data-source-position'),'4:0');
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}

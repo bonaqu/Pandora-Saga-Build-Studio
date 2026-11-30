@@ -263,8 +263,9 @@ function build(data){
  // are authoritative reward sources; preserve each roll and chance.
  for(const chest of [...(data.chests?.boxes||[]),...(data.chests?.npc||[])])
   for(const [i,group] of (chest.rolls||[]).entries())
-   for(const row of group){
-    if(row.i!=null)add(row.i,{type:'chest',id:String(chest.i),roll:i+1,
+   for(const [rewardIndex,row] of group.entries()){
+    if(row.i!=null)add(row.i,{type:'chest',id:String(chest.i),
+     itemId:String(row.i),roll:i+1,rewardIndex,
      percent:typeof row.p==='number'?row.p:null,
      // A source quantity is numeric evidence, never a parsed display string.
      // Only absence defaults to one; malformed explicit values stay unknown.
