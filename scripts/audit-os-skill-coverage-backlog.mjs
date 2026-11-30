@@ -75,8 +75,16 @@ export function buildOsSkillCoverageBacklog({skills,classes,coverage,graph}={}){
    throw Error('Malformed source skill requirement '+id);
   if(skill.learnable!==true)
    throw Error('Nonlearnable source must not enter learnable backlog '+id);
-  const classKeys=Object.keys(skill.classes||{}).filter(key=>Boolean(skill.classes[key])).sort();
-  for(const key of classKeys)if(!classes[key])
+  // Source class membership is an exact integer flag. Truthy booleans,
+  // strings or arrays must not impersonate a valid source class assignment.
+  const sourceClasses=skill.classes;
+  if(!sourceClasses||typeof sourceClasses!=='object'||
+     Array.isArray(sourceClasses)||
+     Object.entries(sourceClasses).some(([key,value])=>
+      !/^[A-Z][A-Z0-9_]*$/.test(key)||value!==1))
+   throw Error('Malformed source class assignment '+id);
+  const classKeys=Object.keys(sourceClasses).sort();
+  for(const key of classKeys)if(!Object.hasOwn(classes,key))
    throw Error('Unknown source class '+key+' for skill '+id);
   const capCandidateKeys=classKeys.filter(key=>sourceCapCandidate(skill,classes[key]));
   const classification=record.status==='source-access-limited'?
