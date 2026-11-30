@@ -39,45 +39,39 @@ test('per-group selected state never reorders or renormalizes source chances',()
  }
  assert.equal(JSON.stringify(box),before);
 });
-test('bulk toggle derives its keys from the same exact groups as individual controls',()=>{
- const app=read('pandora-studio-app.js');
- assert.ok(app.includes('const availableGroupKeys=[];'));
- assert.ok(app.includes('availableGroupKeys.push(groupKey)'));
- assert.ok(app.includes('visibleSocketKeys=availableGroupKeys'));
- assert.ok(app.includes('visibleSocketKeys.every(key=>next.has(key))'));
- assert.ok(app.includes('if(allExpanded)next.delete(key);else next.add(key)'));
-});
-test('bulk control disables itself when a filter leaves fewer than two openable groups',()=>{
- const app=read('pandora-studio-app.js');
- assert.ok(app.includes('bulkSocketToggle.hidden=visibleSocketKeys.length<2'));
- assert.ok(app.includes("if(visibleSocketKeys.length<2)return;"));
- assert.ok(app.includes("'aria-expanded':String(expanded)"));
- assert.ok(app.includes("bulkSocketToggle.setAttribute('aria-expanded',String(allExpanded))"));
-});
-test('visible cards are not mistaken for original source variants',()=>{
+test('source count remains independent of compact visible card count',()=>{
  const app=read('pandora-studio-app.js');
  assert.ok(app.includes("!card.classList.contains('is-socket-collapsed')"));
- assert.ok(app.includes('renderedCards.hidden=shownCards===shown'));
- assert.ok(app.includes("chestBind(count,'showing','text',shown+' / '+facets.total)"));
- assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-visible-cards'));
+ assert.ok(app.includes("chestBind(count,'showing','text',shown+' / '+facets.total+cardsSuffix)"));
+ assert.doesNotMatch(app,/bulkSocketToggle|renderedCards|expandedSockets/);
 });
-test('RU/EN Chromium checks the real 82-to-140 presentation change in both directions',()=>{
- const smoke=read('tests/browser-chest-reward.mjs');
- for(const part of ['Карточек на экране: 82','Cards shown: 82',
-  "развернуть","Развернуть все группы","Expand all groups",
-  "Collapse all groups",":visible').count(),82",":visible').count(),140"])
-  assert.ok(smoke.toLowerCase().includes(part.toLowerCase()),part);
+test('compact UI does not create per-item or bulk expansion buttons',()=>{
+ const app=read('pandora-studio-app.js');
+ assert.ok(app.includes("class:'wiki-chest-socket-summary'"));
+ assert.ok(app.includes('...ordered.map(row=>h('));
+ assert.ok(!app.includes('wiki-chest-socket-toggle'));
+ assert.ok(!app.includes('wiki-chest-socket-bulk'));
 });
-test('source-only card controls are keyboard-focused and do not add D1 writes',()=>{
- const app=read('pandora-studio-app.js'),css=read('pandora-studio-wiki-polish.css');
- assert.ok(app.includes('bulkSocketToggle.focus({preventScroll:true})'));
- assert.ok(css.includes('.wiki-chest-socket-bulk:focus-visible'));
- assert.ok(css.includes('.wiki-chest-visible-cards[hidden]'));
- assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-socket-bulk'));
-});
-test('full current source still includes 45 chests and all 592 independent reward rows',()=>{
+test('full source retains all 45 chests, 592 rows and 35 compact groups',()=>{
  assert.equal(boxes.length,45);
  assert.equal(boxes.reduce((sum,c)=>sum+c.rolls.reduce((n,g)=>n+g.length,0),0),592);
+ assert.equal(get(51036).rolls.flat().length,140);
+ assert.equal(140-groups.reduce((n,g)=>n+g.entries.length-1,0),82);
+});
+test('real browser checks compact count and RU/EN exact source links',()=>{
+ const smoke=read('tests/browser-chest-reward.mjs');
+ for(const part of ['Карточек: 82','Cards: 82',".wiki-chest-board .wiki-chest-reward:visible').count(),82",
+  "position:'1:13'","position:'1:14'","position:'1:15'"])
+  assert.ok(smoke.includes(part),part);
+});
+test('collapsed cards are presentation-only, not a change to live catalog or hero',()=>{
+ const app=read('pandora-studio-app.js'),css=read('pandora-studio-wiki-polish.css');
+ assert.ok(app.includes("card.classList.remove('is-socket-collapsed')"));
+ assert.ok(css.includes('.wiki-chest-reward.is-socket-collapsed'));
+ assert.ok(!css.includes('.wiki-chest-socket-bulk'));
+ assert.ok(!read('pandora-studio-hero-book.js').includes('wiki-chest-socket-toggle'));
+});
+test('all source variants remain distinguishable for acquisition links',()=>{
  assert.deepEqual(get(51036).rolls.flat().filter(x=>x.i===21001).map(x=>[x.soul,x.p]),[
   [1,0.45],[2,0.46],[3,0.35]
  ]);

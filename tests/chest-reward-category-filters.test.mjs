@@ -154,10 +154,10 @@ test('the implementation excludes every source-backed level-up reward box',()=>{
   'Editor reward index must not be reindexed by category filtering');
  assert.match(app,/data-reward-slot/);
  assert.match(app,/gallery\.querySelectorAll\('\.wiki-chest-reward'\)/);
- assert.match(app,/class:'wiki-chest-slot-filters'/,
-  'Equipment type chips must be visible without first choosing Equipment');
- assert.match(app,/'data-chest-slot':key,'aria-pressed':'false'/,
-  'Every direct slot action must be accessible');
+ assert.match(app,/class:'wiki-chest-variant-select wiki-chest-slot-select'/,
+  'Equipment type select must be visible without first choosing Equipment');
+ assert.match(app,/slotFilter=facets.types.equipment/,
+  'Equipment type select is available directly');
  assert.match(app,/typeFilter\.value='equipment'/,
   'Direct slot action must activate the equipment category');
  assert.match(app,/groupCount\.dataset\.chestCountKey=unfilteredKey/,
@@ -170,12 +170,12 @@ test('the implementation excludes every source-backed level-up reward box',()=>{
   'Removing a filter must restore the latest D1 caption');
  assert.match(app,/gallery\.dataset\.filtered/,
   'Filtered layouts must be distinguished from the full inventory');
- assert.doesNotMatch(app,/class:'wiki-chest-filter-slot'/,
-  'Do not hide the slot choice behind an extra dropdown');
+ assert.doesNotMatch(app,/class:'wiki-chest-slot-filters'|class:'wiki-chest-slot-option'/,
+  'Do not put 12 equipment buttons into extra rows');
  const css=read('pandora-studio-wiki-polish.css');
  assert.match(css,/\.wiki-chest-board \.wiki-chest-reward\[hidden\]/);
  assert.match(css,/\.wiki-chest-reward-filters select:focus-visible/);
- assert.match(css,/\.wiki-chest-slot-option\[aria-pressed="true"\]/);
+ assert.match(css,/\.wiki-chest-variant-filter/);
  assert.match(css,/\.wiki-chest-board\[data-filtered="true"\]/);
  assert.match(css,/\.wiki-chest-board\[data-filtered="true"\][^}]*display:grid;grid-template-columns:repeat\(auto-fill/s,
   'Incomplete final rows must use stable grid tracks, not growing flex cards');
