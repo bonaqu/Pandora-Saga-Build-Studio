@@ -12222,8 +12222,6 @@ function guardOwnerInput(input){
  return input;
 }
 function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,integer=false,strictInteger=false,numericLabel=null,numberError=null,onCommit,onCommitted,onFinished}={}){
- if(node?.dataset?.editKey?.startsWith('itemslots.')&&['localhost','127.0.0.1'].includes(location.hostname))
-  document.documentElement.dataset.ownerSocketDebug+=';editor-entry:auth='+Boolean(adminEditing&&adminToken)+';existing='+Boolean(node.querySelector('input,select,textarea,[data-owner-text-field]'));
  if(!adminEditing||!adminToken||
   node.querySelector('input,select,textarea,[data-owner-text-field]'))return;
  const before=String(initial??''),visibleNodes=[...node.childNodes];
@@ -12303,11 +12301,7 @@ function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,int
   if(control.setCustomValidity)control.setCustomValidity('');
   node.querySelector('.ui-content-inline-error')?.remove();
  };
- control.onblur=()=>{
-  if(node?.dataset?.editKey?.startsWith('itemslots.')&&['localhost','127.0.0.1'].includes(location.hostname))
-   document.documentElement.dataset.ownerSocketDebug+=';blurred';
-  if(type==='select'){if(!saving){finished=true;restore()}}else void save()
- };
+ control.onblur=()=>{if(type==='select'){if(!saving){finished=true;restore()}}else void save()};
  control.onchange=()=>{if(type==='select')void save()};
  control.onkeydown=e=>{
   if(saving){e.preventDefault();e.stopPropagation();return}
@@ -12320,8 +12314,6 @@ function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,int
   }
  };
  node.replaceChildren(control);control.focus();
- if(node?.dataset?.editKey?.startsWith('itemslots.')&&['localhost','127.0.0.1'].includes(location.hostname))
-  document.documentElement.dataset.ownerSocketDebug+=';mounted='+Boolean(node.querySelector('input[type="number"]'));
  if(type==='number')control.select();
  else if(type==='text')window.getSelection()?.selectAllChildren(control);
 }
@@ -12745,8 +12737,6 @@ async function saveWikiAcquisitions(itemId,rows){
 }
 function inlineWikiText(el){
  const key=el?.dataset?.editKey;
- if(key?.startsWith('itemslots.')&&['localhost','127.0.0.1'].includes(location.hostname))
-  document.documentElement.dataset.ownerSocketDebug='entered:auth='+Boolean(adminEditing&&adminToken);
  if(!adminEditing||!adminToken||!key)return;
  const matched=/^(item|itemdesc)\.([0-9]{1,15})$/.exec(key);
  const slotMatch=/^itemslots\.([0-9]{1,15})$/.exec(key);
@@ -12755,9 +12745,9 @@ function inlineWikiText(el){
  // retain authoring if the Wiki index has not been opened yet.
  const defaultItem=slotMatch?(catalogSource?.items?.[slotMatch[1]]||
   catalog.equipment?.[slotMatch[1]]):null;
- if(slotMatch&&['localhost','127.0.0.1'].includes(location.hostname))
-  document.documentElement.dataset.ownerSocketDebug+=';source='+Boolean(defaultItem);
  if(slotMatch&&!defaultItem)return;
+ // The wiki-local translator is not visible inside this owner editor.
+ const ownerSocketCopy=(ru,en)=>lang==='en'?en:ru;
  const desc=key.startsWith('itemdesc.')||key.startsWith('skilldesc.');
  // "0/2" denotes occupied/available in this equipped copy, not its
  // source default. Keep physical copy and authored catalog independent.
@@ -12768,13 +12758,13 @@ function inlineWikiText(el){
  editWikiValue(el,value,{
   type:slotMatch?'number':desc?'textarea':'text',min:0,max:slotMatch?3:100000,
   integer:Boolean(slotMatch),strictInteger:Boolean(slotMatch),
-  numericLabel:slotMatch?wt('Базовые слоты душ предмета','Item default Soul slots'):null,
-  numberError:slotMatch?wt('Введите целое число слотов от 0 до 3',
+  numericLabel:slotMatch?ownerSocketCopy('Базовые слоты душ предмета','Item default Soul slots'):null,
+  numberError:slotMatch?ownerSocketCopy('Введите целое число слотов от 0 до 3',
    'Enter an integer Soul slot count from 0 to 3'):null,
   onCommit:async next=>{
    if(slotMatch){
     if(!Number.isSafeInteger(next)||next<0||next>3)throw Error(
-     wt('Допустимо 0–3 слота душ','Allowed: 0–3 Soul slots'));
+     ownerSocketCopy('Допустимо 0–3 слота душ','Allowed: 0–3 Soul slots'));
     const previous=activeOverride(key);
     const serialized=String(next),baseline=defaultItem.soulslot;
     if(serialized===previous)return;
