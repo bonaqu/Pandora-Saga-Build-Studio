@@ -41,7 +41,7 @@ export async function runChestChance1069Smoke(browser,base){
   // A chance threshold is an AND facet with source equipment identity.
   await chances().selectOption('0.1');
   await page.locator('.wiki-chest-reward-search').fill('21001');
-  assert.equal(await visible().count(),matched(51036,0.1)&&3);
+  assert.equal(await visible().count(),3);
   assert.equal(await select('0.5'),0);
   assert.equal(await page.locator('.wiki-chest-filter-empty').isVisible(),true);
   await page.locator('.wiki-chest-filter-reset').click();
