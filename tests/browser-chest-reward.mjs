@@ -283,6 +283,20 @@ export async function runChestRewardLayoutSmoke(browser,base){
    'Only the actual source record should be highlighted within the full list');
   assert.equal(await chosenAlias.first().getAttribute('data-reward-item'),'90069');
   assert.equal(await chosenAlias.first().getAttribute('data-source-position'),'4:0');
+  // Boundary source-only vector: tests the actual browser-loaded model
+  // without publishing an invented +20 gameplay item or editing D1.
+  const sourceMax=await page.evaluate(()=>{
+   const M=window.PandoraStudioChestPresentation;
+   const reward={i:13041,n:1,p:100,soul:0,plus:20};
+   const source={roll:1,rewardIndex:0,itemId:'13041',
+    quantity:1,percent:100,soul:0,plus:20};
+   return {plus:M.rewardVariantKeys(reward).plus,
+    explicitZero:M.rewardVariantKeys(reward).soul,
+    position:M.rewardSourcePosition(source,[[reward]])};
+  });
+  assert.equal(sourceMax.plus,'20');
+  assert.equal(sourceMax.explicitZero,'0');
+  assert.equal(sourceMax.position,'1:0');
   assert.deepEqual(errors,[],'Browser JS error in scout, NPC or item source variants');
   console.log('Chromium chest rewards passed: scout level 15 and NPC gold ranges in RU/EN');
  }finally{await context.close()}

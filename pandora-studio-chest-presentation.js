@@ -152,7 +152,7 @@ function rewardVariantKeys(row){
   return Number.isSafeInteger(raw)&&raw>=0&&raw<=limit?
    String(raw):'invalid';
  };
- return {soul:value('soul',3),plus:value('plus',10)};
+ return {soul:value('soul',3),plus:value('plus',20)};
 }
 // These metadata values belong to the exact reward row, not item defaults
 // or an equipped character's Soul-socket capacity.
