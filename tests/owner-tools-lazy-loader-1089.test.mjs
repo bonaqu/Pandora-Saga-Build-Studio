@@ -70,8 +70,10 @@ test('progression fetch retains D1 capability gate and rechecks session after lo
   handler.indexOf('await loader.ensureProgression()'));
  assert.ok(handler.indexOf('await loader.ensureProgression()')<
   handler.indexOf("editor.open({"));
- assert.equal((handler.match(/adminToken!==tokenAtOpen/g)||[]).length,3,
-  'Owner token must be checked after D1 capability, after module load, and on loader error');
+ assert.equal((handler.match(/adminToken!==tokenAtOpen/g)||[]).length,2,
+  'Owner token must be compared both after D1 capability and after module download');
+ assert.match(handler,/adminToken===tokenAtOpen/,
+  'A stale failed download cannot show an owner-only error for a different session');
  assert.match(handler,/readRaw:\(\)=>override\[key\]\?\?null/);
  assert.match(handler,/write:async value=>\{await apiRequest\('\/api\/admin\/override'/);
  assert.match(handler,/reset:async\(\)=>\{await apiRequest\('\/api\/admin\/reset'/);
