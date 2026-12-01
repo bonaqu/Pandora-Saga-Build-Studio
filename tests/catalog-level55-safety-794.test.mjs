@@ -95,7 +95,9 @@ test('publication verifies actual public tables/classes, not only a snapshot hea
  const workbench=read('pandora-os-catalog-workbench.js');
  const app=read('pandora-studio-app.js');
  const html=read('index.html');
- assert.match(html,/pandora-studio-catalog-safety\.js/);
+ assert.match(html,/pandora-studio-catalog-admin-loader\.js/);
+ assert.match(read('pandora-studio-catalog-admin-loader.js'),
+  /pandora-studio-catalog-safety\.js/);
  assert.match(app,/getHero:\(\)=>Number\.isInteger\(state\.race\)/);
  assert.match(workbench,/const modelCheck=safety\.check\(combined\)/);
  assert.match(workbench,/publish\.disabled=!ready\|\|!acknowledged\|\|preview\?\.validation\?\.ok!==true/);
