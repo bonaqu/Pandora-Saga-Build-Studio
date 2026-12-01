@@ -10,6 +10,11 @@ assert.ok(begin>=0&&end>begin,'Wiki loader must be inspectable');
 function harness({online=false}={}){
  const calls=[],overrides={},selection={type:'item',id:null},gates=[];
  const window={__gates:gates,
+  // This suite isolates D1 snapshot races. Supply the verified optional
+  // Wiki code stage so that loadWiki reaches its mocked D1 read without
+  // requesting actual browser scripts. Loader failures have separate
+  // Node and Chromium 1090 acceptance tests.
+  PandoraWikiInsightsLoader:{ensure:()=>Promise.resolve({inspect(){}}),ready:()=>true},
   PandoraStudioLiveRead:{get:()=>Promise.reject(Error('Unused network fixture'))},
   PandoraWikiCatalog:{load:()=>new Promise((resolve,reject)=>calls.push({resolve,reject}))},
   PandoraHistoricalMaps:{records:()=>({})},
