@@ -10,6 +10,10 @@ test('owner history viewer is not eagerly requested by public HTML',()=>{
  assert.doesNotMatch(html,/<script[^>]+src="pandora-studio-owner-change-review\.js/);
  assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53,
   'Replace exactly one owner JS dependency with one small loader');
+ for(const optional of ['pandora-studio-honor-view-loader.js',
+  'pandora-studio-owner-history-loader.js'])
+  assert.match(html,new RegExp("'"+optional.replaceAll('.','\\.')+"'"),
+   'Optional entry points must not trigger the critical D1 bootstrap watchdog');
 });
 
 test('owner history loader has same-origin release pin, success cache and retry',()=>{
