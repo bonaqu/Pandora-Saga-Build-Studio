@@ -98,9 +98,19 @@ export async function runOwnerCatalogLazy1085Smoke(browser,base){
    await ownerLauncher.click();
   const action=page.locator('#ownerDock .owner-dock-catalog');
   await action.waitFor({state:'visible',timeout:12000});
+  // Owner action captions intentionally defer a single click so a double
+  // click can edit RU/EN copy. Wait for the real first network request,
+  // not for an initially non-busy button before the action even runs.
+  const failedImportRequest=page.waitForRequest(req=>
+   new URL(req.url()).pathname.endsWith('/'+lazy[0]),{timeout:15000});
   await action.click();
-  await page.waitForFunction(()=>document.querySelector('#ownerDock .owner-dock-catalog')
-   ?.getAttribute('aria-busy')!=='true',null,{timeout:15000});
+  await failedImportRequest;
+  await page.waitForFunction(()=>
+   document.querySelector('#ownerDock .owner-dock-catalog')
+    ?.getAttribute('aria-busy')!=='true'&&
+   /Не удалось загрузить инструменты каталога/.test(
+    document.querySelector('#studioToast')?.textContent||''),
+   null,{timeout:15000});
   assert.equal((await ready()).ready,false,'Failed first resource may not expose incomplete tools');
   assert.equal(observed.length,1,'First failure should stop sequential owner resource load');
   assert.equal(await action.isEnabled(),true,'Owner can retry failed lazy download');
