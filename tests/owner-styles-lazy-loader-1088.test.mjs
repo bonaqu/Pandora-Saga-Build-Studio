@@ -12,7 +12,8 @@ test('only two self-contained owner stylesheets are delayed for the guest',()=>{
   assert.match(read(file),/(ownerDock|owner-dock|ps-level-editor)/,
    'Only real owner styles may leave critical guest CSS');
  }
- assert.match(html,/src="pandora-studio-owner-style-loader\.js\?v=2026\.12\.01\.1088"/);
+ const release=JSON.parse(read('site-version.json')).release;
+ assert.ok(html.includes('pandora-studio-owner-style-loader.js?v='+release));
  assert.match(html,/['"]pandora-studio-owner-style-loader\.js['"]/,
   'Optional loader must be exempt from critical bootstrap watchdog');
  assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53);
@@ -42,9 +43,10 @@ test('owner login only publishes authorization after both styles finish',()=>{
  assert.match(login,/const data=await apiRequest\(setup\.value\?'\/api\/admin\/setup':'\/api\/admin\/login'/);
  assert.match(login,/if\(typeof data\?\.token!=='string'\|\|!data\.token\)throw/);
  assert.match(login,/const ownerStyles=window\.PandoraStudioOwnerStyles/);
- assert.match(login,/if\(!ownerStyles\?\.ensure\)throw/);
- assert.match(login,/await ownerStyles\.ensure\(\)/);
- assert.ok(login.indexOf('await ownerStyles.ensure()')<login.indexOf('adminToken=data.token'),
+ assert.match(login,/const ownerTools=window\.PandoraStudioOwnerToolsLoader/);
+ assert.match(login,/if\(!ownerStyles\?\.ensure\|\|!ownerTools\?\.ensureBilingual\)/);
+ assert.match(login,/await Promise\.all\(\[ownerStyles\.ensure\(\),ownerTools\.ensureBilingual\(\)\]\)/);
+ assert.ok(login.indexOf('await Promise.all(')<login.indexOf('adminToken=data.token'),
   'Owner token must not unlock an unstyled editing interface');
  assert.match(login,/if\(go\.disabled\)return/);
  assert.match(login,/finally\{go\.disabled=false\}/);
