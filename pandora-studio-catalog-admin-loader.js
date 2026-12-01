@@ -22,8 +22,31 @@ const moduleUrl=name=>{
   throw Error('Catalog module origin/path mismatch');
  return url.href;
 };
-const loaded=()=>files.every(([,name])=>Boolean(root[name]));
+let styleLoaded=false;
+const loaded=()=>styleLoaded&&files.every(([,name])=>Boolean(root[name]));
 let pending=null;
+function downloadStyle(){
+ if(styleLoaded)return Promise.resolve();
+ return new Promise((resolve,reject)=>{
+  const element=document.createElement('link');
+  element.rel='stylesheet';
+  element.href=moduleUrl('pandora-os-catalog-workbench.css');
+  element.dataset.ownerCatalogLazyStyle='';
+  let settled=false;
+  const finish=error=>{
+   if(settled)return;
+   settled=true;
+   clearTimeout(deadline);
+   element.onload=null;element.onerror=null;
+   if(error){element.remove();reject(error)}
+   else{styleLoaded=true;resolve()}
+  };
+  element.onload=()=>finish();
+  element.onerror=()=>finish(Error('Catalog review style unavailable'));
+  const deadline=setTimeout(()=>finish(Error('Catalog review style timed out')),20000);
+  document.head.append(element);
+ });
+}
 function download(file){
  return new Promise((resolve,reject)=>{
   const element=document.createElement('script');
@@ -45,6 +68,7 @@ function download(file){
  });
 }
 async function load(){
+ await downloadStyle();
  for(const [file,symbol] of files){
   if(root[symbol])continue;
   await download(file);
