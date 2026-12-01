@@ -67,6 +67,6 @@ test('live-only owner override pass retains real UI render and game-text overrid
  assert.match(read('tests/browser-smoke.mjs'),/boot-critical-path-1084/);
  const browser=read('tests/browser-boot-critical-path-1084.mjs');
  assert.match(browser,/labelStartedAt<lastBaseDatasetAt/);
- assert.match(browser,/assert\.equal\(state\.premature,0/);
+ assert.match(browser,/assert\.equal\(state\.catalogPassRenders,0/);
  assert.match(browser,/assert\.equal\(writes,0/);
 });
