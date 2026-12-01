@@ -4162,8 +4162,11 @@ async function loadWiki(){
   // An incomplete skill-insights bundle would silently omit real source
   // evidence. Fail this Wiki load and offer its existing Retry action instead.
   const insightsOutcome=await insightsPending;
-  if(!insightsOutcome.ok)throw insightsOutcome.error;
+  // A stale load cannot announce an optional-script failure after a newer
+  // Wiki generation has already recovered. Keep the same D1 cancellation
+  // and current-loader retry behavior used for snapshot races.
   if(generation!==wikiLoadGeneration)return loadWiki();
+  if(!insightsOutcome.ok)throw insightsOutcome.error;
   const loaded={data:wikiBaseData};
   const skills={...loaded.data.skills};
   for(const [key,value] of Object.entries(override)){
