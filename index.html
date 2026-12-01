@@ -107,9 +107,11 @@
      // Standalone read-only editorial defaults are explicitly optional:
      // their absence must leave the canonical D1 + verified source labels.
      'pandora-studio-editorial-defaults-client.js',
-     // Owner-only catalog review tools may fail to load independently:
-     // an ordinary user must still be able to boot verified D1 gameplay.
-     'pandora-studio-catalog-admin-loader.js'].includes(filename);
+     // Owner-only catalog review tools and optional Wiki Honor renderer
+     // may fail independently. Neither may block the verified D1 game.
+     'pandora-studio-catalog-admin-loader.js',
+     'pandora-studio-owner-history-loader.js',
+     'pandora-studio-honor-view-loader.js'].includes(filename);
  };
  const requiredStartupScript=node=>
   node?.tagName==='SCRIPT'&&requiredStartupName(node.src);
