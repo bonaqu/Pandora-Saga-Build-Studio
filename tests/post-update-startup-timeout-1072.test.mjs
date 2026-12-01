@@ -43,7 +43,10 @@ test('live bootstrap has overall deadline and passes cancellation to all catalog
  assert.match(app,/const bootSignal=AbortSignal\.timeout\(105000\)/);
  assert.match(app,/await untilStartup\(\(\)=>loadCatalog\(\{archive,commit:false,signal:bootSignal\}\)\)/);
  assert.match(app,/\},\{signal\}\);\n if\(signal\?\.aborted\)/);
- assert.match(app,/await untilStartup\(\(\)=>ensureSkillLabelsReady\(\)\)/);
+ assert.match(app,/const skillLabelsPending=untilStartup\(\(\)=>ensureSkillLabelsReady\(\)\)/);
+ assert.match(app,/\.then\(\(\)=>\(\{ok:true\}\),error=>\(\{ok:false,error\}\)\)/);
+ assert.match(app,/const skillLabelsOutcome=await untilStartup\(\(\)=>skillLabelsPending\)/);
+ assert.match(app,/if\(!skillLabelsOutcome\.ok\)throw skillLabelsOutcome\.error/);
  assert.match(app,/await untilStartup\(\(\)=>loadWiki\(\)\)/);
  assert.match(app,/signal:AbortSignal\.any\(\[bootSignal,AbortSignal\.timeout\(30000\)\]\)/);
  assert.match(app,/if\(bootSignal\.aborted\)\{catalogLoadVersion\+\+;wikiLoadController\?\.abort\(\)\}/);
