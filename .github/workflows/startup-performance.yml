@@ -1,0 +1,54 @@
+name: Startup performance A/B (opt-in)
+
+on:
+  # No cron and no repeated benchmark for ordinary feature/release PRs.
+  pull_request:
+    branches: [bonaqu_projects]
+    paths:
+      - 'scripts/benchmark-startup.mjs'
+      - '.github/workflows/startup-performance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: startup-ab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Optional local Chromium startup A/B
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Reuse pinned Chromium download
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-playwright-1.55.1
+      - name: Install Chromium and OS dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.1
+          npx playwright install chromium
+          if ! node --input-type=module -e "import {chromium} from 'playwright';const b=await chromium.launch({headless:true});await b.close();"; then
+            npx playwright install-deps chromium
+          fi
+      - name: Compare exact same app, source and D1 fixture with and without defer
+        run: |
+          node scripts/dev-server.mjs &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          node scripts/benchmark-startup.mjs
+      - name: Attach raw times for reproducibility
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-ab-${{ github.sha }}
+          path: artifacts/perf/startup-ab.json
+          if-no-files-found: ignore
+          retention-days: 30
