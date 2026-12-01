@@ -51,6 +51,24 @@ export async function runOwnerCatalogLazy1085Smoke(browser,base){
   if(method!=='GET'){writes.push(path);return reply({error:'Test blocks all writes'},403)}
   return reply({error:'not available'},404);
  });
+ // A failed optional owner loader must never lock a guest behind the
+ // critical JS watchdog; the gameplay/D1 fixture remains fully functional.
+ const guest=await browser.newContext({viewport:{width:1280,height:800}});
+ await guest.route('**/*',route=>{
+  const url=route.request().url();
+  if(/\/pandora-studio-catalog-admin-loader\.js(?:\?|$)/.test(url))
+   return route.abort('failed');
+  if(url.startsWith(base+'/'))return route.continue();
+  return route.abort();
+ });
+ const guestPage=await guest.newPage();
+ try{
+  await guestPage.goto(base+'/',{waitUntil:'domcontentloaded'});
+  await guestPage.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  assert.equal(await guestPage.evaluate(()=>
+   window.PandoraStudioCatalogAdminLoader===undefined),true);
+  assert.equal(await guestPage.locator('#ownerDock').count(),0);
+ }finally{await guest.close()}
  const page=await context.newPage();
  page.on('pageerror',error=>errors.push(String(error.message)));
  try{
