@@ -45,7 +45,8 @@ test('owner history requires authenticated editing before and after the network'
  assert.match(code,/await loader\.ensure\(\)/);
  assert.match(code,/finally\{[\s\S]*?ownerHistoryOpening=false/);
  assert.match(code,/adminToken!==tokenAtClick/);
- assert.equal((code.match(/ownerCanStartAdminOperation\(\)/g)||[]).length,2);
+ assert.equal((code.match(/ownerCanStartAdminOperation\(\)/g)||[]).length,3,
+  'Privilege guard before download, after download, and before D1 reset must all remain');
  assert.ok(code.indexOf('await loader.ensure()')<
   code.indexOf('adminToken!==tokenAtClick'));
  assert.match(code,/window\.PandoraOwnerChangeReview\.inspect/);
