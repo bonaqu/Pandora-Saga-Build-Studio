@@ -70,6 +70,7 @@ async function runOne(browser,{variant,latencyMs,sequence}){
   assert.deepEqual(failed,[],'Failed same-origin resource for '+variant);
   assert.equal(state.level,'1','Default character level changed');
   assert.ok(state.raceCount>0,'Game UI did not initialize');
+  assert.equal(state.onlineGateAvailable,true,'Required online D1 gate failed to initialize');
   return {variant,latencyMs,sequence,readyMs,...state};
  }finally{
   await context.close();
@@ -83,27 +84,43 @@ try{
  const probe=await fetch(BASE,{signal:AbortSignal.timeout(10000)});
  assert.ok(probe.ok,'Local fixture server unavailable');
  browser=await chromium.launch({headless:true});
- const records=[];
+ const records=[],warmups=[];
  const conditions=[0,50]; // real local scheduling and simulated 50ms JS latency
+ // Startup cold-cache/JIT variability dominated the original two samples.
+ // Warm up both variants first; exclude warmups from recorded medians.
+ const sequence=[
+  'blocking','deferred','deferred','blocking',
+  'blocking','deferred','deferred','blocking',
+  'blocking','deferred','deferred','blocking'
+ ];
  for(const latencyMs of conditions){
-  // Alternate order to limit first-run/cache/JIT bias (separate browser contexts).
-  for(const [sequence,variant] of ['blocking','deferred','deferred','blocking'].entries()){
-   const row=await runOne(browser,{variant,latencyMs,sequence});
+  for(const [index,variant] of ['blocking','deferred'].entries()){
+   const row=await runOne(browser,{variant,latencyMs,sequence:-2+index});
+   warmups.push(row);
+   console.log('STARTUP_WARMUP '+JSON.stringify(row));
+  }
+  for(const [index,variant] of sequence.entries()){
+   const row=await runOne(browser,{variant,latencyMs,sequence:index});
    records.push(row);
    console.log('STARTUP_SAMPLE '+JSON.stringify(row));
   }
  }
  const summary=conditions.map(latencyMs=>{
   const current=records.filter(row=>row.latencyMs===latencyMs);
-  const noDefer=median(current.filter(row=>row.variant==='blocking').map(row=>row.readyMs));
-  const defer=median(current.filter(row=>row.variant==='deferred').map(row=>row.readyMs));
+  const blockingSamples=current.filter(row=>row.variant==='blocking').map(row=>row.readyMs);
+  const deferredSamples=current.filter(row=>row.variant==='deferred').map(row=>row.readyMs);
+  assert.equal(blockingSamples.length,6);
+  assert.equal(deferredSamples.length,6);
+  const noDefer=median(blockingSamples),defer=median(deferredSamples);
   return {scriptLatencyMs:latencyMs,blockingMedianMs:noDefer,
    deferredMedianMs:defer,deltaMs:Math.round(defer-noDefer),
-   relativeChangePercent:Math.round(100*(defer-noDefer)/noDefer)};
+   relativeChangePercent:Math.round(100*(defer-noDefer)/noDefer),
+   blockingRangeMs:[Math.min(...blockingSamples),Math.max(...blockingSamples)],
+   deferredRangeMs:[Math.min(...deferredSamples),Math.max(...deferredSamples)]};
  });
  const report={release:JSON.parse(readFileSync(resolve(ROOT,'site-version.json'),'utf8')).release,
   mode:'local-fixture-AB',sameGameData:true,classicCount,
-  samplesPerVariantPerCondition:2,summary,records};
+  samplesPerVariantPerCondition:6,excludedWarmupsPerVariant:1,summary,records,warmups};
  const out=resolve(ROOT,'artifacts/perf/startup-ab.json');
  mkdirSync(resolve(ROOT,'artifacts/perf'),{recursive:true});
  writeFileSync(out,JSON.stringify(report,null,2)+'\n');
