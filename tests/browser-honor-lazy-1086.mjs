@@ -43,7 +43,8 @@ export async function runHonorLazy1086Smoke(browser,base){
   assert.match(await panel.getByRole('alert').innerText(),/Не удалось загрузить раздел/);
   assert.equal(await page.locator('#startupOverlay').isVisible(),false,
    'An optional encyclopedia failure must never reactivate the D1 startup gate');
-  assert.equal(await page.locator('#nav [data-tab="wiki"]').isVisible(),true);
+  assert.equal(await page.locator('.wiki-categories [data-wiki-chapter="item"]').isVisible(),true,
+   'A failed optional module must leave the other Wiki chapters navigable');
   await retry.click();
   await panel.locator('.wiki-honor-title').waitFor({state:'visible',timeout:20000});
   assert.equal(requested.length,2,'Retry fetches exactly one missing dependency');
