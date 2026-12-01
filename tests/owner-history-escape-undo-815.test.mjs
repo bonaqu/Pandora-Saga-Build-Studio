@@ -8,7 +8,7 @@ const between=(start,end)=>{
  return app.slice(i,j);
 };
 test('#815 Undo failures use accessible bilingual non-blocking warning, retaining CAS and retry',()=>{
- const undo=between('async function undoOwnerEdit(){','function showOverrideManager(){');
+ const undo=between('async function undoOwnerEdit(){','async function showOverrideManager(event){');
  assert.match(undo,/await apiRequest\('\/api\/admin\/reset',\{key:last\.key\}\)/);
  assert.match(undo,/await apiRequest\('\/api\/admin\/override',\{key:last\.key,value:last\.before\}\)/);
  assert.match(undo,/ownerEdits\.pop\(\);closeInlineEditor\(\)/);
@@ -19,7 +19,7 @@ test('#815 Undo failures use accessible bilingual non-blocking warning, retainin
  assert.doesNotMatch(undo,/\balert\s*\(/,'Native alerts must not block the owner workspace');
 });
 test('#815 history Escape clears search only without writing D1 or closing the modal',()=>{
- const history=between('function showOverrideManager(){','function allowedArtwork(value){');
+ const history=between('async function showOverrideManager(event){','function allowedArtwork(value){');
  assert.match(history,/search\.addEventListener\('keydown',event=>/);
  assert.match(history,/event\.key!=='Escape'\|\|!search\.value/);
  assert.match(history,/event\.preventDefault\(\);event\.stopPropagation\(\)/);
