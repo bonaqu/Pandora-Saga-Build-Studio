@@ -13,7 +13,9 @@ const portion=(begin,end)=>{
 test('a tentative D1 boot never commits migrated character data before source verification',()=>{
  const loader=portion('async function loadCatalog(', 'let ownerWikiRefreshId=');
  assert.match(loader,/async function loadCatalog\(\{archive=false,commit=true,signal=null\}=\{\}\)/);
- assert.match(loader,/applyGameLocale\(\{persistReconciled:commit\}\)/);
+ assert.match(loader,/applyGameLocale\(\{redraw:commit\|\|archive,persistReconciled:commit\}\)/);
+ assert.match(loader,/if\(commit\)persist\(\)/);
+ assert.match(loader,/window\.PandoraWikiCatalog\.validateCharacterCatalog\(data\)/);
  assert.match(loader,/if\(commit\)persist\(\)/);
  assert.match(loader,/ensureEnglishCatalog\(\{persistReconciled:commit\}\)/);
  const english=portion('async function ensureEnglishCatalog(', 'async function loadCatalog(');
