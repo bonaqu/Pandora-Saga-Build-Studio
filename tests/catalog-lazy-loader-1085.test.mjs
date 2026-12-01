@@ -18,7 +18,7 @@ const exports=[
 
 test('1085: guest bootstrap contains no heavy catalog audit JS or CSS',()=>{
  const eager=[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(x=>x[1]);
- assert.equal(eager.length,54,'Optional owner style controller adds one small guest script without owner CSS');
+ assert.equal(eager.length,53,'Optional owner style controller adds one small guest script without owner CSS');
  for(const name of owned)assert.ok(!eager.some(x=>x.startsWith(name+'?')),
   'Owner-only script cannot be eager: '+name);
  const activeRelease=JSON.parse(read('site-version.json')).release;
@@ -36,7 +36,7 @@ test('1085: guest bootstrap contains no heavy catalog audit JS or CSS',()=>{
    'Lazy owner stylesheet must not hide a public Wiki style: '+selector);
  }
  const order=['pandora-studio-equipment-rules.js','pandora-studio-catalog-admin-loader.js',
-  'pandora-studio-progression-owner-editor.js'];
+  'pandora-studio-owner-tools-loader.js'];
  const offset=order.map(name=>html.indexOf('<script defer src="'+name));
  assert.ok(offset.every(x=>x>=0));
  assert.ok(offset[0]<offset[1]&&offset[1]<offset[2]);

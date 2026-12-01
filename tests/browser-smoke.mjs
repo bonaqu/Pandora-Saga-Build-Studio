@@ -81,6 +81,7 @@ import {runOwnerRacialPath648Smoke} from './browser-owner-racial-path-648.mjs';
 import {runOwnerHistory652Smoke} from './browser-owner-history-652.mjs';
 import {runOwnerHistoryLazy1087Smoke} from './browser-owner-history-lazy-1087.mjs';
 import {runOwnerStylesLazy1088Smoke} from './browser-owner-styles-lazy-1088.mjs';
+import {runOwnerToolsLazy1089Smoke} from './browser-owner-tools-lazy-1089.mjs';
 import {runOwnerDualSessionCasSmoke} from './browser-owner-dual-session-cas.mjs';
 import {runWikiOwnerEnglishSyncSmoke} from './browser-wiki-owner-english-sync.mjs';
 import {runWikiSpawnReplacementSmoke} from './browser-wiki-spawn-replace.mjs';
@@ -189,6 +190,7 @@ const scenarios=[
   ['owner-history-652',runOwnerHistory652Smoke],
   ['owner-history-lazy-1087',runOwnerHistoryLazy1087Smoke],
   ['owner-styles-lazy-1088',runOwnerStylesLazy1088Smoke],
+  ['owner-tools-lazy-1089',runOwnerToolsLazy1089Smoke],
   ['owner-two-session-cas',runOwnerDualSessionCasSmoke],
   ['site-visual-coverage',runVisualCoverageSmoke],
   ['wiki-owner-english-sync',runWikiOwnerEnglishSyncSmoke],
