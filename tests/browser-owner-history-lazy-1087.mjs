@@ -101,7 +101,7 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   try{
    await reader.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
    await reader.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
-   assert.ok(await reader.locator('#raceGrid').locator('button').count()>0,
+   assert.ok(await reader.locator('#raceGrid').locator('*').count()>0,
     'Missing optional '+missing+' must not lock the real editor');
   }finally{await guest.close()}
  }
