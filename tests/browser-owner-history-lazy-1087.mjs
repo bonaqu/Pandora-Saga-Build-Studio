@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+// Real browser: guest loads no history source, verified owner may open it.
+// A failed first GET must expose retry without privileged backend writes.
+export async function runOwnerHistoryLazy1087Smoke(browser,base){
+ const ctx=await browser.newContext({viewport:{width:1366,height:850}});
+ const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
+ const observed=[],errors=[],writes=[];
+ let failedFirst=true;
+ await ctx.route('**/*',async route=>{
+  const req=route.request(),url=req.url(),method=req.method();
+  if(url.startsWith(base+'/')){
+   if(/\/pandora-studio-owner-change-review\.js(?:\?|$)/.test(url)){
+    observed.push({url,method});
+    if(failedFirst){failedFirst=false;return route.fulfill({
+     status:404,contentType:'text/plain',body:'Temporary test network error'
+    })}
+   }
+   return route.continue();
+  }
+  if(!url.startsWith(api+'/'))return route.abort();
+  const headers={'access-control-allow-origin':'*',
+   'access-control-allow-headers':'Content-Type,Authorization',
+   'access-control-allow-methods':'GET,POST,OPTIONS'};
+  const reply=(value,status=200)=>route.fulfill({status,headers,
+   contentType:'application/json',body:JSON.stringify(value)});
+  if(method==='OPTIONS')return reply({},204);
+  const path=new URL(url).pathname;
+  if(path==='/api/overrides'&&method==='GET')return reply({values:{
+   'guideedit.book.ui.label.wiki':JSON.stringify({ru:'Тестовая RU подпись',en:'Test EN caption'})
+  }});
+  if(path==='/api/admin/login'&&method==='POST'){
+   assert.equal(req.postDataJSON().password,'Correct admin password!');
+   return reply({token:'a'.repeat(43),expires:Date.now()+600000});
+  }
+  if(method!=='GET'){writes.push(path);return reply({error:'Test blocks writes'},403)}
+  return reply({error:'not available'},404);
+ });
+ const page=await ctx.newPage();
+ page.on('pageerror',error=>errors.push(String(error.message)));
+ try{
+  await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  assert.equal(observed.length,0,'Guest start must never download history renderer');
+  assert.equal(await page.evaluate(()=>window.PandoraStudioOwnerHistoryLoader?.ready?.()),false);
+  assert.equal(await page.locator('#ownerDock').count(),0);
+  await page.keyboard.press('Control+Alt+Shift+P');
+  await page.getByRole('dialog',{name:'Служебный вход'})
+   .waitFor({state:'visible',timeout:15000});
+  await page.locator('input[placeholder="Пароль администратора"]')
+   .fill('Correct admin password!');
+  await page.locator('.modal').getByRole('button',{name:'Войти',exact:true}).click();
+  await page.locator('#ownerDock').waitFor({state:'visible',timeout:15000});
+  let handle=page.locator('#ownerDock [data-owner-collapse]');
+  if(await handle.getAttribute('aria-expanded')!=='true')await handle.click();
+  const button=page.locator('#ownerDock .owner-dock-history');
+  await button.waitFor({state:'visible'});
+  assert.equal(observed.length,0,'Owner login must not preload history');
+  const firstGet=page.waitForRequest(req=>/\/pandora-studio-owner-change-review\.js/.test(req.url()),{timeout:15000});
+  await button.click();
+  await firstGet;
+  await page.waitForFunction(()=>/Не удалось загрузить историю правок/.test(
+   document.querySelector('#studioToast')?.textContent||''),
+   null,{timeout:15000});
+  assert.equal(observed.length,1,'Failed request must stop and allow user retry');
+  assert.equal(await page.locator('.owner-manager').count(),0,'No partially rendered history');
+  assert.equal(await button.isEnabled(),true,'Action remains usable on failed fetch');
+  const secondGet=page.waitForRequest(req=>/\/pandora-studio-owner-change-review\.js/.test(req.url()),{timeout:15000});
+  await button.click();
+  await secondGet;
+  await page.locator('.owner-manager').waitFor({state:'visible',timeout:20000});
+  assert.equal(observed.length,2,'Retry fetches exactly one missing dependency');
+  assert.equal(await page.evaluate(()=>window.PandoraStudioOwnerHistoryLoader?.ready?.()),true);
+  const release=JSON.parse(readFileSync(new URL('../site-version.json',import.meta.url),'utf8')).release;
+  assert.ok(observed.every(x=>x.method==='GET'&&x.url.includes('?v='+release)));
+  assert.match(await page.locator('.modal').innerText(),/Все ручные правки|Показано/);
+  const cardCount=await page.locator('.owner-review-row').count();
+  assert.ok(cardCount>=1,'Current owner override must appear in real history UI');
+  await page.keyboard.press('Escape');
+  await page.locator('.owner-manager').waitFor({state:'hidden',timeout:10000});
+  await button.click();
+  await page.locator('.owner-manager').waitFor({state:'visible',timeout:10000});
+  assert.equal(observed.length,2,'Second history open must reuse loaded code');
+  assert.deepEqual(writes,[],'History opening must not mutate D1');
+  assert.deepEqual(errors,[],'Unexpected browser script error');
+  console.log('Chromium 1087: guest zero owner JS, login then failed GET, retry, history, cached reopen, zero writes');
+ }finally{await ctx.close()}
+}
