@@ -1,24 +1,30 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {relayLocalAsset} from './helpers/local-asset-relay.mjs';
 
 // Real browser: guest loads no history source, verified owner may open it.
 // A failed first GET must expose retry without privileged backend writes.
 export async function runOwnerHistoryLazy1087Smoke(browser,base){
+ // localhost intentionally starts in archive-fixture mode and never reads
+ // the mocked D1 overrides. Use a separate public origin for this test so
+ // the real app exercises mandatory D1 catalog + overrides + checkpoint.
+ const publicOrigin='http://pandora-owner-history-1087.test';
  const ctx=await browser.newContext({viewport:{width:1366,height:850}});
  const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
  const observed=[],errors=[],writes=[];
- let failedFirst=true;
+ let failedFirst=true,overrideReads=0;
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=req.url(),method=req.method();
-  if(url.startsWith(base+'/')){
+  if(url.startsWith(publicOrigin+'/')){
    if(/\/pandora-studio-owner-change-review\.js(?:\?|$)/.test(url)){
     observed.push({url,method});
     if(failedFirst){failedFirst=false;return route.fulfill({
      status:404,contentType:'text/plain',body:'Temporary test network error'
     })}
    }
-   return route.continue();
+   return relayLocalAsset(route,base+url.slice(publicOrigin.length));
   }
+  if(url.startsWith(base+'/'))return route.continue();
   if(!url.startsWith(api+'/'))return route.abort();
   const headers={'access-control-allow-origin':'*',
    'access-control-allow-headers':'Content-Type,Authorization',
@@ -27,9 +33,21 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
    contentType:'application/json',body:JSON.stringify(value)});
   if(method==='OPTIONS')return reply({},204);
   const path=new URL(url).pathname;
-  if(path==='/api/overrides'&&method==='GET')return reply({values:{
-   'guideedit.book.ui.label.wiki':JSON.stringify({ru:'Тестовая RU подпись',en:'Test EN caption'})
-  }});
+  if(path==='/api/overrides'&&method==='GET'){
+   overrideReads++;
+   return reply({values:{
+    'guideedit.book.ui.label.wiki':JSON.stringify({ru:'Тестовая RU подпись',en:'Test EN caption'})
+   }});
+  }
+  if(path.startsWith('/api/catalog/')&&path.endsWith('.json')&&method==='GET'){
+   const name=path.slice('/api/catalog/'.length,-5);
+   const filename=name==='stringsEn'?'strings.en':name;
+   const body=readFileSync(new URL('../data/os/'+filename+'.json',import.meta.url),'utf8');
+   return route.fulfill({status:200,headers:{...headers,
+    'access-control-expose-headers':'X-PS-Catalog-Snapshot,X-PS-Catalog',
+    'x-ps-catalog':'d1','x-ps-catalog-snapshot':'qa-history-1087'},
+    contentType:'application/json',body});
+  }
   if(path==='/api/admin/login'&&method==='POST'){
    assert.equal(req.postDataJSON().password,'Correct admin password!');
    return reply({token:'a'.repeat(43),expires:Date.now()+600000});
@@ -40,8 +58,9 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
  const page=await ctx.newPage();
  page.on('pageerror',error=>errors.push(String(error.message)));
  try{
-  await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
+  await page.goto(publicOrigin+'/',{waitUntil:'domcontentloaded',timeout:45000});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  assert.ok(overrideReads>=2,'Public D1 startup must read current overrides and verify the snapshot');
   assert.equal(observed.length,0,'Guest start must never download history renderer');
   assert.equal(await page.evaluate(()=>window.PandoraStudioOwnerHistoryLoader?.ready?.()),false);
   assert.equal(await page.locator('#ownerDock').count(),0);
@@ -76,7 +95,9 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   assert.ok(observed.every(x=>x.method==='GET'&&x.url.includes('?v='+release)));
   assert.match(await page.locator('.modal').innerText(),/Все ручные правки|Показано/);
   const cardCount=await page.locator('.owner-review-row').count();
-  assert.ok(cardCount>=1,'Current owner override must appear in real history UI');
+  assert.ok(cardCount>=1,'Current verified D1 override must appear in real history UI');
+  assert.match(await page.locator('.owner-manager').innerText(),/Тестовая RU подпись/,
+   'History should show the exact mocked D1 value, not just an empty template');
   await page.keyboard.press('Escape');
   await page.locator('.owner-manager').waitFor({state:'hidden',timeout:10000});
   await button.click();
