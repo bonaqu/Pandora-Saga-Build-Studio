@@ -24,6 +24,8 @@ test('1085: guest bootstrap contains no heavy catalog audit JS or CSS',()=>{
  assert.ok(eager.includes('pandora-studio-catalog-admin-loader.js?v=2026.12.01.1085'));
  assert.ok(!html.includes('href="pandora-os-catalog-workbench.css?'),
   'Owner-only stylesheet must not delay guest rendering');
+ assert.match(html,/\['pandora-studio-update-manager\.js',[\s\S]*?'pandora-studio-catalog-admin-loader\.js'\]/,
+  'Optional admin loader must be exempt from critical bootstrap watchdog');
  const wikiCss=read('pandora-studio-wiki-polish.css');
  const ownerCss=read('pandora-os-catalog-workbench.css');
  for(const selector of ['.wiki-speed-tools','.wiki-speed-check','.wiki-speed-result',
