@@ -94,3 +94,17 @@ test('real Chromium exercises public guest, login, progression 404/retry and no 
   /assert\.deepEqual\(errors,\[\]/])
   assert.match(js,regex);
 });
+
+test('guest draft smoke must use the exact Worker GET library record envelope',()=>{
+ const testSource=read('tests/browser-guest-draft-continuity.mjs');
+ const server=read('worker/index.js');
+ // Real GET rows are {id, deleted:false, entry}; sending bare entries
+ // misclassifies them as unavailable and can delete/rename saved local work.
+ assert.match(server,/function mapPrivateBuildRow\(row\)/);
+ assert.match(server,/\{id:row\.build_id,deleted:false,entry\}/);
+ assert.match(server,/const records=\(rows\.results\|\|\[\]\)\.map\(mapPrivateBuildRow\)/);
+ assert.match(testSource,/const records=\[\.\.\.savedRecords\.values\(\)\]\.map\(entry=>\(\{/);
+ assert.match(testSource,/id:entry\.id,deleted:false,entry/);
+ assert.match(testSource,/return send\(method==='GET'\?\{records\}:\{ok:true\}\)/);
+ assert.doesNotMatch(testSource,/records:\[\.\.\.savedRecords\.values\(\)\]/);
+});
