@@ -4127,6 +4127,14 @@ async function loadWiki(){
  if(wikiPending)return wikiPending;
  const generation=wikiLoadGeneration,controller=new AbortController();
  wikiLoadController=controller;
+ // Skill explanations are public but not required on the home screen.
+ // Start their pinned same-origin JS fetch alongside the six remaining
+ // D1 Wiki datasets, not after indexing them. The fulfilled envelope
+ // prevents an unhandled rejection while the catalog is in flight.
+ const insightsLoader=window.PandoraWikiInsightsLoader;
+ if(!insightsLoader?.ensure)throw Error('Модуль пояснений навыков недоступен');
+ const insightsPending=insightsLoader.ensure()
+  .then(()=>({ok:true}),error=>({ok:false,error}));
  const pending=(async()=>{
   // Owner edits rebuild from the already validated snapshot: no redundant
   // round-trip of all 11 D1 datasets for each double-click edit.
@@ -4151,6 +4159,14 @@ async function loadWiki(){
    if(generation!==wikiLoadGeneration)return loadWiki();
    wikiBaseData=loaded.data;
   }
+  // An incomplete skill-insights bundle would silently omit real source
+  // evidence. Fail this Wiki load and offer its existing Retry action instead.
+  const insightsOutcome=await insightsPending;
+  // A stale load cannot announce an optional-script failure after a newer
+  // Wiki generation has already recovered. Keep the same D1 cancellation
+  // and current-loader retry behavior used for snapshot races.
+  if(generation!==wikiLoadGeneration)return loadWiki();
+  if(!insightsOutcome.ok)throw insightsOutcome.error;
   const loaded={data:wikiBaseData};
   const skills={...loaded.data.skills};
   for(const [key,value] of Object.entries(override)){
