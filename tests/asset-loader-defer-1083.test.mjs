@@ -25,9 +25,9 @@ test('startup watchdog still owns first script and blocks unverified editor',()=
  assert.ok(scripts[0].offset<external[0].offset);
 });
 
-test('all 56 classic gameplay/owner dependencies are deferred, never async',()=>{
- assert.equal(external.length,58);
- assert.equal(classics.length,56);
+test('all eager classic gameplay dependencies are deferred; owner catalog is lazy',()=>{
+ assert.equal(external.length,53);
+ assert.equal(classics.length,51);
  assert.ok(classics.every(x=>x.deferred),'Unexpected parser-blocking classic JavaScript');
  assert.ok(classics.every(x=>!x.async),'Async would lose dependency execution order');
  assert.equal(new Set(external.map(x=>x.src)).size,external.length);
