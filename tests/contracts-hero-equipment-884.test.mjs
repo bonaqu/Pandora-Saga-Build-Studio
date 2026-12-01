@@ -222,7 +222,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('manual history reset of author copy never reloads the game catalog',()=>{
  const app=read('pandora-studio-app.js');
- const start=app.indexOf('function showOverrideManager(){');
+ const start=app.indexOf('async function showOverrideManager(event){');
  const end=app.indexOf(' function wikiDataOrCatalogHasRecord(',start);
  const manager=app.slice(start,end);
  assert.ok(manager.length>1000);

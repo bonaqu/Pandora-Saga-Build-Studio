@@ -133,7 +133,7 @@ test('UI-copy undo updates the visible label without remounting builds',()=>{
  assert.doesNotMatch(helper,/renderDetails\(|render\(|refreshOwnerCatalog\(/);
 
  const undo=app.slice(app.indexOf('async function undoOwnerEdit(){'),
-  app.indexOf('function showOverrideManager(){'));
+  app.indexOf('async function showOverrideManager(event){'));
  assert.match(undo,/last\.key\.startsWith\('guideedit\.book\.ui\.label\.'\)/);
  assert.match(undo,/refreshVisibleUICopy\(last\.key\)/);
  assert.match(undo,/else await refreshOwnerCatalog\(\)/);

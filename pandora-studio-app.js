@@ -11828,8 +11828,34 @@ async function undoOwnerEdit(){
   }
   finally{editIsSaving=false;refreshOwnerUI()}
 }
-function showOverrideManager(){
- if(!adminToken)return;
+let ownerHistoryOpening=false;
+async function showOverrideManager(event){
+ // An authenticated owner must explicitly request this optional history.
+ // Neither a guest nor a stale owner click may open the editing interface.
+ if(ownerHistoryOpening||!adminEditing||!adminToken||
+  !ownerCanStartAdminOperation())return;
+ ownerHistoryOpening=true;
+ const tokenAtClick=adminToken,button=event?.currentTarget;
+ button?.setAttribute('aria-busy','true');
+ button?.setAttribute('data-owner-history-loading','');
+ try{
+  const loader=window.PandoraStudioOwnerHistoryLoader;
+  if(!loader?.ensure)throw Error('Owner history loader is missing');
+  await loader.ensure();
+ }catch(error){
+  console.warn('Owner history module could not load',error);
+  if(adminEditing&&adminToken===tokenAtClick)
+   showStudioToast(lang==='en'?'Could not load edit history. Retry the action.':
+    'Не удалось загрузить историю правок. Повтори действие.','warning');
+  return;
+ }finally{
+  button?.removeAttribute('aria-busy');
+  button?.removeAttribute('data-owner-history-loading');
+  ownerHistoryOpening=false;
+ }
+ // Session may have been signed out, revoked or replaced mid-download.
+ if(!adminEditing||!adminToken||adminToken!==tokenAtClick||
+  !ownerCanStartAdminOperation())return;
  const tr=(ru,en)=>lang==='en'?en:ru;
  const body=h('div',{class:'owner-manager'});
  // Editorial help belongs to the admin, never to a game record or a player.

@@ -249,7 +249,7 @@ test('D1 UI save, Undo and reset patch live account and cloud status without rem
  assert.match(refresh,/ownerDockPatchText\(node,value\)/);
  assert.doesNotMatch(refresh,/renderBuilds\(|PandoraAccountUI\?\.refresh/);
  const undo=app.slice(app.indexOf('async function undoOwnerEdit()'),
-  app.indexOf('function showOverrideManager()'));
+  app.indexOf('async function showOverrideManager(event)'));
  const reset=app.slice(app.indexOf("const resetButton=event.currentTarget;"),
   app.indexOf('refreshOwnerUI();',app.indexOf('if(body.isConnected)draw();'))+20);
  assert.match(undo,/refreshVisibleUICopy\(last\.key\)/);

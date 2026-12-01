@@ -9,8 +9,14 @@ export async function runOwnerHistory652Smoke(browser,base){
  const page=await ctx.newPage();
  try{
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>Boolean(window.PandoraOwnerChangeReview?.inspect)&&
+  await page.waitForFunction(()=>Boolean(window.PandoraStudioOwnerHistoryLoader?.ensure)&&
    Boolean(window.PandoraItemPresentation?.slotLabel));
+  assert.equal(await page.evaluate(()=>Boolean(window.PandoraOwnerChangeReview?.inspect)),false,
+   'An ordinary guest must not download the owner-only history renderer');
+  // Exercise the same official versioned loader without requiring real login
+  // or reading the owner database. inspect() is a pure presentation helper.
+  await page.evaluate(()=>window.PandoraStudioOwnerHistoryLoader.ensure());
+  await page.waitForFunction(()=>Boolean(window.PandoraOwnerChangeReview?.inspect));
   const content=await page.evaluate(()=>{
    const base={items:{50:{name:'Ключ',nameEn:'Key'},
     60:{name:'Сундук',nameEn:'Chest'}},chests:{boxes:[{i:60}],npc:[]},

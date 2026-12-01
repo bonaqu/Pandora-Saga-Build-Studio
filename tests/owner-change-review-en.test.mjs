@@ -41,7 +41,7 @@ test('RU administrative descriptions remain unchanged',()=>{
 });
 test('owner manager passes selected locale and uses EN interface copy',()=>{
  const app=read('pandora-studio-app.js');
- const start=app.indexOf('function showOverrideManager()');
+ const start=app.indexOf('async function showOverrideManager(event)');
  const end=app.indexOf('\nfunction allowedArtwork(',start);
  assert.ok(start>=0&&end>start);
  const code=app.slice(start,end);
