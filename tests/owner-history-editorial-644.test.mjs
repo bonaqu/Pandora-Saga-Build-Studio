@@ -9,7 +9,7 @@ const guideRoot={};guideRoot.window=guideRoot;
 Function('window',read('pandora-studio-honor-guide.js'))(guideRoot);
 
 test('owner history has stable bilingual editorial keys and does not expose game values',()=>{
- const start=app.indexOf('function showOverrideManager(){');
+ const start=app.indexOf('async function showOverrideManager(event){');
  const end=app.indexOf('\nfunction ',start+30);
  assert.ok(start>=0&&end>start);
  const manager=app.slice(start,end);
