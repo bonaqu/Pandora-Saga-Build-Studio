@@ -51,7 +51,10 @@ test('Book displays current hero calculations, not the general OS catalog',()=>{
 });
 test('Wiki reference requirements do not borrow unrelated hero investment',()=>{
  const app=read('pandora-studio-app.js'),index=read('index.html');
- assert.match(index,/pandora-studio-wiki-skill-insights\.js/);
+ assert.match(index,/pandora-studio-wiki-insights-loader\.js/);
+ assert.doesNotMatch(index,/src="pandora-studio-wiki-skill-insights\.js\?/);
+ assert.match(read('pandora-studio-wiki-insights-loader.js'),
+  /pandora-studio-wiki-skill-insights\.js/);
  assert.match(app,/PandoraWikiSkillInsights\?\.inspect/);
  const req=app.slice(app.indexOf("for(const [index,req] of (rec.reqs||[]).entries())"),
   app.indexOf("if(adminEditing&&adminToken&&(rec.reqs||[]).length<20)"));
