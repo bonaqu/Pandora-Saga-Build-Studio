@@ -36,13 +36,19 @@ export async function runBootCriticalPath1084Smoke(browser,base){
     const response=await route.fetch({url:base+url.slice(origin.length)});
     const source=await response.text();
     const beforeRender='function render(){state.gender=';
+    const catalogApply='applyGameLocale({redraw:commit||archive,persistReconciled:commit});';
     const beforeOwner='await refreshOwnerCatalog({persistReconciled:commit});';
     assert.equal(source.split(beforeRender).length,2);
+    assert.equal(source.split(catalogApply).length,2);
     assert.equal(source.split(beforeOwner).length,2);
+    // The global app paints its inert skeleton once before network startup
+    // and may repaint independently when icons arrive. Only count the
+    // precise synchronous catalog-apply stage, not those unrelated renders.
     const instrumented=source.replace(beforeRender,
-     'function render(){window.__psBootRenderCalls=(window.__psBootRenderCalls||0)+1;'+
-     'if(!window.__psBootOwnerPass)window.__psBootPrematureRenders='+
-     '(window.__psBootPrematureRenders||0)+1;state.gender=')
+     'function render(){window.__psBootRenderCalls=(window.__psBootRenderCalls||0)+1;state.gender=')
+     .replace(catalogApply,
+      'const beforeCatalogRender=window.__psBootRenderCalls||0;'+catalogApply+
+      'window.__psBootCatalogPassRenders=(window.__psBootRenderCalls||0)-beforeCatalogRender;')
      .replace(beforeOwner,
       'window.__psBootOwnerPass=true;'+beforeOwner);
     appInstrumented=true;
@@ -92,7 +98,7 @@ export async function runBootCriticalPath1084Smoke(browser,base){
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:35000});
   const state=await page.evaluate(()=>({
    renderCalls:window.__psBootRenderCalls||0,
-   premature:window.__psBootPrematureRenders||0,
+   catalogPassRenders:window.__psBootCatalogPassRenders,
    ownerPass:window.__psBootOwnerPass===true,
    level:document.querySelector('#levelOut')?.textContent?.trim(),
    races:document.querySelector('#raceGrid')?.children.length||0,
@@ -100,10 +106,10 @@ export async function runBootCriticalPath1084Smoke(browser,base){
    mainInert:document.querySelector('main')?.inert===true
   }));
   assert.equal(appInstrumented,true,'Real app source was not instrumented');
-  assert.equal(state.premature,0,
-   'Public startup must not render unverified catalog before owner pass');
-  assert.equal(state.renderCalls,1,
-   'One verified owner/catalog render expected, not duplicate boot layouts');
+  assert.equal(state.catalogPassRenders,0,
+   'Tentative public catalog pass must not cause another full editor render');
+  assert.ok(state.renderCalls>=2,
+   'Inert shell plus final owner/catalog render should both occur');
   assert.equal(state.ownerPass,true,'D1 owner override stage was skipped');
   assert.equal(state.gate,true,'Mandatory online-only D1 gate missing');
   assert.equal(state.mainInert,false,'Verified editor did not unlock');
