@@ -24,6 +24,14 @@ test('1085: guest bootstrap contains no heavy catalog audit JS or CSS',()=>{
  assert.ok(eager.includes('pandora-studio-catalog-admin-loader.js?v=2026.12.01.1085'));
  assert.ok(!html.includes('href="pandora-os-catalog-workbench.css?'),
   'Owner-only stylesheet must not delay guest rendering');
+ const wikiCss=read('pandora-studio-wiki-polish.css');
+ const ownerCss=read('pandora-os-catalog-workbench.css');
+ for(const selector of ['.wiki-speed-tools','.wiki-speed-check','.wiki-speed-result',
+  '.wiki-description .wiki-link']){
+  assert.ok(wikiCss.includes(selector),'Shared Wiki style must remain eager: '+selector);
+  assert.ok(!ownerCss.includes(selector),
+   'Lazy owner stylesheet must not hide a public Wiki style: '+selector);
+ }
  const order=['pandora-studio-equipment-rules.js','pandora-studio-catalog-admin-loader.js',
   'pandora-studio-progression-owner-editor.js'];
  const offset=order.map(name=>html.indexOf('<script defer src="'+name));
