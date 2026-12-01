@@ -13407,8 +13407,12 @@ async function loadCatalog({archive=false,commit=true,signal=null}={}){
  if(version!==catalogLoadVersion)return;
 
  invalidateWikiCatalog({dropSnapshot:true});
- // Startup remains tentative until final D1/overrides coherence validation.
- applyGameLocale({persistReconciled:commit});
+ // The public initial catalog is tentative: owner overrides, approved RU
+ // skill labels and the final D1 checkpoint have not been accepted yet.
+ // Avoid rendering that intermediate hero/UI before the mandatory override
+ // pass renders the verified state. Keep local fixture and committed refresh
+ // rendering unchanged; do not unlock the startup modal here.
+ applyGameLocale({redraw:commit||archive,persistReconciled:commit});
  if(commit)persist();
  return data;
 }
@@ -14066,10 +14070,18 @@ async function startStudio({archive=false}={}){
     window.PandoraEditorialDefaults.loadPinned(EDITORIAL_DEFAULTS_PIN,{
      endpoint:API+'/api/editorial-defaults',signal:editorialSignal
     }),editorialSignal).catch(()=>false);
+  // This validated same-origin, read-only identity mapping does not depend
+  // on the D1 game-data payload. Fetch it concurrently with the mandatory
+  // catalog instead of adding a serial request to the first-paint path.
+  // Handle rejection immediately to avoid an unhandled Promise while the
+  // catalog is still downloading; it remains a hard startup requirement.
+  const skillLabelsPending=untilStartup(()=>ensureSkillLabelsReady())
+   .then(()=>({ok:true}),error=>({ok:false,error}));
   const loaded=await untilStartup(()=>loadCatalog({archive,commit:false,signal:bootSignal}));
   if(attempt!==startupAttempt||!loaded)return;
   startupMessage('Проверяем игровые данные и переводы…','Validating game data and translations…');
-  await untilStartup(()=>ensureSkillLabelsReady());
+  const skillLabelsOutcome=await untilStartup(()=>skillLabelsPending);
+  if(!skillLabelsOutcome.ok)throw skillLabelsOutcome.error;
   // Install only a completely SHA-verified, explicitly pinned snapshot BEFORE
   // applying owner overrides or the final locale/render pass.
   await untilStartup(()=>editorialReady);
