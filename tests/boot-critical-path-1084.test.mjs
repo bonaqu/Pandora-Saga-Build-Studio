@@ -35,7 +35,7 @@ test('mandatory static skill identities start concurrently with nine core D1 dat
  assert.ok(boot.indexOf('const loaded=')<
   boot.indexOf('const skillLabelsOutcome=await untilStartup(()=>skillLabelsPending)'));
  assert.match(boot,/if\(!skillLabelsOutcome\.ok\)throw skillLabelsOutcome\.error/);
- assert.match(boot,/await untilStartup\(\(\=>editorialReady\)/);
+ assert.match(boot,/await untilStartup\(\(\)=>editorialReady\)/);
 });
 
 test('non-committed public catalog skips tentative render; fixture and owned refresh still render',()=>{
