@@ -113,7 +113,10 @@ test('owner controls appear in admin UI and sync via CAS with read-back',()=>{
  const app=read('pandora-studio-app.js'),html=read('index.html');
  const source=read('pandora-studio-progression-owner-editor.js');
  assert.match(html,/pandora-studio-level-progression\.js/);
- assert.match(html,/pandora-studio-progression-owner-editor\.js/);
+ assert.doesNotMatch(html,/<script[^>]+src="pandora-studio-progression-owner-editor\.js/);
+ assert.match(html,/pandora-studio-owner-tools-loader\.js/);
+ assert.match(read('pandora-studio-owner-tools-loader.js'),
+  /pandora-studio-progression-owner-editor\.js/);
  assert.match(app,/class:'owner-dock-levels'/);
  assert.match(app,/async function showOwnerLevelProgression/);
  assert.match(app,/apiRequest\('\/api\/admin\/override',\{key,value\}\)/);
