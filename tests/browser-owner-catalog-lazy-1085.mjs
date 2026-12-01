@@ -93,7 +93,11 @@ export async function runOwnerCatalogLazy1085Smoke(browser,base){
    .fill('Correct admin password!');
   await page.locator('.modal').getByRole('button',{name:'Войти',exact:true}).click();
   await page.locator('#ownerDock').waitFor({state:'visible',timeout:15000});
+  const ownerLauncher=page.locator('#ownerDock [data-owner-collapse]');
+  if(await ownerLauncher.getAttribute('aria-expanded')!=='true')
+   await ownerLauncher.click();
   const action=page.locator('#ownerDock .owner-dock-catalog');
+  await action.waitFor({state:'visible',timeout:12000});
   await action.click();
   await page.waitForFunction(()=>document.querySelector('#ownerDock .owner-dock-catalog')
    ?.getAttribute('aria-busy')!=='true',null,{timeout:15000});
