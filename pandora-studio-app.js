@@ -13068,10 +13068,41 @@ async function showOwnerLevelProgression(){
   }
  });
 }
-async function showCatalogImport(){
+async function showCatalogImport(event){
  if(!adminToken||!ownerCanStartAdminOperation())return;
- const workbench=window.PandoraOSCatalogWorkbench;
- if(!workbench)throw Error('Модуль сверки актуального игрового сервера не подключён');
+ // Heavy source-review models are never needed by an ordinary player.
+ // Begin fetching only after a real authorized owner opens this panel.
+ const trigger=event?.currentTarget;
+ const button=trigger instanceof HTMLButtonElement?trigger:null;
+ const priorLabel=button?.textContent||'';
+ if(button){
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+  button.textContent=lang==='en'?'Loading catalog tools…':'Загружаем инструменты каталога…';
+ }
+ let workbench;
+ try{
+  workbench=await window.PandoraStudioCatalogAdminLoader?.ensure?.();
+ }catch(error){
+  console.warn('Owner catalog tools unavailable',error);
+  showStudioToast(lang==='en'?'Catalog tools could not load. Retry the action.':
+   'Не удалось загрузить инструменты каталога. Повтори действие.','warning');
+  return;
+ }finally{
+  if(button?.isConnected){
+   button.disabled=false;
+   button.removeAttribute('aria-busy');
+   button.textContent=priorLabel;
+  }
+ }
+ // The owner token may expire while six same-origin modules are downloading.
+ // Recheck server-confirmed owner state before opening the review panel.
+ if(!adminToken||!ownerCanStartAdminOperation())return;
+ if(!workbench){
+  showStudioToast(lang==='en'?'Catalog verification modules are unavailable.':
+   'Модули проверки игрового каталога недоступны.','warning');
+  return;
+ }
  return workbench.open({
   request:(path,body)=>apiRequest(path,body,adminToken),
   apiBase:API,modal,h,lang,
