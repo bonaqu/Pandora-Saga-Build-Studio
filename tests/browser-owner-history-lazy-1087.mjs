@@ -86,4 +86,24 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   assert.deepEqual(errors,[],'Unexpected browser script error');
   console.log('Chromium 1087: guest zero owner JS, login then failed GET, retry, history, cached reopen, zero writes');
  }finally{await ctx.close()}
+ // Both optional owner-history and Honor loaders must be able to fail at
+ // bootstrap without blocking unrelated public D1 gameplay or hero builds.
+ for(const missing of ['pandora-studio-owner-history-loader.js',
+  'pandora-studio-honor-view-loader.js']){
+  const guest=await browser.newContext({viewport:{width:1280,height:800}});
+  await guest.route('**/*',route=>{
+   const url=route.request().url();
+   if(new URL(url).pathname.endsWith('/'+missing))return route.abort('failed');
+   if(url.startsWith(base+'/'))return route.continue();
+   return route.abort();
+  });
+  const reader=await guest.newPage();
+  try{
+   await reader.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
+   await reader.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   assert.ok(await reader.locator('#raceGrid').locator('button').count()>0,
+    'Missing optional '+missing+' must not lock the real editor');
+  }finally{await guest.close()}
+ }
+ console.log('Chromium 1087: optional Honor/history loader failures do not lock public D1 editor');
 }
