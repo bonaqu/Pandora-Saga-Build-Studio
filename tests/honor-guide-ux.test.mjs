@@ -185,8 +185,13 @@ test('Book, encyclopedia, Worker, scripts and styles are connected',()=>{
   css=read('pandora-studio-honor.css'),hint=read('pandora-studio-honor-guide.js');
  const release=JSON.parse(read('site-version.json')).release;
  for(const file of ['pandora-studio-honor-guide.js','pandora-studio-guide-tooltips.js',
-  'pandora-studio-historic-maps.js','pandora-studio-honor-view.js'])
+  'pandora-studio-historic-maps.js','pandora-studio-honor-view-loader.js'])
   assert.ok(html.includes(file+'?v='+release),file);
+ const honorLoader=read('pandora-studio-honor-view-loader.js');
+ assert.match(honorLoader,/new URL\('pandora-studio-honor-view\.js'\+base\.search,base\)/);
+ assert.match(read('pandora-studio-honor-view.js'),
+  /root\.PandoraHonorView=Object\.freeze\(\{render,stopObserving\}\)/);
+ assert.doesNotMatch(html,/<script[^>]+src="pandora-studio-honor-view\.js/);
  assert.match(book,/function guideLabel/);
  assert.match(book,/Пассивное восстановление/);
  assert.match(book,/Passive recovery/);
@@ -194,7 +199,8 @@ test('Book, encyclopedia, Worker, scripts and styles are connected',()=>{
  assert.ok(hint.includes('defense.hpRecoverySpeed'));
  assert.match(app,/PandoraHistoricalMaps\?\.records/);
  assert.match(app,/saveGuidePatch/);
- assert.match(app,/PandoraHonorView\?\.render/);
+ assert.match(app,/PandoraStudioHonorViewLoader\?\.ready/);
+ assert.match(app,/PandoraHonorView\.render/);
  assert.match(app,/wiki-map-roster-actions/);
  assert.doesNotMatch(app,/wiki-historic-roster/);
  assert.match(worker,/function validGuideEdit/);
