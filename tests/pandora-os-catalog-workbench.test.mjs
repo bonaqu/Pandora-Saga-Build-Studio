@@ -9,6 +9,7 @@ const worker=readFileSync(new URL('worker/index.js',root),'utf8');
 const app=readFileSync(new URL('pandora-studio-app.js',root),'utf8');
 const html=readFileSync(new URL('index.html',root),'utf8');
 const workbench=readFileSync(new URL('pandora-os-catalog-workbench.js',root),'utf8');
+const ownerLoader=readFileSync(new URL('pandora-studio-catalog-admin-loader.js',root),'utf8');
 
 test('new D1 snapshot ID is valid before any catalog batch writes',()=>{
  const expression=workbench.match(/const snapshot=([^;\n]*crypto\.randomUUID\(\)[^;\n]*);/);
@@ -49,16 +50,19 @@ test('admin source failures preserve the upstream reason and do not imply game-c
  assert.match(workbench,/Архивная сверка берёт файлы из репозитория/);
 });
 test('admin workbench is optional for ordinary players and has explicit selection controls',()=>{
- assert.match(app,/function showCatalogImport\(\)/);
- assert.match(app,/if\(!adminToken\)return/);
+ assert.match(app,/async function showCatalogImport\(event\)/);
+ assert.match(app,/if\(!adminToken\|\|!ownerCanStartAdminOperation\(\)\)return/);
+ assert.match(app,/await window\.PandoraStudioCatalogAdminLoader\?\.ensure\?\.\(\)/);
  assert.match(workbench,/Ни одно изменение не принято автоматически/);
  assert.match(workbench,/Выбрать понятные изменения/);
  assert.match(workbench,/Снять весь выбор/);
  assert.match(workbench,/Выбрать понятные изменения раздела/);
  assert.match(workbench,/Скачать выбранное для GitHub/);
  assert.match(workbench,/new Set\(\)/);
- assert.match(html,/pandora-os-catalog-review\.js\?v=/);
- assert.match(html,/pandora-os-catalog-workbench\.js\?v=/);
+ assert.match(html,/pandora-studio-catalog-admin-loader\.js\?v=/);
+ assert.match(ownerLoader,/pandora-os-catalog-review\.js/);
+ assert.match(ownerLoader,/pandora-os-catalog-workbench\.js/);
+ assert.doesNotMatch(html,/<script[^>]+src="pandora-os-catalog-workbench\.js/);
 });
 
 test('all versioned scripts and styles resolve after descriptive module renames',()=>{
@@ -66,11 +70,24 @@ test('all versioned scripts and styles resolve after descriptive module renames'
    .map(match=>match[1]);
  assert.equal(new Set(names).size,names.length,'runtime assets must not be duplicated');
  for(const file of names)assert.equal(existsSync(new URL(file,root)),true,file);
- assert.ok(names.indexOf('pandora-os-catalog-import.js')<
-   names.indexOf('pandora-os-catalog-workbench.js'));
- assert.ok(names.indexOf('pandora-os-catalog-review.js')<
-   names.indexOf('pandora-os-catalog-workbench.js'));
- assert.ok(names.indexOf('pandora-os-catalog-workbench.js')<names.indexOf('pandora-studio-app.js'));
+ // HTML must expose the small loader before the app. The six full audit
+ // modules must remain on disk and load in their original dependency order
+ // only after an authorized owner explicitly opens the review panel.
+ assert.ok(names.indexOf('pandora-studio-catalog-admin-loader.js')<
+   names.indexOf('pandora-studio-app.js'));
+ const lazyNames=[
+  'pandora-os-catalog-import.js','pandora-os-catalog-diff.js',
+  'pandora-os-catalog-review.js','pandora-os-catalog-human-review.js',
+  'pandora-studio-catalog-safety.js','pandora-os-catalog-workbench.js'
+ ];
+ for(const file of lazyNames){
+  assert.equal(existsSync(new URL(file,root)),true,file);
+  assert.ok(ownerLoader.includes("'"+file+"'"),'Missing lazy script '+file);
+  assert.ok(!names.includes(file),'Guest must not eagerly fetch '+file);
+ }
+ for(let i=1;i<lazyNames.length;i++)
+  assert.ok(ownerLoader.indexOf("'"+lazyNames[i-1]+"'")<
+   ownerLoader.indexOf("'"+lazyNames[i]+"'"),'Lazy module dependency order changed');
  assert.ok(!names.includes('catalog-import.js'));
  assert.ok(!names.includes('catalog-diff.js'));
 });
@@ -137,8 +154,9 @@ test('sync review shows primary update, archival fallback and hidden maintenance
 
 test('catalog admin review interprets source data and excludes raw data from default presentation',()=>{
  const html=readFileSync(new URL('index.html',root),'utf8');
- assert.match(html,/pandora-os-catalog-human-review\.js\?v=/);
- assert.ok(html.indexOf('pandora-os-catalog-human-review.js')<html.indexOf('pandora-os-catalog-workbench.js'));
+ assert.match(html,/pandora-studio-catalog-admin-loader\.js\?v=/);
+ assert.ok(ownerLoader.indexOf("'pandora-os-catalog-human-review.js'")<
+  ownerLoader.indexOf("'pandora-os-catalog-workbench.js'"));
  assert.match(workbench,/PandoraCatalogHumanReview/);
  assert.match(workbench,/os-sync-change-summary/);
  assert.match(workbench,/Технические сведения \(для разработчика\)/);

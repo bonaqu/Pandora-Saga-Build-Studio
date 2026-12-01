@@ -15,7 +15,7 @@ test('all cross-window admin actions respect the same pending D1 writes',()=>{
  assert.match(app,/function ownerCanStartAdminOperation\(\)/);
  assert.match(app,/function showOwnerEnglishReview\(\)\{[\s\S]*?if\(!ownerCanStartAdminOperation\(\)\)return/);
  assert.match(app,/async function showOwnerGitHubExport\(\)\{[\s\S]*?if\(!ownerCanStartAdminOperation\(\)\)return/);
- assert.match(app,/async function showCatalogImport\(\)\{[\s\S]*?ownerCanStartAdminOperation\(\)/);
+ assert.match(app,/async function showCatalogImport\(event\)\{[\s\S]*?ownerCanStartAdminOperation\(\)/);
  assert.match(app,/canCommit:ownerCanStartAdminOperation/);
  assert.match(app,/const resetButton=event\.currentTarget;[\s\S]*?resetButton\.disabled=true;refreshOwnerUI\(\)/);
 });

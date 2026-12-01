@@ -66,7 +66,9 @@ test('early HTML keeps unverified background inert and hands the original state 
 test('inline safeguard precedes the external app module and preserves versions',()=>{
  assert.ok(start<html.indexOf('src="pandora-studio-app.js?v='+release+'"'));
  assert.match(html,/data-state="loading"/);
- assert.equal(html.split(release).length-1,78);
+ const assetVersions=[...html.matchAll(/(?:src|href)="[^"]+\?v=([^"]+)"/g)];
+ assert.ok(assetVersions.length>=60);
+ assert.ok(assetVersions.every(match=>match[1]===release));
  assert.equal(html.split('Version: '+version).length-1,2);
 });
 test('a failed primary JS asset immediately offers a manual retry, no automatic navigation',()=>{

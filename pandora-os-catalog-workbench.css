@@ -95,14 +95,7 @@
 }
 
 
-/* Administrator-only, on-device encyclopedia performance check. */
-.wiki-speed-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;
- border-top:1px solid #4d3e2a;padding-top:7px;min-width:0}
-.wiki-speed-check{appearance:none;border:1px solid #78603e;border-radius:6px;
- background:#2b2118;color:#e9c997;padding:7px 10px;font:inherit;font-size:11px;cursor:pointer}
-.wiki-speed-check:hover:not(:disabled){border-color:#d5aa71}
-.wiki-speed-check:disabled{opacity:.65;cursor:wait}
-.wiki-speed-result{font-size:11px;color:#d6c19d;line-height:1.45;overflow-wrap:anywhere}
+
 
 /* Version 0.356: human-first catalog review. One modal scroll container. */
 .os-sync-results{max-height:none;overflow:visible;padding-right:0}
@@ -193,10 +186,7 @@
 .os-sync-formatting-option:has(input:disabled){opacity:.6;cursor:default}
 .os-sync-formatting-info,.os-sync-meta-status{font-size:11px;line-height:1.55;padding:5px 9px}
 .os-sync-raw-field span{white-space:pre-line}
-.wiki-description .wiki-link{display:inline;color:#efc47b;text-decoration:underline;
- text-decoration-color:#b78c54;text-decoration-thickness:1px;text-underline-offset:3px;
- font:inherit}
-.wiki-description .wiki-link:hover,.wiki-description .wiki-link:focus-visible{color:#ffe2a4}
+
 
 
 /* Review 0.363: show meaning and linked game entities, not duplicate technical deltas. */

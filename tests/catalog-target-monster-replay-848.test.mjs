@@ -132,6 +132,12 @@ test('admin preview and final CAS publication independently replay targets befor
  assert.match(workbench,/safety\.replayMonsterTargets\(baseline,selected\)/);
  assert.match(workbench,/safety\.replayMonsterTargets\(baseline,combined\)/);
  assert.match(workbench,/if\(targets&&!targets\.ok\)throw Error/);
- assert.ok(html.indexOf('pandora-studio-target-damage.js')<
-  html.indexOf('pandora-studio-catalog-safety.js'));
+ const eagerScripts=[...html.matchAll(/<script[^>]+src="([^"]+[.]js)(?:[?][^"]*)?"/g)]
+  .map(match=>match[1]);
+ assert.ok(eagerScripts.indexOf('pandora-studio-target-damage.js')>=0);
+ assert.ok(eagerScripts.indexOf('pandora-studio-target-damage.js')<
+  eagerScripts.indexOf('pandora-studio-catalog-admin-loader.js'),
+  'Target damage engine must initialize before the owner-only review loader');
+ assert.match(read('pandora-studio-catalog-admin-loader.js'),
+  /pandora-studio-catalog-safety\.js/);
 });

@@ -105,7 +105,7 @@ test('legacy numeric mastery and skill points survive canonical default zeros',(
 });
 
 test('owner one-click catalog publication cannot silently replace live hero calculations',()=>{
- const publish=portion('async function showCatalogImport(){','function syncLocaleControls(){');
+ const publish=portion('async function showCatalogImport(event){','function syncLocaleControls(){');
  assert.match(publish,/afterPublish:async\(\)=>\{/);
  assert.match(publish,/if\(!localCatalogHost&&studioLiveReady\)\{\s*showLiveGate\('changed'\);\s*return;/);
  const pos=publish.indexOf("showLiveGate('changed')");

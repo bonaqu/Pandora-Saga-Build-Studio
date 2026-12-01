@@ -20,17 +20,41 @@ const required=[
  ['pandora-studio-enchantment.js','pandora-studio-equipment-ui.js'],
  ['pandora-studio-equipment-ui.js','pandora-studio-app.js'],
  ['pandora-studio-hero-book.js','pandora-studio-app.js'],
- ['pandora-os-catalog-import.js','pandora-os-catalog-workbench.js'],
- ['pandora-os-catalog-diff.js','pandora-os-catalog-workbench.js'],
- ['pandora-os-catalog-review.js','pandora-os-catalog-workbench.js'],
- ['pandora-os-catalog-workbench.js','pandora-studio-app.js'],
+ ['pandora-studio-catalog-admin-loader.js','pandora-studio-app.js'],
  ['pandora-studio-item-owner-editor.js','pandora-studio-app.js'],
  ['pandora-studio-app.js','pandora-studio-update-manager.js']
 ];
 for(const [a,b] of required)if(scripts.indexOf(a)<0||scripts.indexOf(b)<0||
  scripts.indexOf(a)>=scripts.indexOf(b))errors.push('Bad module load order: '+a+' -> '+b);
+// Preserve a second, explicit dependency graph for same-origin tools that
+// must load only after owner authentication. Do not remove file/order checks
+// just because the JS/CSS is no longer parser-loaded by every guest.
+const lazyFiles=[
+ 'pandora-os-catalog-import.js','pandora-os-catalog-diff.js',
+ 'pandora-os-catalog-review.js','pandora-os-catalog-human-review.js',
+ 'pandora-studio-catalog-safety.js','pandora-os-catalog-workbench.js'
+];
+const lazyStyle='pandora-os-catalog-workbench.css';
+const lazyLoader='pandora-studio-catalog-admin-loader.js';
+const loader=readFileSync(join(root,lazyLoader),'utf8');
+if(!scripts.includes(lazyLoader))errors.push('Owner catalog loader missing from eager HTML');
+for(const [index,name] of lazyFiles.entries()){
+ if(!existsSync(join(root,name)))errors.push('Missing lazy owner module: '+name);
+ if(scripts.includes(name))errors.push('Owner-only module unexpectedly eager: '+name);
+ if(!loader.includes("'"+name+"'"))errors.push('Owner loader omits module: '+name);
+ if(index>0&&loader.indexOf("'"+lazyFiles[index-1]+"'")>=
+  loader.indexOf("'"+name+"'"))
+  errors.push('Lazy owner module order changed: '+lazyFiles[index-1]+' -> '+name);
+}
+if(!existsSync(join(root,lazyStyle)))errors.push('Missing lazy owner CSS: '+lazyStyle);
+if(styles.includes(lazyStyle))errors.push('Owner-only CSS unexpectedly eager');
+if(!loader.includes("moduleUrl('"+lazyStyle+"')"))
+ errors.push('Owner loader omits lazy CSS');
+if(!loader.includes('name+loaderURL.search')||
+ !loader.includes('loaderURL.origin!==location.origin'))
+ errors.push('Owner loader did not preserve release cache key or same-origin restriction');
 for(const path of ['pandora-studio-theme.css','pandora-studio-equipment-tooltip.css',
- 'pandora-os-catalog-workbench.css','pandora-studio-item-owner-editor.css'])if(!styles.includes(path))errors.push('Missing CSS: '+path);
+ 'pandora-studio-item-owner-editor.css'])if(!styles.includes(path))errors.push('Missing CSS: '+path);
 const meta=html.match(/<meta name="ps-studio-release" content="([^"]+)"/)?.[1];
 for(const match of html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)\?v=([^"]+))"/g))
  if(match[2]!==meta)errors.push('Asset cache version differs: '+match[1]);
@@ -58,4 +82,5 @@ if(errors.length){
  for(const e of errors)console.error('FAIL '+e);
  process.exitCode=1;
 }else console.log('Studio graph check passed: '+scripts.length+' scripts, '+styles.length+
- ' stylesheets, '+required.length+' ordered links and no stale filenames');
+ ' stylesheets, '+required.length+' eager links, '+lazyFiles.length+
+ ' owner-only modules and no stale filenames');
