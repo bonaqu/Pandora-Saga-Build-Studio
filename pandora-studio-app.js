@@ -4875,9 +4875,48 @@ function renderWiki(root){
   // Honor navigation sticks inside the encyclopedia's actual scroll viewport.
   layout.classList.add('wiki-layout-honor');
   view.hidden=true;
+  // The actual Honor renderer is not needed for first paint, Hero Book,
+  // account UI or the other nine Wiki chapters. Load it after this selection
+  // with a recoverable, visible retry instead of making guests fetch 44 KB.
+  let honorLoading=false,honorFailed=false;
   const renderHonor=()=>{
-   if(!root.isConnected)return;
-   window.PandoraHonorView?.render({
+   if(!root.isConnected||wikiSelection.type!=='honor')return;
+   if(!window.PandoraStudioHonorViewLoader?.ready?.()){
+    const showLoadError=()=>{
+     detail.replaceChildren(h('p',{
+      class:'muted',role:'alert',
+      text:lang==='en'?'Honor could not load. Retry the chapter.':
+       'Не удалось загрузить раздел «Честь». Повтори попытку.'
+     }),h('button',{
+      type:'button',class:'button-action',
+      text:lang==='en'?'Retry Honor':'Повторить загрузку «Чести»',
+      onclick:()=>{honorFailed=false;renderHonor()}
+     }));
+    };
+    if(honorFailed){showLoadError();return}
+    detail.replaceChildren(h('p',{
+     class:'muted',role:'status',
+     text:lang==='en'?'Loading Honor…':'Загружаем раздел «Честь»…'
+    }));
+    if(honorLoading)return;
+    honorLoading=true;
+    const loader=window.PandoraStudioHonorViewLoader;
+    if(!loader?.ensure){
+     honorLoading=false;honorFailed=true;showLoadError();return;
+    }
+    void loader.ensure().then(()=>{
+     honorLoading=false;
+     if(root.isConnected&&activeTab==='wiki'&&wikiSelection.type==='honor')
+      renderHonor();
+    },error=>{
+     honorLoading=false;honorFailed=true;
+     console.warn('Honor view module unavailable',error);
+     if(root.isConnected&&activeTab==='wiki'&&wikiSelection.type==='honor')
+      showLoadError();
+    });
+    return;
+   }
+   window.PandoraHonorView.render({
     browse,detail,make:h,lang,article:window.PandoraHonorGuide?.article(override),
     searchQuery:wikiSearch,
     editable:adminEditing&&Boolean(adminToken),

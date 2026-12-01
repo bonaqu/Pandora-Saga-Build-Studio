@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 
 // Browser exercises real same-origin classic scripts. Server writes are
 // blocked, owner authentication and publication remain isolated fixtures.
@@ -122,8 +123,9 @@ export async function runOwnerCatalogLazy1085Smoke(browser,base){
   assert.equal(first.opened,1);
   assert.deepEqual(observed.map(x=>x.name),[lazy[0],...lazy],
    'Retry must preserve exact ordered dependency loading');
+  const release=JSON.parse(readFileSync(new URL('../site-version.json',import.meta.url),'utf8')).release;
   assert.ok(observed.every(x=>x.method==='GET'&&
-   x.url.includes('?v=2026.12.01.1085')),
+   x.url.includes('?v='+release)),
    'Lazy modules must use the active release URL and read-only GETs');
   await action.click();
   await page.waitForFunction(()=>window.__qaCatalogOpened===2,null,{timeout:10000});

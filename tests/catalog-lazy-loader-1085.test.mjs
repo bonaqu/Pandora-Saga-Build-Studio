@@ -21,7 +21,8 @@ test('1085: guest bootstrap contains no heavy catalog audit JS or CSS',()=>{
  assert.equal(eager.length,53,'6 modules replaced by 1 lightweight loader');
  for(const name of owned)assert.ok(!eager.some(x=>x.startsWith(name+'?')),
   'Owner-only script cannot be eager: '+name);
- assert.ok(eager.includes('pandora-studio-catalog-admin-loader.js?v=2026.12.01.1085'));
+ const activeRelease=JSON.parse(read('site-version.json')).release;
+ assert.ok(eager.includes('pandora-studio-catalog-admin-loader.js?v='+activeRelease));
  assert.ok(!html.includes('href="pandora-os-catalog-workbench.css?'),
   'Owner-only stylesheet must not delay guest rendering');
  assert.match(html,/\['pandora-studio-update-manager\.js',[\s\S]*?'pandora-studio-catalog-admin-loader\.js'\]/,
@@ -87,7 +88,8 @@ test('1085: source-only tools are referenced by app only after live owner verifi
 
 test('1085: no asset cache release mismatch or accidental admin rights bypass',()=>{
  const version=JSON.parse(read('site-version.json')).release;
- assert.equal(version,'2026.12.01.1085');
+ assert.match(version,/^\d{4}\.\d{2}\.\d{2}\.\d{4}$/,
+  'Published release must use a complete, stable asset cache key');
  assert.equal(JSON.parse(read('package.json')).pandoraRelease,version);
  const resources=[...html.matchAll(/\?v=(\d{4}\.\d{1,2}\.\d{1,2}\.\d+)/g)];
  assert.ok(resources.length>=60);
