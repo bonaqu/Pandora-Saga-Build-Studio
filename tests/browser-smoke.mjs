@@ -49,6 +49,7 @@ import {runAccountLibraryIsolationSmoke} from './browser-account-isolation.mjs';
 import {runCrossTabAccountIsolationSmoke} from './browser-cross-tab-account.mjs';
 import {runCrossTabGuestIsolationSmoke} from './browser-cross-tab-guest.mjs';
 import {runHonorGuideSmoke} from './browser-honor-guide.mjs';
+import {runHonorLazy1086Smoke} from './browser-honor-lazy-1086.mjs';
 import {runAdminEntrySmoke,runInlineMilestonesSmoke} from './browser-admin-entry.mjs';
 import {runInnateSkillMasterySmoke} from './browser-innate-skill-mastery.mjs';
 import {runHeroBookLiveRecalcSmoke} from './browser-hero-book-live-recalc.mjs';
@@ -166,6 +167,7 @@ const scenarios=[
   ['cross-tab-account',runCrossTabAccountIsolationSmoke],
   ['cross-tab-guest',runCrossTabGuestIsolationSmoke],
   ['honor-guide',runHonorGuideSmoke],
+  ['honor-lazy-1086',runHonorLazy1086Smoke],
   ['saved-build-card-grid',runSavedBuildGridSmoke],
   ['owner-build-hint-edit-660',runOwnerBuildHints660Smoke],
   ['owner-build-search-662',runOwnerBuildSearch662Smoke],
