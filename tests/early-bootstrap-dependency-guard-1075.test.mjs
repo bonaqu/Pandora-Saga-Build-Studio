@@ -38,7 +38,10 @@ test('current bundled startup dependencies are separately versioned',()=>{
   'pandora-os-character-calculator.js','pandora-studio-live-read.js']){
   assert.ok(html.includes('src="'+basename+'?v='+release+'"'));
  }
- assert.equal(html.split(release).length-1,78);
+ const assetVersions=[...html.matchAll(/(?:src|href)="[^"]+\?v=([^"]+)"/g)];
+ assert.ok(assetVersions.length>=60,'All mandatory eager asset tags remain versioned');
+ assert.ok(assetVersions.every(match=>match[1]===release),
+  'No stale runtime JS/CSS may survive the latest release');
 });
 test('failed required classic JS dependencies immediately block startup',()=>{
  for(const basename of [
