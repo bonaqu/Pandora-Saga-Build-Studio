@@ -50,7 +50,8 @@ export async function runHonorLazy1086Smoke(browser,base){
   assert.equal(requested.length,2,'Retry fetches exactly one missing dependency');
   assert.equal(await page.evaluate(()=>window.PandoraStudioHonorViewLoader?.ready?.()),true);
   assert.equal(await panel.locator('.wiki-honor-rank').count(),12);
-  assert.equal(await panel.locator('.wiki-honor-nav-link').count(),5);
+  assert.equal(await page.locator('.wiki-honor-nav-link').count(),5,
+   'Honor navigation is in the left list panel, not inside the right article');
   assert.ok(requested.every(x=>x.method==='GET'&&
    x.url.includes('?v='+release)),'Honor loader must use exact same release cache key');
   await page.locator('.wiki-categories [data-wiki-chapter="item"]').click();
