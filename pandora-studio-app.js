@@ -10664,8 +10664,12 @@ function showAdmin(){const body=h('div');body.append(h('p',{class:'muted',text:a
   // or have failed. A failed CSS GET leaves login visible and retryable;
   // the token is not installed into the owner editor until styles are ready.
   const ownerStyles=window.PandoraStudioOwnerStyles;
-  if(!ownerStyles?.ensure)throw Error('Стили владельца недоступны. Повтори вход.');
-  await ownerStyles.ensure();
+  const ownerTools=window.PandoraStudioOwnerToolsLoader;
+  if(!ownerStyles?.ensure||!ownerTools?.ensureBilingual)
+   throw Error('Инструменты владельца недоступны. Повтори вход.');
+  // CSS and bilingual owner data do not depend on each other. Load both,
+  // then and only then grant editing to this verified Worker token.
+  await Promise.all([ownerStyles.ensure(),ownerTools.ensureBilingual()]);
   adminToken=data.token;adminEditing=true;
   $('modalRoot').hidden=true;render();updateAdminHint();
  }catch(e){feedback.textContent=e.message}
@@ -13115,23 +13119,41 @@ async function showOwnerGitHubExport(){
   ownerDialogSourceModal('githubTitle',panel);
  }catch(error){showStudioToast('Не удалось подготовить экспорт: '+error.message,'warning')}
 }
+let ownerProgressionOpening=false;
 async function showOwnerLevelProgression(){
- if(!adminToken||!adminEditing||!ownerCanStartAdminOperation())return;
+ if(ownerProgressionOpening||!adminToken||!adminEditing||
+  !ownerCanStartAdminOperation())return;
+ ownerProgressionOpening=true;
+ const tokenAtOpen=adminToken;
  try{
-  const capability=await apiRequest('/api/runtime-capabilities',null,'');
-  if(capability.ownerProgressionD1!==true){
-   showStudioToast(lang==='en'?
-    'Cloudflare Worker needs the progression editor update before D1 saving is available.':
-    'Для сохранения таблицы в D1 сначала обнови Cloudflare Worker.','warning');
+  let editor;
+  try{
+   const capability=await apiRequest('/api/runtime-capabilities',null,'');
+   if(capability.ownerProgressionD1!==true){
+    showStudioToast(lang==='en'?
+     'Cloudflare Worker needs the progression editor update before D1 saving is available.':
+     'Для сохранения таблицы в D1 сначала обнови Cloudflare Worker.','warning');
+    return;
+   }
+   // The owner could sign out while capability verification is in flight.
+   if(!adminEditing||!adminToken||adminToken!==tokenAtOpen||
+    !ownerCanStartAdminOperation())return;
+   const loader=window.PandoraStudioOwnerToolsLoader;
+   if(!loader?.ensureProgression)throw Error('Модуль редактора уровней недоступен');
+   editor=await loader.ensureProgression();
+  }catch(error){
+   if(adminEditing&&adminToken===tokenAtOpen)
+    showStudioToast((lang==='en'?'Could not load progression editor. Retry.':
+     'Не удалось открыть редактор уровней. Повтори действие.')+
+     ' '+error.message,'warning');
    return;
   }
- }catch(error){
-  showStudioToast('Не удалось проверить готовность Worker: '+error.message,'warning');
-  return;
- }
- const key=window.PandoraLevelProgression.KEY;
- const editor=window.PandoraProgressionOwnerEditor;
- if(!editor)throw Error('Редактор очков уровней не подключён');
+  // Download success is not authorization. A changed/expired token cannot
+  // open a stale privileged dialog, even before a D1 CAS call is attempted.
+  if(!adminEditing||!adminToken||adminToken!==tokenAtOpen||
+   !ownerCanStartAdminOperation())return;
+  const key=window.PandoraLevelProgression.KEY;
+  if(!editor?.open)throw Error('Редактор очков уровней не подключён');
  editor.open({
   modal,h,lang,canCommit:ownerCanStartAdminOperation,
   readRaw:()=>override[key]??null,
@@ -13151,6 +13173,7 @@ async function showOwnerLevelProgression(){
    await refreshOwnerCatalog();
   }
  });
+ }finally{ownerProgressionOpening=false}
 }
 async function showCatalogImport(event){
  if(!adminToken||!ownerCanStartAdminOperation())return;
