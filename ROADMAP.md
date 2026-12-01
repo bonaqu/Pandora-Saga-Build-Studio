@@ -1,10 +1,11 @@
 # Pandora Saga Build Studio — план разработки
 
-**Updated:** 2026-11-30 · **Latest source release:** 0.1082.0 (`2026.12.01.1082`)
+**Updated:** 2026-12-01 · **Latest source release:** 0.1083.0 (`2026.12.01.1083`)
 
 **Действующие правила:** без cron; на каждый PR обязательны Node + Chromium на точном SHA, после публикации — read-only GitHub Pages, Worker и D1.
 
 ## Текущий фокус
+
 
 
 **0.948.0 / #390 — завершено 26.11:** Единый RU/EN inline editor на ПК (двойной клик, F2, blur, CAS/Undo/409). После [PR #809](https://github.com/bonaqu/Pandora-Saga-Build-Studio/pull/809) подтверждены 2734 редакционные строки D1 в production. Физический touch-тест владельца не требуется; мобильный UX игроков и автоматические регрессии сохраняются. Новые строки — отдельные задачи.
