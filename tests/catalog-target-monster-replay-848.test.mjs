@@ -133,5 +133,7 @@ test('admin preview and final CAS publication independently replay targets befor
  assert.match(workbench,/safety\.replayMonsterTargets\(baseline,combined\)/);
  assert.match(workbench,/if\(targets&&!targets\.ok\)throw Error/);
  assert.ok(html.indexOf('pandora-studio-target-damage.js')<
-  html.indexOf('pandora-studio-catalog-safety.js'));
+  html.indexOf('pandora-studio-catalog-admin-loader.js'));
+ assert.match(read('pandora-studio-catalog-admin-loader.js'),
+  /pandora-studio-catalog-safety\.js/);
 });
