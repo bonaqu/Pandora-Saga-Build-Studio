@@ -155,7 +155,7 @@ test('game-monster spawn location replacement publishes one atomic override',asy
 });
 
 const itemWrite=extract('async function saveWikiItemField(','\nasync function saveWikiTradeRecipe(');
-const undoWrite=extract('async function undoOwnerEdit(','\nfunction showOverrideManager(');
+const undoWrite=extract('async function undoOwnerEdit(','\nasync function showOverrideManager(');
 const ownerBusyGuard=extract('function ownerSaveInFlight(){','\nfunction ownerCanStartAdminOperation(');
 
 test('item save keeps its busy state until the new Wiki item index is ready',async()=>{
