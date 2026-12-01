@@ -12,7 +12,9 @@ test('only two owner JS modules leave the guest startup critical path',()=>{
    'Guest HTML cannot request owner-only JS '+file);
   assert.ok(read(file).length>3000,'The original owner module must remain intact');
  }
- assert.match(html,/src="pandora-studio-owner-tools-loader\.js\?v=2026\.12\.01\.1089"/);
+ const release=JSON.parse(read('site-version.json')).release;
+ assert.match(html,new RegExp('src="pandora-studio-owner-tools-loader\\.js\\?v='+
+  release.replaceAll('.','\\.')+'"'));
  assert.match(html,/'pandora-studio-owner-tools-loader\.js'/,
   'Optional controller must never block guest startup');
  assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53);
