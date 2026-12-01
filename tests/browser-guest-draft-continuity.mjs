@@ -65,7 +65,14 @@ export async function runGuestDraftContinuitySmoke(browser,base){
      if(data.action==='put'&&data.entry?.id)savedRecords.set(data.entry.id,data.entry);
      if(data.action==='delete')savedRecords.delete(data.id);
     }
-    return send(method==='GET'?{records:[...savedRecords.values()]}:{ok:true});
+    // Production Worker returns mapped private_builds rows, never raw
+    // entry objects. Raw rows have no .entry and are correctly quarantined
+    // as unavailable by client reconciliation, potentially renaming the
+    // locally saved character during an overlapping GET.
+    const records=[...savedRecords.values()].map(entry=>({
+     id:entry.id,deleted:false,entry
+    }));
+    return send(method==='GET'?{records}:{ok:true});
    }
    return route.abort();
   });
