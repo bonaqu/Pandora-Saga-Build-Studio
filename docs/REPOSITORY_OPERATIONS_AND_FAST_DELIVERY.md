@@ -26,7 +26,7 @@ To recheck metadata: `GET /repos/bonaqu/Pandora-Saga-Build-Studio` and `GET /rep
 - `.github/workflows/browser-smoke.yml` emits check **`browser`**.
 - **Both workflows trigger for all PRs to `bonaqu_projects`**. Do not add `on.pull_request.paths-ignore`: a docs-only/test-only PR would skip a required workflow and GitHub would leave its check permanently Pending. See [GitHub's skipped-workflow documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs).
 - Do not put `[skip ci]` or equivalent skip directives into PR commits; these also leave required checks Pending. Do not rename the job checks without first updating Ruleset #27159457. A manually dispatched run cannot replace a missing PR status.
-- Preserve real Chromium even in the fast browser path. Impact selector `scripts/select-browser-suite.mjs` chooses **quick** for proven harmless Markdown/style/test changes, **full** for JS/gameplay/unknown changes. If selection fails, the workflow safely falls back to **full**. The manual `--only=<scenario>` is an optional local/debug run, never a replacement for the PR gate.
+- Preserve real Chromium even in the fast browser path. `scripts/select-browser-suite.mjs` chooses **docs** only for a separately verified regular Markdown-only synthetic merge, **quick** for copy-only/test-only harmless changes, **layout** for CSS, and **full** for gameplay/Worker/unknown changes. `--docs` still exercises real desktop and mobile editor startup; it does not skip the required `browser` check. A failed impact classifier falls back to **full**. The manual `--only=<scenario>` remains diagnostic-only.
 
 ## Automatic recovery of a missed GitHub Pages branch build
 
@@ -53,13 +53,26 @@ rejects the Pages build request, inspect the workflow's HTTP status
 and the repository's Pages permissions/settings; do not manufacture
 empty Git commits to force a publication.
 
+## 01.12.2026 · Безопасный быстрый путь для PR только с Markdown
+
+Релиз [0.1083.0 / PR #963](https://github.com/bonaqu/Pandora-Saga-Build-Studio/pull/963) успешно прошёл **полный** Node (4 428 pass, 0 fail, 1 TODO), полный Chromium и опубликованную проверку Pages/Worker/D1 [#46541898444](https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/46541898444). Изменения `defer` допустимы только после этого полного прогона; оценка выигрыша во времени пока требует отдельного измерения.
+
+Следующий режим CI **не отменяет две обязательные проверки** и никогда не применяется к исходникам сайта:
+
+- `scripts/docs-ci-mode.mjs` разрешает `docs` только если PR предъявляет точный двухродительский синтетический merge, 1–64 добавленных/изменённых обычных файла Git mode `100644`, и **каждый путь** входит в `docs/**/*.md` или ограниченный список `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `AGENTS.md`. Удаления, переименования, symlink, `../`, скрытые компоненты, неизвестные события и непроверяемый git diff приводят к полному CI.
+- `.github/workflows/quality.yml`: `release:check` и контрольные Node-тесты классификатора всегда сохраняют релизные гарантии; **полный Node + ассет- и локализационные аудиты** остаются для любого JS/CSS/HTML/JSON/Worker и неопределённого изменения.
+- `.github/workflows/browser-smoke.yml`: `--docs` всё равно реально запускает Chromium, проверяет редактор на ПК и мобильном размере. Полный `browser` остаётся обязательным для кода, данных и неизвестных diff; `--only` не заменяет приёмку.
+- Никогда не ставить `paths-ignore` или `skip ci` на эти два обязательных PR workflow: отсутствие требуемого статуса оставит защищённое слияние в Pending.
+
+Этот файл — **проверяемый Markdown-only пример** для новой CI-ветки. Фактический результат её выполнения считать подтверждённым только после GitHub Actions на PR с неизменёнными исходниками, а не по наличию проверки в коде. Production D1 не изменяется.
+
 ## Fast feedback loop without lowering coverage
 
 1. **Before edits:** read current `bonaqu_projects` HEAD, open PRs and relevant Issue *once per new work batch*. Inspect current release, related code and its existing tests together. Do not copy stale version numbers from chat.
 2. **Model dependencies first:** identify UI/data entry points, RU/EN canonical IDs, D1 constraints and shared state lifecycles. Reuse handlers; avoid changing unrelated modules or making guesses about game-server mechanics.
 3. **One coherent branch/PR per independent feature:** batch remote reads and independent mutations; use one coherent Git commit/tree when appropriate, with a matching regression test. Link PR to Issue using `Closes #N`, only when the issue is fully addressed.
 4. **Fast local diagnosis:** run `node --test tests/<affected>.test.mjs` and `npm run release:check` before the PR where tools permit. For one browser defect: `node scripts/dev-server.mjs` alongside `node tests/browser-smoke.mjs --only=<scenario>`. Never present these focused runs as full CI.
-5. **Fail early:** release consistency is a cheap first step in Node CI; wrong version/cache keys should fail *before* the full unit suite. Keep the actual complete Node suite and Node/icon/localization audits mandatory.
+5. **Fail early:** release consistency runs on **every** PR, before any expensive tests. Full Node, original-icon audit and localization audit remain mandatory for gameplay, Worker and unknown source changes. The narrowly verified Markdown-only path runs focused Node/release contracts instead; it does not waive or weaken D1, account, CAS or runtime protections.
 6. **Use existing browser optimization:** cached Playwright Chromium 1.55.1 on Ubuntu 24.04; install OS deps only if actual headless launch fails. Keep parallel isolated smoke tests and quick selection; do **not** remove visual/real-browser coverage for gameplay changes.
 7. **Respond to the first failure:** read failed job + first failing assertion. Repair stale fixtures, run an isolated diagnostic, push the minimum patch, and let GitHub re-run the final full checks. Do not blindly retrigger 50+ browser flows after every minor edit.
 8. **Manage parallel PRs:** strict required freshness means a release merged while another PR is pending can invalidate earlier green checks. Rebase/merge against current `bonaqu_projects` and rerun required checks. Never overwrite other PR changes or force-push protected main; avoid enabling auto-merge on conflicting release-number changes before resolving dependencies.
