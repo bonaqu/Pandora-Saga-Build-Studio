@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const html=read('index.html');
+const release=JSON.parse(read('site-version.json')).release;
 const scripts=[...html.matchAll(/<script\b([^>]*)>/g)].map(m=>({
  attrs:m[1],offset:m.index,
  src:m[1].match(/\bsrc="([^"]+)"/)?.[1],
@@ -40,12 +41,16 @@ test('ES module entrypoint and release banner retain their loading contracts',()
  assert.ok(module,'Missing app module');
  assert.equal(module.deferred,false,'Modules are implicitly deferred; do not use async');
  assert.equal(module.async,false);
- assert.equal(module.src,'pandora-studio-app.js?v=2026.12.01.1083');
+ assert.equal(module.src,'pandora-studio-app.js?v='+release);
  const update=external.find(x=>x.src.startsWith('pandora-studio-update-manager.js'));
  assert.ok(update&&update.deferred&&!update.async);
  assert.ok(module.offset<update.offset);
- assert.ok(external.every(x=>x.src.endsWith('?v=2026.12.01.1083')));
- assert.ok(!html.includes('?v=2026.12.01.1082'));
+ assert.ok(external.every(x=>x.src.endsWith('?v='+release)),
+  'All script assets must use the exact current release to prevent stale JS');
+ const keys=[...html.matchAll(/\?v=(\d{4}\.\d{1,2}\.\d{1,2}\.\d+)/g)].map(m=>m[1]);
+ assert.ok(keys.length>=external.length);
+ assert.ok(keys.every(key=>key===release),
+  'No obsolete CSS/JS/social cache key may remain in published HTML');
 });
 
 test('deferred loading preserves the preboot online-only safety and admin gates',()=>{
