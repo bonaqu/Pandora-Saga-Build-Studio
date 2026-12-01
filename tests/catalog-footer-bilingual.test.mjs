@@ -74,7 +74,9 @@ test('footer owner-only editor receives source text not numeric values',()=>{
 });
 test('footer is refreshed on locale/cat recheck without restoring retired archive',()=>{
  assert.match(app,/function applyGameLocale\(\{redraw=true,persistReconciled=true\}=\{\}\)\{[\s\S]*?renderCatalogStatus\(\)/);
- assert.match(app,/applyGameLocale\(\{persistReconciled:commit\}\);\s*if\(commit\)persist\(\)/);
+ assert.match(app,/applyGameLocale\(\{redraw:commit\|\|archive,persistReconciled:commit\}\);\s*if\(commit\)persist\(\)/);
+ assert.match(app,/function applyGameLocale\(\{redraw=true,persistReconciled=true\}=\{\}\)/);
+ assert.match(app,/if\(redraw\)render\(\)/);
  assert.equal((app.match(/\$\('catalogStatus'\)\.textContent=/g)||[]).length,0);
  assert.match(html,/id="catalogStatus">Загружаем данные игры…<\/span>/);
  const footer=html.slice(html.indexOf('<footer>'),html.indexOf('</footer>')+9);
