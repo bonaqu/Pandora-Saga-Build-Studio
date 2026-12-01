@@ -132,7 +132,7 @@ test('admin preview and final CAS publication independently replay targets befor
  assert.match(workbench,/safety\.replayMonsterTargets\(baseline,selected\)/);
  assert.match(workbench,/safety\.replayMonsterTargets\(baseline,combined\)/);
  assert.match(workbench,/if\(targets&&!targets\.ok\)throw Error/);
- const eagerScripts=[...html.matchAll(/<script[^>]+src="([^"]+\\.js)(?:\\?[^"]*)?"/g)]
+ const eagerScripts=[...html.matchAll(/<script[^>]+src="([^"]+[.]js)(?:[?][^"]*)?"/g)]
   .map(match=>match[1]);
  assert.ok(eagerScripts.indexOf('pandora-studio-target-damage.js')>=0);
  assert.ok(eagerScripts.indexOf('pandora-studio-target-damage.js')<
