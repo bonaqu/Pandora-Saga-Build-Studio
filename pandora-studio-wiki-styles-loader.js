@@ -15,7 +15,8 @@ const urlFor=name=>{
  return url.href;
 };
 const loaded=new Set(),pending=new Map();
-const ready=()=>assets.every(name=>loaded.has(name));
+const ready=({honor=false}={})=>
+ (honor?assets:assets.slice(0,1)).every(name=>loaded.has(name));
 function load(name){
  if(!assets.includes(name))return Promise.reject(Error('Unknown Wiki style'));
  if(loaded.has(name))return Promise.resolve();
@@ -44,10 +45,12 @@ function load(name){
  pending.set(name,registered);
  return registered;
 }
-function ensure(){
- if(ready())return Promise.resolve(true);
- // Each completed CSS is permanent; retries fetch only the missing stylesheet.
- return Promise.all(assets.map(load)).then(()=>ready());
+function ensure({honor=false}={}){
+ if(ready({honor}))return Promise.resolve(true);
+ // A normal Wiki visit needs the article styles only. Honor-specific
+ // layout is fetched when the reader actually chooses the Honor chapter.
+ const needed=honor?assets:assets.slice(0,1);
+ return Promise.all(needed.map(load)).then(()=>ready({honor}));
 }
 root.PandoraWikiStylesLoader=Object.freeze({ensure,ready,assets});
 })(typeof window==='undefined'?globalThis:window);
