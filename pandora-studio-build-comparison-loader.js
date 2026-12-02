@@ -17,13 +17,14 @@ const urlFor=name=>{
   throw Error('Build comparison asset location mismatch');
  return url.href;
 };
-let stylesheetLoaded=false,pending=null;
+let stylesheetLoaded=false,stylePending=null,modelPending=null,pending=null;
 const modelReady=()=>typeof root.PandoraBuildComparison?.calculatePair==='function'&&
  typeof root.PandoraBuildComparison?.compactResults==='function';
 const ready=()=>stylesheetLoaded&&modelReady();
 function fetchStyles(){
  if(stylesheetLoaded)return Promise.resolve();
- return new Promise((resolve,reject)=>{
+ if(stylePending)return stylePending;
+ stylePending=new Promise((resolve,reject)=>{
   const link=document.createElement('link');
   link.rel='stylesheet';link.href=urlFor(assets.css);
   link.dataset.buildComparisonLazy='css';
@@ -39,11 +40,15 @@ function fetchStyles(){
   link.onerror=()=>finish(Error('Build comparison styles unavailable'));
   const timer=setTimeout(()=>finish(Error('Build comparison styles timed out')),20000);
   document.head.append(link);
+ }).then(value=>{stylePending=null;return value},error=>{
+  stylePending=null;throw error;
  });
+ return stylePending;
 }
 function fetchModel(){
  if(modelReady())return Promise.resolve();
- return new Promise((resolve,reject)=>{
+ if(modelPending)return modelPending;
+ modelPending=new Promise((resolve,reject)=>{
   const node=document.createElement('script');
   node.async=false;node.src=urlFor(assets.js);
   node.dataset.buildComparisonLazy='js';
@@ -61,7 +66,10 @@ function fetchModel(){
   node.onerror=()=>finish(Error('Build comparison module unavailable'));
   const timer=setTimeout(()=>finish(Error('Build comparison module timed out')),20000);
   document.head.append(node);
+ }).then(value=>{modelPending=null;return value},error=>{
+  modelPending=null;throw error;
  });
+ return modelPending;
 }
 function ensure(){
  if(ready())return Promise.resolve(root.PandoraBuildComparison);
