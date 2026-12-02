@@ -8,7 +8,7 @@ test('owner history viewer is not eagerly requested by public HTML',()=>{
  const release=JSON.parse(read('site-version.json')).release;
  assert.ok(html.includes('pandora-studio-owner-history-loader.js?v='+release));
  assert.doesNotMatch(html,/<script[^>]+src="pandora-studio-owner-change-review\.js/);
- assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53,
+ assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,54,
   'Replace exactly one owner JS dependency with one small loader');
  for(const optional of ['pandora-studio-honor-view-loader.js',
   'pandora-studio-owner-history-loader.js'])

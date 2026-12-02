@@ -17,7 +17,7 @@ test('only two owner JS modules leave the guest startup critical path',()=>{
   release.replaceAll('.','\\.')+'"'));
  assert.match(html,/'pandora-studio-owner-tools-loader\.js'/,
   'Optional controller must never block guest startup');
- assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53);
+ assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,54);
 });
 
 test('owner JS modules remain version-keyed same-origin with per-module retries',()=>{

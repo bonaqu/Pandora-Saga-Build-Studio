@@ -10,7 +10,7 @@ const release=JSON.parse(read('site-version.json')).release;
 
 test('1091 guest startup excludes comparison JS/CSS while preserving original files',()=>{
  const eager=[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(x=>x[1]);
- assert.equal(eager.length,53,'Only replace existing model tag with loader, no extra bootstrap script');
+ assert.equal(eager.length,54,'A/B model remains deferred; one small Wiki-style loader is added');
  assert.ok(eager.includes('pandora-studio-build-comparison-loader.js?v='+release));
  assert.ok(!eager.some(x=>x.startsWith('pandora-studio-build-comparison.js?')));
  assert.ok(!html.includes('href="pandora-studio-build-comparison.css?'));

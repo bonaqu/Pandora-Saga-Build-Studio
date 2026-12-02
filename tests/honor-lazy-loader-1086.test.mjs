@@ -9,8 +9,8 @@ test('Honor renderer is no longer downloaded during guest bootstrap',()=>{
  const release=JSON.parse(read('site-version.json')).release;
  assert.match(html,new RegExp('script defer src="pandora-studio-honor-view-loader\\.js\\?v='+release.replaceAll('.','\\.')+'"'));
  assert.doesNotMatch(html,/<script[^>]+src="pandora-studio-honor-view\.js/);
- assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53,
-  'No extra eager script requests');
+ assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,54,
+  'Only one small Wiki CSS controller added, Honor view remains lazy');
 });
 
 test('Honor deferred view uses only exact versioned same-origin dependencies',()=>{

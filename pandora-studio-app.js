@@ -2243,6 +2243,10 @@ function showWorkbench(){
 function closeWorkbench(){
  const panel=$('detailPanel'),backdrop=$('studioBackdrop');
  if(!panel||!panel.classList.contains('is-open'))return;
+ // Cancel outstanding Wiki CSS callbacks before the dock is dismissed.
+ // Keeping only a DOM-connected guard is insufficient: closed content stays
+ // connected but must never reappear after user navigation.
+ if(activeTab==='wiki')wikiStyleViewGeneration++;
  panel.classList.remove('is-open');panel.removeAttribute('aria-modal');
  if(backdrop)backdrop.hidden=true;
  document.body.classList.remove('studio-workbench-open');
@@ -4085,7 +4089,9 @@ function refreshBuildsAfterCloudLoad(){
  updated.scrollTop=scrollTop;
 }
 let wikiOutsideCleanup=null;
+let wikiStyleViewGeneration=0;
 function renderDetails(){
+ const wikiStyleGeneration=++wikiStyleViewGeneration;
  wikiOutsideCleanup?.();wikiOutsideCleanup=null;
  // Keep the current H2, its aria-labelledby identity and any live CAS input.
  const titleKey={
@@ -4098,10 +4104,51 @@ function renderDetails(){
  if(!heading.nextElementSibling?.classList?.contains('ui-content-edit-host'))
   heading.textContent=window.PandoraUILocale.text(titleKey,lang);
  bindAccountCopyEditors(heading.parentElement);
- $('detailContent').replaceChildren();
+ const content=$('detailContent');
+ content.replaceChildren();
  const contents={character:renderCharacter,skills:renderSkills,stats:renderStats,
   builds:renderBuilds,wiki:renderWiki};
- contents[activeTab]($('detailContent'));
+ if(activeTab!=='wiki'){contents[activeTab](content);return;}
+ // The player's portrait, editor and saved builds do not need 47KB of
+ // article/Honor-specific CSS. Load only when this real Wiki dock opens.
+ // Keep Wiki's D1 data and skill insights in flight independently, so CSS
+ // does not add a serial network hop to the verified read-only catalog.
+ // Deep-link bootstrap may build a hidden dock just BEFORE showWorkbench().
+ // A CSS cache hit must not discard that render because is-open is still false.
+ // Closing an actually open drawer explicitly invalidates its generation.
+ const isCurrent=()=>wikiStyleGeneration===wikiStyleViewGeneration&&
+  activeTab==='wiki'&&content.isConnected;
+ const loading=()=>h('p',{class:'muted',
+  text:lang==='en'?'Loading Encyclopedia styles…':'Загружаем оформление Энциклопедии…'});
+ const tryStyles=()=>{
+  content.replaceChildren(loading());
+  // Start verified Wiki data and optional CSS together, but retain the FIRST
+  // source failure. A silent prefetch catch used to trigger an automatic
+  // second request, concealing the existing explicit data-retry UI.
+  const sourcePending=wikiSelection.type!=='honor'&&!wikiIndex?
+   loadWiki().then(index=>({ok:true,index}),error=>({ok:false,error})):
+   Promise.resolve({ok:true});
+  const styles=window.PandoraWikiStylesLoader;
+  Promise.resolve().then(()=>{
+   if(!styles?.ensure)throw Error('Encyclopedia styles loader missing');
+   return styles.ensure({honor:wikiSelection.type==='honor'});
+  }).then(async()=>{
+   const source=await sourcePending;
+   if(!isCurrent())return;
+   content.replaceChildren();
+   renderWikiWithSource(content,source.ok?null:source.error);
+  },error=>{
+   if(!isCurrent())return;
+   const note=h('p',{class:'item-incompatible',role:'alert',
+    text:(lang==='en'?'Encyclopedia styles unavailable: ':
+     'Не удалось загрузить оформление Энциклопедии: ')+String(error?.message||error)});
+   const retry=h('button',{type:'button',class:'button-action',
+    text:lang==='en'?'Retry styles':'Повторить загрузку оформления'});
+   retry.onclick=()=>{if(isCurrent()){retry.disabled=true;tryStyles()}};
+   content.replaceChildren(note,retry);
+  });
+ };
+ tryStyles();
 }
 
 let catalogArchived=false;
@@ -4355,6 +4402,12 @@ function guardEncyclopediaSearch(input){
  return window.PandoraSearchField?.prepare(input)||input;
 }
 function renderWiki(root){
+ // Keep the original public renderer entrypoint for all existing navigation,
+ // owner refresh, and test contracts; the parallel CSS/data path can supply
+ // its first failed source read through a dedicated internal implementation.
+ return renderWikiWithSource(root);
+}
+function renderWikiWithSource(root,initialSourceError=null){
  // Unsubscribe previous Honor scroll tracking when a chapter is replaced.
  // Owner inline re-renders separately restart their own listener.
  window.PandoraHonorView?.stopObserving?.();
@@ -8857,7 +8910,10 @@ function renderWiki(root){
    };
    detail.replaceChildren(note,retry);
   };
-  void drawWhenCurrent().catch(showWikiLoadError);
+  // Preserve a failed parallel source read as a visible explicit Retry
+  // instead of silently issuing another D1 request while mounting the view.
+  if(initialSourceError)showWikiLoadError(initialSourceError);
+  else void drawWhenCurrent().catch(showWikiLoadError);
  }
 }
 
