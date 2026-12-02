@@ -4136,7 +4136,7 @@ function renderDetails(){
    const source=await sourcePending;
    if(!isCurrent())return;
    content.replaceChildren();
-   renderWiki(content,source.ok?null:source.error);
+   renderWikiWithSource(content,source.ok?null:source.error);
   },error=>{
    if(!isCurrent())return;
    const note=h('p',{class:'item-incompatible',role:'alert',
@@ -4401,7 +4401,13 @@ function wikiLink(text,type,id,highlight=null,beforeOpen=null){
 function guardEncyclopediaSearch(input){
  return window.PandoraSearchField?.prepare(input)||input;
 }
-function renderWiki(root,initialSourceError=null){
+function renderWiki(root){
+ // Keep the original public renderer entrypoint for all existing navigation,
+ // owner refresh, and test contracts; the parallel CSS/data path can supply
+ // its first failed source read through a dedicated internal implementation.
+ return renderWikiWithSource(root);
+}
+function renderWikiWithSource(root,initialSourceError=null){
  // Unsubscribe previous Honor scroll tracking when a chapter is replaced.
  // Owner inline re-renders separately restart their own listener.
  window.PandoraHonorView?.stopObserving?.();
