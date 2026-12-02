@@ -10016,6 +10016,7 @@ function renderBuilds(root){
    text:tr('Повторить загрузку','Retry loading')});
   const active=()=>mountId===buildComparisonMountGeneration&&
    root.isConnected&&activeTab==='builds'&&
+   $('detailPanel')?.classList.contains('is-open')&&
    window.PandoraAccountUI?.isLoggedIn()&&libraryScopeId()===compareScope;
   let loading=false;
   const load=()=>{
