@@ -2564,6 +2564,7 @@ function renderSlotRails(){
   }
  }
 }
+let heroBookLoadGeneration=0;
 function renderStageAttributes(calculated=undefined){
  const root=$('stageAttributes');if(!root)return;
  const show=Boolean(stageAttributesPage)&&!stageSlotPickerOpen;
@@ -2580,7 +2581,36 @@ function renderStageAttributes(calculated=undefined){
  $('hero')?.setAttribute('aria-expanded',String(show));
  const opener=$('portraitBookOpen');
  if(opener){opener.hidden=show||stageSlotPickerOpen;opener.setAttribute('aria-expanded',String(show))}
- if(!show)return;
+ if(!show){heroBookLoadGeneration++;return;}
+ if(!window.PandoraHeroBookLoader?.ready?.()){
+  const generation=++heroBookLoadGeneration;
+  const isCurrent=()=>generation===heroBookLoadGeneration&&
+   Boolean(stageAttributesPage)&&!stageSlotPickerOpen&&root.isConnected;
+  const status=h('p',{class:'muted',role:'status','aria-live':'polite',
+   text:lang==='en'?'Loading Hero Book…':'Загружаем Книгу героя…'});
+  const request=()=>{
+   root.replaceChildren(status);
+   void Promise.resolve().then(()=>{
+    const loader=window.PandoraHeroBookLoader;
+    if(!loader?.ensure)throw Error('Hero Book loader unavailable');
+    return loader.ensure();
+   }).then(()=>{
+    if(!isCurrent())return;
+    // The current character/state wins over values captured before loading.
+    renderStageAttributes();
+   },error=>{
+    if(!isCurrent())return;
+    const message=h('p',{class:'item-incompatible',role:'alert',
+     text:(lang==='en'?'Could not load Hero Book: ':
+      'Не удалось загрузить Книгу героя: ')+String(error?.message||error)});
+    const retry=h('button',{type:'button',class:'button-action',
+     text:lang==='en'?'Retry Hero Book':'Повторить загрузку Книги героя'});
+    retry.onclick=()=>{if(isCurrent()){retry.disabled=true;request()}};
+    root.replaceChildren(message,retry);
+   });
+  };
+  request();return;
+ }
  const plan=window.PandoraEquipmentPlan;
  const items=Object.entries(state.equipment||{}).filter(([slot,entry])=>
   entry&&window.PandoraEquipmentPlan.matchesEquipmentSlot(Number(slot),
@@ -9398,6 +9428,10 @@ function renderBuildComparison(host,onSelection=()=>{}){
    wrap.hidden=true;
    return;
   }
+  if(!window.PandoraStageAttributes?.summaryRows){
+   setSummary('compareAwaitData');
+   wrap.hidden=true;return;
+  }
   const [calcA,calcB]=window.PandoraBuildComparison.calculatePair(
    a.data,b.data,snap=>previewBaseStats(prepareSavedBuildSnapshot(snap)));
   if(!calcA||!calcB){
@@ -10064,7 +10098,8 @@ function renderBuilds(root){
  // The comparison is optional, not a precondition for My Builds. Keep every
  // saved card, search, overwrite/delete and guest draft fully functional even
  // when the network or the A/B code is unavailable.
- if(!window.PandoraBuildComparisonLoader?.ready?.()){
+ if(!window.PandoraBuildComparisonLoader?.ready?.()||
+    !window.PandoraHeroBookLoader?.ready?.()){
   const info=h('p',{class:'muted',role:'status',
    text:tr('Загружаем сравнение сохранённых билдов…',
     'Loading saved build comparison…')});
@@ -10080,7 +10115,14 @@ function renderBuilds(root){
    loading=true;retry.hidden=true;retry.disabled=true;
    info.textContent=tr('Загружаем сравнение сохранённых билдов…',
     'Loading saved build comparison…');
-   void ensureBuildComparisonController().then(loader=>loader.ensure()).then(()=>{
+   void Promise.all([
+    ensureBuildComparisonController().then(loader=>loader.ensure()),
+    Promise.resolve().then(()=>{
+     const heroBook=window.PandoraHeroBookLoader;
+     if(!heroBook?.ensure)throw Error('Hero Book loader unavailable');
+     return heroBook.ensure();
+    })
+   ]).then(()=>{
     loading=false;
     if(!active())return;
     info.remove();retry.remove();
