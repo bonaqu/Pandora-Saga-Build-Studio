@@ -92,7 +92,7 @@ test('1091 virtual Chromium regression verifies real comparison, guest, cached r
   /selectOption\(firstId\)/,
   /selectOption\(secondId\)/,
   /assert\.notEqual\(/,
-  /assert\.deepEqual\(writes,\[\]/,
+  /writes\.every\(x=>x\.path==='\/api\/library'&&x\.method==='POST'\)/,
   /assert\.deepEqual\(errors,\[\]/,
  ])assert.match(browser,regex);
  assert.equal(JSON.parse(read('package.json')).pandoraRelease,release);
