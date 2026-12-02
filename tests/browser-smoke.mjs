@@ -61,6 +61,7 @@ import {runPathSkillNavigation761Smoke} from './browser-path-skill-navigation-76
 import {runRemakedBuffParity669Smoke} from './browser-remaked-buff-parity-669.mjs';
 import {runOriginSharedSnapshotSmoke} from './browser-origin-shared-snapshot.mjs';
 import {runBuildComparisonSmoke,runSavedBuildEnglishSmoke} from './browser-build-comparison.mjs';
+import {runBuildComparisonLazy1091Smoke} from './browser-build-comparison-lazy-1091.mjs';
 import {runSavedBuildGridSmoke} from './browser-build-grid-640.mjs';
 import {runOwnerBuildHints660Smoke} from './browser-build-hint-editorial-660.mjs';
 import {runOwnerBuildSearch662Smoke} from './browser-build-search-editor-662.mjs';
@@ -179,6 +180,7 @@ const scenarios=[
   ['cross-surface-editorial-663',runCrossSurfaceEditorial663Smoke],
   ['profile-direct-copy-390',runProfileCaption390Smoke],
   ['build-comparison',runBuildComparisonSmoke],
+  ['build-comparison-lazy-1091',runBuildComparisonLazy1091Smoke],
   ['saved-builds-english',runSavedBuildEnglishSmoke],
   ['effect-items',runEffectItemsSmoke],
   ['wiki-skill-filters',runWikiSkillFiltersSmoke],
