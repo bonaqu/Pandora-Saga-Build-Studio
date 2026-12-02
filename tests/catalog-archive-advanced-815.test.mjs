@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const source=read('pandora-os-catalog-workbench.js');
-const css=read('pandora-studio-build-comparison.css');
+const css=read('pandora-studio-build-library.css');
 test('#815 archive comparison is an optional advanced action while live comparison stays primary',()=>{
  assert.match(source,/const archiveChoice=h\('details'/);
  assert.match(source,/advanced\.append\(\s*secondaryHint\(archiveChoice,'hintArchiveDisclosure'/);
