@@ -96,8 +96,8 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
 
   // Navigate away while the retry is in flight: a stale response cannot
   // remount the library over the active character editor.
-  await retry.click();
   const requested=page.waitForRequest(req=>new URL(req.url()).pathname.endsWith('/'+js));
+  await retry.click();
   await requested;
   await page.locator('#dockClose').click();
   await page.waitForFunction(()=>window.PandoraBuildComparisonLoader?.ready()===true,
