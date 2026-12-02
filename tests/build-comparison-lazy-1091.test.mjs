@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+const html=read('index.html');
+const app=read('pandora-studio-app.js');
+const loader=read('pandora-studio-build-comparison-loader.js');
+const release=JSON.parse(read('site-version.json')).release;
+
+test('1091 guest startup excludes comparison JS/CSS while preserving original files',()=>{
+ const eager=[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(x=>x[1]);
+ assert.equal(eager.length,53,'Only replace existing model tag with loader, no extra bootstrap script');
+ assert.ok(eager.includes('pandora-studio-build-comparison-loader.js?v='+release));
+ assert.ok(!eager.some(x=>x.startsWith('pandora-studio-build-comparison.js?')));
+ assert.ok(!html.includes('href="pandora-studio-build-comparison.css?'));
+ assert.ok(read('pandora-studio-build-comparison.js').length>25000);
+ assert.ok(read('pandora-studio-build-comparison.css').length>11000);
+ assert.match(html,/'pandora-studio-build-comparison-loader\.js'/,
+  'Optional comparison loader 404 must not lock guest behind startup overlay');
+ assert.match(read('tests/browser-smoke.mjs'),/build-comparison-lazy-1091/);
+});
+
+test('1091 comparison loader uses exact same-origin/version pinned GET and retries only missing assets',()=>{
+ for(const regex of [
+  /document\.currentScript/,
+  /new URL\(script\.src,document\.baseURI\)/,
+  /if\(base\.origin!==location\.origin\)throw/,
+  /new URL\(name\+base\.search,base\)/,
+  /url\.origin!==base\.origin\|\|directory\(url\.pathname\)!==directory\(base\.pathname\)/,
+  /pandora-studio-build-comparison\.js/,
+  /pandora-studio-build-comparison\.css/,
+  /if\(stylesheetLoaded\)return Promise\.resolve\(\)/,
+  /if\(modelReady\(\)\)return Promise\.resolve\(\)/,
+  /node\.async=false/,
+  /Promise\.all\(\[fetchStyles\(\),fetchModel\(\)\]\)/,
+  /if\(pending\)return pending/,
+  /pending=null;throw error/,
+  /setTimeout\(\(\)=>finish\(Error\('Build comparison module timed out'\)\),20000\)/,
+ ])assert.match(loader,regex);
+ assert.doesNotMatch(loader,/Bearer |Authorization|fetch\(|\/api\/admin|D1|postMessage|eval\(/i);
+});
+
+test('1091 authenticated library blocks incomplete A/B assets with repeatable retry and stale render guards',()=>{
+ const start=app.indexOf('let buildComparisonMountGeneration=0;');
+ const end=app.indexOf(' // This renderer is independent from the Origin and Hero Path local helpers.',start);
+ assert.ok(start>0&&end>start,'Authenticated library load path missing');
+ const fn=app.slice(start,end);
+ assert.match(fn,/if\(!window\.PandoraAccountUI\?\.isLoggedIn\(\)\)/);
+ assert.ok(fn.indexOf('if(!window.PandoraAccountUI?.isLoggedIn())')<
+  fn.indexOf('const loader=window.PandoraBuildComparisonLoader'));
+ assert.match(fn,/root\.isConnected&&activeTab==='builds'/);
+ assert.match(fn,/window\.PandoraAccountUI\?\.isLoggedIn\(\)&&libraryScopeId\(\)===scope/);
+ assert.match(fn,/mountId===buildComparisonMountGeneration/);
+ assert.match(fn,/retry\.onclick=load/);
+ assert.match(fn,/void loader\.ensure\(\)\.then\(/);
+ assert.match(fn,/root\.replaceChildren\(\);\s*renderBuilds\(root\)/);
+ assert.doesNotMatch(fn,/apiRequest|persist\(|reset\(|saveBuild\(/);
+ const original=read('pandora-studio-build-comparison.js');
+ assert.match(original,/root\.PandoraBuildComparison=Object\.freeze/);
+ assert.match(app,/window\.PandoraBuildComparison\.calculatePair/);
+ assert.match(app,/window\.PandoraBuildComparison\.compactResults/);
+});
+
+test('1091 virtual Chromium regression verifies real comparison, guest, cached reload, failure, stale navigation',()=>{
+ const browser=read('tests/browser-build-comparison-lazy-1091.mjs');
+ for(const regex of [
+  /guestPage\.locator\('\.build-signin-gate'\)/,
+  /name===js&&failFirst/,
+  /retry\.waitFor\(\{state:'visible'/,
+  /await page\.locator\('#dockClose'\)\.click\(\)/,
+  /comparison model/i,
+  /const panel=page\.locator\('\[data-build-compare\]'\)/,
+  /selectOption\(firstId\)/,
+  /selectOption\(secondId\)/,
+  /assert\.notEqual\(/,
+  /assert\.deepEqual\(writes,\[\]/,
+  /assert\.deepEqual\(errors,\[\]/,
+ ])assert.match(browser,regex);
+ assert.equal(JSON.parse(read('package.json')).pandoraRelease,release);
+ assert.ok([...html.matchAll(/\?v=(\d{4}\.\d{1,2}\.\d{1,2}\.\d+)/g)]
+  .every(x=>x[1]===release));
+});
