@@ -4122,15 +4122,21 @@ function renderDetails(){
   text:lang==='en'?'Loading Encyclopedia styles…':'Загружаем оформление Энциклопедии…'});
  const tryStyles=()=>{
   content.replaceChildren(loading());
-  if(wikiSelection.type!=='honor'&&!wikiIndex)void loadWiki().catch(()=>{});
+  // Start verified Wiki data and optional CSS together, but retain the FIRST
+  // source failure. A silent prefetch catch used to trigger an automatic
+  // second request, concealing the existing explicit data-retry UI.
+  const sourcePending=wikiSelection.type!=='honor'&&!wikiIndex?
+   loadWiki().then(index=>({ok:true,index}),error=>({ok:false,error})):
+   Promise.resolve({ok:true});
   const styles=window.PandoraWikiStylesLoader;
   Promise.resolve().then(()=>{
    if(!styles?.ensure)throw Error('Encyclopedia styles loader missing');
    return styles.ensure({honor:wikiSelection.type==='honor'});
-  }).then(()=>{
+  }).then(async()=>{
+   const source=await sourcePending;
    if(!isCurrent())return;
    content.replaceChildren();
-   renderWiki(content);
+   renderWiki(content,source.ok?null:source.error);
   },error=>{
    if(!isCurrent())return;
    const note=h('p',{class:'item-incompatible',role:'alert',
@@ -4395,7 +4401,7 @@ function wikiLink(text,type,id,highlight=null,beforeOpen=null){
 function guardEncyclopediaSearch(input){
  return window.PandoraSearchField?.prepare(input)||input;
 }
-function renderWiki(root){
+function renderWiki(root,initialSourceError=null){
  // Unsubscribe previous Honor scroll tracking when a chapter is replaced.
  // Owner inline re-renders separately restart their own listener.
  window.PandoraHonorView?.stopObserving?.();
@@ -8898,7 +8904,10 @@ function renderWiki(root){
    };
    detail.replaceChildren(note,retry);
   };
-  void drawWhenCurrent().catch(showWikiLoadError);
+  // Preserve a failed parallel source read as a visible explicit Retry
+  // instead of silently issuing another D1 request while mounting the view.
+  if(initialSourceError)showWikiLoadError(initialSourceError);
+  else void drawWhenCurrent().catch(showWikiLoadError);
  }
 }
 
