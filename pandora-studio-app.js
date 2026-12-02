@@ -4085,7 +4085,9 @@ function refreshBuildsAfterCloudLoad(){
  updated.scrollTop=scrollTop;
 }
 let wikiOutsideCleanup=null;
+let wikiStyleViewGeneration=0;
 function renderDetails(){
+ const wikiStyleGeneration=++wikiStyleViewGeneration;
  wikiOutsideCleanup?.();wikiOutsideCleanup=null;
  // Keep the current H2, its aria-labelledby identity and any live CAS input.
  const titleKey={
@@ -4098,10 +4100,43 @@ function renderDetails(){
  if(!heading.nextElementSibling?.classList?.contains('ui-content-edit-host'))
   heading.textContent=window.PandoraUILocale.text(titleKey,lang);
  bindAccountCopyEditors(heading.parentElement);
- $('detailContent').replaceChildren();
+ const content=$('detailContent');
+ content.replaceChildren();
  const contents={character:renderCharacter,skills:renderSkills,stats:renderStats,
   builds:renderBuilds,wiki:renderWiki};
- contents[activeTab]($('detailContent'));
+ if(activeTab!=='wiki'){contents[activeTab](content);return;}
+ // The player's portrait, editor and saved builds do not need 47KB of
+ // article/Honor-specific CSS. Load only when this real Wiki dock opens.
+ // Keep Wiki's D1 data and skill insights in flight independently, so CSS
+ // does not add a serial network hop to the verified read-only catalog.
+ const isCurrent=()=>wikiStyleGeneration===wikiStyleViewGeneration&&
+  activeTab==='wiki'&&content.isConnected&&
+  $('detailPanel')?.classList.contains('is-open');
+ const loading=()=>h('p',{class:'muted',
+  text:lang==='en'?'Loading Encyclopedia styles…':'Загружаем оформление Энциклопедии…'});
+ const tryStyles=()=>{
+  content.replaceChildren(loading());
+  if(wikiSelection.type!=='honor'&&!wikiIndex)void loadWiki().catch(()=>{});
+  const styles=window.PandoraWikiStylesLoader;
+  Promise.resolve().then(()=>{
+   if(!styles?.ensure)throw Error('Encyclopedia styles loader missing');
+   return styles.ensure({honor:wikiSelection.type==='honor'});
+  }).then(()=>{
+   if(!isCurrent())return;
+   content.replaceChildren();
+   renderWiki(content);
+  },error=>{
+   if(!isCurrent())return;
+   const note=h('p',{class:'item-incompatible',role:'alert',
+    text:(lang==='en'?'Encyclopedia styles unavailable: ':
+     'Не удалось загрузить оформление Энциклопедии: ')+String(error?.message||error)});
+   const retry=h('button',{type:'button',class:'button-action',
+    text:lang==='en'?'Retry styles':'Повторить загрузку оформления'});
+   retry.onclick=()=>{if(isCurrent()){retry.disabled=true;tryStyles()}};
+   content.replaceChildren(note,retry);
+  });
+ };
+ tryStyles();
 }
 
 let catalogArchived=false;
