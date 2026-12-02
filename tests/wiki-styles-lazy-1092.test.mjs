@@ -55,11 +55,13 @@ test('1092: current mounted Wiki gate keeps old/source D1 integrity and safe ret
   /if\(wikiSelection\.type!=='honor'&&!wikiIndex\)void loadWiki\(\)\.catch/,
   /if\(!isCurrent\(\)\)return/,
   /wikiStyleGeneration===wikiStyleViewGeneration/,
-  /\$\('detailPanel'\)\?\.classList\.contains\('is-open'\)/,
+  /const isCurrent=\(\)=>wikiStyleGeneration===wikiStyleViewGeneration&&\s*activeTab==='wiki'&&content\.isConnected/,
   /content\.replaceChildren\(note,retry\)/,
   /retry\.onclick=\(\)=>/,
   /renderWiki\(content\)/,
  ])assert.match(section,regex);
+ assert.match(app,/if\(activeTab==='wiki'\)wikiStyleViewGeneration\+\+;/,
+  'Closing the Wiki dock must invalidate pending CSS callbacks');
  assert.doesNotMatch(section,/apiRequest|persist\(|\bD1\b.*(?:write|post)|adminToken/);
  assert.match(app,/expectedSnapshot:activeCatalogSnapshot/);
  assert.match(app,/expectedOverrides:override/);
