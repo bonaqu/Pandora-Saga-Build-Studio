@@ -15,7 +15,12 @@ test('1091 guest startup excludes comparison JS/CSS while preserving original fi
  assert.ok(!eager.some(x=>x.startsWith('pandora-studio-build-comparison.js?')));
  assert.ok(!html.includes('href="pandora-studio-build-comparison.css?'));
  assert.ok(read('pandora-studio-build-comparison.js').length>25000);
- assert.ok(read('pandora-studio-build-comparison.css').length>11000);
+ assert.ok(read('pandora-studio-build-comparison.css').length>4000);
+ assert.ok(read('pandora-studio-build-library.css').length>7000);
+ assert.match(html,/href="pandora-studio-build-library\.css\?v=/);
+ assert.match(read('pandora-studio-build-library.css'),/\.build-grid>\.build-card\.is-current/);
+ assert.match(read('pandora-studio-build-comparison.css'),/\.build-compare-table/);
+ assert.doesNotMatch(read('pandora-studio-build-comparison.css'),/\.build-card-actions/);
  assert.match(html,/'pandora-studio-build-comparison-loader\.js'/,
   'Optional comparison loader 404 must not lock guest behind startup overlay');
  assert.match(read('tests/browser-smoke.mjs'),/build-comparison-lazy-1091/);
