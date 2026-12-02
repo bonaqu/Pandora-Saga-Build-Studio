@@ -6,7 +6,7 @@ const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 
 test('active build is highlighted independently from compare checkboxes',()=>{
  const app=read('pandora-studio-app.js');
- const css=read('pandora-studio-build-comparison.css');
+ const css=read('pandora-studio-build-library.css');
  assert.match(app,/const isCurrent=b\.id===activeBuildId/);
  assert.match(app,/if\(isCurrent\)box\.setAttribute\('aria-current','true'\)/);
  assert.match(app,/Текущий билд/);

@@ -34,7 +34,7 @@ test('legacy saves without creation timestamp use at; real createdAt is never ov
 
 test('saved-build UI appends new cards, preserves overwritten positions and keeps the row capped at four',()=>{
  const app=file('pandora-studio-app.js');
- const css=file('pandora-studio-build-comparison.css');
+ const css=file('pandora-studio-build-library.css');
  const save=app.slice(app.indexOf('function saveBuild('),app.indexOf('function sanitizeSharedState('));
  const library=app.slice(app.indexOf('function renderBuilds('),app.indexOf('function newId()'));
  assert.match(save,/if\(existing\)builds\.splice\(existingIndex,1,entry\)/);

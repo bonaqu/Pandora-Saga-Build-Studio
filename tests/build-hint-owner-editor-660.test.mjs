@@ -5,7 +5,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('owner hint copy uses the existing inline CAS editor, not a new modal',()=>{
  const app=read('pandora-studio-app.js');
- const css=read('pandora-studio-build-comparison.css');
+ const css=read('pandora-studio-build-library.css');
  const start=app.indexOf('function renderBuilds(root){');
  const end=app.indexOf('function newId(){',start);
  const render=app.slice(start,end);

@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 const file=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
 test('saved build comparison checkbox label is a borderless transparent hit target',()=>{
- const css=file('pandora-studio-build-comparison.css');
+ const css=file('pandora-studio-build-library.css');
  const start=css.indexOf('.build-card-compare{');
  const end=css.indexOf('.build-card-compare>span',start);
  assert.ok(start>=0&&end>start);

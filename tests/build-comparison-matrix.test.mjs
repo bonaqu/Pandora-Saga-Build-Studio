@@ -110,7 +110,10 @@ test('comparison renders within saved builds instead of a modal, with familiar s
  assert.doesNotMatch(app,/expand\.textContent=lang==='en'\?'Collapse'/);
  assert.doesNotMatch(app,/modal\('Сравнение билдов'/);
  assert.match(style,/build-compare-table-wrap/);
- assert.match(html,/pandora-studio-build-comparison\.css/);
+ assert.doesNotMatch(html,/href="pandora-studio-build-comparison\.css\?/);
+ assert.match(html,/href="pandora-studio-build-library\.css\?v=/);
+ assert.match(html,/pandora-studio-build-comparison-loader\.js/);
+ assert.match(file('pandora-studio-build-library.css'),/\.build-card-actions/);
 });
 
 

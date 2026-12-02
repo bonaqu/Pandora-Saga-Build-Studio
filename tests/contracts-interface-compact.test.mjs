@@ -351,7 +351,7 @@ test('level navigation and changed rows never invoke a catalog or D1 mutation',(
 });
 test('library sorting is a display-only order and keeps saved build order',()=>{
  const code=read('pandora-studio-app.js');
- const styles=read('pandora-studio-build-comparison.css');
+ const styles=read('pandora-studio-build-library.css');
  assert.match(code,/let buildSearchQuery='',buildSortMode='saved'/);
  assert.match(code,/const sorted=\[\.\.\.searchable\]\.sort/);
  assert.match(code,/for\(const row of sorted\)grid\.append\(row\.box\)/);

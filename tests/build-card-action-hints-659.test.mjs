@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const app=read('pandora-studio-app.js');
-const css=read('pandora-studio-build-comparison.css');
+const css=read('pandora-studio-build-library.css');
 const hint=read('pandora-studio-guide-tooltips.js');
 const root={};
 vm.runInNewContext(read('pandora-studio-ui-locale.js'),{window:root});

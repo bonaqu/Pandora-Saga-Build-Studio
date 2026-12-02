@@ -9335,6 +9335,13 @@ function renderBuildComparison(host,onSelection=()=>{}){
    wrap.hidden=true;
    return;
   }
+  if(!window.PandoraBuildComparison?.calculatePair){
+   // A/B is an optional account-only module. Card actions and the saved
+   // library remain usable while this separate comparison model loads.
+   setSummary('compareAwaitData');
+   wrap.hidden=true;
+   return;
+  }
   const [calcA,calcB]=window.PandoraBuildComparison.calculatePair(
    a.data,b.data,snap=>previewBaseStats(prepareSavedBuildSnapshot(snap)));
   if(!calcA||!calcB){
@@ -9615,10 +9622,52 @@ function finishBuildAccountEntry(){
  }
 }
 
+let buildComparisonMountGeneration=0;
+let buildComparisonControllerRecovery=null;
+function ensureBuildComparisonController(){
+ if(window.PandoraBuildComparisonLoader?.ensure)
+  return Promise.resolve(window.PandoraBuildComparisonLoader);
+ if(buildComparisonControllerRecovery)return buildComparisonControllerRecovery;
+ // The tiny optional bootstrap controller may itself have returned 404.
+ // Retry its exact verified same-origin release-keyed URL without reloading
+ // the page, dropping a guest draft or changing the logged-in account.
+ const original=[...document.querySelectorAll('script[src]')].find(node=>{
+  try{
+   const url=new URL(node.src,document.baseURI);
+   return url.origin===location.origin&&
+    url.pathname.endsWith('/pandora-studio-build-comparison-loader.js');
+  }catch{return false}
+ });
+ if(!original)return Promise.reject(Error('Build comparison controller unavailable'));
+ buildComparisonControllerRecovery=new Promise((resolve,reject)=>{
+  const node=document.createElement('script');
+  node.async=false;node.src=original.src;
+  node.dataset.buildComparisonControllerRetry='';
+  let done=false;
+  const finish=error=>{
+   if(done)return;
+   done=true;clearTimeout(timeout);
+   node.onload=null;node.onerror=null;
+   if(error){node.remove();reject(error)}
+   else if(!window.PandoraBuildComparisonLoader?.ensure){
+    node.remove();reject(Error('Build comparison controller did not initialize'));
+   }else resolve(window.PandoraBuildComparisonLoader);
+  };
+  node.onload=()=>finish();
+  node.onerror=()=>finish(Error('Build comparison controller unavailable'));
+  const timeout=setTimeout(()=>finish(Error('Build comparison controller timed out')),20000);
+  document.head.append(node);
+ }).then(value=>{buildComparisonControllerRecovery=null;return value},error=>{
+  buildComparisonControllerRecovery=null;throw error;
+ });
+ return buildComparisonControllerRecovery;
+}
 function renderBuilds(root){
+ const mountId=++buildComparisonMountGeneration;
  if(!window.PandoraAccountUI?.isLoggedIn()){
   root.append(buildSignInCard());return;
  }
+ const compareScope=libraryScopeId();
  // This renderer is independent from the Origin and Hero Path local helpers.
  const tr=(ru,en)=>lang==='en'?en:ru;
  const libraryText=key=>window.PandoraUILocale.text(key,lang);
@@ -9956,6 +10005,44 @@ function renderBuilds(root){
  });
  applySort();
  comparison=renderBuildComparison(comparisonSlot,syncCompareCheckboxes);
+ // The comparison is optional, not a precondition for My Builds. Keep every
+ // saved card, search, overwrite/delete and guest draft fully functional even
+ // when the network or the A/B code is unavailable.
+ if(!window.PandoraBuildComparisonLoader?.ready?.()){
+  const info=h('p',{class:'muted',role:'status',
+   text:tr('Загружаем сравнение сохранённых билдов…',
+    'Loading saved build comparison…')});
+  const retry=h('button',{type:'button',class:'button-action',hidden:true,
+   text:tr('Повторить загрузку','Retry loading')});
+  const active=()=>mountId===buildComparisonMountGeneration&&
+   root.isConnected&&activeTab==='builds'&&
+   $('detailPanel')?.classList.contains('is-open')&&
+   window.PandoraAccountUI?.isLoggedIn()&&libraryScopeId()===compareScope;
+  let loading=false;
+  const load=()=>{
+   if(loading)return;
+   loading=true;retry.hidden=true;retry.disabled=true;
+   info.textContent=tr('Загружаем сравнение сохранённых билдов…',
+    'Loading saved build comparison…');
+   void ensureBuildComparisonController().then(loader=>loader.ensure()).then(()=>{
+    loading=false;
+    if(!active())return;
+    info.remove();retry.remove();
+    comparison?.update();
+    if(comparisonOpen)comparison?.expand();
+   },error=>{
+    loading=false;
+    if(!active())return;
+    console.warn('Build comparison lazy resources unavailable',error);
+    info.textContent=tr('Не удалось загрузить сравнение билдов.',
+     'Could not load build comparison.');
+    retry.hidden=false;retry.disabled=false;
+   });
+  };
+  retry.onclick=load;
+  comparisonSlot.append(info,retry);
+  load();
+ }
  if(search){
   const none=h('p',{class:'muted','data-build-library-state-copy':'librarySearchEmpty',
    text:libraryText('librarySearchEmpty'),hidden:true});
