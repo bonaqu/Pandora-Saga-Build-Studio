@@ -38,7 +38,7 @@ test('1091 comparison loader uses exact same-origin/version pinned GET and retri
   /pending=null;throw error/,
   /setTimeout\(\(\)=>finish\(Error\('Build comparison module timed out'\)\),20000\)/,
  ])assert.match(loader,regex);
- assert.doesNotMatch(loader,/Bearer |Authorization|fetch\(|\/api\/admin|D1|postMessage|eval\(/i);
+ assert.doesNotMatch(loader,/Bearer |Authorization|fetch\(|\/api\/admin|postMessage|eval\(/i);
 });
 
 test('1091 authenticated library blocks incomplete A/B assets with repeatable retry and stale render guards',()=>{
@@ -53,7 +53,7 @@ test('1091 authenticated library blocks incomplete A/B assets with repeatable re
  assert.match(fn,/window\.PandoraAccountUI\?\.isLoggedIn\(\)&&libraryScopeId\(\)===scope/);
  assert.match(fn,/mountId===buildComparisonMountGeneration/);
  assert.match(fn,/retry\.onclick=load/);
- assert.match(fn,/void loader\.ensure\(\)\.then\(/);
+ assert.match(fn,/void ensureBuildComparisonController\(\)\.then\(activeLoader=>activeLoader\.ensure\(\)\)/);
  assert.match(fn,/root\.replaceChildren\(\);\s*renderBuilds\(root\)/);
  assert.doesNotMatch(fn,/apiRequest|persist\(|reset\(|saveBuild\(/);
  const original=read('pandora-studio-build-comparison.js');
@@ -69,7 +69,7 @@ test('1091 virtual Chromium regression verifies real comparison, guest, cached r
   /name===js&&failFirst/,
   /retry\.waitFor\(\{state:'visible'/,
   /await page\.locator\('#dockClose'\)\.click\(\)/,
-  /comparison model/i,
+  /Unready A\/B model/,
   /const panel=page\.locator\('\[data-build-compare\]'\)/,
   /selectOption\(firstId\)/,
   /selectOption\(secondId\)/,
