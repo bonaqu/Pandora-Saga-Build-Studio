@@ -9615,9 +9615,54 @@ function finishBuildAccountEntry(){
  }
 }
 
+let buildComparisonMountGeneration=0;
 function renderBuilds(root){
+ const mountId=++buildComparisonMountGeneration;
  if(!window.PandoraAccountUI?.isLoggedIn()){
   root.append(buildSignInCard());return;
+ }
+ // The entire comparison (including card checkbox styling) belongs to the
+ // authenticated library. Never download it on guest bootstrap. While it
+ // loads, keep the current build state intact, with a manual recovery action.
+ // The generation and account scope prevent a late load from remounting an
+ // obsolete library after logout, account switch or navigation.
+ const loader=window.PandoraBuildComparisonLoader;
+ if(!loader?.ready?.()){
+  const scope=libraryScopeId();
+  const tr=(ru,en)=>lang==='en'?en:ru;
+  const message=h('p',{class:'muted',role:'status',
+   text:tr('Загружаем сравнение сохранённых билдов…',
+    'Loading saved build comparison…')});
+  const retry=h('button',{type:'button',class:'button-action',hidden:true,
+   text:tr('Повторить загрузку','Retry loading')});
+  const valid=()=>mountId===buildComparisonMountGeneration&&
+   root.isConnected&&activeTab==='builds'&&
+   window.PandoraAccountUI?.isLoggedIn()&&libraryScopeId()===scope;
+  const load=()=>{
+   retry.hidden=true;retry.disabled=true;
+   message.textContent=tr('Загружаем сравнение сохранённых билдов…',
+    'Loading saved build comparison…');
+   if(!loader?.ensure){
+    message.textContent=tr('Не удалось загрузить библиотеку.',
+     'Could not load the build library.');
+    retry.hidden=false;retry.disabled=false;return;
+   }
+   void loader.ensure().then(()=>{
+    if(!valid())return;
+    root.replaceChildren();
+    renderBuilds(root);
+   },error=>{
+    if(!valid())return;
+    console.warn('Build comparison lazy resources unavailable',error);
+    message.textContent=tr('Не удалось загрузить сравнение билдов.',
+     'Could not load build comparison.');
+    retry.hidden=false;retry.disabled=false;
+   });
+  };
+  retry.onclick=load;
+  root.append(message,retry);
+  load();
+  return;
  }
  // This renderer is independent from the Origin and Hero Path local helpers.
  const tr=(ru,en)=>lang==='en'?en:ru;
