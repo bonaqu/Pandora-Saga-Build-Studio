@@ -50,7 +50,7 @@ test('1092: current mounted Wiki gate keeps old/source D1 integrity and safe ret
  const section=app.slice(begin,end);
  for(const regex of [
   /const wikiStyleGeneration=\+\+wikiStyleViewGeneration/,
-  /if\(activeTab!=='wiki'\)\{contents\[activeTab\]\(content\);return\}/,
+  /if\(activeTab!=='wiki'\)\{contents\[activeTab\]\(content\);return;\}/,
   /return styles\.ensure\(\{honor:wikiSelection\.type==='honor'\}\)/,
   /if\(wikiSelection\.type!=='honor'&&!wikiIndex\)void loadWiki\(\)\.catch/,
   /if\(!isCurrent\(\)\)return/,
