@@ -41,23 +41,35 @@ test('1091 comparison loader uses exact same-origin/version pinned GET and retri
  assert.doesNotMatch(loader,/Bearer |Authorization|fetch\(|\/api\/admin|postMessage|eval\(/i);
 });
 
-test('1091 authenticated library blocks incomplete A/B assets with repeatable retry and stale render guards',()=>{
- const start=app.indexOf('let buildComparisonMountGeneration=0;');
+test('1091 library remains usable while optional A/B downloads and supports stale-safe retry',()=>{
+ const start=app.indexOf('function renderBuilds(root){');
  const end=app.indexOf(' // This renderer is independent from the Origin and Hero Path local helpers.',start);
  assert.ok(start>0&&end>start,'Authenticated library load path missing');
- const fn=app.slice(start,end);
- assert.match(fn,/if\(!window\.PandoraAccountUI\?\.isLoggedIn\(\)\)/);
- assert.ok(fn.indexOf('if(!window.PandoraAccountUI?.isLoggedIn())')<
-  fn.indexOf('const loader=window.PandoraBuildComparisonLoader'));
- assert.match(fn,/root\.isConnected&&activeTab==='builds'/);
- assert.match(fn,/window\.PandoraAccountUI\?\.isLoggedIn\(\)&&libraryScopeId\(\)===scope/);
- assert.match(fn,/mountId===buildComparisonMountGeneration/);
- assert.match(fn,/retry\.onclick=load/);
- assert.match(fn,/void ensureBuildComparisonController\(\)\.then\(activeLoader=>activeLoader\.ensure\(\)\)/);
- assert.match(fn,/root\.replaceChildren\(\);\s*renderBuilds\(root\)/);
- assert.doesNotMatch(fn,/apiRequest|persist\(|reset\(|saveBuild\(/);
+ const auth=app.slice(start,end);
+ assert.match(auth,/if\(!window\.PandoraAccountUI\?\.isLoggedIn\(\)\)/);
+ assert.match(auth,/const compareScope=libraryScopeId\(\)/);
+ const viewStart=app.indexOf(' comparison=renderBuildComparison(comparisonSlot,syncCompareCheckboxes);',start);
+ const viewEnd=app.indexOf(' if(search){',viewStart);
+ assert.ok(viewStart>end&&viewEnd>viewStart,'Library compare slot boundary missing');
+ const lazy=app.slice(viewStart,viewEnd);
+ assert.match(lazy,/comparison=renderBuildComparison\(comparisonSlot,syncCompareCheckboxes\)/);
+ assert.match(lazy,/if\(!window\.PandoraBuildComparisonLoader\?\.ready\?\.\(\)\)/);
+ assert.match(lazy,/root\.isConnected&&activeTab==='builds'/);
+ assert.match(lazy,/window\.PandoraAccountUI\?\.isLoggedIn\(\)&&libraryScopeId\(\)===compareScope/);
+ assert.match(lazy,/mountId===buildComparisonMountGeneration/);
+ assert.match(lazy,/retry\.onclick=load/);
+ assert.match(lazy,/void ensureBuildComparisonController\(\)\.then\(loader=>loader\.ensure\(\)\)/);
+ assert.match(lazy,/comparison\?\.update\(\)/);
+ assert.match(lazy,/comparisonSlot\.append\(info,retry\)/);
+ assert.doesNotMatch(lazy,/root\.replaceChildren|apiRequest|persist\(|reset\(|saveBuild\(/);
+ const helper=app.slice(app.indexOf('function ensureBuildComparisonController(){'),start);
+ assert.match(helper,/buildComparisonControllerRecovery/);
+ assert.match(helper,/node\.src=original\.src/);
+ assert.match(helper,/node\.dataset\.buildComparisonControllerRetry/);
+ assert.match(helper,/if\(url\.origin===location\.origin/);
  const original=read('pandora-studio-build-comparison.js');
  assert.match(original,/root\.PandoraBuildComparison=Object\.freeze/);
+ assert.match(app,/if\(!window\.PandoraBuildComparison\?\.calculatePair\)/);
  assert.match(app,/window\.PandoraBuildComparison\.calculatePair/);
  assert.match(app,/window\.PandoraBuildComparison\.compactResults/);
 });
