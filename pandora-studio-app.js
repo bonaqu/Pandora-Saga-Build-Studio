@@ -9616,6 +9616,45 @@ function finishBuildAccountEntry(){
 }
 
 let buildComparisonMountGeneration=0;
+let buildComparisonControllerRecovery=null;
+function ensureBuildComparisonController(){
+ if(window.PandoraBuildComparisonLoader?.ensure)
+  return Promise.resolve(window.PandoraBuildComparisonLoader);
+ if(buildComparisonControllerRecovery)return buildComparisonControllerRecovery;
+ // The tiny optional bootstrap controller may itself have returned 404.
+ // Retry its exact verified same-origin release-keyed URL without reloading
+ // the page, dropping a guest draft or changing the logged-in account.
+ const original=[...document.querySelectorAll('script[src]')].find(node=>{
+  try{
+   const url=new URL(node.src,document.baseURI);
+   return url.origin===location.origin&&
+    url.pathname.endsWith('/pandora-studio-build-comparison-loader.js');
+  }catch{return false}
+ });
+ if(!original)return Promise.reject(Error('Build comparison controller unavailable'));
+ buildComparisonControllerRecovery=new Promise((resolve,reject)=>{
+  const node=document.createElement('script');
+  node.async=false;node.src=original.src;
+  node.dataset.buildComparisonControllerRetry='';
+  let done=false;
+  const finish=error=>{
+   if(done)return;
+   done=true;clearTimeout(timeout);
+   node.onload=null;node.onerror=null;
+   if(error){node.remove();reject(error)}
+   else if(!window.PandoraBuildComparisonLoader?.ensure){
+    node.remove();reject(Error('Build comparison controller did not initialize'));
+   }else resolve(window.PandoraBuildComparisonLoader);
+  };
+  node.onload=()=>finish();
+  node.onerror=()=>finish(Error('Build comparison controller unavailable'));
+  const timeout=setTimeout(()=>finish(Error('Build comparison controller timed out')),20000);
+  document.head.append(node);
+ }).then(value=>{buildComparisonControllerRecovery=null;return value},error=>{
+  buildComparisonControllerRecovery=null;throw error;
+ });
+ return buildComparisonControllerRecovery;
+}
 function renderBuilds(root){
  const mountId=++buildComparisonMountGeneration;
  if(!window.PandoraAccountUI?.isLoggedIn()){
@@ -9642,12 +9681,8 @@ function renderBuilds(root){
    retry.hidden=true;retry.disabled=true;
    message.textContent=tr('Загружаем сравнение сохранённых билдов…',
     'Loading saved build comparison…');
-   if(!loader?.ensure){
-    message.textContent=tr('Не удалось загрузить библиотеку.',
-     'Could not load the build library.');
-    retry.hidden=false;retry.disabled=false;return;
-   }
-   void loader.ensure().then(()=>{
+   void ensureBuildComparisonController().then(activeLoader=>activeLoader.ensure())
+    .then(()=>{
     if(!valid())return;
     root.replaceChildren();
     renderBuilds(root);
