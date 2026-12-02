@@ -57,7 +57,7 @@ test('owner label saves update active library controls without remounting the ca
 
 test('the current saved build and compare selection remain distinct',()=>{
  const app=read('pandora-studio-app.js');
- const css=read('pandora-studio-build-comparison.css');
+ const css=read('pandora-studio-build-library.css');
  assert.match(app,/const isCurrent=b\.id===activeBuildId/);
  assert.match(app,/if\(isCurrent\)box\.setAttribute\('aria-current','true'\)/);
  assert.match(css,/\.build-grid>\.build-card\.is-current/);
