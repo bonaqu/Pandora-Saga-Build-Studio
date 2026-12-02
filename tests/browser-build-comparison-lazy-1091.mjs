@@ -91,6 +91,12 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
    'Optional A/B code failure must never hide saved cards or actions');
   assert.equal(await page.locator('.build-name-input').count(),1,
    'Save/open controls must remain accessible while comparison is offline');
+  const cardSkin=await page.locator('.build-card-compare').first().evaluate(el=>{
+   const style=getComputedStyle(el);
+   return{border:style.borderTopWidth,background:style.backgroundColor};
+  });
+  assert.deepEqual(cardSkin,{border:'0px',background:'rgba(0, 0, 0, 0)'},
+   'Saved-card styling cannot depend on the optional A/B model/CSS request');
   assert.equal(await page.locator('[data-build-compare]').count(),1,
    'Comparison shell stays visible and retryable when its model is offline');
   assert.equal(await page.evaluate(()=>window.PandoraBuildComparisonLoader?.ready()),false);
