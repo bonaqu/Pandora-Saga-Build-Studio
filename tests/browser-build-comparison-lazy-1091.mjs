@@ -87,9 +87,15 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
   await page.locator('#nav [data-tab="builds"]').click();
   const retry=page.getByRole('button',{name:'Повторить загрузку'});
   await retry.waitFor({state:'visible',timeout:20000});
-  assert.equal(await page.locator('.build-card').count(),0,
-   'Unready A/B model must not mount a half-working library');
+  assert.equal(await page.locator('.build-card').count(),2,
+   'Optional A/B code failure must never hide saved cards or actions');
+  assert.equal(await page.locator('.build-name-input').count(),1,
+   'Save/open controls must remain accessible while comparison is offline');
+  assert.equal(await page.locator('[data-build-compare]').count(),1,
+   'Comparison shell stays visible and retryable when its model is offline');
   assert.equal(await page.evaluate(()=>window.PandoraBuildComparisonLoader?.ready()),false);
+  assert.equal(await page.locator('.build-card-actions button').count()>0,true,
+   'A/B failure must not block opening/deleting saved builds');
   assert.equal(observed.filter(x=>x.name===js).length,1);
   assert.equal(observed.filter(x=>x.name===css).length,1);
   assert.equal(await retry.isEnabled(),true,'Network failure must have a retry action');
