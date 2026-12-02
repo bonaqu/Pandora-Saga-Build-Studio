@@ -128,6 +128,9 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
   assert.equal(observed.filter(x=>x.name===css).length,1,
    'Successful stylesheet must be reused after a JS failure');
 
+  // Entry into a logged-in library can legitimately synchronize local
+  // saves via POST /api/library. That is separate from selecting A/B.
+  const baselineLibraryWrites=writes.filter(x=>x.path==='/api/library').length;
   const panel=page.locator('[data-build-compare]');
   await panel.getByRole('button',{name:'Развернуть сравнение'}).click();
   const fields=panel.locator('[data-compare-select]');
@@ -142,7 +145,10 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
   assert.equal(await page.locator('script[data-build-comparison-lazy="js"]').count(),1);
   assert.ok(observed.every(x=>x.method==='GET'&&x.url.includes('?v='+release)),
    'Lazy resources must use read-only GET and current release cache key');
-  assert.deepEqual(writes,[],'Comparison may not write to D1');
+  assert.ok(writes.every(x=>x.path==='/api/library'&&x.method==='POST'),
+   'No comparison/owner/catalog write is permitted by opening A/B');
+  assert.equal(writes.filter(x=>x.path==='/api/library').length,
+   baselineLibraryWrites,'Selecting A/B must not save or synchronize a build');
   assert.deepEqual(errors,[],'No unhandled client errors during 404/retry and A/B');
   console.log('Chromium 1091: guest 0 resources, JS 404/retry, cached CSS, stale navigation, real A/B metrics');
  }finally{await context.close()}
