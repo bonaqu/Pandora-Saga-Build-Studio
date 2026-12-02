@@ -60,6 +60,7 @@ test('1091 library remains usable while optional A/B downloads and supports stal
  assert.match(lazy,/comparison=renderBuildComparison\(comparisonSlot,syncCompareCheckboxes\)/);
  assert.match(lazy,/if\(!window\.PandoraBuildComparisonLoader\?\.ready\?\.\(\)\)/);
  assert.match(lazy,/root\.isConnected&&activeTab==='builds'/);
+ assert.match(lazy,/\$\('detailPanel'\)\?\.classList\.contains\('is-open'\)/);
  assert.match(lazy,/window\.PandoraAccountUI\?\.isLoggedIn\(\)&&libraryScopeId\(\)===compareScope/);
  assert.match(lazy,/mountId===buildComparisonMountGeneration/);
  assert.match(lazy,/retry\.onclick=load/);
