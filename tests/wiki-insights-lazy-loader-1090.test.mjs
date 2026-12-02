@@ -6,9 +6,9 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('Wiki skill-insights source is removed from guest HTML, with only a tiny loader',()=>{
  const html=read('index.html');
  const release=JSON.parse(read('site-version.json')).release;
- assert.equal(release,'2026.12.01.1090');
+ assert.match(release,/^\d{4}\.\d{2}\.\d{2}\.\d{4}$/);
  assert.doesNotMatch(html,/<script[^>]+src="pandora-studio-wiki-skill-insights\.js\?/);
- assert.match(html,/src="pandora-studio-wiki-insights-loader\.js\?v=2026\.12\.01\.1090"/);
+ assert.ok(html.includes('src="pandora-studio-wiki-insights-loader.js?v='+release+'"'));
  assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53);
  assert.ok(read('pandora-studio-wiki-skill-insights.js').length>30000);
 });
