@@ -9335,6 +9335,13 @@ function renderBuildComparison(host,onSelection=()=>{}){
    wrap.hidden=true;
    return;
   }
+  if(!window.PandoraBuildComparison?.calculatePair){
+   // A/B is an optional account-only module. Card actions and the saved
+   // library remain usable while this separate comparison model loads.
+   setSummary('compareAwaitData');
+   wrap.hidden=true;
+   return;
+  }
   const [calcA,calcB]=window.PandoraBuildComparison.calculatePair(
    a.data,b.data,snap=>previewBaseStats(prepareSavedBuildSnapshot(snap)));
   if(!calcA||!calcB){
@@ -9660,45 +9667,7 @@ function renderBuilds(root){
  if(!window.PandoraAccountUI?.isLoggedIn()){
   root.append(buildSignInCard());return;
  }
- // The entire comparison (including card checkbox styling) belongs to the
- // authenticated library. Never download it on guest bootstrap. While it
- // loads, keep the current build state intact, with a manual recovery action.
- // The generation and account scope prevent a late load from remounting an
- // obsolete library after logout, account switch or navigation.
- const loader=window.PandoraBuildComparisonLoader;
- if(!loader?.ready?.()){
-  const scope=libraryScopeId();
-  const tr=(ru,en)=>lang==='en'?en:ru;
-  const message=h('p',{class:'muted',role:'status',
-   text:tr('Загружаем сравнение сохранённых билдов…',
-    'Loading saved build comparison…')});
-  const retry=h('button',{type:'button',class:'button-action',hidden:true,
-   text:tr('Повторить загрузку','Retry loading')});
-  const valid=()=>mountId===buildComparisonMountGeneration&&
-   root.isConnected&&activeTab==='builds'&&
-   window.PandoraAccountUI?.isLoggedIn()&&libraryScopeId()===scope;
-  const load=()=>{
-   retry.hidden=true;retry.disabled=true;
-   message.textContent=tr('Загружаем сравнение сохранённых билдов…',
-    'Loading saved build comparison…');
-   void ensureBuildComparisonController().then(activeLoader=>activeLoader.ensure())
-    .then(()=>{
-    if(!valid())return;
-    root.replaceChildren();
-    renderBuilds(root);
-   },error=>{
-    if(!valid())return;
-    console.warn('Build comparison lazy resources unavailable',error);
-    message.textContent=tr('Не удалось загрузить сравнение билдов.',
-     'Could not load build comparison.');
-    retry.hidden=false;retry.disabled=false;
-   });
-  };
-  retry.onclick=load;
-  root.append(message,retry);
-  load();
-  return;
- }
+ const compareScope=libraryScopeId();
  // This renderer is independent from the Origin and Hero Path local helpers.
  const tr=(ru,en)=>lang==='en'?en:ru;
  const libraryText=key=>window.PandoraUILocale.text(key,lang);
@@ -10036,6 +10005,43 @@ function renderBuilds(root){
  });
  applySort();
  comparison=renderBuildComparison(comparisonSlot,syncCompareCheckboxes);
+ // The comparison is optional, not a precondition for My Builds. Keep every
+ // saved card, search, overwrite/delete and guest draft fully functional even
+ // when the network or the A/B code is unavailable.
+ if(!window.PandoraBuildComparisonLoader?.ready?.()){
+  const info=h('p',{class:'muted',role:'status',
+   text:tr('Загружаем сравнение сохранённых билдов…',
+    'Loading saved build comparison…')});
+  const retry=h('button',{type:'button',class:'button-action',hidden:true,
+   text:tr('Повторить загрузку','Retry loading')});
+  const active=()=>mountId===buildComparisonMountGeneration&&
+   root.isConnected&&activeTab==='builds'&&
+   window.PandoraAccountUI?.isLoggedIn()&&libraryScopeId()===compareScope;
+  let loading=false;
+  const load=()=>{
+   if(loading)return;
+   loading=true;retry.hidden=true;retry.disabled=true;
+   info.textContent=tr('Загружаем сравнение сохранённых билдов…',
+    'Loading saved build comparison…');
+   void ensureBuildComparisonController().then(loader=>loader.ensure()).then(()=>{
+    loading=false;
+    if(!active())return;
+    info.remove();retry.remove();
+    comparison?.update();
+    if(comparisonOpen)comparison?.expand();
+   },error=>{
+    loading=false;
+    if(!active())return;
+    console.warn('Build comparison lazy resources unavailable',error);
+    info.textContent=tr('Не удалось загрузить сравнение билдов.',
+     'Could not load build comparison.');
+    retry.hidden=false;retry.disabled=false;
+   });
+  };
+  retry.onclick=load;
+  comparisonSlot.append(info,retry);
+  load();
+ }
  if(search){
   const none=h('p',{class:'muted','data-build-library-state-copy':'librarySearchEmpty',
    text:libraryText('librarySearchEmpty'),hidden:true});
