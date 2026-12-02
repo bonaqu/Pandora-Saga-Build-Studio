@@ -39,6 +39,14 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
   assert.equal(observed.every(x=>x.method==='GET'&&x.url.includes('?v='+release)),true,
    'Optional CSS must be read-only and pinned to the current published release');
   assert.deepEqual(errors,[]);
+  // A direct article URL may render the Wiki while the workbench panel is
+  // not yet marked is-open. Cache-hit CSS must not discard that render.
+  await page.goto(base+'/#wiki/item/1',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  await page.locator('#detailContent .wiki-page h3')
+   .waitFor({state:'visible',timeout:30000});
+  assert.equal(await page.locator('#detailPanel').getAttribute('aria-modal'),'true');
+  assert.deepEqual(errors,[]);
  }finally{await ctx.close()}
 
  // A failing stylesheet leaves an explicit in-panel Retry rather than
