@@ -11,6 +11,10 @@ export async function runHeroBookGameNames664Smoke(browser,base){
  try{
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  // This smoke deliberately renders a standalone Book fixture, so request
+  // its optional module explicitly. Ordinary guests do not preload it.
+  await page.evaluate(()=>window.PandoraHeroBookLoader.ensure());
+  assert.equal(await page.evaluate(()=>window.PandoraHeroBookLoader.ready()),true);
   const source=await page.evaluate(async()=>{
    const [skills,meta,classes,english,items]=await Promise.all(
     ['data/os/skills.json','data/os/meta.json',
