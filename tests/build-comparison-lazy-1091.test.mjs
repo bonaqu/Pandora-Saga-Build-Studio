@@ -66,7 +66,7 @@ test('1091 library remains usable while optional A/B downloads and supports stal
  assert.match(helper,/buildComparisonControllerRecovery/);
  assert.match(helper,/node\.src=original\.src/);
  assert.match(helper,/node\.dataset\.buildComparisonControllerRetry/);
- assert.match(helper,/if\(url\.origin===location\.origin/);
+ assert.match(helper,/return url\.origin===location\.origin/);
  const original=read('pandora-studio-build-comparison.js');
  assert.match(original,/root\.PandoraBuildComparison=Object\.freeze/);
  assert.match(app,/if\(!window\.PandoraBuildComparison\?\.calculatePair\)/);
@@ -81,7 +81,7 @@ test('1091 virtual Chromium regression verifies real comparison, guest, cached r
   /name===js&&failFirst/,
   /retry\.waitFor\(\{state:'visible'/,
   /await page\.locator\('#dockClose'\)\.click\(\)/,
-  /Unready A\/B model/,
+  /Optional A\/B code failure/,
   /const panel=page\.locator\('\[data-build-compare\]'\)/,
   /selectOption\(firstId\)/,
   /selectOption\(secondId\)/,
