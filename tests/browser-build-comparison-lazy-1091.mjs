@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 export async function runBuildComparisonLazy1091Smoke(browser,base){
  const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
  const js='pandora-studio-build-comparison.js';
+ const bookJs='pandora-studio-hero-book.js';
  const css='pandora-studio-build-comparison.css';
  const loader='pandora-studio-build-comparison-loader.js';
  const release=JSON.parse(readFileSync(new URL('../site-version.json',import.meta.url),'utf8')).release;
@@ -40,6 +41,8 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
   await guestPage.locator('.build-signin-gate').waitFor({state:'visible'});
   assert.equal(await guestPage.evaluate(()=>Boolean(window.PandoraBuildComparison)),false,
    'Guest should never load the comparison module');
+  assert.equal(await guestPage.evaluate(()=>Boolean(window.PandoraStageAttributes)),false,
+   'Guest opening the sign-in gate must not fetch Hero Book or A/B summaryRows');
   assert.equal(await guestPage.locator('.build-card').count(),0);
   assert.equal(await guestPage.locator('link[data-build-comparison-lazy]').count(),0);
  }finally{await guest.close()}
@@ -58,7 +61,7 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
   const request=route.request(),url=request.url(),method=request.method();
   if(url.startsWith(base+'/')){
    const name=new URL(url).pathname.split('/').pop();
-   if(name===js||name===css){
+   if(name===js||name===css||name===bookJs){
     observed.push({name,url,method});
     if(name===js&&failFirst){
      failFirst=false;
@@ -127,6 +130,8 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
    'Failed JS may retry once; loaded JS must not redownload on return');
   assert.equal(observed.filter(x=>x.name===css).length,1,
    'Successful stylesheet must be reused after a JS failure');
+  assert.equal(observed.filter(x=>x.name===bookJs).length,1,
+   'A/B must share one cached Hero Book source even across retry');
 
   // Entry into a logged-in library can legitimately synchronize local
   // saves via POST /api/library. That is separate from selecting A/B.
@@ -143,6 +148,9 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
    'Original A/B engine must calculate different health values');
   assert.equal(await page.locator('link[data-build-comparison-lazy="css"]').count(),1);
   assert.equal(await page.locator('script[data-build-comparison-lazy="js"]').count(),1);
+  assert.equal(await page.locator('script[data-hero-book-lazy]').count(),1,
+   'The A/B calculation must depend on one validated optional Hero Book');
+  assert.equal(await page.evaluate(()=>window.PandoraHeroBookLoader?.ready()),true);
   assert.ok(observed.every(x=>x.method==='GET'&&x.url.includes('?v='+release)),
    'Lazy resources must use read-only GET and current release cache key');
   assert.ok(writes.every(x=>x.path==='/api/library'&&x.method==='POST'),
