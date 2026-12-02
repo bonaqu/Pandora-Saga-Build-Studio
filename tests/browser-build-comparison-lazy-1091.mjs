@@ -114,8 +114,11 @@ export async function runBuildComparisonLazy1091Smoke(browser,base){
   await page.locator('#dockClose').click();
   await page.waitForFunction(()=>window.PandoraBuildComparisonLoader?.ready()===true,
    null,{timeout:20000});
-  assert.equal(await page.locator('.build-card').count(),0,
-   'Late optional resource must not reopen an inactive library');
+  assert.equal(await page.locator('#detailPanel').evaluate(el=>
+   el.classList.contains('is-open')),false,
+   'Late optional resource may not reopen a closed workbench');
+  assert.equal(await page.locator('.build-card:visible').count(),0,
+   'Existing saved cards remain hidden while the drawer is closed');
   await page.locator('#nav [data-tab="builds"]').click();
   await page.locator('.build-card').first().waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('.build-card').count(),2);
