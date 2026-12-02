@@ -51,6 +51,7 @@ import {runCrossTabGuestIsolationSmoke} from './browser-cross-tab-guest.mjs';
 import {runHonorGuideSmoke} from './browser-honor-guide.mjs';
 import {runHonorLazy1086Smoke} from './browser-honor-lazy-1086.mjs';
 import {runWikiInsightsLazy1090Smoke} from './browser-wiki-insights-lazy-1090.mjs';
+import {runWikiStylesLazy1092Smoke} from './browser-wiki-styles-lazy-1092.mjs';
 import {runAdminEntrySmoke,runInlineMilestonesSmoke} from './browser-admin-entry.mjs';
 import {runInnateSkillMasterySmoke} from './browser-innate-skill-mastery.mjs';
 import {runHeroBookLiveRecalcSmoke} from './browser-hero-book-live-recalc.mjs';
@@ -174,6 +175,7 @@ const scenarios=[
   ['honor-guide',runHonorGuideSmoke],
   ['honor-lazy-1086',runHonorLazy1086Smoke],
   ['wiki-insights-lazy-1090',runWikiInsightsLazy1090Smoke],
+  ['wiki-styles-lazy-1092',runWikiStylesLazy1092Smoke],
   ['saved-build-card-grid',runSavedBuildGridSmoke],
   ['owner-build-hint-edit-660',runOwnerBuildHints660Smoke],
   ['owner-build-search-662',runOwnerBuildSearch662Smoke],
