@@ -5,6 +5,8 @@ import {runCatalogDataBrowserSmoke} from './browser-catalog-data-only.mjs';
 import {runShareLinkSmoke} from './browser-share-link.mjs';
 import {runSharedStateFidelity1095Smoke} from './browser-shared-state-fidelity-1095.mjs';
 import {runMasteryStateFidelity1096Smoke} from './browser-mastery-state-fidelity-1096.mjs';
+import {runRacialShareFidelity1098Smoke} from './browser-racial-share-fidelity-1098.mjs';
+import {runBookProfileInput1098Smoke} from './browser-book-profile-input-1098.mjs';
 import {runAuraComposition1096Smoke} from './browser-aura-composition-1096.mjs';
 import {runCurrentPhysicalGems1097Smoke} from './browser-current-physical-gems-1097.mjs';
 import {runHonorPendingCopy1097Smoke} from './browser-honor-pending-copy-1097.mjs';
@@ -134,6 +136,8 @@ const scenarios=[
   ['share-link',runShareLinkSmoke],
   ['shared-state-fidelity-1095',runSharedStateFidelity1095Smoke],
   ['mastery-state-fidelity-1096',runMasteryStateFidelity1096Smoke],
+  ['racial-share-fidelity-1098',runRacialShareFidelity1098Smoke],
+  ['book-profile-input-1098',runBookProfileInput1098Smoke],
   ['aura-composition-1096',runAuraComposition1096Smoke],
   ['current-physical-gems-1097',runCurrentPhysicalGems1097Smoke],
   ['honor-pending-copy-1097',runHonorPendingCopy1097Smoke],

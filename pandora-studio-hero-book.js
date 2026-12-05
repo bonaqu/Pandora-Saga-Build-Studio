@@ -900,6 +900,63 @@ function gameClassName(id,ru,en,terms={},english=false){
  return (english?terms.englishClasses?.[id]?.n:terms.classes?.[id]?.name)||
   (english?en:ru);
 }
+// Number changes fired by native blur run before the next field/click receives
+// focus. Keep that small synchronous update on the mounted Buffs controls.
+let numericBuffCommit=null;
+function profileNumber(attrs,onChange){
+ const input=make('input',{...attrs,'data-book-profile-number':''});
+ input.addEventListener('change',event=>{
+  const previous=numericBuffCommit;
+  numericBuffCommit=input;
+  try{onChange(event)}
+  finally{
+   numericBuffCommit=previous;
+   // A rejected value does not invoke render. A successful update refreshes
+   // defaultValue below, including class/source bounds applied by the app.
+   if(input.isConnected&&input.value!==input.defaultValue){
+    input.value=input.defaultValue;
+    root.PandoraNonCredentialGuard?.sync(input);
+   }
+  }
+ });
+ return input;
+}
+function refreshBuffProfile(current,fresh){
+ const pairs=attribute=>{
+  const selector='['+attribute+']';
+  const before=[...current.querySelectorAll(selector)],after=[...fresh.querySelectorAll(selector)];
+  if(before.length!==after.length)return null;
+  const key=node=>node.getAttribute(attribute==='data-book-profile-number'?
+   'data-book-setting':attribute);
+  const next=new Map(after.map(node=>[key(node),node]));
+  if(next.size!==after.length||new Set(before.map(key)).size!==before.length||
+   before.some(node=>!next.has(key(node))))return null;
+  return before.map(node=>[node,next.get(key(node))]);
+ };
+ const fields=pairs('data-book-profile-number'),summaries=pairs('data-book-buff-summary');
+ const count=current.querySelector('.stage-buff-overview>strong');
+ const nextCount=fresh.querySelector('.stage-buff-overview>strong');
+ // Profile-only edits cannot change the selected buffs or their source IDs.
+ // If a future caller changes structure too, use the normal complete render.
+ if(!fields||!summaries||!count||!nextCount)return false;
+ for(const [input,next] of fields){
+  if(input.value!==next.value){input.value=next.value;root.PandoraNonCredentialGuard?.sync(input)}
+  if(input.defaultValue!==next.value)input.defaultValue=next.value;
+  for(const name of ['min','max','step']){
+   const value=next.getAttribute(name);
+   if(input.getAttribute(name)!==value){
+    if(value===null)input.removeAttribute(name);else input.setAttribute(name,value);
+   }
+  }
+  if(input.disabled!==next.disabled)input.disabled=next.disabled;
+ }
+ for(const [summary,next] of [...summaries,[count,nextCount]]){
+  if(summary.querySelector('.wiki-inline-input,[data-owner-text-field]'))continue;
+  if(summary.textContent!==next.textContent)summary.textContent=next.textContent;
+  if(summary.hidden!==next.hidden)summary.hidden=next.hidden;
+ }
+ return true;
+}
 function buffsPage(body,options){
  const {buffs={},vitalsBuffs={},onBuff=()=>{},onVital=()=>{},honorTitles=[],
   availability={},combatSkillCards={},resistanceSkillChoices=[],modifiers,gameTerms={},
@@ -1035,8 +1092,8 @@ function buffsPage(body,options){
     info.append(make('small',{text:(english?skill.reasonEn:skill.reason)||
      (english?'Unavailable to this hero':'Недоступно для героя')}));
   }
-  if(skill?.summary)
-   info.append(make('small',{text:skill.summary}));
+  if(skill)info.append(make('small',{'data-book-buff-summary':key,
+   text:skill.summary||'',hidden:!skill.summary}));
   node.append(info);
   parent.append(node);
  };
@@ -1327,11 +1384,11 @@ function buffsPage(body,options){
   const max=branch?Number(priestCaps[branch]||0):500;
   const label=make('label',{class:'stage-book-field'},[
    make('span',{text:english?en:ru})]);
-  const input=make('input',{type:'number',min,max,step:1,
+  const input=profileNumber({type:'number',min,max,step:1,
    value:String(Math.max(Math.min(min,max),Math.min(Number(buffs[key])||0,max))),
    'data-book-setting':key,'aria-label':english?en:ru,
-   disabled:buffs.priestEnabled!==true||max<min,
-   onchange:event=>onBuff(key,event.target.value)});
+   disabled:buffs.priestEnabled!==true||max<min},
+   event=>onBuff(key,event.target.value));
   label.append(input);priestFields.append(label);
  }
  priest.append(priestFields);
@@ -1640,11 +1697,11 @@ function buffsPage(body,options){
    buffs.remakedSkillIds.includes(330005001)){
    const field=make('label',{class:'stage-book-field stage-ally-natural-level'},[
     make('span',{text:english?'Ally level':'Уровень союзника'})]);
-   field.append(make('input',{type:'number',min:20,max:55,step:1,
+   field.append(profileNumber({type:'number',min:20,max:55,step:1,
     value:String(Math.max(20,Math.min(55,Number(buffs.allyNaturalLevel??45)||45))),
     'aria-label':english?'Ally level':'Уровень союзника',
-    'data-book-setting':'allyNaturalLevel',
-    onchange:event=>onBuff('allyNaturalLevel',event.target.value)}));
+    'data-book-setting':'allyNaturalLevel'},
+    event=>onBuff('allyNaturalLevel',event.target.value)));
    party.append(field);
   }
   if(row.id===340003001&&selectedPriestIds.has(340003001)){
@@ -1666,11 +1723,10 @@ function buffsPage(body,options){
     const label=make('label',{class:'stage-book-field'},[
      make('span',{text:english?en:ru})]);
     const amount=Number(buffs[key]??defaultValue);
-    label.append(make('input',{type:'number',min,max,step:1,
+    label.append(profileNumber({type:'number',min,max,step:1,
      value:String(Math.max(min,Math.min(Number.isFinite(amount)?amount:defaultValue,max))),
      'aria-label':english?en:ru,'data-book-setting':key,
-     disabled:max<min,
-     onchange:event=>onBuff(key,event.target.value)}));
+     disabled:max<min},event=>onBuff(key,event.target.value)));
     caster.append(label);
    }
    party.append(caster);
@@ -2885,6 +2941,17 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
  const stablePanel=target.querySelector?.('.stage-book-page');
  const pinnedOwnerPanel=target.querySelector?.('#ownerBookAccessibilityCopy');
  const reusePanel=stablePanel?.dataset.bookVisible===page;
+ const copyOptions={overrides:copy,editable:canEdit,onTextEdit,onHonor};
+ const buffOptions={buffs,vitalsBuffs,onBuff,onVital,
+  honorTitles,availability,combatSkillCards,resistanceSkillChoices,modifiers,
+  gameTerms,remakedBuffRows,skillIconForId,nextMagicConcentrationPreview,
+  heroJobKey,heroLevel,heroMasteries,heroBranchCaps,heroWeaponKind,heroHasShield,
+  ...copyOptions};
+ if(reusePanel&&page==='buffs'&&numericBuffCommit&&stablePanel.contains(numericBuffCommit)){
+  const fresh=make('div');
+  buffsPage(fresh,buffOptions);
+  if(refreshBuffProfile(stablePanel,fresh))return;
+ }
  if(reusePanel&&page==='summary')
   for(const node of stablePanel.querySelectorAll?.('details.stage-result-section')||[]){
    const index=Number(node.dataset.resultIndex);
@@ -2915,7 +2982,6 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
  }else if(pinnedOwnerPanel){
   for(const child of [...target.children])if(child!==pinnedOwnerPanel)child.remove();
  }else target.replaceChildren();
- const copyOptions={overrides:copy,editable:canEdit,onTextEdit,onHonor};
  const chapterTitle=(key,ru)=>bookChapterTitle(key,ru,copy);
  const index=Math.max(0,bookPages.findIndex(([name])=>name===page));
  const chosen=bookPages[index][0],prior=bookPages[(index+bookPages.length-1)%bookPages.length][0],
@@ -2990,11 +3056,7 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   {...copyOptions,buffs,onBuff,gameTerms,skillIconForId});
  if(chosen==='defense')defensePage(body,modifiers,document.documentElement?.lang==='en',
   {...copyOptions,buffs,gameTerms});
- if(chosen==='buffs')buffsPage(body,{buffs,vitalsBuffs,onBuff,onVital,
-  honorTitles,availability,combatSkillCards,resistanceSkillChoices,modifiers,
-  gameTerms,remakedBuffRows,skillIconForId,nextMagicConcentrationPreview,
-  heroJobKey,heroLevel,heroMasteries,heroBranchCaps,heroWeaponKind,heroHasShield,
-  ...copyOptions});
+ if(chosen==='buffs')buffsPage(body,buffOptions);
  if(chosen==='effects')skillEffectsPage(body,{modifiers,gameTerms,skillIconForId,
   remakedBuffRows,availability,combatSkillCards,heroJobKey,heroLevel,heroMasteries,
    heroBranchCaps,heroWeaponKind,heroHasShield,onItem,onSkill,...copyOptions});

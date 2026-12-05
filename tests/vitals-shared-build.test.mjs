@@ -82,6 +82,11 @@ test('invalid honor title is rejected, never activated from outside',()=>{
 // sparse shape; neither fixture replaces the actual recipient sanitizer.
 function currentSharedFixture(){
  const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const extract=(from,to)=>{
+  const start=app.indexOf(from),end=app.indexOf(to,start+from.length);
+  assert.ok(start>=0&&end>start,'Use the actual app function: '+from);
+  return app.slice(start,end);
+ };
  const window={};
  for(const path of ['pandora-studio-navigation.js','pandora-studio-skill-progression.js','pandora-os-character-calculator.js',
   'pandora-studio-equipment-plan.js','pandora-studio-enchantment.js',
@@ -89,15 +94,80 @@ function currentSharedFixture(){
  const branches=window.PandoraGameNavigation.groups.flatMap(group=>
   group.branches.map(id=>({id})));
  const STATS=['Выносливость','Сила','Ловкость','Сноровка','Дух','Интеллект'];
+ const jobKeys=Function('return '+app.match(/const jobKeys=(\[[^\n]+\]);/)[1])();
  const begin=app.indexOf('function fresh(){'),end=app.indexOf('\nlet state=',begin);
  const fresh=Function('branches','STATS',app.slice(begin,end)+';return fresh;')(branches,STATS);
  const catalog={skills:JSON.parse(read('data/os/skills.json')),
+  classes:JSON.parse(read('data/os/classes.json')),
+  racialPassives:JSON.parse(read('data/os/racialPassives.json')),
   equipment:JSON.parse(read('data/os/items.json')),souls:JSON.parse(read('data/os/souls.json'))};
  const sanitize=Function('races','jobKeys','slots','branches','STATS','fresh','window','catalog',
-  slice+'\nreturn sanitizeSharedState')(Array(6),Array(28),Array(14),branches,STATS,fresh,window,catalog);
+  slice+'\nreturn sanitizeSharedState')(Array(6),jobKeys,Array(14),branches,STATS,fresh,window,catalog);
+ const gameTables=JSON.parse(read('data/os/tables.json'));
+ const prepare=Function('window','fresh',
+  extract('function prepareSavedBuildSnapshot(raw){','\nfunction switchActiveDraft(')+
+  '\nreturn prepareSavedBuildSnapshot;')(window,fresh);
+ const preview=Function('window','catalog','gameTables','gameItemForth','catalogSource',
+  'races','jobKeys','STATS','branches',
+  extract('function innateBranches(','\nfunction allowedBranch(')+'\n'+
+  extract('function branchCapacities(','\n// Compose screen-reader text')+
+  '\nreturn previewBaseStats;')(window,catalog,gameTables,null,null,Array(6),jobKeys,STATS,branches);
  const hero=()=>({...fresh(),race:0,job:0,level:45});
- return {sanitize,hero,window,catalog};
+ return {sanitize,hero,window,catalog,prepare,preview};
 }
+
+test('all eighteen current racial choices retain identity and calculated results through legacy shared IDs',()=>{
+ const {sanitize,hero,window,catalog,prepare,preview}=currentSharedFixture();
+ for(const [race,key] of window.PandoraGameNavigation.raceKeys.entries()){
+  for(const id of catalog.racialPassives[key].skills)for(const savedId of [id,String(id)]){
+   const original={...hero(),race,racialPassiveId:savedId};
+   original.stats={Выносливость:3,Сила:7,Ловкость:11,Сноровка:23,Дух:5,Интеллект:13};
+   const before=structuredClone(original),local=prepare(original),received=sanitize(original);
+   assert.equal(received.racialPassiveId,id,key+' / '+String(savedId)+' is canonical after sharing');
+   assert.deepEqual(preview(received),preview(local),key+' / '+String(savedId)+' keeps the full hero result');
+   assert.deepEqual(original,before,'Sharing cannot rewrite the sender saved record');
+  }
+ }
+});
+
+test('legacy Enkidu critical damage and Rapin MP recovery survive the actual shared preview',()=>{
+ const {sanitize,hero,prepare,preview}=currentSharedFixture();
+ for(const [race,id,select,want] of [
+  [4,'900050003',result=>result.combat.criticalDamage,110],
+  [5,'900060002',result=>result.regeneration.mp.total,18]
+ ]){
+  const original={...hero(),race,racialPassiveId:id};
+  assert.equal(select(preview(prepare(original))),want,'The saved local hero has the published effect');
+  assert.equal(select(preview(sanitize(original))),want,'The recipient retains the same numerical effect');
+ }
+});
+
+test('shared racial choice rejects a foreign race and malformed scalar or container values',()=>{
+ const {sanitize,hero,preview}=currentSharedFixture();
+ const neutral={...hero(),race:4,racialPassiveId:null},expected=preview(neutral);
+ for(const id of [900030003,'900030003',900050099,'900050099',true,false,
+  [900050003],['900050003'],{},[],0,-1,900050003.5,NaN,Infinity,
+  Number.MAX_SAFE_INTEGER+1,'0900050003','900050003.0','9.00050003e8',
+  ' 900050003 ','',null,undefined]){
+  const original={...neutral,racialPassiveId:id},before=structuredClone(original);
+  const received=sanitize(original);
+  assert.equal(received.racialPassiveId,null,'Rejected ID: '+String(id));
+  assert.deepEqual(preview(received),expected,'Rejected input cannot activate a racial effect');
+  assert.deepEqual(original,before,'Rejected input remains untouched in the sender');
+ }
+});
+
+test('shared racial choice needs the same current race ownership catalog as the hero preview',()=>{
+ const {sanitize,hero,catalog}=currentSharedFixture();
+ for(const missing of [null,{}, {HUMAN:catalog.racialPassives.HUMAN}]){
+  catalog.racialPassives=missing;
+  for(const id of [900050003,'900050003']){
+   const original={...hero(),race:4,racialPassiveId:id},before=structuredClone(original);
+   assert.equal(sanitize(original).racialPassiveId,null,'No Enkidu ownership source, no accepted choice');
+   assert.deepEqual(original,before);
+  }
+ }
+});
 
 test('shared current hero retains all active buff controls and asymmetric AGI/DEX',()=>{
  const {sanitize,hero,window}=currentSharedFixture(),original=hero();
