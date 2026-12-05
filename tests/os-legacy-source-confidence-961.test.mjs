@@ -35,13 +35,22 @@ test('all 28 jobs x levels 1–55 keep existing Legacy ACC/Dodge numeric basis b
  assert.equal(count,1540);
 });
 
-test('historic lv4 Scout vector stays an unresolved parity discrepancy, not an arbitrary offset',()=>{
+test('historic lv4 Scout vector uses reported AGI 10 / DEX 7 without promoting Legacy confidence',()=>{
+ // Original player report: ВЫН3/СИЛ10/ПРВ10/ЛВК7/СД6/ИНТ7, ACC 11 / Dodge 15.
+ // https://github.com/bonaqu/Pandora-Saga-Simulator-remaked/blob/bonaqu_projects/docs/INGAME_PARITY_VECTORS_2026-10-13.md#3-следопыт-4--тест-низкого-уровня-в-игре
  const scout=calc.combatPreview({jobKey:'SCOUT',level:4,
-  stats:{vit:3,str:10,agi:7,dex:10,spi:6,int:7},skillCatalog:skills});
+  stats:{vit:3,str:10,agi:10,dex:7,spi:6,int:7},skillCatalog:skills});
  assert.ok(scout);
- assert.deepEqual([scout.accuracy.base,scout.dodge.base],[14,11]);
- assert.equal(scout.accuracy.verified,false);
- assert.equal(scout.dodge.verified,false);
+ assert.deepEqual([scout.accuracy.known,scout.dodge.known],[11,15]);
+ for(const metric of [scout.accuracy,scout.dodge]){
+  assert.equal(metric.confidence,'legacy-model');
+  assert.equal(metric.verified,false,
+   'One correctly transcribed historical vector does not verify current-server formulas');
+ }
+ const transposed=calc.combatPreview({jobKey:'SCOUT',level:4,
+  stats:{vit:3,str:10,agi:7,dex:10,spi:6,int:7},skillCatalog:skills});
+ assert.deepEqual([transposed.accuracy.known,transposed.dodge.known],[14,11],
+  'The former 14/11 discrepancy was reproduced with AGI and DEX transposed');
  const elf=calc.combatPreview({jobKey:'WARRIOR',level:1,
   stats:{vit:5,str:6,agi:5,dex:5,spi:6,int:7},skillCatalog:skills});
  assert.deepEqual([elf.accuracy.known,elf.dodge.known],[6,6],

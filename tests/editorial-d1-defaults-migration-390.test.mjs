@@ -478,6 +478,13 @@ test('#390 original Wiki map authorial labels seed exact CAS fields, not validat
 
 test('#390 actual monster, NPC trade, chest and item owner registries exclude unsafe source/game copy',()=>{
  const app=read('pandora-studio-app.js');
+ // The installed snapshot stays immutable when its two inverted stat labels
+ // are corrected at presentation time. Check both historical and current
+ // values explicitly; every other field still matches its source verbatim.
+ const correctedMonsterRu=new Map([
+  ['guideedit.book.wiki.monster.text.stat-agility',['Ловкость','Проворность']],
+  ['guideedit.book.wiki.monster.text.stat-dexterity',['Проворство','Ловкость']]
+ ]);
  const families=[
   ['wikiMonsterRows','wiki.monster.text','wiki-monster-authorial',56,94,
    ['chanceMissing','limitReached','createLinkFailure','createMonsterRequired',
@@ -512,7 +519,9 @@ test('#390 actual monster, NPC trade, chest and item owner registries exclude un
    if(blocked.has(key))assert.equal(stored.length,0,'Unsafe '+id);
    else{
     assert.equal(stored.length,2,id);
-    assert.equal(stored.find(r=>r.field==='ru')?.value,ru);
+    const correction=correctedMonsterRu.get(id);
+    assert.equal(stored.find(r=>r.field==='ru')?.value,correction?.[0]??ru);
+    if(correction)assert.equal(ru,correction[1],id+' corrected runtime label');
     assert.equal(stored.find(r=>r.field==='en')?.value,en);
     count+=2;
    }
