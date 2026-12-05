@@ -8,6 +8,7 @@ assert.ok(a>0&&b>a,'shared sanitizer must exist');
 const slice=app.slice(a,b);
 const calculator={};
 Function('window',readFileSync(new URL('../pandora-os-character-calculator.js',import.meta.url),'utf8'))(calculator);
+Function('window',readFileSync(new URL('../pandora-studio-skill-progression.js',import.meta.url),'utf8'))(calculator);
 function sanitizer(){
  const races=Array(6).fill(['Раса']),jobKeys=Array(28).fill('CLASS'),slots=Array(14);
  const branches=[{id:'slash'}],STATS=['Сила','Дух'];
@@ -18,7 +19,7 @@ function sanitizer(){
   attributeBuffs:{guildAll:0,honorCuriosity:false,honorTitle:null,proelium:false,proeliumPotency:0,runeJoEun:false,potionEffectsEnabled:false},
   equipment:{},souls:{},refinements:{},gems:{},profile:{guild:'',nation:'',rank:'',about:''}
  });
- const window={PandoraSkillProgression:{potential:()=>0},
+ const window={PandoraSkillProgression:calculator.PandoraSkillProgression,
   PandoraEquipmentPlan:{asSocketArray:()=>[]},PandoraEnchantModel:{normalize:()=>null},
   PandoraOSCalculator:{...calculator.PandoraOSCalculator,
    honorTitles:Array.from({length:14},(_,id)=>({id}))}};
@@ -82,7 +83,7 @@ test('invalid honor title is rejected, never activated from outside',()=>{
 function currentSharedFixture(){
  const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
  const window={};
- for(const path of ['pandora-studio-navigation.js','pandora-os-character-calculator.js',
+ for(const path of ['pandora-studio-navigation.js','pandora-studio-skill-progression.js','pandora-os-character-calculator.js',
   'pandora-studio-equipment-plan.js','pandora-studio-enchantment.js',
   'pandora-studio-remaked-buffs.js'])Function('window',read(path))(window);
  const branches=window.PandoraGameNavigation.groups.flatMap(group=>

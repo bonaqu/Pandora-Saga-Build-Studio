@@ -8,14 +8,19 @@ const MAGIC=['element','embody','darkness','charm'];
 const TECHNIQUE=['archery','alchemy','assassin','trap','warding'];
 const MELEE=['slash','thrust','brush','blow','defense'];
 const INSPIRED=new Set(['PRIEST','CLERIC','ENCHANTER']);
-function value(raw){
+function savedValue(raw){
  // Keep legacy numeric text, but never let JSON booleans, arrays or objects
- // coerce into synthetic invested points or trained mastery.
- if(typeof raw!=='number'&&typeof raw!=='string')return 0;
- if(typeof raw==='string'&&!/^\+?\d+(?:\.0+)?$/.test(raw.trim()))return 0;
+ // coerce into synthetic invested points or trained mastery. Share import
+ // needs to distinguish an explicit zero from an invalid/absent field.
+ if(typeof raw!=='number'&&typeof raw!=='string')return null;
+ if(typeof raw==='string'&&!/^\+?\d+(?:\.0+)?$/.test(raw.trim()))return null;
  const n=Number(raw);
- return Number.isSafeInteger(n)&&n>0?n:0;
+ return Number.isSafeInteger(n)&&n>=0?(n===0?0:n):null;
 }
+function value(raw){return savedValue(raw)??0}
+// Only explicitly tagged version 2 fields store absolute green. Old saved
+// snapshots must not inherit the version 2 default reserved for a NEW hero.
+function savedMasteryFormat(raw){return raw===2?2:1}
 function potential(state,key){return value(state?.points?.[key])}
 // OS jobInit.<root>.branches are STARTING BRANCH POINTS (D), not green mastery.
 // The live-game first-level Warrior has Slash 5, Thrust 2, Cleave 5,
@@ -47,7 +52,7 @@ function storedManual(state,key,innate={},caps={}){
  const raw=state?.mastery;
  if(!raw||!Object.hasOwn(raw,key))return 0;
  const saved=value(raw[key]);
- const absolute=state?.masteryFormat===2?saved:saved+branchBase(innate,key);
+ const absolute=savedMasteryFormat(state?.masteryFormat)===2?saved:saved+branchBase(innate,key);
  return Math.min(trainedLimit(state,key,innate,caps),absolute);
 }
 function trained(state,key,innate={},caps={}){
@@ -150,6 +155,7 @@ function canAllocate(table,level,points,key,cap,amount){
   amount<=cap&&budget.spent-current+amount<=budget.total;
 }
 root.PandoraSkillProgression=Object.freeze({
+ savedValue,savedMasteryFormat,
  potential,trained,branchBase,branchPotential,branchMastery,trainedLimit,classLimit,migrateMastery,TRACK_MAX,
  setPotential,setTrained,setAuto,skillGrant,spending,canAllocate,
  groupAdeptness,meleeGroupCap,meleeGroupTrained,prayerAdeptness,legacyPrayerSpirit,combatMasteries,PRAYER,MAGIC,TECHNIQUE,MELEE

@@ -93,7 +93,7 @@ test('public share preserves separate blue Potential and green Adeptness',()=>{
  const s=read('pandora-studio-app.js');
  assert.match(s,/safe\.masteryAuto=original\.masteryAuto!==false/);
  assert.match(s,/safe\.mastery\[key\]=Math\.min\(level,90\)/);
- assert.match(s,/safe\.masteryFormat=original\.masteryFormat===2\?2:1/);
+ assert.match(s,/safe\.masteryFormat=window\.PandoraSkillProgression\.savedMasteryFormat\(original\.masteryFormat\)/);
  // The actual preview calculator still receives trained combat mastery,
  // which is reflected in the compared outcomes without adding a skill row.
  assert.match(s,/PandoraSkillProgression\.combatMasteries\(snap,initialBranches,caps\)/);

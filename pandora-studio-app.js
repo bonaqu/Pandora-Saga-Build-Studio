@@ -200,6 +200,7 @@ try{
    state={...base,...parsed,
     points:{...base.points,...record(parsed.points)},
     mastery:{...base.mastery,...record(parsed.mastery)},
+    masteryFormat:window.PandoraSkillProgression.savedMasteryFormat(parsed.masteryFormat),
     // Preserve malformed allocations until the user explicitly repairs them.
     stats:parsed.stats!=null&&(typeof parsed.stats!=='object'||Array.isArray(parsed.stats))?
      parsed.stats:{...base.stats,...record(parsed.stats)},
@@ -342,7 +343,7 @@ function restoreScopedDraft({initial=false}={}){
   state=raw&&typeof raw==='object'&&!Array.isArray(raw)?
    {...base,...raw,points:{...base.points,...record(raw.points)},
     mastery:{...base.mastery,...record(raw.mastery)},
-    masteryFormat:raw.masteryFormat===2?2:1,
+    masteryFormat:window.PandoraSkillProgression.savedMasteryFormat(raw.masteryFormat),
     stats:raw.stats!=null&&(typeof raw.stats!=='object'||Array.isArray(raw.stats))?
      raw.stats:{...base.stats,...record(raw.stats)},
     equipment:{...base.equipment,...record(raw.equipment)},
@@ -9595,6 +9596,7 @@ function prepareSavedBuildSnapshot(raw){
  return {...base,...draft,
   points:{...base.points,...record(draft.points)},
   mastery:{...base.mastery,...record(draft.mastery)},
+  masteryFormat:window.PandoraSkillProgression.savedMasteryFormat(draft.masteryFormat),
   stats:draft.stats!=null&&(typeof draft.stats!=='object'||Array.isArray(draft.stats))?
    draft.stats:{...base.stats,...record(draft.stats)},
   equipment:{...base.equipment,...record(draft.equipment)},
@@ -10321,7 +10323,8 @@ function sanitizeSharedState(original){
    const allow=new Set(field==='points'?branches.map(b=>b.id):STATS);
    for(const [key,value] of Object.entries(original[field])){
     const number=field==='stats'?
-     window.PandoraOSCalculator.statAllocationValue(value):value;
+     window.PandoraOSCalculator.statAllocationValue(value):
+     window.PandoraSkillProgression.savedValue(value);
     if(allow.has(key)&&Number.isInteger(number)&&number>=0&&number<=1000)
      safe[field][key]=number;
    }
@@ -10329,10 +10332,11 @@ function sanitizeSharedState(original){
  }
  // Green skill mastery is independent of invested level-up points.
  safe.masteryAuto=original.masteryAuto!==false;
- safe.masteryFormat=original.masteryFormat===2?2:1;
+ safe.masteryFormat=window.PandoraSkillProgression.savedMasteryFormat(original.masteryFormat);
  if(original.mastery&&typeof original.mastery==='object'&&!Array.isArray(original.mastery)){
   const valid=new Set(branches.map(b=>String(b.id)));
-  for(const [key,level] of Object.entries(original.mastery)){
+  for(const [key,value] of Object.entries(original.mastery)){
+   const level=window.PandoraSkillProgression.savedValue(value);
    if(valid.has(key)&&Number.isInteger(level)&&level>=0&&level<=1000)
     safe.mastery[key]=Math.min(level,90);
   }
