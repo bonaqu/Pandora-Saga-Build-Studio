@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('Origin stat purchases never use equipment, Souls or trained ability values',()=>{
  const app=read('pandora-studio-app.js'),calculator=read('pandora-os-character-calculator.js');
- assert.match(app,/added:STATS\.map\(key=>Number\(state\.stats\[key\]\|\|0\)\)/);
+ assert.match(app,/added:STATS\.map\(key=>window\.PandoraOSCalculator\.statAllocationValue\(state\.stats\?\.\[key\]\)\)/);
  assert.match(app,/supplementalFlat:prayerSpirit\?/);
  assert.match(app,/const key=ORIGIN_STAT_LABELS\[row\.i\]\.code,effective=estimate\?\.stats\?\.\[key\]/);
  assert.match(app,/const delta=shown===null\|\|allocated===null\?0:shown-allocated/);

@@ -28,10 +28,10 @@ test('HP and MP render in the Origin area and refresh when allocation/equipment 
  };
  let estimate={hp:1630,mp:420};
  const render=Function('$','previewBaseStats','lang','refreshOpenHeroBook',
-  'ownerDockPatchAttr','statsUiText',fn+'\nreturn renderOriginVitals;')(
+  'ownerDockPatchAttr','statsUiText','invalidAttributeAllocations',fn+'\nreturn renderOriginVitals;')(
   name=>fake[name]||null,()=>estimate,'ru',()=>{},
   (node,key,value)=>node.setAttribute(key,value),
-  ()=> 'ОЗ и ОМ появятся после загрузки игровых данных.');
+  ()=> 'ОЗ и ОМ появятся после загрузки игровых данных.',()=>[]);
  render();
  assert.equal(fake.originHp.textContent,'1630');
  assert.equal(fake.originMp.textContent,'420');

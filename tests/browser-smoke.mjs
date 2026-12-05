@@ -3,6 +3,7 @@ import {chromium} from 'playwright';
 import {runIndependentSmokes} from './browser-runner.mjs';
 import {runCatalogDataBrowserSmoke} from './browser-catalog-data-only.mjs';
 import {runShareLinkSmoke} from './browser-share-link.mjs';
+import {runSharedStateFidelity1095Smoke} from './browser-shared-state-fidelity-1095.mjs';
 import {runBuildAuthGateSmoke} from './browser-build-auth-gate.mjs';
 import {runGuestGateEditorialSmoke} from './browser-guest-gate-editorial-640.mjs';
 import {runModalKeyboardSmoke} from './browser-modal-keyboard.mjs';
@@ -62,6 +63,7 @@ import {runGlobalSearchAutofill797Smoke} from './browser-search-autofill-797.mjs
 import {runPathSkillNavigation761Smoke} from './browser-path-skill-navigation-761.mjs';
 import {runRemakedBuffParity669Smoke} from './browser-remaked-buff-parity-669.mjs';
 import {runOriginSharedSnapshotSmoke} from './browser-origin-shared-snapshot.mjs';
+import {runAttributeAllocationIntegrity1095Smoke} from './browser-attribute-allocation-integrity-1095.mjs';
 import {runBuildComparisonSmoke,runSavedBuildEnglishSmoke} from './browser-build-comparison.mjs';
 import {runBuildComparisonLazy1091Smoke} from './browser-build-comparison-lazy-1091.mjs';
 import {runHeroBookLazy1093Smoke} from './browser-hero-book-lazy-1093.mjs';
@@ -126,6 +128,7 @@ const scenarios=[
   ['guest-draft-continuity',runGuestDraftContinuitySmoke],
   ['legacy-build-import',runLegacyImportSmoke],
   ['share-link',runShareLinkSmoke],
+  ['shared-state-fidelity-1095',runSharedStateFidelity1095Smoke],
   ['cloud-conflict',runCloudConflictSmoke],
   ['cloud-save-failure',runCloudSaveFailureSmoke],
   ['deleted-build-recovery',runDeletedBuildRecoverySmoke],
@@ -162,6 +165,7 @@ const scenarios=[
   ['wiki-chapter-navigation-815',runWikiChapterNavigation815Smoke],
   ['remaked-buff-parity-669',runRemakedBuffParity669Smoke],
   ['origin-shared-snapshot',runOriginSharedSnapshotSmoke],
+  ['attribute-allocation-integrity-1095',runAttributeAllocationIntegrity1095Smoke],
   ['two-handed-gear',runTwoHandedSmoke],
   ['one-piece-outfit-and-soul-scroll',runOutfitSoulScrollSmoke],
   ['future-level-gear',runFutureGearSmoke],

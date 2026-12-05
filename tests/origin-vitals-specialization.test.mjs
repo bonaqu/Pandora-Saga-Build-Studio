@@ -21,12 +21,13 @@ test('HP/MP are calculated integers and coverage limitations remain transparent'
   originVitals:{attributes:{},setAttribute(key,value){this.attributes[key]=value},title:'old',
    querySelector(key){return {textContent:key.includes('hpShort')?'ОЗ':'ОМ'}}}
  };
- let calc={hp:2066,mp:543};
+ let calc={hp:2066,mp:543},invalid=[];
  const render=Function('$','previewBaseStats','lang','refreshOpenHeroBook',
-  'ownerDockPatchAttr','statsUiText',code+'\nreturn renderOriginVitals;')(
+  'ownerDockPatchAttr','statsUiText','invalidAttributeAllocations',code+'\nreturn renderOriginVitals;')(
   k=>nodes[k],()=>calc,'ru',()=>{},
   (node,key,value)=>node.setAttribute(key,value),
-  ()=> 'ОЗ и ОМ появятся после загрузки игровых данных.');
+  key=>key==='invalidAllocationHelp'?'Некоторые сохранённые значения характеристик некорректны. Расчёт приостановлен.':
+   'ОЗ и ОМ появятся после загрузки игровых данных.',()=>invalid);
  render();
  assert.equal(nodes.originHp.textContent,'2066');
  assert.equal(nodes.originMp.textContent,'543');
@@ -39,6 +40,10 @@ test('HP/MP are calculated integers and coverage limitations remain transparent'
  assert.equal(nodes.originMp.textContent,'—');
  assert.equal(nodes.originVitals.attributes['aria-label'],
   'ОЗ и ОМ появятся после загрузки игровых данных.');
+ invalid=[0,3];render();
+ assert.equal(nodes.originVitals.attributes['aria-label'],
+  'Некоторые сохранённые значения характеристик некорректны. Расчёт приостановлен.',
+  'An invalid saved allocation is distinct from data still loading');
  assert.doesNotMatch(code,/['"]≈['"]|≈\+/);
  const calculator=read('pandora-os-character-calculator.js');
  assert.match(calculator,/verified:false/,'server-game parity is not established');

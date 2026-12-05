@@ -4772,6 +4772,16 @@ function mountedReleasePreview({jobKey,ridingMastery=0,honorTitle=0}={}){
  return {known:jobBase+ridingMastery+honor,jobBase,mastery:ridingMastery,honor,
   verified:false,source:"Remaked js/calc.js:555–566"};
 }
+// Persisted stat allocations are added points, never a JS coercion target.
+// Keep missing legacy values and canonical decimal text compatible without
+// granting points for booleans, arrays, exponent/hex notation or fractions.
+function statAllocationValue(raw){
+ if(raw==null||(typeof raw==='string'&&!raw.trim()))return 0;
+ if(Number.isSafeInteger(raw))return raw>=0?raw:null;
+ if(typeof raw!=='string'||!/^(?:0|[1-9][0-9]*)$/.test(raw.trim()))return null;
+ const value=Number(raw.trim());
+ return Number.isSafeInteger(value)?value:null;
+}
 function base({classData,raceData,jobData,allocation,level,records=[],itemForth=null,
  consumableItems=null,
  unisonCatalog=null,supplementalFlat={},supplementalSource=null,
@@ -4780,6 +4790,7 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
  // Optional build inputs may be null or corrupt in older saved snapshots.
  // Normalize locally; never mutate the original persisted build object.
  const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ if(allocation!=null&&!plain(allocation))return null;
  if(!plain(attributeBuffs))attributeBuffs={};
  if(!plain(combatContext))combatContext={};
  if(!plain(supplementalFlat))supplementalFlat={};
@@ -4804,9 +4815,7 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
  };
  for(const key of keys){
   const race=safeNumeric(raceData[key]),job=safeNumeric(jobData[key]);
-  const rawSpent=allocation?.[key];
-  const spent=rawSpent==null||
-   (typeof rawSpent==='string'&&!rawSpent.trim())?0:safeNumeric(rawSpent);
+  const spent=statAllocationValue(allocation?.[key]);
   if(!Number.isSafeInteger(race)||!Number.isSafeInteger(job)||
    !Number.isSafeInteger(spent)||spent<0)return null;
   const rawSupplement=supplementalFlat[key];
@@ -6494,7 +6503,7 @@ function supportEffectPreview({skillCatalog=null,jobKey=null,level=1,
   return out;
  }
 root.PandoraOSCalculator=Object.freeze({ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
- base,characterSheetPhysicalAttackRange,classBase,classBaseComponents,bonusFor,halfToEven,effectiveAbility,gatherEffects,refinementEffects,attributeBuffBonus,guildRates,honorTitles,selectedHonor,potionRecovery,potionPreview,resistancePreview,regenerationPreview,combatPreview,racialWeaponPreview,incredibleStrengthPreview,weaponAttackPreview,defensePreview,equippedCombatModifiers,magicAttackPreview,sourceEffects,activeCombatSkills,combatSkillIds,combatSkillSource,supportSkillIds,supportSkillSource,supportSkillAvailability,
+ base,statAllocationValue,characterSheetPhysicalAttackRange,classBase,classBaseComponents,bonusFor,halfToEven,effectiveAbility,gatherEffects,refinementEffects,attributeBuffBonus,guildRates,honorTitles,selectedHonor,potionRecovery,potionPreview,resistancePreview,regenerationPreview,combatPreview,racialWeaponPreview,incredibleStrengthPreview,weaponAttackPreview,defensePreview,equippedCombatModifiers,magicAttackPreview,sourceEffects,activeCombatSkills,combatSkillIds,combatSkillSource,supportSkillIds,supportSkillSource,supportSkillAvailability,
  recoveryAmountPreview,healingSkillPreview,healingSpellsPreview,healingActionPreview,periodicRecoveryPreview,consumableRecoveryPreview,consumableSkillPreview,statusCurePreview,harmfulConsumablePreview,gemstonePreview,legacyBuffPreview,songSkillPreview,secondaryEffectsPreview,auraDamagePreview,attackRangePreview,skillAttackRangePreview,racialUtilityPreview,elementalMagicPreview,elementalRefinementPreview,mountedReleasePreview,unisonPreview,effectCoverage,targetResistancePreview,conditionalProcPreview,experienceBonusPreview,battleMapCloakPreview,specialEquipmentPreview,deduplicateProcDescriptions,wardingStatusPassive,dynamicSkillContracts,dynamicSkillSourceMatches
 });
 })(typeof window==='undefined'?globalThis:window);

@@ -9,6 +9,8 @@ const extract=(from,to)=>{
  return source.slice(start,end);
 };
 const rowsCode=extract('function safeStoredBuildRows(value){','\ntry{\n const saved=');
+const initialDraftCode=extract("try{\n const saved=localStorage.getItem('ps-build-studio.v1');",
+ "try{\n builds=safeStoredBuildRows(");
 const preparationCode=extract('function prepareSavedBuildSnapshot(raw){','\nfunction switchActiveDraft(snapshot,id){');
 const transitionCode=extract('function switchActiveDraft(snapshot,id){','\nfunction openSavedBuild(b){');
 const openerCode=extract('function openSavedBuild(b){','\nfunction unsavedBuild(){');
@@ -19,6 +21,16 @@ const baseState=()=>({
  vitalsBuffs:{guildHp:0,guildMp:0,lifeSign:false},
  attributeBuffs:{guildAll:0},profile:{guild:''}
 });
+function restoreInitial(raw){
+ const serialized=JSON.stringify(raw),writes=[];
+ const localStorage={getItem:key=>{
+  assert.equal(key,'ps-build-studio.v1');return serialized;
+ },setItem:(...args)=>writes.push(args)};
+ const restored=Function('fresh','localStorage',
+  'let state=fresh();\n'+initialDraftCode+'\nreturn state;')(baseState,localStorage);
+ assert.deepEqual(writes,[],'Restoration cannot overwrite the stored draft');
+ return restored;
+}
 function setup(library,{canPersist=true}={}){
  const selected=[],events=[],messages=[];
  const initial=baseState();
@@ -93,6 +105,38 @@ test('older incomplete build gets safe nested defaults without changing saved da
  assert.deepEqual(ctx.state().profile,{guild:''});
  assert.deepEqual(ctx.events,['persist','restore','render','character']);
  assert.deepEqual(saved.data,previous,'Opening must not rewrite saved records');
+});
+
+test('initial draft preserves a malformed stats container for explicit recovery',()=>{
+ for(const stats of [true,false,1,0,'1','',[],[7]]){
+  const raw={level:45,stats,points:{slash:5}},before=structuredClone(raw);
+  const restored=restoreInitial(raw);
+  assert.deepEqual(restored.stats,stats,'Initial parse must not silently zero '+JSON.stringify(stats));
+  assert.equal(restored.points.slash,5);
+  assert.deepEqual(raw,before);
+ }
+});
+
+test('opening a saved malformed stats container keeps the raw value and saved record',()=>{
+ for(const stats of [true,false,1,0,'1','',[],[7]]){
+  const saved={id,data:{level:45,stats,points:{slash:5}}};
+  const before=structuredClone(saved),ctx=setup([saved]);
+  assert.equal(ctx.open(saved),true);
+  assert.deepEqual(ctx.state().stats,stats,'Opening must not silently zero '+JSON.stringify(stats));
+  assert.equal(ctx.state().points.slash,5);
+  assert.deepEqual(saved,before,'Opening cannot repair the stored library record implicitly');
+ }
+});
+
+test('missing or null stats retain defaults; partial legacy objects still merge on restore',()=>{
+ for(const patch of [{},{stats:null},{stats:{str:'7'}}]){
+  const raw={level:45,...patch},expected={vit:0,...patch.stats};
+  assert.deepEqual(restoreInitial(raw).stats,expected);
+  const saved={id,data:raw},ctx=setup([saved]);
+  assert.equal(ctx.open(saved),true);
+  assert.deepEqual(ctx.state().stats,expected);
+  assert.deepEqual(saved.data,raw);
+ }
 });
 
 test('saving multiple historical nested versions does not let malformed fields corrupt defaults',()=>{
