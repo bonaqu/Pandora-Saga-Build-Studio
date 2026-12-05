@@ -51,6 +51,10 @@ export async function runSharedLibraryImportSmoke(browser,base){
    document.querySelector('#profileTrigger')?.dataset.accountBootstrap==='verified'&&
    localStorage.getItem('ps-build-owner-scope.v1')==='account:'+username,
    username,{timeout:30000});
+  const beforeImport=await page.evaluate(()=>localStorage.getItem('ps-build-library.v1'));
+  // Only the wall-clock source changes, after account bootstrap. Timers and
+  // authentication remain real; imported copies are created on confirmation.
+  await page.evaluate(()=>{Date.now=()=>1000});
   await page.evaluate(id=>{location.hash='#b/'+id},shareId);
   const prompt=page.getByRole('dialog',{name:'Добавить билды по ссылке?'});
   await prompt.waitFor({state:'visible'});
@@ -63,10 +67,15 @@ export async function runSharedLibraryImportSmoke(browser,base){
    'Only the fixed count label is editorial, not the number');
   assert.equal(await prompt.locator('.shared-import-count-value [data-owner-copy-key]').count(),0);
   assert.equal(await prompt.locator('.shared-import-count .account-copy-pencil').count(),0);
+  assert.equal(uploads.length,0,'Previewing a shared library must not publish copies');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-library.v1')),beforeImport,
+   'Previewing a shared library must not persist copies');
   await prompt.getByRole('button',{name:'Отмена'}).click();
   assert.equal(uploads.length,0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-library.v1')),beforeImport);
   await page.evaluate(id=>{location.hash='#b/'+id},shareId);
   await prompt.waitFor({state:'visible'});
+  await page.evaluate(()=>{Date.now=()=>2000});
   await prompt.getByRole('button',{name:'Добавить в мои билды'}).click();
   await page.waitForFunction(()=>{
    const message=document.querySelector('.cloud-library-status')?.textContent||'';
@@ -74,9 +83,15 @@ export async function runSharedLibraryImportSmoke(browser,base){
   },null,{timeout:25000});
   const stored=await page.evaluate(()=>JSON.parse(
    localStorage.getItem('ps-build-library.v1')||'[]'));
-  assert.deepEqual(stored.map(row=>row.name).sort(),['Import A','Import B']);
+  assert.deepEqual(stored.map(row=>[row.name,row.createdAt]),[
+   ['Import A',2000],['Import B',2001]
+  ],'Confirmed copies receive successive dates in import order, not the earlier preview time');
   assert.equal(uploads.length,2);
   assert.ok(uploads.every(row=>row.auth));
+  for(const entry of stored){
+   assert.equal(uploads.find(row=>row.entry.id===entry.id)?.entry.createdAt,entry.createdAt,
+    'The explicitly uploaded copy keeps the locally persisted creation date');
+  }
   assert.equal(await page.locator('#levelOut').textContent(),'1',
    'Importing builds must not replace the current working character');
   assert.deepEqual(nativeDialogs,[],'No native alert during shared library import');

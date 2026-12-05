@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
 import worker from '../worker/index.js';
 
 const key='a'.repeat(43),other='b'.repeat(43),guestKey='f'.repeat(64);
@@ -63,6 +64,216 @@ function request(method,body,token=key){
   ...(body?{body:JSON.stringify(body)}:{})
  });
 }
+
+// Run the actual Worker UPSERT as SQL as well as through the older Map fixture.
+// Only account authentication is stubbed; every library query uses SQLite.
+function sqliteDatabase(){
+ const sql=new DatabaseSync(':memory:');
+ sql.exec(readFileSync(new URL('../worker/migrations/0004_private_builds.sql',import.meta.url),'utf8'));
+ let beforePut=null;
+ return {
+  close:()=>sql.close(),
+  beforePut:callback=>{beforePut=callback},
+  seed(owner,id,payload,deletedAt=null){
+   let at=0;try{at=JSON.parse(payload)?.at||0}catch{}
+   sql.prepare('INSERT OR REPLACE INTO private_builds(owner_hash,build_id,payload,updated_at,deleted_at) VALUES(?,?,?,?,?)')
+    .run(owner,id,payload,at,deletedAt);
+  },
+  prepare(query){
+   if(query.startsWith('SELECT a.id,a.username,a.owner_hash FROM user_accounts'))
+    return {bind(tokenHash){return {first:async()=>({owner_hash:tokenHash})}}};
+   const statement=sql.prepare(query);
+   const bind=(...args)=>({
+    first:async()=>statement.get(...args)||null,
+    all:async()=>({results:statement.all(...args)}),
+    run:async()=>{
+     if(beforePut&&query.startsWith('INSERT INTO private_builds')&&
+       !query.includes("VALUES(?,?,'{}'")){
+      const callback=beforePut;beforePut=null;callback();
+     }
+     return {meta:{changes:Number(statement.run(...args).changes)}};
+    }
+   });
+   return {...bind(),bind};
+  }
+ };
+}
+const mergeHost={};
+Function('window',readFileSync(new URL('../pandora-studio-build-library-merge.js',import.meta.url),'utf8'))(mergeHost);
+const accountHash=async(token=key)=>Buffer.from(await crypto.subtle.digest(
+ 'SHA-256',new TextEncoder().encode(token))).toString('base64url');
+
+for(const [kind,createDB] of [['Map DB',database],['SQLite',sqliteDatabase]]){
+ test(kind+': Worker roundtrip retains creation order after overwriting the first build',async()=>{
+  const DB=createDB();
+  try{
+   const first={id:'a'.repeat(32),name:'First',at:100,createdAt:100,
+    data:{race:4,job:0,level:45,points:{slash:' +040.0 '}}};
+   const second={id:'b'.repeat(32),name:'Second',at:200,createdAt:200,
+    data:{race:5,job:16,level:50}};
+   const overwritten={...first,at:300};
+   for(const entry of [first,second,overwritten]){
+    const saved=await worker.fetch(request('POST',{action:'put',entry}),{DB});
+    assert.equal(saved.status,200,await saved.text());
+   }
+   const {records}=await(await worker.fetch(request('GET'),{DB})).json();
+   assert.deepEqual(records.find(row=>row.id===first.id)?.entry,overwritten);
+   assert.deepEqual(records.find(row=>row.id===second.id)?.entry,second);
+   const merged=mergeHost.PandoraBuildLibraryMerge.reconcile({
+    local:[overwritten,second],remote:records,activeId:first.id,newId:()=> 'c'.repeat(32)});
+   assert.deepEqual(merged.merged.map(row=>[row.id,row.createdAt]),[
+    [first.id,100],[second.id,200]]);
+   assert.equal(merged.activeId,first.id);assert.equal(merged.copies,0);
+   assert.deepEqual(merged.outgoing,[]);
+   assert.deepEqual((await(await worker.fetch(request('GET',null,other),{DB})).json()).records,[]);
+  }finally{DB.close?.()}
+ });
+
+ test(kind+': invalid optional creation dates are omitted without rejecting a valid hero',async()=>{
+  const DB=createDB(),id='1'.repeat(32),entry={id,name:'Bounds',at:10,
+   data:{race:0,job:0,level:45}};
+  try{
+   for(const invalid of [-1,0.5,'100',null,false,[],{},Number.MAX_SAFE_INTEGER+1]){
+    const result=await worker.fetch(request('POST',{
+     action:'put',entry:{...entry,createdAt:invalid}}),{DB});
+    assert.equal(result.status,200,JSON.stringify(invalid));
+    const listed=(await(await worker.fetch(request('GET'),{DB})).json()).records;
+    assert.deepEqual(listed.find(x=>x.id===id).entry,entry);
+   }
+   for(const [index,createdAt] of [undefined,0,500,Number.MAX_SAFE_INTEGER].entries()){
+    const row={...entry,id:String(index+2).repeat(32),
+     ...(createdAt===undefined?{}:{createdAt})};
+    const result=await worker.fetch(request('POST',{action:'put',entry:row}),{DB});
+    assert.equal(result.status,200,await result.text());
+    const listed=(await(await worker.fetch(request('GET'),{DB})).json()).records;
+    assert.deepEqual(listed.find(x=>x.id===row.id).entry,row,
+     'An absent creation date stays absent; createdAt may legitimately exceed at');
+   }
+  }finally{DB.close?.()}
+ });
+}
+
+test('SQLite: legacy PUTs retain known creation dates without relaxing revision conflicts',async()=>{
+ const DB=sqliteDatabase(),id='c'.repeat(32),base={id,name:'Original',at:100,
+  data:{race:1,job:0,level:45}};
+ const send=entry=>worker.fetch(request('POST',{action:'put',entry}),{DB});
+ const current=async()=>((await(await worker.fetch(request('GET'),{DB})).json())
+  .records.find(x=>x.id===id));
+ try{
+  assert.equal((await send(base)).status,200);
+  assert.equal(Object.hasOwn((await current()).entry,'createdAt'),false);
+  assert.equal((await send({...base,createdAt:50})).status,200,
+   'An exact retry after an old Worker may add the caller\'s known creation date');
+  assert.equal((await current()).entry.createdAt,50);
+  assert.equal((await send(base)).status,200,
+   'An old client retry omitting the optional date is still idempotent');
+  assert.equal((await send({...base,at:200})).status,200);
+  assert.equal((await current()).entry.createdAt,50);
+  assert.equal((await send({...base,at:200,createdAt:999})).status,200);
+  assert.equal((await current()).entry.createdAt,50,'The original known date stays authoritative');
+  for(const createdAt of [null,'1',false,-1,0.5,{},[],Number.MAX_SAFE_INTEGER+1]){
+   assert.equal((await send({...base,at:200,createdAt})).status,200);
+   assert.equal((await current()).entry.createdAt,50,'Invalid optional input cannot erase a known date');
+  }
+  for(const entry of [{...base,at:200,name:'Other'},
+    {...base,at:200,data:{...base.data,level:54}},
+    {...base,at:200,createdAt:50,data:{...base.data,stats:{str:9}}},
+    {...base,at:200,data:{...base.data,createdAt:50}}]){
+   const result=await send(entry);
+   assert.equal(result.status,409);assert.equal((await result.json()).reason,'conflict');
+  }
+  const stale=await send({...base,at:150,createdAt:1});
+  assert.equal(stale.status,409);assert.equal((await stale.json()).reason,'stale');
+  assert.deepEqual((await current()).entry,{...base,at:200,createdAt:50});
+  assert.equal((await worker.fetch(request('POST',{action:'delete',id}),{DB})).status,200);
+  const deleted=await send({...base,at:300,createdAt:50});
+  assert.equal(deleted.status,409);assert.equal((await deleted.json()).reason,'deleted');
+  assert.deepEqual(await current(),{id,deleted:true,entry:null});
+ }finally{DB.close()}
+});
+
+test('SQLite: a concurrent creation date or tombstone is respected inside the actual UPSERT',async()=>{
+ const DB=sqliteDatabase(),owner=await accountHash(),id='d'.repeat(32);
+ const first={id,name:'Before',at:100,data:{race:1,job:0,level:45}};
+ const send=entry=>worker.fetch(request('POST',{action:'put',entry}),{DB});
+ try{
+  assert.equal((await send(first)).status,200);
+  DB.beforePut(()=>DB.seed(owner,id,JSON.stringify({...first,at:150,createdAt:40})));
+  assert.equal((await send({...first,name:'After',at:200})).status,200);
+  let records=(await(await worker.fetch(request('GET'),{DB})).json()).records;
+  assert.deepEqual(records[0].entry,{...first,name:'After',at:200,createdAt:40});
+  DB.beforePut(()=>DB.seed(owner,id,'{}',250));
+  const deleted=await send({...first,at:300,createdAt:40});
+  assert.equal(deleted.status,409);assert.equal((await deleted.json()).reason,'deleted');
+  records=(await(await worker.fetch(request('GET'),{DB})).json()).records;
+  assert.deepEqual(records,[{id,deleted:true,entry:null}]);
+ }finally{DB.close()}
+});
+
+test('SQLite: creation metadata cannot bypass malformed-row quarantine',async()=>{
+ const DB=sqliteDatabase(),owner=await accountHash();
+ try{
+  for(const [id,payload] of [['7'.repeat(32),'{broken JSON'],
+   ['8'.repeat(32),JSON.stringify({id:'8'.repeat(32),name:'Invalid',at:1,
+    createdAt:0,data:{race:1,job:99,level:45}})]]){
+   DB.seed(owner,id,payload);
+   const result=await worker.fetch(request('POST',{action:'put',entry:{id,
+    name:'Replacement',at:300,createdAt:0,data:{race:1,job:0,level:45}}}),{DB});
+   assert.equal(result.status,409);assert.equal((await result.json()).reason,'unavailable');
+   const listed=(await(await worker.fetch(request('GET'),{DB})).json()).records;
+   assert.deepEqual(listed.find(row=>row.id===id),{id,deleted:false,entry:null,unavailable:true});
+  }
+ }finally{DB.close()}
+});
+
+test('SQLite: preserving server creation metadata still enforces the final UTF-16 payload limit',async()=>{
+ const DB=sqliteDatabase(),owner=await accountHash();
+ try{
+  for(const [index,unit] of ['x','😀'].entries()){
+   const id=String(index+5).repeat(32),createdAt=Number.MAX_SAFE_INTEGER;
+   const original={id,name:'Boundary',at:100,createdAt,data:{race:1,job:0,level:45}};
+   DB.seed(owner,id,JSON.stringify(original));
+   const candidate={id,name:'Boundary',at:200,data:{...original.data,padding:''}};
+   const remaining=41971-JSON.stringify(candidate).length;
+   candidate.data.padding=unit.repeat(Math.floor(remaining/unit.length))+
+    'x'.repeat(remaining%unit.length);
+   assert.equal(JSON.stringify(candidate).length,41971);
+   const sent=await worker.fetch(request('POST',{action:'put',entry:candidate}),{DB});
+   assert.equal(sent.status,200,await sent.text());
+   const list=async()=>(await(await worker.fetch(request('GET'),{DB})).json())
+    .records.find(row=>row.id===id).entry;
+   const full=await list();
+   assert.equal(full.createdAt,createdAt);
+   assert.equal(JSON.stringify(full).length,42000);
+   const rejected=await worker.fetch(request('POST',{action:'put',entry:{...candidate,at:201,
+    data:{...candidate.data,padding:candidate.data.padding+'x'}}}),{DB});
+   assert.equal(rejected.status,413,'The retained metadata must not push storage above 42000');
+   assert.deepEqual(await list(),full,'A rejected oversized update leaves the full prior record intact');
+  }
+ }finally{DB.close()}
+});
+
+test('SQLite: existing integral JSON numbers retain the same safe date as the browser',async()=>{
+ const DB=sqliteDatabase(),owner=await accountHash();
+ try{
+  for(const [index,[literal,expected]] of [
+   ['0.0',0],['1e2',100],['9007199254740991.0',9007199254740991],
+   ['100.5',undefined],['"100"',undefined],['null',undefined],
+   ['9007199254740992',undefined]
+  ].entries()){
+   const id=(index+1).toString(16).repeat(32),base={id,name:'Prior JSON',at:10,
+    data:{race:1,job:0,level:45}};
+   const payload=JSON.stringify(base).slice(0,-1)+',"createdAt":'+literal+'}';
+   DB.seed(owner,id,payload);
+   const entry={...base,at:20};
+   const response=await worker.fetch(request('POST',{action:'put',entry}),{DB});
+   assert.equal(response.status,200,await response.text());
+   const {records}=await(await worker.fetch(request('GET'),{DB})).json();
+   assert.deepEqual(records.find(row=>row.id===id).entry,
+    expected===undefined?entry:{...entry,createdAt:expected},literal);
+  }
+ }finally{DB.close()}
+});
 test('private D1 library save/list/delete/reload keeps records isolated by account session',async()=>{
  const DB=database(),entry={id:'a'.repeat(32),name:'Future 55',at:Date.now(),
   data:{race:3,job:0,level:55,points:{slash:90},equipment:{}}};

@@ -10296,11 +10296,12 @@ function saveBuild(name=state.name||'Новый герой',overwriteId=null){
  const existingIndex=overwriteId?builds.findIndex(b=>b.id===overwriteId):-1;
  const existing=existingIndex>=0?builds[existingIndex]:null;
  const id=existing?existing.id:newId();
- const creationStamp=window.PandoraBuildLibraryMerge.creationStamp;
- const createdAt=existing?creationStamp(existing):
-  Math.max(Date.now(),0,...builds.map(row=>creationStamp(row)+1));
+ // Keep unknown legacy dates unknown; only a newly created copy gets a date.
+ const createdAt=existing?window.PandoraBuildLibraryMerge.knownCreationStamp(existing):
+  window.PandoraBuildLibraryMerge.nextCreationStamp(builds);
  state.name=cleanName;
- const entry={id,name:cleanName,data:structuredClone(state),createdAt,
+ const entry={id,name:cleanName,data:structuredClone(state),
+  ...(createdAt===null?{}:{createdAt}),
   at:Math.max(Date.now(),(existing?Number(existing.at)||0:0)+1)};
  // A new save goes last; overwriting keeps the existing card in its place.
  if(existing)builds.splice(existingIndex,1,entry);
@@ -10609,7 +10610,7 @@ function openSharedSnapshot(share){
  if(share.type==='library'){
   if(!Array.isArray(share.data)||!share.data.length||share.data.length>30)throw Error('Неверная библиотека');
   const added=share.data.map(v=>({id:newId(),name:String(v.name||'Билд').slice(0,70),
-   data:sanitizeSharedState(v.data),at:Date.now()}));
+   data:sanitizeSharedState(v.data)}));
   const view=h('div',{class:'shared-receiver-dialog'});
   const importCountLabel=h('span',{class:'shared-import-count-label',
    text:'Билдов по ссылке:'});
@@ -10634,7 +10635,12 @@ function openSharedSnapshot(share){
         'Your library holds up to 200 builds. Delete unused builds and try again.'),'warning');
        return;
       }
-      const next=[...added,...builds];
+      // These are new local IDs, not the sender's historical records. Their
+      // dates begin at explicit confirmation, after the account/capacity gates.
+      const confirmed=[];
+      for(const entry of added)confirmed.push({...entry,at:Date.now(),
+       createdAt:window.PandoraBuildLibraryMerge.nextCreationStamp([...builds,...confirmed])});
+      const next=[...builds,...confirmed];
       try{
        window.PandoraBuildScope.setOwned(localStorage,libraryScopeId(),
         'ps-build-library.v1',JSON.stringify(next));
@@ -10650,7 +10656,7 @@ function openSharedSnapshot(share){
       reportCloudStatus(sharedText(
        'Новые билды сохранены в браузере · проверяем облако…',
        'New builds saved in this browser · checking cloud…'));
-      void uploadSharedBuildBatch(added,batchOwner,batchGeneration);
+      void uploadSharedBuildBatch(confirmed,batchOwner,batchGeneration);
      }}),
     h('button',{type:'button',class:'button-action',
      text:sharedText('Отмена','Cancel'),onclick:()=>{

@@ -3,9 +3,15 @@
 // Keep conflicting local and cloud snapshots: a timestamp is not an edit history.
 const ID=/^[a-f0-9]{32}$/;
 // Creation order is independent of the latest overwrite's revision timestamp.
-// Historical rows without createdAt retain their original at as a fallback.
-const creationStamp=row=>Number.isSafeInteger(row?.createdAt)&&row.createdAt>=0?
- row.createdAt:(Number.isSafeInteger(row?.at)&&row.at>=0?row.at:0);
+// A revision is a sorting fallback, never evidence of a creation date.
+const knownCreationStamp=row=>Number.isSafeInteger(row?.createdAt)&&row.createdAt>=0?
+ row.createdAt:null;
+const creationStamp=row=>knownCreationStamp(row)??
+ (Number.isSafeInteger(row?.at)&&row.at>=0?row.at:0);
+// New copies go after known rows. At the safe-integer ceiling, retain a
+// safe tie instead of overflowing; no timestamp can encode a later value.
+const nextCreationStamp=rows=>Math.max(Date.now(),0,...rows.map(row=>
+ Math.min(Number.MAX_SAFE_INTEGER-1,creationStamp(row))+1));
 const orderByCreation=rows=>rows.sort((a,b)=>creationStamp(a)-creationStamp(b));
 // Name and character data are compared structurally; object key order is not an edit.
 const equivalent=(a,b)=>{
@@ -124,11 +130,19 @@ function reconcile({local=[],remote=[],pendingDeletes=[],activeId=null,newId,lan
   remoteIds.add(record.id);
   if(pending.has(record.id))continue;
   const browser=originals.get(record.id);
-  if(!browser){merged.push(cloud);continue}
+  let saved=cloud;
+  if(knownCreationStamp(cloud)===null){
+   // Older Workers omitted this optional field. Retain only a known date
+   // for this same ID; discard invalid metadata without touching hero data.
+   const {createdAt:ignored,...legacy}=cloud;
+   const known=knownCreationStamp(browser);
+   saved=known===null?legacy:{...legacy,createdAt:known};
+  }
   // D1 is authoritative for an existing saved ID, regardless of local timestamps.
   // Different local edits are preserved as a new explicitly-saved build,
   // but never silently overwrite the cloud original.
-  merged.push(cloud);
+  merged.push(saved);
+  if(!browser)continue;
   if(!same(browser,cloud)){
    const copyId=copy(browser,'local');
    if(selected===record.id)selected=copyId;
@@ -147,5 +161,5 @@ function reconcile({local=[],remote=[],pendingDeletes=[],activeId=null,newId,lan
  if(selected&&!merged.some(x=>x.id===selected))selected=null;
  return {merged,outgoing,activeId:selected,copies,unavailable};
 }
-root.PandoraBuildLibraryMerge=Object.freeze({reconcile,same,creationStamp,orderByCreation});
+root.PandoraBuildLibraryMerge=Object.freeze({reconcile,same,knownCreationStamp,creationStamp,nextCreationStamp,orderByCreation});
 })(typeof window==='undefined'?globalThis:window);

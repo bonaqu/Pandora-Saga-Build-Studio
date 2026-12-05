@@ -2,8 +2,11 @@
 const worker='https://ps-build-studio-cloud.bonaqu.workers.dev';
 const origin='https://bonaqu.github.io';
 const key='f'.repeat(64);
+// Pages and Worker publish independently. The deploy job requires the new
+// marker after upload; an earlier Pages readiness run only reports its state.
+const requireCreatedAt=process.argv.includes('--require-created-at');
 const required=['buildLibraryRequiresAccount','sharedPreviewRequiresAccount',
- 'legacyAccountImportPreview'];
+ 'legacyAccountImportPreview',...(requireCreatedAt?['buildLibraryCreatedAt']:[])];
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function get(path,token=null){
  // A transient 15s read timeout is not proof that the Worker allows guests.
@@ -33,8 +36,11 @@ for(let attempt=0;attempt<30;attempt++){
  if(attempt<29)await pause(5000);
 }
 if(!required.every(k=>capabilities?.[k]===true))
- throw Error('Production Worker has not deployed the account-only build endpoints');
+ throw Error('Production Worker has not deployed the required build-library capabilities');
 console.log('OK live account-only Worker capability markers');
+console.log((capabilities?.buildLibraryCreatedAt===true?'OK ':'WARN ')+
+ 'Worker creation-date preservation '+(capabilities?.buildLibraryCreatedAt===true?
+  'confirmed':'not yet deployed; the compatible client retains known local dates'));
 const attempts=[
  {path:'/api/library',type:'anonymous library'},
  {path:'/api/library',token:key,type:'legacy guest-key library'},
