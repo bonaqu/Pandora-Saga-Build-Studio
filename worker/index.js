@@ -528,7 +528,12 @@ async function libraryApi(request,env){
   !Number.isInteger(item.data.job)||item.data.job<0||item.data.job>=28||
   !Number.isInteger(item.data.level)||item.data.level<1||item.data.level>PLANNER_MAX_LEVEL)
   return no('Invalid character',400);
- const payload=JSON.stringify({id,name:item.name,at:item.at,data:item.data});
+ // Creation order is optional metadata, separate from the revision. An old
+ // or malformed optional value must not reject an otherwise valid hero.
+ const entry={id,name:item.name,at:item.at,data:item.data};
+ const baseLength=JSON.stringify(entry).length;
+ if(Number.isSafeInteger(item.createdAt)&&item.createdAt>=0)entry.createdAt=item.createdAt;
+ const payload=JSON.stringify(entry);
  if(payload.length>42000)return no('Build too large',413);
  const old=await env.DB.prepare('SELECT build_id,deleted_at FROM private_builds WHERE owner_hash=? AND build_id=?').bind(owner,id).first();
  if(old?.deleted_at!=null)return json({error:'Удалённый билд нельзя восстановить под прежним идентификатором',reason:'deleted'},409);
@@ -541,10 +546,20 @@ async function libraryApi(request,env){
  // A stored malformed JSON row must remain quarantined. Guard every
  // json_extract/json_type with CASE so SQLite never evaluates invalid JSON,
  // and keep the character schema identical to GET's validation boundary.
+ // Preserve a known server creation date atomically, including old-client
+ // retries. Only top-level metadata is excluded from equal-revision equality.
+ // SQL length counts code points, so bind the JS UTF-16 core length instead;
+ // 13 is the ASCII ,"createdAt": prefix, followed by at most 16 digits.
  const result=await env.DB.prepare(`INSERT INTO private_builds
  (owner_hash,build_id,payload,updated_at,deleted_at) VALUES(?,?,?,?,NULL)
  ON CONFLICT(owner_hash,build_id) DO UPDATE SET
-  payload=excluded.payload,updated_at=excluded.updated_at
+  payload=CASE WHEN json_valid(private_builds.payload) THEN
+   CASE WHEN json_type(private_builds.payload,'$.createdAt') IN ('integer','real')
+    AND json_extract(private_builds.payload,'$.createdAt') BETWEEN 0 AND 9007199254740991
+    AND json_extract(private_builds.payload,'$.createdAt')=CAST(json_extract(private_builds.payload,'$.createdAt') AS INTEGER)
+   THEN json_set(excluded.payload,'$.createdAt',CAST(json_extract(private_builds.payload,'$.createdAt') AS INTEGER))
+   ELSE excluded.payload END
+  ELSE excluded.payload END,updated_at=excluded.updated_at
  WHERE private_builds.deleted_at IS NULL AND
   CASE WHEN json_valid(private_builds.payload) THEN (
    json_extract(private_builds.payload,'$.id')=private_builds.build_id
@@ -559,11 +574,17 @@ async function libraryApi(request,env){
    AND json_extract(private_builds.payload,'$.data.job') BETWEEN 0 AND 27
    AND json_type(private_builds.payload,'$.data.level')='integer'
    AND json_extract(private_builds.payload,'$.data.level') BETWEEN 1 AND 120
+   AND CASE WHEN json_type(private_builds.payload,'$.createdAt') IN ('integer','real')
+    AND json_extract(private_builds.payload,'$.createdAt') BETWEEN 0 AND 9007199254740991
+    AND json_extract(private_builds.payload,'$.createdAt')=CAST(json_extract(private_builds.payload,'$.createdAt') AS INTEGER)
+    THEN ? + 13 + length(CAST(CAST(json_extract(private_builds.payload,'$.createdAt') AS INTEGER) AS TEXT))<=42000
+    ELSE 1 END
    AND (CAST(json_extract(private_builds.payload,'$.at') AS INTEGER)<excluded.updated_at
     OR (CAST(json_extract(private_builds.payload,'$.at') AS INTEGER)=excluded.updated_at
-      AND private_builds.payload=excluded.payload))
+      AND (private_builds.payload=excluded.payload OR
+       json_remove(private_builds.payload,'$.createdAt')=json_remove(excluded.payload,'$.createdAt'))))
   ) ELSE 0 END`)
-  .bind(owner,id,payload,item.at).run();
+  .bind(owner,id,payload,item.at,baseLength).run();
  if(!result.meta?.changes){
   const row=await env.DB.prepare('SELECT payload,deleted_at FROM private_builds WHERE owner_hash=? AND build_id=?').bind(owner,id).first();
   let sameRevision=false,unavailable=false;
@@ -571,6 +592,10 @@ async function libraryApi(request,env){
    const stored=JSON.parse(row?.payload||'{}');
    unavailable=!validPrivateBuildEntry(stored,id);
    sameRevision=!unavailable&&stored.at===item.at;
+   if(row?.deleted_at==null&&!unavailable&&
+    Number.isSafeInteger(stored.createdAt)&&stored.createdAt>=0&&
+    JSON.stringify({...entry,createdAt:stored.createdAt}).length>42000)
+    return no('Build too large',413);
   }catch{unavailable=true}
   return json(row?.deleted_at!=null?
    {error:'Билд уже удалён',reason:'deleted'}:
@@ -770,7 +795,7 @@ if(path==='/api/runtime-capabilities'&&method==='GET')
   'itemedit','tradeedit','acquireedit','wikiedit','dropedit','chestedit','spawnedit',
    'virtual-town-wiki','bilingual-item-text','historical-map-wiki','owner-map-create','owner-map-sections','owner-monster-create','future-map-roster','owner-npc-create','admin-save-feedback','owner-record-delete','bilingual-wiki','guideedit','honor-lists','honor-extended-edit','wiki-label-edit'],
   githubOwnerExport:true,honorExtendedEditing:true,wikiLabelEditing:true,ownerProgressionD1:true,ownerOverrideCAS:true,ownerOverrideCASRequired:true,catalogPublishCASRequired:true,catalogProvenanceCors:true,catalogSnapshotCache:true,catalogCacheSingleFlight:true,catalogSnapshotCacheTTLSeconds:86400,corsQuotaRetryAfter:true,adminD1WriteCheck:'catalog-and-overrides',catalogSourceFailover:true,sourceEgressProbe:true,sourceProbeDetail:true,sourceInstancesArray:true,sourceFullProbe:true,
-  buildLibraryRequiresAccount:true,sharedPreviewRequiresAccount:true,
+  buildLibraryRequiresAccount:true,buildLibraryCreatedAt:true,sharedPreviewRequiresAccount:true,
   legacyAccountImportPreview:true});
 if(path==='/api/health'&&method==='GET'){
  const tables=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('admins','sessions','overrides','login_attempts','shared_builds','shared_build_limits','shared_build_sources','private_builds','user_accounts','user_sessions','user_registration_limits')").all();

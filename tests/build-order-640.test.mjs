@@ -32,6 +32,54 @@ test('legacy saves without creation timestamp use at; real createdAt is never ov
  assert.deepEqual(rows.map(x=>x.id),[old.id,revised.id,newest.id]);
 });
 
+test('legacy cloud refresh retains a known local creation date only for the same ID',()=>{
+ const first=build(1,100,300),second=build(2,200,200);
+ const {createdAt:ignored,...cloudFirst}=first;
+ const remote=[{id:first.id,entry:cloudFirst},{id:second.id,entry:second}];
+ const local=[first,second],before=JSON.stringify({local,remote});
+ const result=reconcile({local,remote,activeId:first.id,newId:()=>id(3)});
+ assert.deepEqual(result.merged.map(row=>[row.id,row.createdAt]),[
+  [first.id,100],[second.id,200]]);
+ assert.equal(result.activeId,first.id);assert.equal(result.copies,0);
+ assert.deepEqual(result.outgoing,[]);
+ assert.equal(JSON.stringify({local,remote}),before,'Merge must not edit caller snapshots');
+ const again=reconcile({local:result.merged,remote,activeId:first.id,newId:()=>id(3)});
+ assert.deepEqual(again,result,'Repeated legacy GET must retain the same date and order');
+ const fresh=reconcile({local:[second],remote:[remote[0]],newId:()=>id(3)});
+ assert.equal(Object.hasOwn(fresh.merged.find(row=>row.id===first.id),'createdAt'),false,
+  'Another ID\'s date or the latest revision cannot manufacture a creation date');
+});
+
+test('cloud creation dates win and invalid local metadata never becomes history',()=>{
+ const first=build(1,100,300),cloud=build(1,50,400),second=build(2,200,200);
+ const result=reconcile({local:[first,second],remote:[{id:first.id,entry:cloud}],newId:()=>id(3)});
+ assert.equal(result.merged.find(row=>row.id===first.id).createdAt,50);
+ assert.deepEqual(result.outgoing,[second]);assert.equal(result.copies,0);
+ for(const createdAt of [undefined,null,'100',-1,0.5,Number.MAX_SAFE_INTEGER+1]){
+  const {createdAt:ignored,...legacy}=first;
+  const merged=reconcile({local:[{...first,createdAt}],
+   remote:[{id:first.id,entry:legacy}],newId:()=>id(3)});
+  assert.equal(Object.hasOwn(merged.merged[0],'createdAt'),false,String(createdAt));
+  assert.equal(creationStamp(merged.merged[0]),300,'Unknown dates keep the existing revision fallback');
+ }
+ const zero=reconcile({local:[{...first,createdAt:0}],
+  remote:[{id:first.id,entry:{id:first.id,name:first.name,at:400,data:first.data}}],newId:()=>id(3)});
+ assert.equal(zero.merged[0].createdAt,0,'Zero is a known date, not absence');
+ for(const createdAt of [null,'100',-1,0.5,Number.MAX_SAFE_INTEGER+1]){
+  const invalid={...cloud,createdAt},before=JSON.stringify(invalid);
+  const known=reconcile({local:[first],remote:[{id:first.id,entry:invalid}],newId:()=>id(3)});
+  assert.deepEqual(known.merged[0],{...cloud,createdAt:100});
+  assert.equal(known.copies,0);assert.deepEqual(known.outgoing,[]);
+  for(const local of [[],[{...first,createdAt:null}]]){
+   const unknown=reconcile({local,remote:[{id:first.id,entry:invalid}],newId:()=>id(3)});
+   const {createdAt:ignored,...without}=cloud;
+   assert.deepEqual(unknown.merged[0],without,
+    'Invalid cloud metadata is omitted without changing name, data or revision');
+  }
+  assert.equal(JSON.stringify(invalid),before);
+ }
+});
+
 test('saved-build UI appends new cards, preserves overwritten positions and keeps the row capped at four',()=>{
  const app=file('pandora-studio-app.js');
  const css=file('pandora-studio-build-library.css');

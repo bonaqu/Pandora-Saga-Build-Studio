@@ -41,3 +41,52 @@ test('new-build confirmation survives a background library rerender and retains 
  assert.match(app,/if\(previous==='builds'&&tab!=='builds'\)/);
 });
 
+test('actual saveBuild preserves known dates and leaves legacy creation dates unknown',()=>{
+ const app=read('pandora-studio-app.js'),from=app.indexOf('function saveBuild('),
+  to=app.indexOf('\nfunction sanitizeSharedState(',from);
+ assert.ok(from>=0&&to>from);
+ const host={PandoraBuildScope:{setOwned(){}}};
+ Function('window',read('pandora-studio-build-library-merge.js'))(host);
+ const run=Function('window','initial','createNew',`
+  let builds=structuredClone(initial),state={race:1,job:0,level:45,name:'Editor'},
+   activeBuildId=builds[0]?.id||null,libraryChangeId=0;
+  const activeTab='',localStorage={},requireBuildAccount=()=>true,
+   libraryScopeId=()=> 'account:test',newId=()=> 'f'.repeat(32),
+   selectActiveBuild=id=>{activeBuildId=id},persist=()=>{},
+   showStudioToast=()=>{},renderDetails=()=>{};
+  const writes=[],putCloudBuild=entry=>writes.push(structuredClone(entry));
+  ${app.slice(from,to)}
+  saveBuild('Saved',createNew?null:activeBuildId);
+  return {builds,writes};
+ `);
+ const first={id:'a'.repeat(32),name:'Legacy',at:100,data:{race:1,job:0,level:45}};
+ for(const prior of [{...first,createdAt:Number.MAX_SAFE_INTEGER},
+  {...first,at:Number.MAX_SAFE_INTEGER}]){
+  const result=run(host,[prior],true),created=result.builds[1];
+  assert.equal(result.builds.length,2);assert.deepEqual(result.builds[0],prior);
+  assert.equal(created.id,'f'.repeat(32));
+  assert.equal(created.createdAt,Number.MAX_SAFE_INTEGER,
+   'When no larger safe timestamp exists, keep a safe tie instead of overflowing');
+  assert.equal(Number.isSafeInteger(created.createdAt),true);
+  assert.deepEqual(result.writes,[created]);
+ }
+ for(const optional of [{},{createdAt:null},{createdAt:'20'},{createdAt:-1}]){
+  const source={...first,...optional},before=JSON.stringify(source);
+  const result=run(host,[source]);
+  assert.equal(Object.hasOwn(result.builds[0],'createdAt'),false,
+   'Overwriting legacy records must not promote the old revision to a known creation date');
+  assert.equal(Object.hasOwn(result.writes[0],'createdAt'),false);
+  assert.ok(result.builds[0].at>100);assert.equal(result.builds[0].id,first.id);
+  assert.equal(JSON.stringify(source),before);
+ }
+ for(const createdAt of [0,20,500]){
+  const result=run(host,[{...first,createdAt}]);
+  assert.equal(result.builds[0].createdAt,createdAt);
+  assert.equal(result.writes[0].createdAt,createdAt);
+ }
+ const before=Date.now(),fresh=run(host,[]),after=Date.now();
+ assert.equal(fresh.builds[0].id,'f'.repeat(32));
+ assert.ok(fresh.builds[0].createdAt>=before&&fresh.builds[0].createdAt<=after);
+ assert.deepEqual(fresh.writes,fresh.builds);
+});
+
