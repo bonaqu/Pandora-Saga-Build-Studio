@@ -36,6 +36,22 @@ export async function runAuraComposition1096Smoke(browser,base){
   if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
   await section.locator('[data-book-setting="'+key+'"]').setChecked(on);
  };
+ const priestNumber=async(key,value)=>{
+  await chapter('buffs');
+  const section=page.locator('#stageBookPanel [data-book-section="priest"]');
+  if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
+  const input=section.locator('[data-book-setting="'+key+'"]');
+  await input.fill(String(value));
+  await input.press('Tab');
+ };
+ const heroStats=async()=>{
+  await chapter('summary');
+  const attack=await page.locator('#stageBookPanel [data-result-group="attack"] .stage-result-tile')
+   .first().locator('strong').innerText();
+  assert.match(attack,/\d/,'The real equipped hero must have a numeric physical ATK');
+  assert.doesNotMatch(attack,/—/,'An unknown/null attack cannot prove numeric stability');
+  return {attack,vitals:await page.locator('#originHp,#originMp').allTextContents()};
+ };
  const closeBook=async()=>{
   if(await page.locator('#stageAttributes').isVisible())await page.locator('.stage-book-close').click();
  };
@@ -52,8 +68,8 @@ export async function runAuraComposition1096Smoke(browser,base){
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
   await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
-  const vitals=await page.locator('#originHp,#originMp').allTextContents();
-  await aura('light',38);
+  const baseHero=await heroStats();
+  await aura('light',37);
   await priest('legacySkill:320011001',false);
   await aura('light',12);
   await priest('legacySkill:330051001',false);
@@ -61,27 +77,39 @@ export async function runAuraComposition1096Smoke(browser,base){
   await priest('legacySkill:320011001',true);
   await aura('light',null,'A flat/percent bonus without an aura source creates no element');
   await priest('legacySkill:330051001',true);
-  await aura('light',38);
-  assert.deepEqual(await page.locator('#originHp,#originMp').allTextContents(),vitals,
-   'Aura-only source toggles cannot change hero HP/MP');
+  await aura('light',37);
+  assert.deepEqual(await heroStats(),baseHero,
+   'Aura-only source toggles cannot change numeric physical ATK or hero HP/MP');
 
   await weapon('fire');
-  await aura('fire',36);
-  await aura('light',38);
+  await aura('fire',35);
+  await aura('light',37);
+  const refinedHero=await heroStats();
   await weapon('light');
-  await aura('light',56);
+  await aura('light',55);
   await aura('fire',null);
+  assert.deepEqual(await heroStats(),refinedHero,
+   'Changing the aura element at the same grade cannot change physical ATK or HP/MP');
+  await priestNumber('priestBlessing',70);
+  // Holy 10 + light gem 12; flat 18 + earring 2; 50% of 22 is exactly 11.
+  await aura('light',53);
+  assert.deepEqual(await heroStats(),refinedHero,
+   'An integral external aura percentage cannot become a physical ATK bonus');
+  await priestNumber('priestBlessing',90);
+  await aura('light',55);
   await closeBook();
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
   await page.locator('#locale [data-locale="en"]').click();
   await page.waitForFunction(()=>document.documentElement.lang==='en');
-  await aura('light',56);
+  await aura('light',55);
+  assert.deepEqual(await heroStats(),refinedHero,'Reload and translation preserve numeric hero stats');
   await priest('priestEnabled',false);
   await aura('light',14);
   await priest('priestEnabled',true);
-  await aura('light',56);
+  await aura('light',55);
+  assert.deepEqual(await heroStats(),refinedHero,'External buff enable/disable preserves physical ATK');
   assert.deepEqual(errors,[]);
-  console.log('Chromium aura composition: real Priest Earring, Holy Weapon, Enhancement, mixed fire/light gems, disabled caster, reload and RU/EN');
+  console.log('Chromium aura composition: current fractional/integral rounding, real Priest Earring and external buffs, stable numeric ATK/HP/MP, mixed gems, reload and RU/EN');
  }finally{await context.close()}
 }

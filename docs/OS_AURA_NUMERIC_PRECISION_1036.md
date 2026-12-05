@@ -1,5 +1,7 @@
 # Source-only aura and fire refinement numeric safety — 0.1036.0
 
+> **Update 0.1099:** the independent aura percentage now uses the current published `trunc`; all intermediate numeric guards remain. The `ceil` wording and ice=16 example below describe the historical release. [Current audit](OS_AURA_PERCENT_ROUNDING_AUDIT_2026-12-06.md).
+
 This release hardens two existing read-only Remaked/OS-inspired previews,
 without changing any original live-game coefficient or asserting hidden
 damage, hit, mitigation, proc, or stacking behavior.

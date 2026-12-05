@@ -36,24 +36,22 @@ test('all three linked FV1 magnitudes replay independently while assembled Holy 
  assert.deepEqual([
   baseline.enchantAuraRate,baseline.enchantAuraFlat,
   baseline.enchantElementRate,baseline.holyEnhanced
- ],[54,20,28,36]);
+ ],[54,20,28,35]);
  assert.equal(baseline.verified,false);
  const cases=[
-  ['EP_AURADAMAGE_SCALE',3,11,'enchantAuraRate',55],
-  ['EP_AURADAMAGE_CONST',3,6,'enchantAuraFlat',21],
-  ['EP_ELEMENT_DAMAGE_SCALE',3,11,'enchantElementRate',29]
+  ['EP_AURADAMAGE_SCALE',3,11,'enchantAuraRate',55,35],
+  ['EP_AURADAMAGE_CONST',3,6,'enchantAuraFlat',21,36],
+  ['EP_ELEMENT_DAMAGE_SCALE',3,11,'enchantElementRate',29,35]
  ];
  const original=JSON.stringify(skills);
- for(const [ep,index,value,key,expected] of cases){
+ for(const [ep,index,value,key,expected,holyEnhanced] of cases){
   const changed=cast(updated(ep,index,value));
   assert.equal(changed[key],expected);
   assert.equal(changed.verified,false);
   for(const other of ['enchantAuraRate','enchantAuraFlat','enchantElementRate']){
    if(other!==key)assert.equal(changed[other],baseline[other]);
   }
-  assert.equal(changed.holyEnhanced,
-   baseline.holyWeapon+changed.enchantAuraFlat+
-    Math.ceil(baseline.holyWeapon*changed.enchantAuraRate/100));
+  assert.equal(changed.holyEnhanced,holyEnhanced);
  }
  assert.equal(JSON.stringify(skills),original);
 });

@@ -4566,8 +4566,8 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
   type:'ALLY',branch:'exorcism',required:26,kind:'holy'});
  if(exorcism>=26&&holyFv)
   result.holyWeapon=holyFv[3]+Math.floor(spi*holyFv[0]/100);
- // OS Enchantment is THREE independent caster-driven vectors. Historical
- // Remaked Calc('DAMAura') uses base+flat+ceil(base×rate/100) for auras.
+ // OS Enchantment is THREE independent caster-driven vectors. The current
+ // published aura stage uses base+flat+trunc(base×rate/100).
  // The resulting combination remains a labeled source-derived model.
  // One linked skill, three independently signed target effects.
  // All three must remain a recognized source structure before displaying or
@@ -4772,21 +4772,26 @@ function elementalRefinementPreview({records=[],itemForth=null,gemSelections=[]}
    'current server gemstone type restrictions']};
 }
 
-// Remaked Calc('DAMAura'..'DAMDark') applies one ceiling to the combined
-// percentage channel. Shared flat bonuses never enter that multiplication.
+// Current published aura stage truncates the combined percentage channel
+// before adding the independent flat. No spread, target or minimum-hit clamp.
 // Guard every integer intermediate before any signed later compensation.
 function auraMagnitude(base,flat,rate){
  if(![base,flat,rate].every(Number.isSafeInteger))return null;
  const numerator=base*rate,first=base+flat;
  if(!Number.isSafeInteger(numerator)||!Number.isSafeInteger(first))return null;
- const percent=Math.ceil(numerator/100),known=first+percent;
+ const percent=Math.trunc(numerator/100);
+ // The primary stage adds its percentage before flat. Preserve both safe
+ // additive orders: a later signed flat must not hide primary precision loss.
+ if(!Number.isSafeInteger(base+percent))return null;
+ const known=first+percent;
  return Number.isSafeInteger(known)?{percent,known}:null;
 }
 // The executed Remaked aura branch assembles elemental bases (gem + Holy)
 // before applying shared flat and percentage channels. Equipment and the
 // selected, source-checked Enchantment contribute to those same channels.
-// Current physical gem bases feed the retained Remaked composition/ceiling
-// model; this is not a final damage packet against a target.
+// Current physical gem bases and percentage truncation feed that pooled
+// composition; external caster stages remain independently source-gated.
+// This is not a final damage packet against a target.
 function auraDamagePreview({gemstones=null,records=[],itemForth=null,
  holyWeapon=0,enchantment=null}={}){
  const extras=secondaryEffectsPreview({records,itemForth});
@@ -4826,7 +4831,7 @@ function auraDamagePreview({gemstones=null,records=[],itemForth=null,
   elements[element]=entry;
  }
  return {elements,sharedFlat:extras.auraFlat,rate:extras.auraPercent,
-  source:'Remaked Legacy: Calc(DAMAura,DAMFire,DAMIce,DAMLightning,DAMPoison,DAMLight,DAMDark)',
+  source:'Current published base/percentage aura stage; source-gated external aura composition',
   verified:false};
 }
 function mountedReleasePreview({jobKey,ridingMastery=0,honorTitle=0}={}){

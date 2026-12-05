@@ -24,9 +24,9 @@ test('source-gated Holy Weapon requires caster Exorcism 26',()=>{
  }
  const usable=C.priestCastPreviews({...source,skills});
  assert.equal(usable.holyWeapon,10);
- assert.equal(usable.holyEnhanced,36);
- assert.equal(effects(26).auraDamage.elements.light.known,36);
- assert.equal(effects(61).auraDamage.elements.light.known,36,
+ assert.equal(usable.holyEnhanced,35);
+ assert.equal(effects(26).auraDamage.elements.light.known,35);
+ assert.equal(effects(61).auraDamage.elements.light.known,35,
   'Exorcism is a gate, not an invented scaling multiplier');
  // Imported/older fixtures omit Exorcism: retain the established preview
  // default until the reader specifies a rank explicitly.
