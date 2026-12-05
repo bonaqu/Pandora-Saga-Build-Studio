@@ -11,11 +11,12 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
  const publicOrigin='http://pandora-owner-history-1087.test';
  const ctx=await browser.newContext({viewport:{width:1366,height:850}});
  const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
- const observed=[],errors=[],writes=[];
+ const observed=[],bookRequests=[],errors=[],writes=[];
  let failedFirst=true,overrideReads=0;
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=req.url(),method=req.method();
   if(url.startsWith(publicOrigin+'/')){
+   if(/\/pandora-studio-hero-book\.js(?:\?|$)/.test(url))bookRequests.push({url,method});
    if(/\/pandora-studio-owner-change-review\.js(?:\?|$)/.test(url)){
     observed.push({url,method});
     if(failedFirst){failedFirst=false;return route.fulfill({
@@ -36,7 +37,9 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   if(path==='/api/overrides'&&method==='GET'){
    overrideReads++;
    return reply({values:{
-    'guideedit.book.ui.label.wiki':JSON.stringify({ru:'Тестовая RU подпись',en:'Test EN caption'})
+    'guideedit.book.ui.label.wiki':JSON.stringify({ru:'Тестовая RU подпись',en:'Test EN caption'}),
+    'guideedit.book.ui.label.book-configured-enhancements-5a885897':
+     JSON.stringify({ru:'Настроенные усиления QA',en:'Configured buffs QA'})
    }});
   }
   if(path.startsWith('/api/catalog/')&&path.endsWith('.json')&&method==='GET'){
@@ -62,6 +65,7 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
   assert.ok(overrideReads>=2,'Public D1 startup must read current overrides and verify the snapshot');
   assert.equal(observed.length,0,'Guest start must never download history renderer');
+  assert.equal(bookRequests.length,0,'Saved Book overrides cannot eagerly load the Book');
   assert.equal(await page.evaluate(()=>window.PandoraStudioOwnerHistoryLoader?.ready?.()),false);
   assert.equal(await page.locator('#ownerDock').count(),0);
   await page.keyboard.press('Control+Alt+Shift+P');
@@ -76,6 +80,7 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   const button=page.locator('#ownerDock .owner-dock-history');
   await button.waitFor({state:'visible'});
   assert.equal(observed.length,0,'Owner login must not preload history');
+  assert.equal(bookRequests.length,0,'Owner login cannot preload Book copy either');
   const firstGet=page.waitForRequest(req=>/\/pandora-studio-owner-change-review\.js/.test(req.url()),{timeout:15000});
   await button.click();
   await firstGet;
@@ -90,19 +95,32 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   await secondGet;
   await page.locator('.owner-manager').waitFor({state:'visible',timeout:20000});
   assert.equal(observed.length,2,'Retry fetches exactly one missing dependency');
+  assert.equal(bookRequests.length,1,'History must load missing Book defaults through the shared loader');
   assert.equal(await page.evaluate(()=>window.PandoraStudioOwnerHistoryLoader?.ready?.()),true);
   const release=JSON.parse(readFileSync(new URL('../site-version.json',import.meta.url),'utf8')).release;
   assert.ok(observed.every(x=>x.method==='GET'&&x.url.includes('?v='+release)));
+  assert.ok(bookRequests.every(x=>x.method==='GET'&&x.url.includes('?v='+release)));
   assert.match(await page.locator('.modal').innerText(),/Все ручные правки|Показано/);
   const cardCount=await page.locator('.owner-review-row').count();
   assert.ok(cardCount>=1,'Current verified D1 override must appear in real history UI');
   assert.match(await page.locator('.owner-manager').innerText(),/Тестовая RU подпись/,
    'History should show the exact mocked D1 value, not just an empty template');
+  const search=page.locator('.owner-manager-search');
+  await search.fill('Выбранные усиления');
+  const bookRow=page.locator('.owner-review-row');
+  assert.equal(await bookRow.count(),1,'Original Book caption must remain searchable before portrait use');
+  assert.match(await bookRow.locator('summary').innerText(),/Надпись: Выбранные усиления/);
+  assert.deepEqual(await bookRow.locator('.owner-review-before p').allTextContents(),
+   ['Выбранные усиления','Configured enhancements'],'Review must retain exact RU/EN source defaults');
+  assert.deepEqual(await bookRow.locator('.owner-review-after p').allTextContents(),
+   ['Настроенные усиления QA','Configured buffs QA']);
+  await search.fill('');
   await page.keyboard.press('Escape');
   await page.locator('.owner-manager').waitFor({state:'hidden',timeout:10000});
   await button.click();
   await page.locator('.owner-manager').waitFor({state:'visible',timeout:10000});
   assert.equal(observed.length,2,'Second history open must reuse loaded code');
+  assert.equal(bookRequests.length,1,'Second history open must reuse the shared Book module');
   assert.deepEqual(writes,[],'History opening must not mutate D1');
   assert.deepEqual(errors,[],'Unexpected browser script error');
   console.log('Chromium 1087: guest zero owner JS, login then failed GET, retry, history, cached reopen, zero writes');

@@ -409,36 +409,54 @@ const english=Object.freeze({
 });
 // Exact keys keep UI labels editable in the existing D1 overrides store.
 // Do not rewrite arbitrary game data, player names, error diagnostics or IDs.
-// The Hero Book is loaded before this locale module. Its 156 explicitly
-// authored RU/EN fallback pairs are registered as stable editable UI copy,
-// without treating player names, D1 catalog records or generated stats as copy.
-const bookCopy=Object.freeze(Object.fromEntries(Object.entries(
- root.PandoraStageAttributes?.bookEditorialDefaults||{}).map(([ru,en])=>
- [root.PandoraStageAttributes.bookEditorialKey(ru),[ru,en]])));
+// Hero Book code can arrive after this locale module. Register its authored
+// RU/EN pairs on the first lookup after loading, keeping the same stable D1
+// keys without fetching optional code or classifying runtime game values.
+let bookCopy=Object.freeze({});
 const bookDefaults=new Map();
-for(const [key,[ru,en]] of Object.entries(bookCopy)){
- if(!bookDefaults.has(ru))bookDefaults.set(ru,key);
- if(!bookDefaults.has(en))bookDefaults.set(en,key);
+function bookFieldKey(value){
+ ensureBookCopy();
+ return typeof value==='string'?bookDefaults.get(value)||null:null;
 }
-function bookFieldKey(value){return typeof value==='string'?
- bookDefaults.get(value)||null:null}
 // Author-written defaults and semantic field IDs are stable for the lifetime
 // of this document. Look them up directly instead of building a regex slug
 // and scanning five dictionaries for every rendered caption.
-const authoredDefaults=Object.freeze({
- ...bookCopy,...statusCopy,...libraryCopy,...accountCopy,...strings
+let authoredDefaults=Object.freeze({
+ ...statusCopy,...libraryCopy,...accountCopy,...strings
 });
-const authoredKeys=Object.freeze([...Object.keys(strings),...Object.keys(accountCopy),
- ...Object.keys(libraryCopy),...Object.keys(statusCopy),...Object.keys(bookCopy)]);
+let authoredKeys=Object.freeze([...Object.keys(strings),...Object.keys(accountCopy),
+ ...Object.keys(libraryCopy),...Object.keys(statusCopy)]);
 const authoredFieldIds=Object.create(null);
-for(const key of authoredKeys){
- const slug=key.replace(/[A-Z]/g,ch=>'-'+ch.toLowerCase());
- if(/^[a-z][a-z0-9-]{0,75}$/.test(slug))
-  authoredFieldIds[key]='ui.label.'+slug;
+function registerFieldIds(keys){
+ for(const key of keys){
+  const slug=key.replace(/[A-Z]/g,ch=>'-'+ch.toLowerCase());
+  if(/^[a-z][a-z0-9-]{0,75}$/.test(slug))
+   authoredFieldIds[key]='ui.label.'+slug;
+ }
 }
+registerFieldIds(authoredKeys);
+let bookCopyRegistered=false;
+function ensureBookCopy(){
+ if(bookCopyRegistered)return;
+ const book=root.PandoraStageAttributes;
+ if(!book?.bookEditorialDefaults||typeof book.bookEditorialKey!=='function')return;
+ bookCopy=Object.freeze(Object.fromEntries(Object.entries(
+  book.bookEditorialDefaults).map(([ru,en])=>[book.bookEditorialKey(ru),[ru,en]])));
+ for(const [key,[ru,en]] of Object.entries(bookCopy)){
+  if(!bookDefaults.has(ru))bookDefaults.set(ru,key);
+  if(!bookDefaults.has(en))bookDefaults.set(en,key);
+ }
+ authoredDefaults=Object.freeze({...bookCopy,...authoredDefaults});
+ const keys=Object.keys(bookCopy);
+ authoredKeys=Object.freeze([...authoredKeys,...keys]);
+ registerFieldIds(keys);
+ bookCopyRegistered=true;
+}
+ensureBookCopy();
 let contentOverrides={};
 const parsedCopyOverrides=new Map();
 function fieldKey(key){
+ ensureBookCopy();
  return typeof key==='string'&&Object.hasOwn(authoredFieldIds,key)?
   authoredFieldIds[key]:null;
 }
@@ -450,6 +468,7 @@ function setOverrides(overrides){
  parsedCopyOverrides.clear();
 }
 function baseText(key,lang='ru'){
+ ensureBookCopy();
  const defaults=Object.hasOwn(authoredDefaults,key)?authoredDefaults[key]:null;
  return defaults?defaults[lang==='en'?1:0]:key;
 }
@@ -458,12 +477,15 @@ function baseText(key,lang='ru'){
 // Preserve the original maximum when a long editable instruction is
 // shortened. Otherwise a previously accepted D1 override could silently
 // disappear and a newly typed explanation would be rejected at 90 chars.
-function copyLimit(key){return key==='accountStorageWarning'||
+function copyLimit(key){
+ ensureBookCopy();
+ return key==='accountStorageWarning'||
  (key.startsWith('siteUpdate')&&key!=='siteUpdateApply'&&key!=='siteUpdateLater')||
  key==='book-only-one-resistance-spell-can-be-active-sel-a8cce804'||Object.hasOwn(statusCopy,key)?350:
  Object.hasOwn(libraryCopy,key)&&libraryCopy[key][0].length>90?250:
  Object.hasOwn(bookCopy,key)&&bookCopy[key][0].length>90?350:90}
 function text(key,lang='ru'){
+ ensureBookCopy();
  const defaults=Object.hasOwn(authoredDefaults,key)?authoredDefaults[key]:null;
  const id=fieldKey(key);
  if(!defaults||!id)return key;
@@ -484,7 +506,7 @@ function text(key,lang='ru'){
  return typeof saved==='string'&&saved.trim()&&saved.length<=max?saved:
   typeof staged==='string'&&staged.trim()&&staged.length<=max?staged:fallback;
 }
-function keys(){return authoredKeys.slice()}
+function keys(){ensureBookCopy();return authoredKeys.slice()}
 function ui(value,lang='ru'){
  const id=literalKey(value);
  return id?text(id,lang):lang==='en'?(english[value]||value):value;

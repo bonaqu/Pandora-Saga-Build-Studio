@@ -10,6 +10,7 @@ export async function runRemakedBuffParity669Smoke(browser,base){
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
   const probe=await page.evaluate(async()=>{
+   await window.PandoraHeroBookLoader.ensure();
    const names=['data/os/skills.json','data/os/meta.json','data/os/strings.en.json'];
    const [skills,meta,english]=await Promise.all(names.map(async name=>{
     const r=await fetch(name);if(!r.ok)throw Error('Missing '+name);

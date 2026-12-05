@@ -58,13 +58,13 @@ test('1091 library remains usable while optional A/B downloads and supports stal
  assert.ok(viewStart>end&&viewEnd>viewStart,'Library compare slot boundary missing');
  const lazy=app.slice(viewStart,viewEnd);
  assert.match(lazy,/comparison=renderBuildComparison\(comparisonSlot,syncCompareCheckboxes\)/);
- assert.match(lazy,/if\(!window\.PandoraBuildComparisonLoader\?\.ready\?\.\(\)\)/);
+ assert.match(lazy,/if\(!window\.PandoraBuildComparisonLoader\?\.ready\?\.\(\)\|\|\s*!window\.PandoraHeroBookLoader\?\.ready\?\.\(\)\)/);
  assert.match(lazy,/root\.isConnected&&activeTab==='builds'/);
  assert.match(lazy,/\$\('detailPanel'\)\?\.classList\.contains\('is-open'\)/);
  assert.match(lazy,/window\.PandoraAccountUI\?\.isLoggedIn\(\)&&libraryScopeId\(\)===compareScope/);
  assert.match(lazy,/mountId===buildComparisonMountGeneration/);
  assert.match(lazy,/retry\.onclick=load/);
- assert.match(lazy,/void ensureBuildComparisonController\(\)\.then\(loader=>loader\.ensure\(\)\)/);
+ assert.match(lazy,/void Promise\.all\(\[\s*ensureBuildComparisonController\(\)\.then\(loader=>loader\.ensure\(\)\)/);
  assert.match(lazy,/comparison\?\.update\(\)/);
  assert.match(lazy,/comparisonSlot\.append\(info,retry\)/);
  assert.doesNotMatch(lazy,/root\.replaceChildren|apiRequest|persist\(|reset\(|saveBuild\(/);

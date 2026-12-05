@@ -172,7 +172,7 @@ export async function runAdminEntrySmoke(browser,base){
   // The hero must remain the Book entry even with owner permissions.
   assert.equal(await page.locator('#hero').getAttribute('data-edit-key'),null);
   await page.locator('#hero').click();
-  await page.locator('#stageAttributes').waitFor({state:'visible'});
+  await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
   assert.equal(await page.locator('.inline-owner-editor').count(),0);
   const bookControls=await page.evaluate(()=>{
    const rect=selector=>document.querySelector(selector)?.getBoundingClientRect();

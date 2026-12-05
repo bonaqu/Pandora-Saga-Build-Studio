@@ -63,6 +63,7 @@ import {runRemakedBuffParity669Smoke} from './browser-remaked-buff-parity-669.mj
 import {runOriginSharedSnapshotSmoke} from './browser-origin-shared-snapshot.mjs';
 import {runBuildComparisonSmoke,runSavedBuildEnglishSmoke} from './browser-build-comparison.mjs';
 import {runBuildComparisonLazy1091Smoke} from './browser-build-comparison-lazy-1091.mjs';
+import {runHeroBookLazy1093Smoke} from './browser-hero-book-lazy-1093.mjs';
 import {runSavedBuildGridSmoke} from './browser-build-grid-640.mjs';
 import {runOwnerBuildHints660Smoke} from './browser-build-hint-editorial-660.mjs';
 import {runOwnerBuildSearch662Smoke} from './browser-build-search-editor-662.mjs';
@@ -183,6 +184,7 @@ const scenarios=[
   ['profile-direct-copy-390',runProfileCaption390Smoke],
   ['build-comparison',runBuildComparisonSmoke],
   ['build-comparison-lazy-1091',runBuildComparisonLazy1091Smoke],
+  ['hero-book-lazy-1093',runHeroBookLazy1093Smoke],
   ['saved-builds-english',runSavedBuildEnglishSmoke],
   ['effect-items',runEffectItemsSmoke],
   ['wiki-skill-filters',runWikiSkillFiltersSmoke],

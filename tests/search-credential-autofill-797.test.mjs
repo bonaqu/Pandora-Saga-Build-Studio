@@ -116,7 +116,7 @@ test('one common policy is loaded before all dynamic search constructors',()=>{
  const equipment=read('pandora-studio-equipment-ui.js');
  assert.ok(html.indexOf('pandora-studio-search-field.js')>0);
  assert.ok(html.indexOf('pandora-studio-search-field.js')<
-  html.indexOf('pandora-studio-hero-book.js'));
+  html.indexOf('pandora-studio-hero-book-loader.js'));
  assert.ok(html.indexOf('pandora-studio-search-field.js')<
   html.indexOf('pandora-studio-app.js'));
  assert.match(app,/PandoraSearchField\?\.prepare\(el\)/);

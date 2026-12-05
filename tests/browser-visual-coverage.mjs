@@ -146,7 +146,9 @@ export async function runVisualCoverageSmoke(browser,base){
    await page.locator('#pathGrowthTab').click();
    await examine('path-growth',['.path-sections','.path-mastery-toggle','.hero-actions']);
    await page.locator('#hero').click();
-   await page.locator('#stageAttributes').waitFor({state:'visible'});
+   // The visible container may still hold the on-demand loading state.
+   // Layout assertions and screenshots require the actual rendered Book.
+   await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
    await examine('hero-book-results',['#stageAttributes .stage-attribute-tabs']);
    const tabs=page.locator('#stageAttributes .stage-attribute-tabs [role="tab"]');
    const total=await tabs.count();
