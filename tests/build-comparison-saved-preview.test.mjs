@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8');
+const window={};
+Function('window',readFileSync(new URL('../pandora-studio-skill-progression.js',import.meta.url),'utf8'))(window);
 const start=app.indexOf('function prepareSavedBuildSnapshot(raw){');
 const end=app.indexOf('function openSavedBuild(b){',start);
 assert.ok(start>=0&&end>start,'Shared saved-build preparation function exists');
@@ -12,8 +14,8 @@ const defaults=()=>({
  refinements:{},gems:{},vitalsBuffs:{guildHp:0},
  attributeBuffs:{priestEnabled:true,priestSpi:134},profile:{guild:''}
 });
-const prepare=Function('fresh',app.slice(start,end)+
- '\nreturn prepareSavedBuildSnapshot;')(defaults);
+const prepare=Function('fresh','window',app.slice(start,end)+
+ '\nreturn prepareSavedBuildSnapshot;')(defaults,window);
 
 test('sparse saved builds inherit the same nested defaults when opened or compared',()=>{
  const legacy={race:1,job:16,level:40,

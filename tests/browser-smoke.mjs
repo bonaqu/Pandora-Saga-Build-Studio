@@ -4,6 +4,8 @@ import {runIndependentSmokes} from './browser-runner.mjs';
 import {runCatalogDataBrowserSmoke} from './browser-catalog-data-only.mjs';
 import {runShareLinkSmoke} from './browser-share-link.mjs';
 import {runSharedStateFidelity1095Smoke} from './browser-shared-state-fidelity-1095.mjs';
+import {runMasteryStateFidelity1096Smoke} from './browser-mastery-state-fidelity-1096.mjs';
+import {runAuraComposition1096Smoke} from './browser-aura-composition-1096.mjs';
 import {runBuildAuthGateSmoke} from './browser-build-auth-gate.mjs';
 import {runGuestGateEditorialSmoke} from './browser-guest-gate-editorial-640.mjs';
 import {runModalKeyboardSmoke} from './browser-modal-keyboard.mjs';
@@ -129,6 +131,8 @@ const scenarios=[
   ['legacy-build-import',runLegacyImportSmoke],
   ['share-link',runShareLinkSmoke],
   ['shared-state-fidelity-1095',runSharedStateFidelity1095Smoke],
+  ['mastery-state-fidelity-1096',runMasteryStateFidelity1096Smoke],
+  ['aura-composition-1096',runAuraComposition1096Smoke],
   ['cloud-conflict',runCloudConflictSmoke],
   ['cloud-save-failure',runCloudSaveFailureSmoke],
   ['deleted-build-recovery',runDeletedBuildRecoverySmoke],

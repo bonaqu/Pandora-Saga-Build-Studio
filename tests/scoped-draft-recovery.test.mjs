@@ -9,6 +9,7 @@ const end=app.indexOf('\nfunction activateLibraryScope(',start);
 assert.ok(start>=0&&end>start,'Test the actual production scope restoration');
 const source=app.slice(start,end);
 const root={};Function('window',read('pandora-studio-build-scope.js'))(root);
+Function('window',read('pandora-studio-skill-progression.js'))(root);
 const scope=root.PandoraBuildScope;
 const A='a'.repeat(32),B='b'.repeat(32),
  alice='account:alice_01',bob='account:bob_222';

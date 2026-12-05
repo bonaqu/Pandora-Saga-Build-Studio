@@ -89,6 +89,25 @@ test('D1 library rejects invalid levels, IDs and tokens',async()=>{
  assert.equal((await worker.fetch(request('POST',{action:'delete',id:'../../'}),{DB})).status,400);
 });
 
+test('private cloud roundtrip keeps legacy mastery format and numeric strings verbatim',async()=>{
+ const DB=database();
+ const old={race:0,job:16,level:45,masteryAuto:false,
+  points:{benevolence:40},mastery:{benevolence:5}};
+ const text={...old,masteryFormat:2,
+  points:{benevolence:' +040.0 '},mastery:{benevolence:'025'}};
+ for(const [index,data] of [old,text].entries()){
+  const entry={id:String(index+1).repeat(32),name:'Legacy mastery '+index,at:100+index,data};
+  const original=JSON.stringify(entry);
+  const saved=await worker.fetch(request('POST',{action:'put',entry}),{DB});
+  assert.equal(saved.status,200,await saved.text());
+  const listed=await (await worker.fetch(request('GET'),{DB})).json();
+  assert.deepEqual(listed.records.find(row=>row.id===entry.id)?.entry,entry);
+  assert.equal(JSON.stringify(entry),original);
+ }
+ assert.deepEqual((await (await worker.fetch(request('GET',null,other),{DB})).json()).records,[],
+  'Legacy payload compatibility cannot cross the account boundary');
+});
+
 test('deleted tombstones cannot push older active builds outside a 250-record window',async()=>{
  const DB=database(),liveId='f'.repeat(32);
  const source=readFileSync(new URL('../worker/index.js',import.meta.url),'utf8');

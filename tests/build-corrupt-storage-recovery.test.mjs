@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const source=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8');
+const progression={};
+Function('window',readFileSync(new URL('../pandora-studio-skill-progression.js',import.meta.url),'utf8'))(progression);
 const extract=(from,to)=>{
  const start=source.indexOf(from),end=source.indexOf(to,start+from.length);
  assert.ok(start>=0&&end>start,'Expected actual app source '+from);
@@ -26,18 +28,18 @@ function restoreInitial(raw){
  const localStorage={getItem:key=>{
   assert.equal(key,'ps-build-studio.v1');return serialized;
  },setItem:(...args)=>writes.push(args)};
- const restored=Function('fresh','localStorage',
-  'let state=fresh();\n'+initialDraftCode+'\nreturn state;')(baseState,localStorage);
+ const restored=Function('fresh','localStorage','window',
+  'let state=fresh();\n'+initialDraftCode+'\nreturn state;')(baseState,localStorage,progression);
  assert.deepEqual(writes,[],'Restoration cannot overwrite the stored draft');
  return restored;
 }
 function setup(library,{canPersist=true}={}){
  const selected=[],events=[],messages=[];
  const initial=baseState();
- const context=Function('records','initial','selected','events','messages','canPersist',
+ const context=Function('records','initial','selected','events','messages','canPersist','skillProgression',
   'let builds=records,state=structuredClone(initial),activeBuildId='+JSON.stringify(other)+';'+
   'const lang="ru",races=[];'+
-  'const window={PandoraUIPlanner:{normalizeGender:(_r,_race,gender)=>gender}}; const requireBuildAccount=()=>true;'+
+  'const window={PandoraSkillProgression:skillProgression,PandoraUIPlanner:{normalizeGender:(_r,_race,gender)=>gender}}; const requireBuildAccount=()=>true;'+
   'const selectActiveBuild=id=>{activeBuildId=id;selected.push(id)};'+
   'const showStudioToast=(message,status)=>messages.push({message,status});'+
   'const fresh=()=>structuredClone(initial);'+
@@ -46,7 +48,7 @@ function setup(library,{canPersist=true}={}){
   'const render=()=>events.push("render");'+
   'const changeTab=tab=>events.push(tab);\n'+
   preparationCode+'\n'+transitionCode+'\n'+openerCode+
-  '\nreturn {open:openSavedBuild,state:()=>state,active:()=>activeBuildId};')(library,initial,selected,events,messages,canPersist);
+  '\nreturn {open:openSavedBuild,state:()=>state,active:()=>activeBuildId};')(library,initial,selected,events,messages,canPersist,progression.PandoraSkillProgression);
  return {...context,selected,events,messages,initial};
 }
 

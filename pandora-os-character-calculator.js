@@ -4568,8 +4568,8 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
   result.enchantAuraFlat=staged(flat,spi,blessing);
   result.enchantElementRate=element[3]+Math.floor(blessing*element[2]/100);
   if(Number.isFinite(result.holyWeapon))
-   result.holyEnhanced=result.holyWeapon+result.enchantAuraFlat+
-    Math.ceil(result.holyWeapon*result.enchantAuraRate/100);
+   result.holyEnhanced=auraMagnitude(result.holyWeapon,
+    result.enchantAuraFlat,result.enchantAuraRate)?.known??null;
  }
  // Song roots and intermediate executions must still pass their exact
  // source graph. The final FV1 coefficients are read from current OS instead
@@ -4732,31 +4732,57 @@ function elementalRefinementPreview({records=[],itemForth=null,gemSelections=[]}
    'current server gemstone type restrictions']};
 }
 
-// The executed Remaked Legacy Calc('DAMAura' through 'DAMDark') combines
-// elemental weapon aura, shared flat aura and percent enhancement separately.
-// It only adds shared flat aura when that element already has a base aura.
-// Do not convert this to direct attack or a simulated OS damage packet.
-function auraDamagePreview({gemstones=null,records=[],itemForth=null}={}){
+// Remaked Calc('DAMAura'..'DAMDark') applies one ceiling to the combined
+// percentage channel. Shared flat bonuses never enter that multiplication.
+// Guard every integer intermediate before any signed later compensation.
+function auraMagnitude(base,flat,rate){
+ if(![base,flat,rate].every(Number.isSafeInteger))return null;
+ const numerator=base*rate,first=base+flat;
+ if(!Number.isSafeInteger(numerator)||!Number.isSafeInteger(first))return null;
+ const percent=Math.ceil(numerator/100),known=first+percent;
+ return Number.isSafeInteger(known)?{percent,known}:null;
+}
+// The executed Remaked aura branch assembles elemental bases (gem + Holy)
+// before applying shared flat and percentage channels. Equipment and the
+// selected, source-checked Enchantment contribute to those same channels.
+// Keep the historical gem/ceiling model; this is not an OS damage packet.
+function auraDamagePreview({gemstones=null,records=[],itemForth=null,
+ holyWeapon=0,enchantment=null}={}){
  const extras=secondaryEffectsPreview({records,itemForth});
  if(!extras||!gemstones||!gemstones.auras||
   typeof gemstones.auras!=='object'||Array.isArray(gemstones.auras))return null;
+ const holy=Number.isSafeInteger(holyWeapon)&&holyWeapon>0?holyWeapon:0;
+ const enhance=enchantment&&typeof enchantment==='object'&&
+  !Array.isArray(enchantment)&&['flat','rate'].every(key=>
+   Number.isSafeInteger(enchantment[key])&&enchantment[key]>=0)?enchantment:null;
  const names=['fire','ice','lightning','poison','light','dark'],elements={};
  for(const element of names){
-  const base=gemstones.auras[element];
+  const raw=gemstones.auras[element];
   // Preserve genuine neighboring auras, but never manufacture a weapon
-  // source magnitude from a numeric-looking string or array.
-  if(!Number.isSafeInteger(base)||base===0)continue;
+  // source magnitude from a numeric-looking string or array. A separately
+  // source-validated Holy aura can still exist without a valid light gem.
+  const base=Number.isSafeInteger(raw)?raw:0;
+  const priestHoly=element==='light'?holy:0;
+  const combinedBase=base+priestHoly;
+  if(!Number.isSafeInteger(combinedBase)||combinedBase===0)continue;
   const flat=extras.auraFlat;
-  // Guard each integer intermediate before division or a later signed
-  // compensation; a seemingly safe final aura can already be inexact.
-  const numerator=base*extras.auraPercent;
-  if(!Number.isSafeInteger(flat)||!Number.isSafeInteger(numerator))continue;
-  const percent=Math.ceil(numerator/100);
-  const first=base+flat;
-  if(!Number.isSafeInteger(first))continue;
-  const known=first+percent;
-  if(!Number.isSafeInteger(known))continue;
-  elements[element]={base,flat,percent,known};
+  const equipment=auraMagnitude(combinedBase,flat,extras.auraPercent);
+  if(!equipment)continue;
+  const entry={base,flat,...equipment};
+  if(priestHoly)entry.priestHoly=priestHoly;
+  if(enhance&&combinedBase>0){
+   // Calculate the final pooled channels, not a percent of the already
+   // enhanced equipment result. The latter scaled flat bonuses twice.
+   const total=auraMagnitude(combinedBase,flat+enhance.flat,
+    extras.auraPercent+enhance.rate);
+   if(!total)continue;
+   const bonus=total.known-equipment.known;
+   if(!Number.isSafeInteger(bonus))continue;
+   Object.assign(entry,{priestEnhanceFlat:enhance.flat,
+    priestEnhanceRate:enhance.rate,priestEnhanceBonus:bonus,
+    known:total.known,modeled:true});
+  }
+  elements[element]=entry;
  }
  return {elements,sharedFlat:extras.auraFlat,rate:extras.auraPercent,
   source:'Remaked Legacy: Calc(DAMAura,DAMFire,DAMIce,DAMLightning,DAMPoison,DAMLight,DAMDark)',
@@ -4938,7 +4964,6 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
    resistances.elements[key]=(resistances.elements[key]||0)+amount;
   resistances.gemstones={...gemstones.resistance};
  }
- const auraDamage=auraDamagePreview({gemstones,records:combinedRecords,itemForth});
  const racialEffects=racialUtilityPreview({
   racialPassiveId:potionContext?.racialPassiveId,
   skillCatalog:combatContext.skillCatalog
@@ -5068,32 +5093,13 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
    magicRate:priestCast.enchantElementRate,
    verified:false,model:'Remaked aura stages with current OS effect coefficients'
   }:null;
+ const auraDamage=auraDamagePreview({gemstones,records:combinedRecords,
+  itemForth,holyWeapon,
+  enchantment:combatContext.weapon?priestEnchantment:null});
  if(resistances&&groupBarrier){
   resistances.mitigation.physical+=groupBarrier;
   resistances.mitigation.magic+=groupBarrier;
   resistances.mitigation.priestGroupBarrier=groupBarrier;
- }
- if(auraDamage&&holyWeapon){
-  const previous=auraDamage.elements.light;
-  auraDamage.elements.light={
-   base:previous?.base||0,flat:previous?.flat||0,percent:previous?.percent||0,
-   priestHoly:holyWeapon,known:(previous?.known||0)+holyWeapon
-  };
- }
- // Enhance Enchantment raises EXISTING elemental weapon auras. Do not
- // create aura damage for a weapon that has no corresponding aura.
- if(auraDamage&&priestEnchantment&&combatContext.weapon){
-  for(const [element,entry] of Object.entries(auraDamage.elements)){
-   if(!Number.isFinite(entry?.known)||entry.known<=0)continue;
-   const boost=Math.ceil(entry.known*priestEnchantment.rate/100);
-   auraDamage.elements[element]={
-    ...entry,priestEnhanceFlat:priestEnchantment.flat,
-    priestEnhanceRate:priestEnchantment.rate,
-    priestEnhanceBonus:priestEnchantment.flat+boost,
-    known:entry.known+priestEnchantment.flat+boost,
-    modeled:true
-   };
-  }
  }
  const priestApplied={groupBarrier,holyWeapon,gratiaPreview,priestEnchantment,
   source:'Remaked floor steps guarded by current OS TARGET coefficients',
