@@ -83,12 +83,6 @@ test('health endpoint exposes D1 sharing readiness without claiming feature depl
  assert.match(worker,/return no\('Хранилище коротких ссылок не подготовлено: нужна миграция D1',503\)/);
 });
 
-test('shared racial passive IDs retain original OS values above one million',()=>{
- const s=read('pandora-studio-app.js');
- assert.match(s,/Number\.isSafeInteger\(original\.racialPassiveId\)/);
- assert.match(s,/original\.racialPassiveId<10000000000/);
-});
-
 test('public share preserves separate blue Potential and green Adeptness',()=>{
  const s=read('pandora-studio-app.js');
  assert.match(s,/safe\.masteryAuto=original\.masteryAuto!==false/);

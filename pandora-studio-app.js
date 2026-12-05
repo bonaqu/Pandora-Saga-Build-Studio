@@ -10456,8 +10456,11 @@ function sanitizeSharedState(original){
    if(rawAttributes[key]===true)safe.attributeBuffs[key]=true;
   if(safe.attributeBuffs.combatRage===true)safe.attributeBuffs.combatDefender=false;
  }
- if(Number.isSafeInteger(original.racialPassiveId)&&original.racialPassiveId>=0&&original.racialPassiveId<10000000000)
-  safe.racialPassiveId=original.racialPassiveId;
+ // Match the current hero's race-owned selection, including exact decimal
+ // IDs in older saves. Containers must never acquire identity via String().
+ if(['number','string'].includes(typeof original.racialPassiveId))
+  safe.racialPassiveId=window.PandoraGameNavigation.canonicalRacialPassiveId(
+   catalog.racialPassives,safe.race,original.racialPassiveId);
  return safe;
 }
 // Shared-link dialogs sit outside the saved-build panel's locale walker.
