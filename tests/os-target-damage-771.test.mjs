@@ -11,6 +11,8 @@ const monsters=JSON.parse(read('data/os/monsters.json'));
 const english=JSON.parse(read('data/os/strings.en.json'));
 const itemForth=JSON.parse(read('data/os/itemForth.json'));
 const unison=JSON.parse(read('data/os/unison.json'));
+const items=JSON.parse(read('data/os/items.json'));
+const souls=JSON.parse(read('data/os/souls.json'));
 const modifiers={combat:{spellDamageEquipmentRate:0,priestSong:{}},priestApplied:{}};
 const input=(overrides={})=>({
  skillCatalog:skills,classes,jobKey:'WARLOCK',level:45,
@@ -24,6 +26,7 @@ const legacyIds=new Set([410001001,430001001,430052001]);
 const hits=(overrides={})=>
  D.supportedSkillHits(input(overrides)).filter(row=>legacyIds.has(row.skillId));
 const get=(list,id)=>list.find(x=>x.skillId===id);
+const triplet=row=>row&&[row.min,row.average,row.max];
 test('Published OS Et, kt, Ie, ve and Tt: three single-hit packets versus Giant Ogre',()=>{
  const values=hits();
  assert.deepEqual(values.map(x=>x.skillId),[410001001,430001001,430052001]);
@@ -43,6 +46,41 @@ test('Published OS Et, kt, Ie, ve and Tt: three single-hit packets versus Giant 
  assert.equal(get(values,430001001).element,'dark');
  assert.equal(get(values,430052001).heroPowerKey,'spi');
  assert.equal(monsters['22104'].resists.dark,-25);
+});
+// Replayed directly from the current public OS ve()/Tt() functions:
+// BuildCalculator-B87CSUEA.js, SHA-256
+// 1ad55520bdc9a9acd6323e03e1e2da8c7d10b4d5ee4c7e7c80463b92585cb455.
+// These are published web-kernel vectors, not new game-client observations.
+test('OS source keeps the half-point average when level magic defense is zero',()=>{
+ const row=get(hits({stats:{dex:6,int:90,spi:60},
+  masteries:{element:60,darkness:30}}),430001001);
+ assert.equal(row.basePower,78);
+ assert.equal(row.magicKnowledgeRate,20);
+ assert.equal(row.levelPenalty,24);
+ // DARK spread: 78 - trunc(78*25/100)/2 = 68.5 before mitigation.
+ assert.deepEqual(triplet(row),[13,66,95]);
+});
+test('OS source preserves active magic defense, gem bonus and nonpositive damage boundaries',()=>{
+ const base={stats:{dex:6,int:90,spi:60},masteries:{element:60,darkness:30}};
+ const positiveMagicDefense=structuredClone(tables);
+ positiveMagicDefense.lvModify.find(row=>row.diff===8).magicDef=10;
+ assert.deepEqual(triplet(get(hits({...base,tables:positiveMagicDefense}),
+  430001001)),[12,58,85],
+  'A nonzero source level defense still truncates the first stage');
+ const gemAndSoul={...base,equipment:[{
+  record:items['1812'],issue:[],refinement:3,
+  gem:{type:'magical',element:'dark'},souls:[souls['101006']]
+ }],modifiers:{combat:{spellDamageEquipmentRate:2,priestSong:{}},
+  priestApplied:{}}};
+ assert.deepEqual(triplet(get(hits(gemAndSoul),430001001)),[15,73,106],
+  'Keep the half point through the source flat gem and percentage stages');
+ for(const [dark,expected] of [[200,[1,1,1]],[100,[0,0,0]]]){
+  const target=structuredClone(monsters['22104']);
+  target.spi=0;target.resists.magic=0;target.resists.dark=dark;
+  assert.deepEqual(triplet(get(hits({...base,level:50,
+   monsters:{'22104':target}}),430001001)),expected,
+   'Negative final packets clamp to one; exactly zero remains zero');
+ }
 });
 test('Current class, real green mastery, level and power stat independently gate spells',()=>{
  assert.deepEqual(hits({masteries:{element:0,darkness:0}}).map(x=>x.skillId),

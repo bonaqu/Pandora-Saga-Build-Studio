@@ -27,7 +27,7 @@ test('Storm uses the current hero, both OS mastery requirements and one direct l
   [{branch:'element',amount:61},{branch:'exorcism',amount:40}]);
  const result=storm();
  assert.ok(result);
- assert.deepEqual([result.min,result.average,result.max],[1,9,21]);
+ assert.deepEqual([result.min,result.average,result.max],[1,10,21]);
  assert.equal(result.monsterId,22104);
  assert.equal(result.element,'lightning');
  assert.equal(result.heroMasteryKey,'element');

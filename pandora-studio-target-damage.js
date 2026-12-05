@@ -1774,7 +1774,11 @@ function elementalHit(options={},spec=null,shared=null){
   const magicResistance=comparison?.magicResistance??resistanceMagic;
   const elementResistance=comparison?.elementResistance??ogre.resists[element];
   const consumed=comparison?.absorption??absorption;
-  let amount=trunc(base*(100-contextGap.magicAc)/100);
+  // The OS kernel truncates this stage only when level magic defense is
+  // nonzero. A zero modifier must preserve an odd spread's .5 average
+  // until the later gem, percentage and resistance rounding stages.
+  let amount=contextGap.magicAc?
+   trunc(base*(100-contextGap.magicAc)/100):base;
   amount+=gemFlat+trunc(amount*(damageRate+gemRate)/100);
   amount=Math.max(1,amount);
   const effective=trunc(amount*

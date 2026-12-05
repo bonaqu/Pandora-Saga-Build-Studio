@@ -844,12 +844,22 @@ test('#390 Workbench catalog contains only five mounted hints, with old D1 CAS u
  assert.match(app,/node\.removeAttribute\('aria-description'\)/);
 });
 
-test('#390 actual Wiki, Skill and Stats owner editors seed their exact fixed copy, not live numbers',()=>{
+test('#390 current Wiki, Skill and Stats copy is audited without rewriting the installed defaults',()=>{
  const app=read('pandora-studio-app.js');
+ // Recovery copy was introduced after the immutable production snapshot.
+ // Audit its current RU/EN source and existing owner namespace, while keeping
+ // all seven identities out of the archived default rows and installation SQL.
+ const sourceOnlyStatsKeys=new Set([
+  'invalidAllocationHelp','repairAllocation','repairAllocationTitle',
+  'repairAllocationHelp','repairAllocationConfirm','repairAllocationSaveError',
+  'repairAllocationChanged'
+ ]);
+ const reviewedSourceOnly=[];
+ const sql=renderEditorialDefaultsSQL(manifest);
  const sets=[
   ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',17,34],
   ['skillUiCopyRows','skill-ui','skill-controls-authorial',2,4],
-  ['statsUiCopyRows','stats-ui','hero-stats-authorial',16,32]
+  ['statsUiCopyRows','stats-ui','hero-stats-authorial',23,46]
  ];
  for(const [name,section,cohort,count,rowsExpected] of sets){
   const match=app.match(new RegExp('const '+name+
@@ -861,6 +871,16 @@ test('#390 actual Wiki, Skill and Stats owner editors seed their exact fixed cop
   for(const [key,ru,en] of entries){
    const recordKey='guideedit.book.'+section+'.'+
     key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
+   if(section==='stats-ui'&&sourceOnlyStatsKeys.has(key)){
+    reviewedSourceOnly.push(key);
+    assert.ok(typeof ru==='string'&&ru.trim()&&typeof en==='string'&&en.trim(),
+     'Recovery defaults must have both source translations: '+key);
+    assert.equal(manifest.records.some(r=>r.recordKey===recordKey),false,
+     'Current source copy cannot alter the installed D1 snapshot: '+recordKey);
+    assert.equal(sql.includes(recordKey),false,
+     'Recovery copy is not an implicit D1 migration: '+recordKey);
+    continue;
+   }
    assert.equal(manifest.records.filter(r=>r.recordKey===recordKey).length,2,
     recordKey);
    assert.equal(manifest.records.find(r=>r.recordKey===recordKey&&r.field==='ru')?.value,
@@ -869,14 +889,16 @@ test('#390 actual Wiki, Skill and Stats owner editors seed their exact fixed cop
     en,recordKey);
   }
  }
+ assert.deepEqual(reviewedSourceOnly.sort(),[...sourceOnlyStatsKeys].sort(),
+  'All seven recovery identities must remain in the reviewed source inventory');
  assert.match(app,/ownerInterfaceEditor\('wiki-ui',wikiCoreCopyRows/);
  assert.match(app,/ownerInterfaceEditor\('stats-ui',\s*statsUiCopyRows\.filter/);
  const ariaKeys=['vitalsLoadingAria','holdStepAria','decreaseAria','increaseAria',
   'excludeBonusesAria','baseAria','pointsAria','knownBonusesAria',
-  'costAria','maximumAria'];
+  'costAria','maximumAria','repairAllocationSaveError','repairAllocationChanged'];
  assert.match(app,/const statsUiAriaKeys=Object\.freeze/);
  const array=app.match(/const statsUiAriaKeys=Object\.freeze\((\[[\s\S]*?\])\);/);
- assert.ok(array,'Only a closed source-only accessibility panel is allowed');
+ assert.ok(array,'Hidden and temporary copy must use the existing closed owner panel');
  assert.deepEqual([...runInNewContext('('+array[1]+')',{})].sort(),ariaKeys.sort());
  assert.match(app,/function refreshOriginStatAccessibility\(/);
  assert.match(app,/function refreshOriginVitalsAccessible\(/);

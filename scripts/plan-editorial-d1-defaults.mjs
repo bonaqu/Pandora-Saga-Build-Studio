@@ -1320,6 +1320,8 @@ export function buildEditorialDefaultsManifest(){
  // these independent fixed captions using their *existing* D1 CAS key map.
  // Source exact RU/EN defaults for one version; do not seed player queries,
  // numeric stats, source record names or live search-result counts.
+ // New recovery captions count toward current source coverage only; the
+ // installed snapshot returned below remains the immutable archived rows.
  const coreCopySets=[
   ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',[
    'searchPlaceholder','searchAria','backTop','backTopAria','viewAria',
@@ -1329,7 +1331,10 @@ export function buildEditorialDefaultsManifest(){
   ['skillUiCopyRows','skill-ui','skill-controls-authorial',
    ['searchPlaceholder','filterAria']],
   ['statsUiCopyRows','stats-ui','hero-stats-authorial',
-   ['remainingPrefix','spentPrefix','chooseRaceClass','levelBudgetPrefix',
+   ['remainingPrefix','spentPrefix','chooseRaceClass','invalidAllocationHelp',
+    'repairAllocation','repairAllocationTitle','repairAllocationHelp',
+    'repairAllocationConfirm','repairAllocationSaveError','repairAllocationChanged',
+    'levelBudgetPrefix',
     'totalCaption','bonusSuffix','vitalsLoadingAria','holdStepAria',
     'decreaseAria','increaseAria','excludeBonusesAria','baseAria',
     'pointsAria','knownBonusesAria','costAria','maximumAria']]

@@ -402,11 +402,12 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   await stats.locator('summary').click();
   const expectedAria=['vitalsLoadingAria','holdStepAria','decreaseAria',
    'increaseAria','excludeBonusesAria','baseAria','pointsAria',
-   'knownBonusesAria','costAria','maximumAria'];
+   'knownBonusesAria','costAria','maximumAria',
+   'repairAllocationSaveError','repairAllocationChanged'];
   const actualAria=await stats.locator('[data-owner-copy-id]')
    .evaluateAll(nodes=>nodes.map(node=>node.dataset.ownerCopyId));
   assert.deepEqual(actualAria.slice().sort(),expectedAria.slice().sort(),
-   'One owner-only panel for accessibility, visible stats edit directly');
+   'One owner-only panel for accessibility and transient recovery copy; visible stats edit directly');
   const originalSummary=await page.locator('#originStatSummary').innerText();
   // Both values are plain text inside the actual summary, not in the
   // owner-only accessibility panel. Dblclick/blur must save the visible word.

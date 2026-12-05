@@ -6,6 +6,8 @@ const a=app.indexOf('function sanitizeSharedState(original){');
 const b=app.indexOf('\nasync function createShared(',a);
 assert.ok(a>0&&b>a,'shared sanitizer must exist');
 const slice=app.slice(a,b);
+const calculator={};
+Function('window',readFileSync(new URL('../pandora-os-character-calculator.js',import.meta.url),'utf8'))(calculator);
 function sanitizer(){
  const races=Array(6).fill(['Раса']),jobKeys=Array(28).fill('CLASS'),slots=Array(14);
  const branches=[{id:'slash'}],STATS=['Сила','Дух'];
@@ -18,7 +20,8 @@ function sanitizer(){
  });
  const window={PandoraSkillProgression:{potential:()=>0},
   PandoraEquipmentPlan:{asSocketArray:()=>[]},PandoraEnchantModel:{normalize:()=>null},
-  PandoraOSCalculator:{honorTitles:Array.from({length:14},(_,id)=>({id}))}};
+  PandoraOSCalculator:{...calculator.PandoraOSCalculator,
+   honorTitles:Array.from({length:14},(_,id)=>({id}))}};
  return Function('races','jobKeys','slots','branches','STATS','fresh','window',
   slice+'\nreturn sanitizeSharedState')(races,jobKeys,slots,branches,STATS,fresh,window);
 }
@@ -71,4 +74,130 @@ test('invalid honor title is rejected, never activated from outside',()=>{
  assert.equal(safe.attributeBuffs.honorCuriosity,false);
  assert.equal(safe.attributeBuffs.runeJoEun,false);
  assert.equal(safe.attributeBuffs.potionEffectsEnabled,false);
+});
+
+// Exercise the real defaults and catalog-backed helpers for whole current
+// snapshots. The small historic fixtures above deliberately retain their old
+// sparse shape; neither fixture replaces the actual recipient sanitizer.
+function currentSharedFixture(){
+ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const window={};
+ for(const path of ['pandora-studio-navigation.js','pandora-os-character-calculator.js',
+  'pandora-studio-equipment-plan.js','pandora-studio-enchantment.js',
+  'pandora-studio-remaked-buffs.js'])Function('window',read(path))(window);
+ const branches=window.PandoraGameNavigation.groups.flatMap(group=>
+  group.branches.map(id=>({id})));
+ const STATS=['Выносливость','Сила','Ловкость','Сноровка','Дух','Интеллект'];
+ const begin=app.indexOf('function fresh(){'),end=app.indexOf('\nlet state=',begin);
+ const fresh=Function('branches','STATS',app.slice(begin,end)+';return fresh;')(branches,STATS);
+ const catalog={skills:JSON.parse(read('data/os/skills.json')),
+  equipment:JSON.parse(read('data/os/items.json')),souls:JSON.parse(read('data/os/souls.json'))};
+ const sanitize=Function('races','jobKeys','slots','branches','STATS','fresh','window','catalog',
+  slice+'\nreturn sanitizeSharedState')(Array(6),Array(28),Array(14),branches,STATS,fresh,window,catalog);
+ const hero=()=>({...fresh(),race:0,job:0,level:45});
+ return {sanitize,hero,window,catalog};
+}
+
+test('shared current hero retains all active buff controls and asymmetric AGI/DEX',()=>{
+ const {sanitize,hero,window}=currentSharedFixture(),original=hero();
+ original.stats={Выносливость:3,Сила:7,Ловкость:11,Сноровка:23,Дух:5,Интеллект:13};
+ Object.assign(original.attributeBuffs,{
+  mounted:true,priestEncouragement:true,resistanceSkillIds:[330004001,410003001],
+  guildAll:3,honorTitle:1,honorCuriosity:true,proelium:true,proeliumPotency:70,
+  potionEffectsEnabled:true,priestClass:'ENCHANTER',priestEnabled:true,
+  priestSpi:137,priestBlessing:81,priestHymn:31,priestBenevolence:22,priestExorcism:27,
+  allyPeaceSpi:131,allyPeaceHymn:39,allyNaturalLevel:49,
+  allyHealingLevel:51,allyHealingSpi:133,allyHealingMastery:41,
+  allyRegeneration:true,allyRestoration:true,priestGratia:true,priestLapisMedio:true,
+  combatWarCry:true,combatRage:true,combatDefender:false,combatLunge:true,
+  combatWindAssist:true,combatWindBlessing:true,combatConcentration:true,
+  combatFreeWind:true,nextMagicConcentration:true,
+  guildLevel:8,guildLifeRecovery:2,guildManaRecovery:3,guildHealing:4,guildArouse:3,
+  guildPhysicalReduction:2,guildMagicReduction:1,guildExperience:6,
+  runeJoEun:true,remakedSkillIds:[330005001]
+ });
+ original.vitalsBuffs={guildHp:4,guildMp:3,lifeSign:true};
+ const before=JSON.stringify(original),received=sanitize(original);
+ assert.deepEqual(received.stats,original.stats);
+ assert.deepEqual(received.vitalsBuffs,original.vitalsBuffs);
+ for(const [key,value] of Object.entries(original.attributeBuffs))
+  assert.deepEqual(received.attributeBuffs[key],value,'Current setting survives sharing: '+key);
+ const combat=attributes=>window.PandoraOSCalculator.combatPreview({
+  stats:{vit:50,str:50,agi:60,dex:50,spi:50,int:50},level:45,
+  jobKey:'WARRIOR',combatBuffs:attributes});
+ const beforeCombat=combat(original.attributeBuffs);
+ assert.ok(beforeCombat,'The comparison must contain an actual calculated sheet');
+ assert.deepEqual(combat(received.attributeBuffs),beforeCombat);
+ assert.equal(JSON.stringify(original),before,'Recipient validation never edits the saved sender');
+});
+
+test('shared buff booleans and selected resistance IDs reject forged values',()=>{
+ const {sanitize,hero,catalog}=currentSharedFixture();
+ for(const invalid of ['true',1,[true],{},null]){
+  const original=hero();
+  Object.assign(original.attributeBuffs,{mounted:invalid,priestEncouragement:invalid,
+   resistanceSkillIds:[410003001,'410015001',true,[410025001],999999999,410003001]});
+  const received=sanitize(original);
+  assert.equal(received.attributeBuffs.mounted,false);
+  assert.equal(received.attributeBuffs.priestEncouragement,false);
+  assert.deepEqual(received.attributeBuffs.resistanceSkillIds,[410003001],
+   'Only unique integer IDs available in the verified resistance catalog survive');
+ }
+ const changed=hero();
+ changed.attributeBuffs.resistanceSkillIds=[330004001,410003001];
+ catalog.skills['410003001'].funcs[0].fv2[0]=1;
+ assert.deepEqual(sanitize(changed).attributeBuffs.resistanceSkillIds,[330004001],
+  'An unsupported current source vector cannot become an active resistance from a link');
+});
+
+test('shared legacy canonical stat decimals preserve allocations without permissive coercion',()=>{
+ const {sanitize,hero}=currentSharedFixture(),original=hero();
+ original.stats={Выносливость:'3',Сила:' 7 ',Ловкость:'11',Сноровка:23,Дух:'0',Интеллект:13};
+ assert.deepEqual(sanitize(original).stats,
+  {Выносливость:3,Сила:7,Ловкость:11,Сноровка:23,Дух:0,Интеллект:13});
+ for(const invalid of [true,[1],'1e0','0x10','01','1.0',1.5,-1,1001,{}]){
+  original.stats.Ловкость=invalid;
+  assert.equal(sanitize(original).stats.Ловкость,0,'Invalid AGI stays unallocated: '+String(invalid));
+  assert.equal(sanitize(original).stats.Сноровка,23,'Independent DEX allocation remains intact');
+ }
+});
+
+test('shared explicitly owned Souls retain inactive positions on the same equipped copy',()=>{
+ const {sanitize,hero,window,catalog}=currentSharedFixture(),original=hero();
+ original.equipment={5:{id:13041,name:'Железные поножи'}};
+ original.souls={5:[{id:103001},{id:103002}]};
+ original.soulOwners={5:'13041'};
+ original.socketCapacities={'5:13041':1};
+ const before=JSON.stringify(original),received=sanitize(original);
+ assert.equal(received.soulOwners[5],'13041');
+ window.PandoraEquipmentPlan.reconcileSoulOwnership(received,catalog.equipment,catalog.souls);
+ assert.deepEqual(received.souls[5].map(x=>x.id),[103001,103002]);
+ assert.equal(window.PandoraEquipmentPlan.socketReport(received.souls[5],1).excess,1);
+ assert.equal(JSON.stringify(original),before);
+ original.soulOwners[5]=13041;
+ assert.equal(sanitize(original).soulOwners[5],'13041','An exact safe numeric item ID is normalized');
+});
+
+test('shared Souls cannot claim another item or forge ownership through numeric coercion',()=>{
+ const {sanitize,hero,window,catalog}=currentSharedFixture();
+ for(const owner of ['13042',true,['13041'],{},'1.3041e4','013041']){
+  const original=hero();
+  original.equipment={5:{id:13041}};original.souls={5:[{id:103001}]};
+  original.soulOwners={5:owner};original.socketCapacities={'5:13041':2};
+  const received=sanitize(original);
+  window.PandoraEquipmentPlan.reconcileSoulOwnership(received,catalog.equipment,catalog.souls);
+  assert.equal(received.souls[5],undefined,'Invalid owner cannot become an unowned legacy save: '+String(owner));
+  assert.equal(received.soulOwners[5],undefined);
+ }
+ const legacy=hero();
+ legacy.equipment={5:{id:13041}};legacy.souls={5:[{id:103001},{id:103002}]};
+ legacy.socketCapacities={'5:13041':1};
+ const received=sanitize(legacy);
+ window.PandoraEquipmentPlan.reconcileSoulOwnership(received,catalog.equipment,catalog.souls);
+ assert.equal(received.souls[5],undefined,'Missing historical ownership retains strict legacy capacity rules');
+ for(const owners of [[],true,'13041',1]){
+  const malformed=structuredClone(legacy);
+  malformed.soulOwners=owners;malformed.socketCapacities['5:13041']=2;
+  assert.equal(sanitize(malformed).souls[5],undefined,'Malformed owner containers cannot claim Souls');
+ }
 });

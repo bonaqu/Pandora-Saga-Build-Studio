@@ -82,3 +82,32 @@ test('owner-scoped draft isolates damaged nested capacities without rewriting th
  assert.equal(runtime.state().profile.guild,'Guild A');
  assert.equal(s.getItem('ps-build-studio.v1'),original);
 });
+
+test('owner recovery preserves malformed stat containers without rewriting either account',()=>{
+ for(const stats of [true,false,1,0,'1','',[],[7]]){
+  const s=storage();scope.transition(s,alice);
+  const damaged=JSON.stringify({level:45,stats,points:{slash:5}});
+  scope.setOwned(s,alice,'ps-build-studio.v1',damaged);
+  scope.transition(s,bob);
+  const other=JSON.stringify({level:55,name:'Bob draft'});
+  scope.setOwned(s,bob,'ps-build-studio.v1',other);
+  const runtime=make(s,{current:alice});runtime.restore();
+  assert.deepEqual(runtime.state().stats,stats,
+   'Account recovery must not silently zero '+JSON.stringify(stats));
+  assert.equal(runtime.state().points.slash,5);
+  assert.equal(scope.getOwned(s,alice,'ps-build-studio.v1'),damaged);
+  assert.equal(s.getItem('ps-build-studio.v1'),other,
+   'Reading the damaged Alice draft cannot alter Bob primary keys');
+ }
+});
+
+test('owner recovery keeps missing/null defaults and partial legacy stat objects',()=>{
+ for(const patch of [{},{stats:null},{stats:{vit:'7'}}]){
+  const s=storage();scope.transition(s,alice);
+  const serialized=JSON.stringify({level:45,...patch});
+  scope.setOwned(s,alice,'ps-build-studio.v1',serialized);
+  const runtime=make(s,{current:alice});runtime.restore();
+  assert.deepEqual(runtime.state().stats,patch.stats??{});
+  assert.equal(scope.getOwned(s,alice,'ps-build-studio.v1'),serialized);
+ }
+});

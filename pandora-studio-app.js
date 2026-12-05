@@ -200,7 +200,9 @@ try{
    state={...base,...parsed,
     points:{...base.points,...record(parsed.points)},
     mastery:{...base.mastery,...record(parsed.mastery)},
-    stats:{...base.stats,...record(parsed.stats)},
+    // Preserve malformed allocations until the user explicitly repairs them.
+    stats:parsed.stats!=null&&(typeof parsed.stats!=='object'||Array.isArray(parsed.stats))?
+     parsed.stats:{...base.stats,...record(parsed.stats)},
     equipment:{...base.equipment,...record(parsed.equipment)},
     souls:{...base.souls,...record(parsed.souls)},
     soulOwners:{...base.soulOwners,...record(parsed.soulOwners)},
@@ -341,7 +343,8 @@ function restoreScopedDraft({initial=false}={}){
    {...base,...raw,points:{...base.points,...record(raw.points)},
     mastery:{...base.mastery,...record(raw.mastery)},
     masteryFormat:raw.masteryFormat===2?2:1,
-    stats:{...base.stats,...record(raw.stats)},
+    stats:raw.stats!=null&&(typeof raw.stats!=='object'||Array.isArray(raw.stats))?
+     raw.stats:{...base.stats,...record(raw.stats)},
     equipment:{...base.equipment,...record(raw.equipment)},
     souls:{...base.souls,...record(raw.souls)},
     soulOwners:{...base.soulOwners,...record(raw.soulOwners)},
@@ -794,9 +797,11 @@ function previewBaseStats(snap=state){
  // A new build has no game identity until both choices are explicit.
  if(!Number.isInteger(snap.race)||!Number.isInteger(snap.job)||
   snap.race<0||snap.race>=races.length||snap.job<0||snap.job>=jobKeys.length)return null;
+ if(snap.stats!=null&&(typeof snap.stats!=='object'||Array.isArray(snap.stats)))return null;
  const clazz=catalog.classes?.[jobKeys[snap.job]],raceKey=window.PandoraGameNavigation.raceKeys[snap.race];
  const baseClass=clazz?.baseClass||jobKeys[snap.job];
- const allocation=Object.fromEntries(['vit','str','agi','dex','spi','int'].map((key,i)=>[key,Number(snap.stats?.[STATS[i]]||0)]));
+ // Let the calculator validate raw persisted points before any coercion.
+ const allocation=Object.fromEntries(['vit','str','agi','dex','spi','int'].map((key,i)=>[key,snap.stats?.[STATS[i]]]));
  const records=[],gemSelections=[];
  for(const [slot,selection] of Object.entries(snap.equipment||{})){
   const item=selection&&catalog.equipment?.[String(selection.id)];
@@ -889,7 +894,8 @@ function refreshOriginVitalsAccessible(){
  const ready=hp!==''&&mp!==''&&hp!=='—'&&mp!=='—'&&
   Number.isFinite(Number(hp))&&Number.isFinite(Number(mp));
  ownerDockPatchAttr(holder,'aria-label',ready?
-  hpLabel+' '+hp+', '+mpLabel+' '+mp:statsUiText('vitalsLoadingAria'));
+  hpLabel+' '+hp+', '+mpLabel+' '+mp:invalidAttributeAllocations().length?
+   statsUiText('invalidAllocationHelp'):statsUiText('vitalsLoadingAria'));
  holder.title=''; // No duplicate browser tooltip over the game UI.
 }
 function renderOriginVitals(calculated=undefined){
@@ -1726,6 +1732,18 @@ const statsUiCopyRows=Object.freeze([
  ['remainingPrefix','Свободно:','Available:','Свободные очки','Available points'],
  ['spentPrefix','Потрачено:','Spent:','Вложенные очки','Spent points'],
  ['chooseRaceClass','Выберите расу и профессию','Choose a race and class','Выбор героя','Choose hero'],
+ ['invalidAllocationHelp','Некоторые сохранённые значения характеристик некорректны. Расчёт приостановлен.',
+  'Some saved attribute values are invalid. Calculations are paused.','Некорректные характеристики','Invalid attributes'],
+ ['repairAllocation','Исправить значения','Repair values','Восстановление характеристик','Attribute recovery'],
+ ['repairAllocationTitle','Восстановить характеристики?','Restore attributes?','Заголовок восстановления','Recovery title'],
+ ['repairAllocationHelp','Только перечисленные некорректные вложения будут сброшены до нуля. Остальные настройки и сохранённые билды сохранятся.',
+  'Only the invalid allocations listed below will be reset to zero. Other settings and saved builds will be kept.',
+  'Условия восстановления','Recovery details'],
+ ['repairAllocationConfirm','Сбросить некорректные значения','Reset invalid values','Подтверждение восстановления','Confirm recovery'],
+ ['repairAllocationSaveError','Не удалось сохранить исправление. Освободите место в браузере и повторите.',
+  'Could not save the repair. Free up browser storage and retry.','Ошибка восстановления','Recovery error'],
+ ['repairAllocationChanged','Герой изменился. Откройте восстановление ещё раз.',
+  'The character changed. Open recovery again.','Изменение героя при восстановлении','Changed recovery context'],
  ['levelBudgetPrefix','Бюджет уровня:','Level budget:','Бюджет уровня','Level budget'],
  ['totalCaption','Итог','Total','Итог характеристики','Stat total'],
  ['bonusSuffix','бонус','bonus','Бонус характеристики','Stat bonus'],
@@ -1749,7 +1767,7 @@ const statsUiCopyRows=Object.freeze([
 const statsUiAriaKeys=Object.freeze([
  'vitalsLoadingAria','holdStepAria','decreaseAria','increaseAria',
  'excludeBonusesAria','baseAria','pointsAria','knownBonusesAria',
- 'costAria','maximumAria'
+ 'costAria','maximumAria','repairAllocationSaveError','repairAllocationChanged'
 ]);
 function statsUiText(key){
  const row=statsUiCopyRows.find(item=>item[0]===key);
@@ -3218,12 +3236,65 @@ function renderStagePicker(focusSearch=false){
  root.append(count,list,bottom);draw();
  if(focusSearch)search.focus({preventScroll:true});
 }
+function invalidAttributeAllocations(snap=state){
+ const values=snap?.stats;
+ if(values!=null&&(typeof values!=='object'||Array.isArray(values)))
+  return STATS.map((_key,index)=>index);
+ return STATS.flatMap((key,index)=>
+  window.PandoraOSCalculator.statAllocationValue(values?.[key])===null?[index]:[]);
+}
+function openAttributeAllocationRecovery(){
+ if(!cloudOperationsAllowed())return;
+ const affected=invalidAttributeAllocations(),target=state,scope=libraryScopeId();
+ if(!affected.length)return;
+ const previous=state.stats,signature=JSON.stringify(previous);
+ const caption=(key,tag='p')=>{
+  const row=statsUiCopyRows.find(item=>item[0]===key),node=h(tag,{text:statsUiText(key)});
+  ownerCopyLabel(node,'stats-ui',key,row[1],row[2]);return node;
+ };
+ const view=h('div',{class:'stat-allocation-recovery'}),
+  error=caption('repairAllocationSaveError');
+ error.hidden=true;error.setAttribute('role','alert');
+ const list=h('ul',{},affected.map(index=>h('li',{
+  text:lang==='en'?ORIGIN_STAT_LABELS[index].nameEn:ORIGIN_STAT_LABELS[index].name
+ })));
+ const confirmCaption=caption('repairAllocationConfirm','span');
+ const confirm=h('button',{type:'button',class:'button-action primary'},confirmCaption);
+ ownerCaptionActionGuard(confirm,confirmCaption);
+ const cancel=h('button',{type:'button',class:'button-action',text:sharedText('Отмена','Cancel')});
+ let box;
+ const close=()=>box?.querySelector('button.close')?.click();
+ confirm.onclick=()=>{
+  if(!view.isConnected||!cloudOperationsAllowed())return;
+  // Another tab/account or an intervening edit must not authorize resetting
+  // a different character with the stale confirmation's list of fields.
+  if(state!==target||libraryScopeId()!==scope||JSON.stringify(state.stats)!==signature){
+   close();showStudioToast(statsUiText('repairAllocationChanged'),'warning');return;
+  }
+  const repaired=previous&&typeof previous==='object'&&!Array.isArray(previous)?{...previous}:{};
+  for(const index of affected)repaired[STATS[index]]=0;
+  state.stats=repaired;
+  if(persist()!==true){state.stats=previous;error.hidden=false;return;}
+  close();render();
+  document.querySelector('#originStats [data-origin-stat-index="'+affected[0]+'"] input')
+   ?.focus({preventScroll:true});
+ };
+ cancel.onclick=close;
+ view.append(caption('repairAllocationHelp'),list,error,
+  h('div',{class:'build-signin-actions'},[confirm,cancel]));
+ box=modal(statsUiText('repairAllocationTitle'),view);
+ const titleRow=statsUiCopyRows.find(item=>item[0]==='repairAllocationTitle');
+ ownerCopyLabel(box.querySelector('h2'),'stats-ui',titleRow[0],titleRow[1],titleRow[2],{
+  onCommitted:value=>ownerDockPatchAttr(box,'aria-label',value)
+ });
+}
 function attributeSnapshot(){
  if(!Number.isInteger(state.race)||!Number.isInteger(state.job))return null;
+ if(invalidAttributeAllocations().length)return null;
  const klass=catalog.classes?.[jobKeys[state.job]],root=klass?.baseClass||jobKeys[state.job];
  return window.PandoraAttributeProgression.snapshot({
   tables:gameTables,race:window.PandoraGameNavigation.raceKeys[state.race],klass:root,level:state.level,
-  added:STATS.map(key=>Number(state.stats[key]||0)),caps:klass?.statCaps
+  added:STATS.map(key=>window.PandoraOSCalculator.statAllocationValue(state.stats?.[key])),caps:klass?.statCaps
  });
 }
 // Shared input contract for both stat editors: one increment per tap/click,
@@ -3343,15 +3414,24 @@ function renderOriginStats(calculated=undefined){
     statCaption('spentPrefix','Потрачено:','Spent:'),
     h('span',{text:String(snap.spent)})
    );
+  }else if(invalidAttributeAllocations().length){
+   const repairCaption=visibleCaption('repairAllocation','Исправить значения','Repair values');
+   const repair=h('button',{type:'button',class:'button-action',
+    'data-stat-allocation-repair':'',onclick:openAttributeAllocationRecovery},
+    repairCaption);
+   ownerCaptionActionGuard(repair,repairCaption);
+   summary.replaceChildren(visibleCaption('invalidAllocationHelp',
+    'Некоторые сохранённые значения характеристик некорректны. Расчёт приостановлен.',
+    'Some saved attribute values are invalid. Calculations are paused.'),h('span',{text:' '}),repair);
   }else summary.replaceChildren(
    visibleCaption('chooseRaceClass','Выберите расу и профессию','Choose a race and class'),
    h('span',{text:' · '}),
    visibleCaption('levelBudgetPrefix','Бюджет уровня:','Level budget:'),
    h('span',{text:' '+(window.PandoraAttributeProgression.budget(state.level)??'—')})
   );
-  summary.classList.toggle('over-budget',!!snap?.overBudget);
+  summary.classList.toggle('over-budget',!!snap?.overBudget||invalidAttributeAllocations().length>0);
   for(const row of entries){
-   const base=snap?.base[row.i],spent=Number(state.stats[STATS[row.i]]||0);
+   const base=snap?.base[row.i],spent=window.PandoraOSCalculator.statAllocationValue(state.stats?.[STATS[row.i]]);
    const allocated=base===undefined?null:base+spent;
    row.input.value=allocated===null?'':String(allocated);
    globalThis.PandoraNonCredentialGuard?.sync(row.input);
@@ -3368,7 +3448,7 @@ function renderOriginStats(calculated=undefined){
    const nextCost=window.PandoraAttributeProgression.nextCost(snap,row.i);
    row.result.setAttribute('aria-label',
     copy('baseAria','База','Base')+' '+(base??'—')+' '+
-    copy('pointsAria','+ очки','+ allocated points')+' '+spent+' '+
+    copy('pointsAria','+ очки','+ allocated points')+' '+(spent??'—')+' '+
     copy('knownBonusesAria','+ известные бонусы','+ known bonuses')+
     ' '+delta+' = '+row.result.textContent);
    row.minus.disabled=!snap||spent<=0;
@@ -3378,7 +3458,7 @@ function renderOriginStats(calculated=undefined){
     copy('costAria','Стоимость:','Cost:')+' '+
     (nextCost??copy('maximumAria','максимум','maximum')));
    if(row.wrap.dataset)Object.assign(row.wrap.dataset,{
-    originStatBase:String(base??'—'),originStatSpent:String(spent),
+    originStatBase:String(base??'—'),originStatSpent:String(spent??'—'),
     originStatDelta:String(delta),
     originStatCost:nextCost===null||nextCost===undefined?'':String(nextCost)
    });
@@ -9260,11 +9340,11 @@ function renderStats(root){
   overview.classList.toggle('over-budget',!!s?.overBudget);
   const estimate=previewBaseStats();
   for(const v of controls){
-   const invested=Number(state.stats[STATS[v.i]]||0),base=s?.base[v.i];
+   const invested=window.PandoraOSCalculator.statAllocationValue(state.stats?.[STATS[v.i]]),base=s?.base[v.i];
    v.note.textContent=base===undefined?'':tr('База ','Base ')+base+' + '+invested;
    const code=ORIGIN_STAT_LABELS[v.i].code;
    v.total.textContent=base===undefined?'—':String(estimate?.stats?.[code]??(base+invested));
-   v.range.value=String((base??0)+invested);v.exact.value=String((base??0)+invested);
+   v.range.value=String(base===undefined?0:base+invested);v.exact.value=base===undefined?'':String(base+invested);
    globalThis.PandoraNonCredentialGuard?.sync(v.exact);
    v.range.min=String(base??0);v.exact.min=String(base??0);
    v.range.max=String(s?.max[v.i]??99);v.exact.max=String(s?.max[v.i]??99);
@@ -9515,7 +9595,8 @@ function prepareSavedBuildSnapshot(raw){
  return {...base,...draft,
   points:{...base.points,...record(draft.points)},
   mastery:{...base.mastery,...record(draft.mastery)},
-  stats:{...base.stats,...record(draft.stats)},
+  stats:draft.stats!=null&&(typeof draft.stats!=='object'||Array.isArray(draft.stats))?
+   draft.stats:{...base.stats,...record(draft.stats)},
   equipment:{...base.equipment,...record(draft.equipment)},
   souls:{...base.souls,...record(draft.souls)},
   soulOwners:{...base.soulOwners,...record(draft.soulOwners)},
@@ -10238,8 +10319,12 @@ function sanitizeSharedState(original){
  for(const field of ['points','stats']){
   if(original[field]&&typeof original[field]==='object'&&!Array.isArray(original[field])){
    const allow=new Set(field==='points'?branches.map(b=>b.id):STATS);
-   for(const [key,value] of Object.entries(original[field]))
-    if(allow.has(key)&&Number.isInteger(value)&&value>=0&&value<=1000)safe[field][key]=value;
+   for(const [key,value] of Object.entries(original[field])){
+    const number=field==='stats'?
+     window.PandoraOSCalculator.statAllocationValue(value):value;
+    if(allow.has(key)&&Number.isInteger(number)&&number>=0&&number<=1000)
+     safe[field][key]=number;
+   }
   }
  }
  // Green skill mastery is independent of invested level-up points.
@@ -10261,12 +10346,26 @@ function sanitizeSharedState(original){
  };
  const previousLegwear=item(original.displacedLegwear);
  if(previousLegwear)safe.displacedLegwear=previousLegwear;
+ const owners=original.soulOwners&&typeof original.soulOwners==='object'&&
+  !Array.isArray(original.soulOwners)?original.soulOwners:null;
  for(let slot=0;slot<slots.length;slot++){
   const eq=item(original.equipment?.[slot]);if(eq)safe.equipment[slot]=eq;
   if(original.souls?.[slot]){
    const souls=window.PandoraEquipmentPlan.asSocketArray(original.souls[slot]);
    const copy=souls.slice(0,32).map(item);
-   if(copy.some(Boolean))safe.souls[slot]=copy;
+   if(copy.some(Boolean)){
+    const owner=owners?.[slot];
+    if(owner!=null){
+     const ownerId=typeof owner==='string'&&/^(?:0|[1-9][0-9]{0,19})$/.test(owner)?owner:
+      Number.isSafeInteger(owner)&&owner>=0?String(owner):null;
+     // Keep an explicitly identified physical copy, including inactive
+     // sockets. A foreign/malformed owner must not become an ownerless old
+     // save that legacy migration would attach to the newly equipped item.
+     if(ownerId===null||!eq||ownerId!==String(eq.id))continue;
+     safe.soulOwners[slot]=ownerId;
+    }else if(original.soulOwners!=null&&!owners)continue;
+    safe.souls[slot]=copy;
+   }
   }
  }
  for(const [key,value] of Object.entries(original.socketCapacities||{}).slice(0,100))
@@ -10318,7 +10417,8 @@ function sanitizeSharedState(original){
    safe.attributeBuffs.honorCuriosity=rawAttributes.honorCuriosity===true;
   }
   if(typeof rawAttributes.priestEnabled==='boolean')safe.attributeBuffs.priestEnabled=rawAttributes.priestEnabled;
-  for(const key of ['allyRegeneration','allyRestoration','combatFreeWind'])
+  for(const key of ['allyRegeneration','allyRestoration','combatFreeWind',
+   'mounted','priestEncouragement'])
    if(rawAttributes[key]===true)safe.attributeBuffs[key]=true;
   if(rawAttributes.priestGratia===true)safe.attributeBuffs.priestGratia=true;
   if(rawAttributes.priestLapisMedio===true)safe.attributeBuffs.priestLapisMedio=true;
@@ -10329,6 +10429,14 @@ function sanitizeSharedState(original){
   safe.attributeBuffs.runeJoEun=rawAttributes.runeJoEun===true;
   safe.attributeBuffs.remakedSkillIds=window.PandoraRemakedBuffs?.selectedIds(
    rawAttributes.remakedSkillIds)||[];
+  if(Array.isArray(rawAttributes.resistanceSkillIds)){
+   const allowed=new Set(window.PandoraOSCalculator.resistanceSkillChoices(
+    catalog.skills||{}).map(row=>row.id));
+   // Preserve the independently supported old Divine Blessing alias too.
+   // The calculator retains its existing exclusive elemental-spell rule.
+   safe.attributeBuffs.resistanceSkillIds=[...new Set(rawAttributes.resistanceSkillIds
+    .filter(id=>Number.isSafeInteger(id)&&allowed.has(id)))];
+  }
   for(const key of ['combatWarCry','combatRage','combatDefender','combatLunge',
    'combatWindAssist','combatWindBlessing','combatConcentration','nextMagicConcentration'])
    if(rawAttributes[key]===true)safe.attributeBuffs[key]=true;
@@ -11883,6 +11991,8 @@ function refreshVisibleOwnerCopy(recordKey){
    if(node.firstChild.nodeValue!==value)node.firstChild.nodeValue=value;
   }else ownerDockPatchText(node,value);
   if(section==='owner-history'&&id==='dialogTitle')
+   ownerDockPatchAttr(node.closest('.modal[role="dialog"]'),'aria-label',value);
+  if(section==='stats-ui'&&id==='repairAllocationTitle')
    ownerDockPatchAttr(node.closest('.modal[role="dialog"]'),'aria-label',value);
   if(section==='owner-dialog'){
    if(node.matches('h2'))
@@ -13452,11 +13562,12 @@ async function showCatalogImport(event){
   // Compare the selected update against the character being planned.
   // The review module gets only level, race/class and invested points, not
   // personal account data or private build metadata.
-  getHero:()=>Number.isInteger(state.race)&&Number.isInteger(state.job)?{
+  getHero:()=>Number.isInteger(state.race)&&Number.isInteger(state.job)&&
+   !invalidAttributeAllocations().length?{
    race:window.PandoraGameNavigation.raceKeys[state.race],
    klass:jobKeys[state.job],level:state.level,
    stats:Object.fromEntries(window.PandoraAttributeProgression.codes.map((key,i)=>
-    [key,Number(state.stats?.[STATS[i]]||0)])),
+    [key,window.PandoraOSCalculator.statAllocationValue(state.stats?.[STATS[i]])])),
    points:{...state.points}
   }:null,
   afterPublish:async()=>{

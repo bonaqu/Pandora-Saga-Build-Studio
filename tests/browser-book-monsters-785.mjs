@@ -16,9 +16,10 @@ export async function runHeroBookMonsterPicker785Smoke(browser,base){
   await page.evaluate(()=>window.PandoraHeroBookLoader.ensure());
   assert.equal(await page.evaluate(()=>window.PandoraHeroBookLoader.ready()),true);
   const source=await page.evaluate(async()=>{
-   const [skills,classes,tables,monsters,english]=await Promise.all([
+   const [skills,classes,tables,monsters,english,itemForth,unison]=await Promise.all([
     'data/os/skills.json','data/os/classes.json','data/os/tables.json',
-    'data/os/monsters.json','data/os/strings.en.json'
+    'data/os/monsters.json','data/os/strings.en.json',
+    'data/os/itemForth.json','data/os/unison.json'
    ].map(async path=>{
     const response=await fetch(path);
     if(!response.ok)throw Error('Missing current OS data '+path);
@@ -40,6 +41,14 @@ export async function runHeroBookMonsterPicker785Smoke(browser,base){
    };
    const original=engine.crawlingTrap(common);
    const changed=engine.crawlingTrap({...common,targetMonsterId:11104});
+   // Current OS kernel preserves the .5 midpoint at zero level magic
+   // defense. This feasible Human/Mage allocation spends 432/432 at L45;
+   // its source-locked standalone result does not add a target UI.
+   const lifeDrain=engine.supportedSkillHits({...common,
+    jobKey:'WARLOCK',branchCaps:classes.WARLOCK.branchCaps,
+    masteries:{darkness:30},stats:{vit:4,str:6,agi:4,dex:6,spi:60,int:90},
+    itemForth,unison
+   }).find(row=>row.skillId===430001001);
    const available=engine.availableMonsterTargets({
     monsters,englishMonsters:english.monsters});
    const render=(lang)=>{
@@ -62,12 +71,15 @@ export async function runHeroBookMonsterPicker785Smoke(browser,base){
    render('ru');
    return {count:available.length,rawMonsterCount:Object.keys(monsters).length,
     ogre:[original.min,original.average,original.max],
+    lifeDrain:lifeDrain&&[lifeDrain.min,lifeDrain.average,lifeDrain.max],
     dingo:[changed.min,changed.average,changed.max]};
   });
   assert.equal(source.count,source.rawMonsterCount,
    'Every valid D1-authored monster must be considered by the standalone target model');
   assert.ok(source.count>=707,'Previously reviewed monster coverage must remain');
   assert.deepEqual(source.ogre,[34,148,194]);
+  assert.deepEqual(source.lifeDrain,[13,66,95],
+   'Published OS zero-defense stage must keep the half-point average');
   assert.notDeepEqual(source.dingo,source.ogre,
    'Standalone source model still respects selected game monster');
   const book=page.locator('#monster-785-qa');

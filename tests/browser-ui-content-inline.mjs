@@ -2587,6 +2587,9 @@ export async function runUIContentInlineSmoke(browser,base){
   const rankEditor=rankLead.locator('[contenteditable]');
   await rankEditor.fill('Для ранга требуется');
   await rankEditor.press('Tab');
+  // textContent already includes the submitted draft while CAS is pending.
+  // Wait for the real editor to close before inspecting D1 or changing locale.
+  await rankEditor.waitFor({state:'detached',timeout:15000});
   await page.waitForFunction(()=>document.querySelector(
    '#honor-rank-2 [data-owner-copy-id="rankReqPointsLead"]')
    ?.textContent==='Для ранга требуется',null,{timeout:15000});
@@ -2606,7 +2609,11 @@ export async function runUIContentInlineSmoke(browser,base){
   await page.keyboard.press('F2');
   const enRankEditor=enRankLead.locator('[contenteditable]');
   await enRankEditor.fill('This rank requires');
+  // Keep the draft visible during the mock write so a caption-only wait
+  // deterministically catches the original premature persistence assertion.
+  slowWrites.add(rankCaptionKey);
   await enRankEditor.press('Tab');
+  await enRankEditor.waitFor({state:'detached',timeout:15000});
   await page.waitForFunction(()=>document.querySelector(
    '#honor-rank-2 [data-owner-copy-id="rankReqPointsLead"]')
    ?.textContent==='This rank requires',null,{timeout:15000});

@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const lib={};
 Function('window',read('pandora-studio-attribute-progression.js'))(lib);
+Function('window',read('pandora-os-character-calculator.js'))(lib);
 const model=lib.PandoraAttributeProgression;
 const tables=JSON.parse(read('data/os/tables.json'));
 const names=['Выносливость','Сила','Ловкость','Сноровка','Дух','Интеллект'];
@@ -48,11 +49,15 @@ function fixture(level=55){
  };
  const holdSource=app.slice(app.indexOf('function bindHoldStep('),app.indexOf('function setAttributePoints('));
  const bindHoldStep=Function('lang',holdSource+'\nreturn bindHoldStep;')('ru');
+ const invalidSource=app.slice(app.indexOf('function invalidAttributeAllocations('),
+  app.indexOf('function openAttributeAllocationRecovery('));
+ const invalid=Function('state','STATS','window',invalidSource+'\nreturn invalidAttributeAllocations;')(
+  state,names,lib);
  const render=Function('$','h','STATS','ORIGIN_STAT_LABELS','state',
   'attributeSnapshot','previewBaseStats','setAttributePoints','window','renderDetails','activeTab',
-  'bindHoldStep','lang',
+  'bindHoldStep','lang','invalidAttributeAllocations','openAttributeAllocationRecovery',
   code+'\nreturn renderOriginStats;')(get,h,names,labels,state,snapshot,estimate,change,
-  {PandoraAttributeProgression:model},()=>{},'character',bindHoldStep,'ru');
+  lib,()=>{},'character',bindHoldStep,'ru',invalid,()=>{});
  render();
  return{rows:roots.originStats.children[0].children,state,snapshot,get persisted(){return persisted}};
 }
