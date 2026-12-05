@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-// Current hero controls, real item/skill catalog, and the selected historical
-// aura model. External network is blocked; this is not a game-server test.
+// Current hero controls, real item/skill catalog and pooled aura channels.
+// External network is blocked; this is not a game-server test.
 export async function runAuraComposition1096Smoke(browser,base){
  const context=await browser.newContext({viewport:{width:1366,height:900}});
  await context.addInitScript(()=>{

@@ -6,13 +6,25 @@ const game=JSON.parse(read('data/os/skills.json'));
 const classes=JSON.parse(read('data/os/classes.json'));
 const en=JSON.parse(read('data/os/strings.en.json'));
 const host={};
-Function('window',read('pandora-studio-target-damage.js'))(host);
 Function('window',read('pandora-studio-wiki-skill-insights.js'))(host);
 const model=host.PandoraWikiSkillInsights;
 const inspect=(id,catalog=game)=>model.inspect({
  skillCatalog:catalog,classes,id,calculator:{}
 });
 const ids=[213608001,330061001,410026001];
+const linkedPaths=[
+ [240002001,240002050],
+ [410014001,410014002],
+ [410014003,410014004],
+ [410022001,410022050],
+ [420007001,420007002],
+ [430001003,430001004],
+ [430052002,430052003],
+ [430053003,430053004,430053005],
+ [430056001,430056002],
+ [410026001,410026002,410026004],
+ [213608001,213608002]
+];
 test('Source-linked encyclopedic actions are readable and never pretend to be final hero damage',()=>{
  for(const id of ids){
   const insight=inspect(id);
@@ -54,13 +66,26 @@ test('Pinned 2-node source mechanics refuse drift at any stage or effect',()=>{
  assert.equal(inspect(213608001,wrongAmmo),null);
 });
 test('Other source-verified linked attacks retain their encyclopedia paths',()=>{
- for(const spec of host.PandoraOSTargetDamage.linkedSpells){
-  const record=game[String(spec.id)];
-  const preview=inspect(spec.id);
-  assert.ok(record?.name&&preview?.paths?.length,record?.name||spec.id);
-  assert.ok(preview.paths.some(path=>
-   path.join(':')===spec.path.map(row=>row.id).join(':')));
+ for(const path of linkedPaths){
+  const record=game[String(path[0])];
+  const preview=inspect(path[0]);
+  assert.ok(record?.name&&preview?.paths?.length,record?.name||path[0]);
+  assert.ok(preview.paths.some(actual=>actual.join(':')===path.join(':')));
+  assert.equal(preview.sourceOnly,true);
   assert.equal(preview.finalAmount,null);
+ }
+});
+test('Linked encyclopedia proofs reject changed or missing source actions without a target engine',()=>{
+ assert.equal(host.PandoraOSTargetDamage,undefined);
+ for(const path of linkedPaths){
+  for(const nodeId of path){
+   const changed=structuredClone(game);
+   changed[String(nodeId)].funcs[0].fv1[3]+=1;
+   assert.equal(inspect(path[0],changed),null,path[0]+' changed action '+nodeId);
+   const missing=structuredClone(game);
+   delete missing[String(nodeId)];
+   assert.equal(inspect(path[0],missing),null,path[0]+' missing action '+nodeId);
+  }
  }
 });
 test('The Hero Book never adds item crafting or undecided multi-hit totals',()=>{

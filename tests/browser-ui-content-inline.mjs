@@ -92,8 +92,12 @@ export async function runUIContentInlineSmoke(browser,base){
  // Give a named, source-specific failure with the current modal state.
  const expectHonorCaption=async(selector,expected,label)=>{
   try{
-   await page.waitForFunction(({selector,expected})=>
-    document.querySelector(selector)?.textContent===expected,
+   await page.waitForFunction(({selector,expected})=>{
+    const caption=document.querySelector(selector);
+    return caption?.textContent===expected&&
+     !caption.querySelector('[data-owner-text-field],[contenteditable]')&&
+     !caption.closest('[aria-busy="true"],.wiki-inline-saving');
+   },
     {selector,expected},{timeout:15000});
   }catch(error){
    const actual=await page.evaluate(selector=>{

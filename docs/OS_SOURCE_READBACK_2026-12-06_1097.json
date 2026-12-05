@@ -1,0 +1,370 @@
+{
+  "source": "https://pandorasaga-os.com/gamedata/*.json (read-only GET)",
+  "certainty": "OS files are authoritative for exported values, NOT automatically for hidden combat algorithms",
+  "checkedAt": "2026-12-05T21:21:25.140Z",
+  "summary": {
+    "requested": 17,
+    "matched": 15,
+    "different": 2,
+    "unavailable": 0
+  },
+  "signals": {
+    "diagnosticOnly": 1,
+    "sourceValueOrSchemaDrift": 1,
+    "unavailable": 0
+  },
+  "snapshotConsistency": {
+    "status": "stable",
+    "criterion": "source meta double-read, including file fingerprints"
+  },
+  "sourceCountConsistency": {
+    "status": "matched",
+    "checked": 12,
+    "declaredSets": 12
+  },
+  "datasets": [
+    {
+      "name": "meta",
+      "ok": false,
+      "diagnosticOnly": true,
+      "officialRecords": 11,
+      "localRecords": 11,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": true,
+        "upstreamFileFingerprints": 52
+      },
+      "diagnosticWarnings": {
+        "sourceCount": 13,
+        "storedCount": 12,
+        "added": 5,
+        "removed": 4,
+        "orderOnly": false
+      },
+      "differences": [
+        {
+          "path": "warnings",
+          "kind": "array-length-or-type"
+        }
+      ],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/meta.json",
+      "sourceSha256": "c234f3fae43fb00c38e9cc62aeb392f6956668efd28e161168a102e4c8808736"
+    },
+    {
+      "name": "classes",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 28,
+      "localRecords": 28,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/classes.json",
+      "sourceSha256": "050b6b39a3d7ed77774ddccc98c4f1e4de2a28577dc4868f1e867277b87cc534"
+    },
+    {
+      "name": "skills",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 571,
+      "localRecords": 571,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/skills.json",
+      "sourceSha256": "b2b95b6df2ad6d33a9cf9131e70c38903c2c76a88f57569be91ccc9d4262f3ed"
+    },
+    {
+      "name": "items",
+      "ok": false,
+      "diagnosticOnly": false,
+      "officialRecords": 1160,
+      "localRecords": 1160,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [
+        {
+          "path": "15911307.unobtainable",
+          "kind": "only-in-local"
+        },
+        {
+          "path": "15912305.unobtainable",
+          "kind": "only-in-local"
+        },
+        {
+          "path": "15913305.unobtainable",
+          "kind": "only-in-local"
+        },
+        {
+          "path": "15914305.unobtainable",
+          "kind": "only-in-local"
+        },
+        {
+          "path": "15915305.unobtainable",
+          "kind": "only-in-local"
+        },
+        {
+          "path": "15918109.unobtainable",
+          "kind": "only-in-local"
+        }
+      ],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/items.json",
+      "sourceSha256": "69490f016960cfc52fe4a9df2b95d5f775738817df3f219f9e574075a5c9766e"
+    },
+    {
+      "name": "souls",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 115,
+      "localRecords": 115,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/souls.json",
+      "sourceSha256": "c28bf398cc57ad28dbed009d1b997e72bf31277fc6b428e68215cceb0ee588c7"
+    },
+    {
+      "name": "monsters",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 708,
+      "localRecords": 708,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/monsters.json",
+      "sourceSha256": "ba5e091d365c47914f8847b312e1f9067d1219afde9a68a3f80687cf9433b818"
+    },
+    {
+      "name": "drops",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 180,
+      "localRecords": 180,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/drops.json",
+      "sourceSha256": "f4e3cb656089512edb21eae5e401a974448e719272068f796094b915a6cce373"
+    },
+    {
+      "name": "maps",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 14,
+      "localRecords": 14,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/maps.json",
+      "sourceSha256": "55d9cb66f9d663cdc583491b2a11765e237f52ca5a65da8f257db422547d77ba"
+    },
+    {
+      "name": "instances",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 6,
+      "localRecords": 6,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 6,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/instances.json",
+      "sourceSha256": "bab4a75e9602ea48df86727465d021851729c069fbd6490c697c086660a3a4a6"
+    },
+    {
+      "name": "racialPassives",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 6,
+      "localRecords": 6,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/racialPassives.json",
+      "sourceSha256": "416b71f8eb4f05679be203cd9001860ccc8066b4145944cd8aa8b0b3be7fe74d"
+    },
+    {
+      "name": "itemForth",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 172,
+      "localRecords": 172,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/itemForth.json",
+      "sourceSha256": "2369ea647a0e77d228dee0464c1d5c596533b89fc00007b20513976833831189"
+    },
+    {
+      "name": "unison",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 3,
+      "localRecords": 3,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/unison.json",
+      "sourceSha256": "aeb2043f9ce0ac747e60d9c93b7e1b54c818eb732c724e698777e65786bcd9de"
+    },
+    {
+      "name": "trades",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 212,
+      "localRecords": 212,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/trades.json",
+      "sourceSha256": "2d2777c0d6c04dba9323e3798addff0fb7c15ca2778ff56e713acc16f0d0def4"
+    },
+    {
+      "name": "tables",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 14,
+      "localRecords": 14,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/tables.json",
+      "sourceSha256": "c2f3166886fd8bab90c6c67775fbb0740bfd67faa0483950c6a7d42b22baf8bb"
+    },
+    {
+      "name": "expertise",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 4,
+      "localRecords": 4,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/expertise.json",
+      "sourceSha256": "6270294ea762c7d14fbf5153369888588b5ec0c9ffb029173d16cb543a9d4fd0"
+    },
+    {
+      "name": "chests",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 4,
+      "localRecords": 4,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/chests.json",
+      "sourceSha256": "eacebd9e1444006343ce39a3ccd36c0e3d00d129041ce8ecd48047ab861ee44b"
+    },
+    {
+      "name": "strings.en",
+      "ok": true,
+      "diagnosticOnly": false,
+      "officialRecords": 11,
+      "localRecords": 11,
+      "localExtras": {
+        "formattedDescriptions": 0,
+        "translatedInstanceBlurbs": 0,
+        "localCuratedMetadata": false,
+        "upstreamFileFingerprints": 0
+      },
+      "differences": [],
+      "confidence": "exact-original-fields-only",
+      "note": "Source fields must match exactly; only local HTML <br>, curated metadata and RU instance blurbs are allowed",
+      "sourceUrl": "https://pandorasaga-os.com/gamedata/strings.en.json",
+      "sourceSha256": "8192371043586297e428736c090670418734501539d3e1071f7532cd0979ca03"
+    }
+  ]
+}

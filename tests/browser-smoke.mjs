@@ -6,6 +6,8 @@ import {runShareLinkSmoke} from './browser-share-link.mjs';
 import {runSharedStateFidelity1095Smoke} from './browser-shared-state-fidelity-1095.mjs';
 import {runMasteryStateFidelity1096Smoke} from './browser-mastery-state-fidelity-1096.mjs';
 import {runAuraComposition1096Smoke} from './browser-aura-composition-1096.mjs';
+import {runCurrentPhysicalGems1097Smoke} from './browser-current-physical-gems-1097.mjs';
+import {runHonorPendingCopy1097Smoke} from './browser-honor-pending-copy-1097.mjs';
 import {runBuildAuthGateSmoke} from './browser-build-auth-gate.mjs';
 import {runGuestGateEditorialSmoke} from './browser-guest-gate-editorial-640.mjs';
 import {runModalKeyboardSmoke} from './browser-modal-keyboard.mjs';
@@ -133,6 +135,8 @@ const scenarios=[
   ['shared-state-fidelity-1095',runSharedStateFidelity1095Smoke],
   ['mastery-state-fidelity-1096',runMasteryStateFidelity1096Smoke],
   ['aura-composition-1096',runAuraComposition1096Smoke],
+  ['current-physical-gems-1097',runCurrentPhysicalGems1097Smoke],
+  ['honor-pending-copy-1097',runHonorPendingCopy1097Smoke],
   ['cloud-conflict',runCloudConflictSmoke],
   ['cloud-save-failure',runCloudSaveFailureSmoke],
   ['deleted-build-recovery',runDeletedBuildRecoverySmoke],

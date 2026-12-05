@@ -1,5 +1,7 @@
 # 0.780.0 · «Магические знания»: исправлен пропуск реального источника урона
 
+> **Архив расчёта:** в 0.1097 остаточный движок урона по цели полностью удалён. Ниже сохранено историческое описание; оно не является действующим требованием или планом восстановления. [Текущая граница и сохранённые функции](TARGET_MODEL_RETIREMENT_2026-12-06.md). Исходный код описанной модели доступен в [истории до удаления](https://github.com/bonaqu/Pandora-Saga-Build-Studio/tree/dd02f081ce20a7c6daefc935a36757c475d6e192).
+
 ## Происхождение
 Актуальный `data/os/skills.json`: `940110001` «Магические знания / Magic Knowledge», `PASSIVE`, `charLevel=20`, `classes: {WIZARD:1,WARLOCK:1,CONJURER:1}`, `EP_ELEMENT_DAMAGE_SCALE TARGET fv1=[0,0,6,20], fv2=[0,0,0,0]`. У указанных классов отсутствует прокачиваемая ветвь `sorcery`; её вклад равен нулю, а постоянная часть составляет **20 процентных пунктов**. Источник: [Pandora Saga OS public BuildCalculator](https://pandorasaga-os.com/assets/BuildCalculator-DBaXruFa.js), обработчики `dt()` (`EP_ELEMENT_DAMAGE_SCALE`) и `Tt/ve()` (`elemDamageScale`).
 

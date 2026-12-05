@@ -1,5 +1,7 @@
 # 0.779.0 — вклад бонусов в средний урон по огру для текущего билда
 
+> **Архив расчёта:** в 0.1097 остаточный движок урона по цели полностью удалён. Ниже сохранено историческое описание; оно не является действующим требованием или планом восстановления. [Текущая граница и сохранённые функции](TARGET_MODEL_RETIREMENT_2026-12-06.md). Исходный код описанной модели доступен в [истории до удаления](https://github.com/bonaqu/Pandora-Saga-Build-Studio/tree/dd02f081ce20a7c6daefc935a36757c475d6e192).
+
 ## Проверенные исходники
 Публичный `Pandora Saga OS BuildCalculator`: https://pandorasaga-os.com/assets/BuildCalculator-DBaXruFa.js — `Et → kt → Ie → ve → Tt` для одного пакета стихийного урона. Локальные источники `pandora-studio-target-damage.js`, `data/os/skills.json`, `data/os/tables.json` и реальные предметы/души/комплекты.
 
