@@ -53,12 +53,12 @@ test('Holy, elemental gem, equipment and Enchantment use one base and one shared
  const cases=[
   {selected:[holy],earring:false,expected:{light:10}},
   {selected:[holy],expected:{light:12}},
-  {selected:[holy,enchant],earring:false,expected:{light:36}},
-  {selected:[holy,enchant],expected:{light:38}},
+  {selected:[holy,enchant],earring:false,expected:{light:35}},
+  {selected:[holy,enchant],expected:{light:37}},
   {selected:[holy],gem:'light',expected:{light:24}},
-  {selected:[holy,enchant],gem:'light',expected:{light:56}},
-  {selected:[enchant],gem:'fire',expected:{fire:36}},
-  {selected:[holy,enchant],gem:'fire',expected:{fire:36,light:38}}
+  {selected:[holy,enchant],gem:'light',expected:{light:55}},
+  {selected:[enchant],gem:'fire',expected:{fire:35}},
+  {selected:[holy,enchant],gem:'fire',expected:{fire:35,light:37}}
  ];
  for(const {expected,...options} of cases){
   const result=build(options);
@@ -69,18 +69,18 @@ test('Holy, elemental gem, equipment and Enchantment use one base and one shared
  }
 });
 
-test('equipment and priest rates pool before one ceiling without scaling their shared flat bonuses',()=>{
+test('equipment and priest rates pool before one truncation without scaling their shared flat bonuses',()=>{
  // This additional equipment percentage is a numerical boundary fixture,
  // not an assertion that the current catalogue contains this item.
  const result=build({selected:[enchant],gem:'light',extra:[gearFx(0,4)]});
  const row=result.auraDamage.elements.light;
  assert.equal(row.base,12,'the existing historical +5 light gem is unchanged');
  assert.equal(row.flat,2);
- assert.equal(row.percent,1,'equipment-only counterfactual is retained');
+ assert.equal(row.percent,0,'equipment-only counterfactual is retained');
  assert.equal(row.priestEnhanceFlat,20);
  assert.equal(row.priestEnhanceRate,54);
- assert.equal(row.known,41,'12 + (2 + 20) + ceil(12 * (4 + 54) / 100)');
- assert.equal(row.priestEnhanceBonus,26,'41 minus the equipment-only value 15');
+ assert.equal(row.known,40,'12 + (2 + 20) + trunc(12 * (4 + 54) / 100)');
+ assert.equal(row.priestEnhanceBonus,26,'40 minus the equipment-only value 14');
 });
 
 test('buff selection, caster availability and weapon still gate recipient aura creation',()=>{
@@ -100,11 +100,11 @@ test('buff selection, caster availability and weapon still gate recipient aura c
 test('current OS FV mutations reach the composition and unknown channels fail closed independently',()=>{
  const altered=structuredClone(skills);
  altered[holy].funcs[0].fv1[3]+=1;
- assert.equal(magnitude(build({selected:[holy,enchant],source:altered})),39);
+ assert.equal(magnitude(build({selected:[holy,enchant],source:altered})),38);
  const noHoly=structuredClone(skills);
  noHoly[holy].funcs[0].fv2[3]=1;
  assert.equal(magnitude(build({selected:[holy,enchant],source:noHoly})),undefined);
- assert.equal(magnitude(build({selected:[holy,enchant],source:noHoly,gem:'light'})),41,
+ assert.equal(magnitude(build({selected:[holy,enchant],source:noHoly,gem:'light'})),40,
   'an invalid Holy source does not erase the separately valid gem and Enchantment');
  const noEnchant=structuredClone(skills);
  noEnchant[enchant].funcs.find(f=>f.ep==='EP_AURADAMAGE_SCALE').fv1[1]=1;
@@ -119,16 +119,16 @@ test('recipient stats, physical attack and max HP/MP do not enter external aura 
  assert.deepEqual(on.stats,off.stats);
  assert.deepEqual(on.combat.attack,off.combat.attack);
  assert.equal(magnitude(build({selected:[holy,enchant],
-  recipient:{vit:1,str:1,agi:1,dex:1,spi:1,int:1}})),38);
+  recipient:{vit:1,str:1,agi:1,dex:1,spi:1,int:1}})),37);
  const before=JSON.stringify({items,skills,classes,caster});
  build({selected:[holy,enchant],gem:'light'});
  assert.equal(JSON.stringify({items,skills,classes,caster}),before);
 });
 
-test('signed equipment modifiers retain ceiling semantics and are not multiplied by priest rates',()=>{
+test('signed equipment modifiers share the current truncation and are not multiplied by priest rates',()=>{
  const result=build({selected:[holy,enchant],gem:'light',extra:[gearFx(-3,-2)]});
- assert.equal(magnitude(result),53,
-  '(12 + 10) + (2 - 3 + 20) + ceil((12 + 10) * (-2 + 54) / 100)');
+ assert.equal(magnitude(result),52,
+  '(12 + 10) + (2 - 3 + 20) + trunc((12 + 10) * (-2 + 54) / 100)');
  const isolated=C.auraDamagePreview({gemstones:{auras:{light:11,fire:10}},
   records:[gearFx(-2,-25)]});
  assert.equal(isolated.elements.light.known,7);
@@ -155,5 +155,5 @@ test('new composition inputs reject numeric coercion and preserve unrelated genu
   gemstones:{auras:{light:2**52,fire:9}},
   enchantment:{rate:2,flat:0}});
  assert.equal(multiplication.elements.light,undefined);
- assert.equal(multiplication.elements.fire.known,10);
+ assert.equal(multiplication.elements.fire.known,9);
 });

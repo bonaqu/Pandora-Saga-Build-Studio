@@ -22,15 +22,13 @@ test('actual OS Priest Earring supplies +2 to each existing gem aura, not weapon
  assert.equal(enhanced.sharedFlat,2);
  assert.equal(enhanced.elements.fire,undefined);
 });
-test('Remaked aura percentage rounds up per existing element independently',()=>{
+test('current published aura percentage truncates per existing element independently',()=>{
  const gems=calc.gemstonePreview([gem('ice'),gem('fire')]);
  const records=[...equipped(),['test:percent',{effects:[
   {func:'EP_AURADAMAGE_SCALE',a:20}]},0]];
  const v=calc.auraDamagePreview({gemstones:gems,records});
- for(const element of ['ice','fire']){
-  const base=gems.auras[element];
-  assert.equal(v.elements[element].known,base+2+Math.ceil(base*.2));
- }
+ assert.equal(v.elements.ice.known,15,'11 + 2 + trunc(11 * 20 / 100)');
+ assert.equal(v.elements.fire.known,20,'15 + 2 + trunc(15 * 20 / 100)');
  assert.equal(v.rate,20);
 });
 test('a flat aura bonus without elemental aura does not fabricate attack damage',()=>{
@@ -95,5 +93,5 @@ test('aura accepts safe percentage multiplication and retains normal positive ro
  const result=calc.auraDamagePreview({gemstones:{auras:{fire:10,ice:11}},
   records});
  assert.equal(result.elements.fire.known,14);
- assert.equal(result.elements.ice.known,16);
+ assert.equal(result.elements.ice.known,15);
 });

@@ -48,7 +48,7 @@ test('aura damage skips an unsafe element but retains a valid neighboring elemen
    {func:'EP_AURADAMAGE_SCALE',a:20}])]
  });
  assert.equal(valid.elements.fire.known,14);
- assert.equal(valid.elements.ice.known,16);
+ assert.equal(valid.elements.ice.known,15,'11 + 2 + trunc(11 * 20 / 100)');
  const mixed=C.auraDamagePreview({
   gemstones:{auras:{fire:Number.MAX_SAFE_INTEGER,ice:11}},
   records:[gear(901923,[{func:'EP_AURADAMAGE_CONST',a:2}])]

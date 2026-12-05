@@ -18,7 +18,7 @@ test('OS priest vectors + Remaked separate floors produce source-gated peace and
  assert.equal(r.enchantAuraRate,54);
  assert.equal(r.enchantAuraFlat,20);
  assert.equal(r.enchantElementRate,28);
- assert.equal(r.holyEnhanced,36);
+ assert.equal(r.holyEnhanced,35);
  assert.equal(r.gratia,22);
  assert.equal(r.lapisMedio,12);
  const changed=structuredClone(skills);
@@ -103,9 +103,9 @@ test('real character-sheet pipeline combines Holy + Enchantment only when both e
  const plain=preview([]),holy=preview([330051001]),
   both=preview([330051001,320011001]),enchantedOnly=preview([320011001]);
  assert.equal(holy.auraDamage.elements.light.known,10);
- assert.equal(both.auraDamage.elements.light.known,36);
+ assert.equal(both.auraDamage.elements.light.known,35);
  assert.equal(both.auraDamage.elements.light.modeled,true);
- assert.equal(both.auraDamage.elements.light.priestEnhanceBonus,26);
+ assert.equal(both.auraDamage.elements.light.priestEnhanceBonus,25);
  assert.equal(enchantedOnly.auraDamage.elements.light,undefined,
   'Enhancement must not invent Holy aura on its own');
  assert.deepEqual(both.combat.attack,plain.combat.attack,
