@@ -53,10 +53,10 @@
 **Files:** Existing release metadata and changelog, PR description and verification records.
 
 - [x] Review the complete branch and resolve concrete findings.
-- [ ] Pass release/source/asset/locale checks and full local Node/Chromium as appropriate.
-- [ ] Publish the changes to the existing branch and open a PR into `bonaqu_projects`.
-- [ ] Verify both required CI checks on the final head before merging.
-- [ ] Confirm deployed Pages release and read-only Worker/D1 acceptance; verify temporary branch cleanup.
+- [x] Pass release/source/asset/locale checks and full local Node/Chromium as appropriate.
+- [x] Publish the changes to the existing branch and open a PR into `bonaqu_projects`.
+- [x] Verify both required CI checks on the final head before merging.
+- [x] Confirm deployed Pages release and read-only Worker/D1 acceptance; verify temporary branch cleanup.
 
 ## Verification checkpoint before PR publication
 
@@ -64,4 +64,12 @@
 - Final runtime passed 4,485 Node tests, with 0 failures and 1 existing TODO. The full Chromium run is pending at this checkpoint; targeted Book/timeout/focus, owner history, A/B and search scenarios passed.
 - Resource measurement and reproducible final source manifests are in [the performance report](../../STARTUP_PERFORMANCE_2026-12-05.md): 176,226 fewer initial JS bytes; no consistent startup timing gain established.
 - Read-only source audit found five source/local item unobtainable differences and a diagnostic warning-list difference. No catalog data or D1 write was performed. Asset gaps are 275 confirmed upstream404s; EN-name audit retains57 missing source names and1 Cyrillic source name.
-- Delivery checkboxes below remain subject to exact-head GitHub checks and postmerge production acceptance.
+- This checkpoint predates PR publication; the completed acceptance record follows.
+
+## Completed release acceptance
+
+- [PR #975](https://github.com/bonaqu/Pandora-Saga-Build-Studio/pull/975) merged as `80334cea18f2c544cb81af2404e10791d6ee8371` after the final head `0e16dc234cdc4baa95418828b7a6d5f3c65909d9` passed both required checks.
+- [Full Node CI](https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/47547015956): 4,485 passed, 0 failed, 1 existing TODO. [Full real Chromium CI](https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/47547015970): 100 isolated flows, including the corrected 66-screen visual acceptance and owner entry. Direct fixture calls and visual readiness waits were adapted without weakening assertions.
+- [Pages deployment](https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/47547683375) and [production read-only acceptance](https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/47547684202) succeeded: release `2026.12.05.1093`, Worker/D1 `200 / ok`, 16/16 datasets, 0 missing RU blurbs, 2,734 SHA-256 verified editorial rows, no production D1 writes.
+- The independent OS-source advisory could not reach its 17 datasets from the GitHub runner. The separate working-environment audit completed with 15 matches, 2 differences and no unreachable files; it retained the known five item flags and diagnostic-warning difference without changing the catalog. D1/repository parity and upstream availability are separate checks.
+- Remote branch cleanup was verified after merge: only `bonaqu_projects` remained before preparing the next release.

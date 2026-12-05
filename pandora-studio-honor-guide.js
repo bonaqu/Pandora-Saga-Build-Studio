@@ -222,16 +222,27 @@ function patchFor(overrides,key){
  const translated=root.PandoraOwnerBilingual?.value(overrides,full)??overrides?.[full];
  return validOverride(key,translated)?parse(translated):null;
 }
+// The installed 0.948.0 baseline inverted these two Russian stat names.
+// Correct only their presentation under the original semantic keys. Never
+// mutate the verified snapshot or reinterpret explicit owner copy, which
+// book() applies after this baseline. Any other snapshot remains authoritative.
+const correctedMonsterDefaults=Object.freeze({
+ 'book.wiki.monster.text.stat-agility':Object.freeze(['Ловкость','Проворность']),
+ 'book.wiki.monster.text.stat-dexterity':Object.freeze(['Проворство','Ловкость'])
+});
 function stagedFallback(key,defaults){
  const reader=root.PandoraEditorialDefaults;
  if(!reader)return defaults;
  const recordKey='guideedit.'+key;
  const output={...defaults};
+ const correction=reader.status?.()?.snapshot==='0.948.0-5637e5c111eb4528'
+  ?correctedMonsterDefaults[key]:null;
  for(const field of Object.keys(defaults)){
   const staged=reader.value(recordKey,field);
   if(typeof staged==='string'&&staged.trim()&&staged.length<=(
    key==='honor.overview'?2200:key.startsWith('honor.rank.')?500:360))
-   output[field]=staged;
+   output[field]=field==='ru'&&correction&&staged===correction[0]&&
+    defaults[field]===correction[1]?defaults[field]:staged;
  }
  return output;
 }

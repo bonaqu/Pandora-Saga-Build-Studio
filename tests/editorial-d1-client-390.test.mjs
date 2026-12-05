@@ -219,6 +219,71 @@ test('#390 source-verified monster and chest labels stay below existing owner CA
   'Как открыть сундук','How to open this chest').ru,'Как открыть сундук');
 });
 
+test('#98 corrects only the two installed RU monster defaults without altering the verified snapshot',async()=>{
+ const root=context(),stage=root.PandoraEditorialDefaults,guide=root.PandoraHonorGuide;
+ const payload=JSON.parse(read('data/editorial-defaults/snapshot-0.948.0.json'));
+ const before=JSON.stringify(payload);
+ assert.equal(await stage.installVerified(payload,payload.snapshot,webcrypto.subtle),true);
+ for(const [key,old,ru,en] of [
+  ['stat-agility','Ловкость','Проворность','Agility'],
+  ['stat-dexterity','Проворство','Ловкость','Dexterity']
+ ]){
+  const semantic='wiki.monster.text.'+key,recordKey='guideedit.book.'+semantic;
+  assert.equal(guide.field({},semantic,ru,en).ru,ru);
+  assert.equal(guide.field({},semantic,ru,en).en,en);
+  assert.equal(stage.value(recordKey,'ru'),old,'Verified reader retains the historical source value');
+  assert.equal(guide.field({},semantic,'Different caller text',en).ru,old,
+   'Compatibility cannot turn arbitrary source text into a replacement default');
+ }
+ assert.equal(guide.field({},'wiki.monster.text.stat-vitality','Wrong fallback','Vitality').ru,
+  'Выносливость','Unrelated pinned D1 copy continues to outrank source text');
+ assert.equal(JSON.stringify(payload),before,'No mutation of the authenticated payload');
+ assert.equal(payload.sha256,'5637e5c111eb452800609eb44f808f2f9d465277252595ad8e2c125f79cb6c8d');
+ stage.reset();
+ assert.equal(guide.field({},'wiki.monster.text.stat-agility','Проворность','Agility').ru,'Проворность');
+ assert.equal(guide.field({},'wiki.monster.text.stat-dexterity','Ловкость','Dexterity').ru,'Ловкость');
+});
+
+test('#98 original owner keys and language-specific overrides outrank corrected monster defaults',async()=>{
+ const root=context(),stage=root.PandoraEditorialDefaults,guide=root.PandoraHonorGuide;
+ runInNewContext(read('pandora-studio-owner-bilingual.js'),{window:root},
+  {filename:'pandora-studio-owner-bilingual.js',timeout:5000});
+ const payload=JSON.parse(read('data/editorial-defaults/snapshot-0.948.0.json'));
+ assert.equal(await stage.installVerified(payload,payload.snapshot,webcrypto.subtle),true);
+ for(const [key,old,ru,en] of [
+  ['stat-agility','Ловкость','Проворность','Agility'],
+  ['stat-dexterity','Проворство','Ловкость','Dexterity']
+ ]){
+  const semantic='wiki.monster.text.'+key,recordKey='guideedit.book.'+semantic;
+  for(const custom of ['Подпись владельца',old]){
+   const result=guide.field({[recordKey]:JSON.stringify({ru:custom})},semantic,ru,en);
+   assert.equal(result.ru,custom,'Even an explicit owner copy equal to the old default wins');
+   assert.equal(result.en,en,'RU edits do not change the independent EN field');
+  }
+  const english=guide.field({[recordKey]:JSON.stringify({en:'Owner English'})},semantic,ru,en);
+  assert.equal(english.ru,ru,'An EN-only override retains the corrected RU default');
+  assert.equal(english.en,'Owner English');
+ }
+});
+
+test('#98 monster compatibility never rewrites another verified or future default snapshot',async()=>{
+ for(const future of [false,true]){
+  const root=context(),stage=root.PandoraEditorialDefaults,guide=root.PandoraHonorGuide;
+  const payload=fixture([['guideedit.book.wiki.monster.text.stat-level','en','Other reviewed level']]);
+  if(future){
+   payload.release='0.1094.0';
+   payload.sha256=createHash('sha256').update(JSON.stringify({
+    schema:payload.schema,release:payload.release,records:payload.records
+   }),'utf8').digest('hex');
+   payload.snapshot=payload.release+'-'+payload.sha256.slice(0,16);
+  }
+  assert.equal(await stage.installVerified(payload,payload.snapshot,webcrypto.subtle),true);
+  assert.equal(guide.field({},'wiki.monster.text.stat-agility','Проворность','Agility').ru,'Ловкость');
+  assert.equal(guide.field({},'wiki.monster.text.stat-dexterity','Ловкость','Dexterity').ru,'Проворство');
+  assert.equal(guide.field({},'wiki.monster.text.stat-level','Уровень','Level').en,'Other reviewed level');
+ }
+});
+
 test('#390 verified Path/Honor RU/EN defaults remain subordinate to existing owner CAS',async()=>{
  const root=context(),staging=root.PandoraEditorialDefaults,guide=root.PandoraHonorGuide;
  const pathKey='guideedit.book.path.innate-baseline-label';

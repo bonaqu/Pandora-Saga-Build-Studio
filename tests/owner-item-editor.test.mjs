@@ -160,6 +160,30 @@ test('in-page editor exposes every live item effect and no dead modal entry',()=
  assert.doesNotMatch(app,/Дополнительные эффекты'/);
 });
 
+test('#98 canonical AGI/DEX option labels retain distinct effect IDs and amounts',()=>{
+ const source={'1':{id:1,slot:'weapon',kind:'1H_SWORD',effects:[]}};
+ for(const [lang,agiLabel,dexLabel] of [
+  ['ru','Проворность','Ловкость'],['en','Agility','Dexterity']
+ ]){
+  const choices=editor.effectOptions(source,source['1'],lang);
+  const agi=choices.find(option=>option.label===agiLabel);
+  const dex=choices.find(option=>option.label===dexLabel);
+  assert.ok(agi,'Missing canonical AGI choice in '+lang);
+  assert.ok(dex,'Missing canonical DEX choice in '+lang);
+  assert.deepEqual([agi.value,dex.value],['EP_AGILITY_CONST','EP_DEXTERITY_CONST']);
+  const effects=[
+   {func:agi.value,dir:'TARGET',exclusive:null,a:4,b:null},
+   {func:dex.value,dir:'TARGET',exclusive:null,a:9,b:null}
+  ];
+  const result=editor.applyItems(source,{'itemedit.1':JSON.stringify({effects})});
+  assert.deepEqual(JSON.parse(JSON.stringify(result['1'].effects)),effects,
+   'Selecting a translated label must preserve its opcode and independent amount');
+ }
+ assert.deepEqual(source['1'].effects,[],'Owner choices cannot mutate the source catalog');
+ assert.equal(editor.effectDisplayLabel('EP_AGILITY_CONST','ru'),'ПРВ');
+ assert.equal(editor.effectDisplayLabel('EP_DEXTERITY_CONST','ru'),'ЛВК');
+});
+
 test('inline owner kind is strictly validated and source item stays immutable',async()=>{
  const base={'17':{id:17,name:'Палаш',kind:'1H_SWORD',soulslot:0}};
  const updated=editor.applyItems(base,{'itemedit.17':JSON.stringify({kind:'2H_SWORD',twoHanded:true,soulslot:3})});
