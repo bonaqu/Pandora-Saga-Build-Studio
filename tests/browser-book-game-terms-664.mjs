@@ -374,30 +374,8 @@ export async function runHeroBookGameNames664Smoke(browser,base){
   assert.match(strikeSummary.en.budget,/450 MP.*23 casts.*13 MP/);
   assert.match(strikeSummary.en.next.join(' '),
    /Next strike strength \(model\) \+1.*42 \(\+2\)/);
-  // Keep the independent target engine pinned in actual Chromium,
-  // but the Hero Book no longer renders any target or hit preview.
-  const targetSource=await page.evaluate(async()=>{
-   const terms=window.__bookGameTermsQA;
-   const tables=await (await fetch('data/os/tables.json')).json();
-   const monsters=await (await fetch('data/os/monsters.json')).json();
-   const C=window.PandoraOSTargetDamage;
-   const args={skillCatalog:terms.skills,classes:terms.classes,
-    jobKey:'DISTURBANCE',level:45,
-    masteries:{trap:41},branchCaps:terms.classes.DISTURBANCE.branchCaps,
-    stats:{dex:70,int:20},equipment:[],itemForth:{},unison:{},
-    tables,monsters,modifiers:{combat:{spellDamageEquipmentRate:0,priestSong:{}},
-     priestApplied:{}}};
-   const ogre=C.crawlingTrap({...args,targetMonsterId:22104});
-   const dingo=C.crawlingTrap({...args,targetMonsterId:11104});
-   const all=C.supportedSkillHits({...args,targetMonsterId:22104});
-   return {ogre:[ogre.min,ogre.average,ogre.max],
-    dingo:[dingo.min,dingo.average,dingo.max],
-    linked:all.map(row=>row.skillId)};
-  });
-  assert.deepEqual(targetSource.ogre,[34,148,194],
-   'Standalone source model remains stable after Book retirement');
-  assert.notDeepEqual(targetSource.dingo,targetSource.ogre);
-  assert.ok(targetSource.linked.includes(240005001));
+  // Target simulation is retired; current-hero effects and source records remain.
+  assert.equal(await page.evaluate(()=>typeof window.PandoraOSTargetDamage),'undefined');
   await render({lang:'ru',chapter:'effects'});
   assert.equal(await page.locator('#book-source-qa .stage-target-damage-row').count(),0);
   assert.equal(await page.locator('#book-source-qa .stage-book-damage-target').count(),0);

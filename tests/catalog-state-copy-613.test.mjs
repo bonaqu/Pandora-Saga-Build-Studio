@@ -105,7 +105,7 @@ test('pre-publication blockers cannot be bypassed by English localization',()=>{
   'Calculation and source-link check: ',
   'Game links: new broken references found: ',
   'Item and Soul bonus check: ',
-  'Target and level-difference check: ',
+  'Monster source and level-table check: ',
   'Published D1 translation count changed during review'
  ])assert.ok(workbench.includes(label),label);
  assert.match(workbench,/return verifyPublishedSnapshot\(apiBase,snapshot,expected,fetch,lang\)/);

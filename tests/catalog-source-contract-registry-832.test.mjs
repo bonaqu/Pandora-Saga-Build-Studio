@@ -35,7 +35,8 @@ test('one declared registry contains twenty-seven stable distinct data-only cont
   assert.match(contract.id,/^(skill|equipment|class|table|monster)\./);
   assert.ok(contract.dataset&&typeof contract.dataset==='string');
  }
- assert.equal(contracts.filter(x=>x.kind==='sourceOnly').length,12);
+ assert.equal(contracts.filter(x=>x.kind==='sourceOnly').length,13);
+ assert.equal(contracts.find(x=>x.id==='monster.source-parameters')?.kind,'sourceOnly');
 });
 
 test('43 resource-count updates retain strict old/new proof with an explicit source contract ID',()=>{
@@ -113,7 +114,8 @@ test('the registry does not replace independent whole-snapshot pre-D1 controls',
  'safety.compatibility(baseline,combined)',
  'safety.replaySkills(baseline,combined)',
  'safety.replayEquipmentEffects(baseline,combined)',
- 'safety.sourceGraphIntegrity(baseline,combined)'
+ 'safety.sourceGraphIntegrity(baseline,combined)',
+ 'safety.checkMonsterSources(baseline,combined)'
  ])assert.ok(wb.includes(proof),'required '+proof);
  assert.match(read('pandora-studio-catalog-safety.js'),/sourceContractRegistry:SOURCE_CONTRACT_REGISTRY/);
 });

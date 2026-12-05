@@ -576,6 +576,1183 @@ const specialLinkedProofs=Object.freeze([
     "damageIndex": 1
   }
 ]);
+// Exact source action signatures for Encyclopedia links only. These records
+// preserve catalog fields without calculating damage against any creature.
+const linkedSkillProofs=Object.freeze([
+ {
+  "id": 240002001,
+  "path": [
+   {
+    "id": 240002001,
+    "learnable": true,
+    "kind": "POINT",
+    "element": null,
+    "stat": "DEX",
+    "branch": "trap",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [
+     {
+      "branch": "trap",
+      "amount": 26
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_CONSUME_ITEM",
+      "CASTER",
+      [
+       0,
+       0,
+       0,
+       65007
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       240002050
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_CANCEL_TRAP",
+      "CASTER",
+      [
+       0,
+       0,
+       0,
+       240002050
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 240002050,
+    "learnable": false,
+    "kind": "CIRCLE",
+    "element": null,
+    "stat": "DEX",
+    "branch": "trap",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 0
+    },
+    "effects": [
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       350,
+       100,
+       70,
+       50
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_CAUSE_KNOCKBACK",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       200
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+  "id": 410014001,
+  "path": [
+   {
+    "id": 410014001,
+    "learnable": true,
+    "kind": "POINT",
+    "element": "COLD",
+    "stat": "INT",
+    "branch": "element",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [
+     {
+      "branch": "element",
+      "amount": 54
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       410014002
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 410014002,
+    "learnable": false,
+    "kind": "SPHERE",
+    "element": "COLD",
+    "stat": "INT",
+    "branch": "element",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 0
+    },
+    "effects": [
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       150,
+       0,
+       48,
+       13
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_DESTINED_KNOCKBACK",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       200
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+  "id": 410014003,
+  "path": [
+   {
+    "id": 410014003,
+    "learnable": true,
+    "kind": "POINT",
+    "element": "COLD",
+    "stat": "INT",
+    "branch": "element",
+    "charLevel": 0,
+    "prereq": 410014001,
+    "reqs": [
+     {
+      "branch": "element",
+      "amount": 71
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       410014004
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 410014004,
+    "learnable": false,
+    "kind": "SPHERE",
+    "element": "COLD",
+    "stat": "INT",
+    "branch": "element",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 0
+    },
+    "effects": [
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       200,
+       0,
+       110,
+       13
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_DESTINED_KNOCKBACK",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       200
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+  "id": 410022001,
+  "path": [
+   {
+    "id": 410022001,
+    "learnable": true,
+    "kind": "BOLT",
+    "element": "LIGHTNING",
+    "stat": "INT",
+    "branch": "element",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [
+     {
+      "branch": "element",
+      "amount": 12
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       410022050
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 410022050,
+    "learnable": false,
+    "kind": "SPHERE",
+    "element": "LIGHTNING",
+    "stat": "INT",
+    "branch": "element",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 0
+    },
+    "effects": [
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       100,
+       0,
+       150,
+       25
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+  "id": 420007001,
+  "path": [
+   {
+    "id": 420007001,
+    "learnable": true,
+    "kind": "POINT",
+    "element": "NONE",
+    "stat": "SPI",
+    "branch": "embody",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [
+     {
+      "branch": "embody",
+      "amount": 61
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       420007002
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 420007002,
+    "learnable": false,
+    "kind": "SPHBOLT",
+    "element": "CHARM",
+    "stat": "SPI",
+    "branch": "embody",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 0
+    },
+    "effects": [
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       60,
+       0,
+       80,
+       27
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_CAUSE_SLEEP",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       20
+      ],
+      [
+       40,
+       0,
+       40,
+       0
+      ]
+     ],
+     [
+      "EP_DESTINED_KNOCKBACK",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       300
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+  "id": 430001003,
+  "path": [
+   {
+    "id": 430001003,
+    "learnable": true,
+    "kind": "ENEMY",
+    "element": "DARK",
+    "stat": "INT",
+    "branch": "darkness",
+    "charLevel": 45,
+    "prereq": 430001001,
+    "reqs": [
+     {
+      "branch": "darkness",
+      "amount": 21
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       430001004
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 430001004,
+    "learnable": false,
+    "kind": "SPHERE",
+    "element": "DARK",
+    "stat": "INT",
+    "branch": "darkness",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 1
+    },
+    "effects": [
+     [
+      "EP_LIFE_ABSORB",
+      "CASTER",
+      [
+       0,
+       0,
+       0,
+       50
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       180,
+       0,
+       80,
+       40
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+  "id": 430052002,
+  "path": [
+   {
+    "id": 430052002,
+    "learnable": true,
+    "kind": "ENEMY",
+    "element": "DARK",
+    "stat": "SPI",
+    "branch": "darkness",
+    "charLevel": 45,
+    "prereq": 430052001,
+    "reqs": [
+     {
+      "branch": "darkness",
+      "amount": 8
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       430052003
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 430052003,
+    "learnable": false,
+    "kind": "SPHERE",
+    "element": "DARK",
+    "stat": "SPI",
+    "branch": "darkness",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 0
+    },
+    "effects": [
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       5,
+       0,
+       5,
+       15
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_CAUSE_POISON",
+      "TARGET",
+      [
+       180,
+       0,
+       180,
+       40
+      ],
+      [
+       0,
+       0,
+       30,
+       70
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+  "id": 430053003,
+  "path": [
+   {
+    "id": 430053003,
+    "learnable": true,
+    "kind": "ENEMY",
+    "element": "DARK",
+    "stat": "SPI",
+    "branch": "darkness",
+    "charLevel": 45,
+    "prereq": 430053001,
+    "reqs": [
+     {
+      "branch": "darkness",
+      "amount": 26
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       430053004
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 430053004,
+    "learnable": false,
+    "kind": "SPHERE",
+    "element": "DARK",
+    "stat": "SPI",
+    "branch": "darkness",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 0
+    },
+    "effects": [
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       40,
+       0,
+       40,
+       26
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       430053005
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 430053005,
+    "learnable": false,
+    "kind": "ENEMY",
+    "element": "DARK",
+    "stat": "SPI",
+    "branch": "darkness",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [],
+    "damage": null,
+    "effects": [
+     [
+      "EP_HEAL_LIFE_REGENERATOR",
+      "TARGET",
+      [
+       -4,
+       0,
+       -10,
+       -4
+      ],
+      [
+       0,
+       0,
+       0,
+       2
+      ]
+     ],
+     [
+      "EP_STOP_NATURAL_HEAL",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+  "id": 430056001,
+  "path": [
+   {
+    "id": 430056001,
+    "learnable": true,
+    "kind": "POINT",
+    "element": "POISON",
+    "stat": "INT",
+    "branch": "darkness",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [
+     {
+      "branch": "darkness",
+      "amount": 54
+     }
+    ],
+    "damage": null,
+    "effects": [
+     [
+      "EP_SKILL_EXEC",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       430056002
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    ]
+   },
+   {
+    "id": 430056002,
+    "learnable": false,
+    "kind": "SPHERE",
+    "element": "POISON",
+    "stat": "INT",
+    "branch": "darkness",
+    "charLevel": 0,
+    "prereq": null,
+    "reqs": [
+     {
+      "branch": "darkness",
+      "amount": 35
+     }
+    ],
+    "damage": {
+     "kernel": "element",
+     "slotIndex": 0
+    },
+    "effects": [
+     [
+      "EP_ELEMENT_DAMAGE",
+      "TARGET",
+      [
+       120,
+       0,
+       120,
+       15
+      ],
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     [
+      "EP_CAUSE_CURSE",
+      "TARGET",
+      [
+       0,
+       0,
+       0,
+       15
+      ],
+      [
+       0,
+       0,
+       0,
+       20
+      ]
+     ]
+    ]
+   }
+  ],
+  "damageIndex": 1
+ },
+ {
+   "id": 410026001,
+   "path": [
+     {
+       "id": 410026001,
+       "learnable": true,
+       "kind": "POINT",
+       "element": "LIGHTNING",
+       "stat": "INT",
+       "branch": "element",
+       "charLevel": 0,
+       "prereq": null,
+       "reqs": [
+         {
+           "branch": "element",
+           "amount": 61
+         },
+         {
+           "branch": "exorcism",
+           "amount": 40
+         }
+       ],
+       "damage": null,
+       "effects": [
+         [
+           "EP_SKILL_EXEC",
+           "TARGET",
+           [
+             0,
+             0,
+             0,
+             410026002
+           ],
+           [
+             0,
+             0,
+             0,
+             0
+           ]
+         ]
+       ]
+     },
+     {
+       "id": 410026002,
+       "learnable": false,
+       "kind": "SPHERE",
+       "element": "LIGHTNING",
+       "stat": "INT",
+       "branch": "element",
+       "charLevel": 0,
+       "prereq": null,
+       "reqs": [],
+       "damage": {
+         "kernel": "element",
+         "slotIndex": 0
+       },
+       "effects": [
+         [
+           "EP_ELEMENT_DAMAGE",
+           "TARGET",
+           [
+             200,
+             0,
+             50,
+             5
+           ],
+           [
+             0,
+             0,
+             0,
+             0
+           ]
+         ],
+         [
+           "EP_SKILL_EXEC_GETON",
+           "TARGET",
+           [
+             0,
+             0,
+             0,
+             410026003
+           ],
+           [
+             0,
+             0,
+             0,
+             0
+           ]
+         ],
+         [
+           "EP_SKILL_EXEC",
+           "TARGET",
+           [
+             0,
+             0,
+             0,
+             410026004
+           ],
+           [
+             0,
+             0,
+             0,
+             0
+           ]
+         ]
+       ]
+     },
+     {
+       "id": 410026004,
+       "learnable": false,
+       "kind": "ENEMY",
+       "element": "LIGHTNING",
+       "stat": "INT",
+       "branch": "element",
+       "charLevel": 0,
+       "prereq": null,
+       "reqs": [],
+       "damage": null,
+       "effects": [
+         [
+           "EP_MOVESPEED_SCALE",
+           "TARGET",
+           [
+             0,
+             0,
+             0,
+             -20
+           ],
+           [
+             0,
+             0,
+             0,
+             0
+           ]
+         ]
+       ]
+     }
+   ],
+   "damageIndex": 1,
+   "sidecars": [
+     {
+       "parent": 410026002,
+       "via": "EP_SKILL_EXEC_GETON",
+       "node": {
+         "id": 410026003,
+         "learnable": false,
+         "kind": "ENEMY",
+         "element": "LIGHTNING",
+         "stat": "INT",
+         "branch": "element",
+         "charLevel": 0,
+         "prereq": null,
+         "reqs": [],
+         "damage": null,
+         "effects": [
+           [
+             "EP_UNABLE_MOVE",
+             "TARGET",
+             [
+               0,
+               0,
+               0,
+               0
+             ],
+             [
+               0,
+               0,
+               0,
+               0
+             ]
+           ]
+         ]
+       }
+     }
+   ]
+ },
+ {
+   "id": 213608001,
+   "path": [
+     {
+       "id": 213608001,
+       "learnable": true,
+       "kind": "POINT",
+       "element": "FIRE",
+       "stat": "STR",
+       "branch": "archery",
+       "charLevel": 50,
+       "prereq": null,
+       "reqs": [],
+       "damage": null,
+       "effects": [
+         [
+           "EP_SKILL_EXEC",
+           "TARGET",
+           [
+             0,
+             0,
+             0,
+             213608002
+           ],
+           [
+             0,
+             0,
+             0,
+             0
+           ]
+         ],
+         [
+           "EP_CONSUME_AMMO",
+           "CASTER",
+           [
+             0,
+             0,
+             0,
+             0
+           ],
+           [
+             0,
+             0,
+             0,
+             1
+           ]
+         ]
+       ]
+     },
+     {
+       "id": 213608002,
+       "learnable": false,
+       "kind": "SPHERE",
+       "element": "FIRE",
+       "stat": "STR",
+       "branch": "archery",
+       "charLevel": 0,
+       "prereq": null,
+       "reqs": [],
+       "damage": {
+         "kernel": "element",
+         "slotIndex": 1
+       },
+       "effects": [
+         [
+           "EP_CAUSE_BURN",
+           "TARGET",
+           [
+             0,
+             0,
+             0,
+             5
+           ],
+           [
+             0,
+             0,
+             0,
+             100
+           ]
+         ],
+         [
+           "EP_ELEMENT_DAMAGE",
+           "TARGET",
+           [
+             0,
+             0,
+             80,
+             60
+           ],
+           [
+             0,
+             0,
+             0,
+             0
+           ]
+         ]
+       ]
+     }
+   ],
+   "damageIndex": 1,
+   "requiredWeapon": "BOW"
+ }
+]);
+// Source evidence pins the root -> attack -> optional status chain.
+// These Encyclopedia notes do not calculate a final damage packet.
 const linkedSkillCopy=Object.freeze({
  213608001:{
   ru:'Выстрел расходует один боеприпас; отдельное действие наносит огненный удар и накладывает ожог.',
@@ -588,8 +1765,7 @@ const linkedSkillCopy=Object.freeze({
   en:'Lightning hits the target; separate linked effects restrict its movement.'}
 });
 function sourceLinkedEvidence(skill,catalog,classes){
- const spec=(root.PandoraOSTargetDamage?.linkedSpells||[])
-  .find(row=>row.id===skill.id)||
+ const spec=linkedSkillProofs.find(row=>row.id===skill.id)||
   specialLinkedProofs.find(row=>row.id===skill.id);
  if(!spec||!Array.isArray(spec.path)||spec.path.length<2||
   !Number.isSafeInteger(spec.damageIndex)||spec.damageIndex<1||

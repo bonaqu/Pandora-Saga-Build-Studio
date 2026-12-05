@@ -774,20 +774,19 @@
             ', '+row.previous+' → '+row.next+')').slice(0,3).join(', ')+
            (equipment.lost>3?' (+'+(equipment.lost-3)+')':''));
         }
-        const targets=typeof safety.replayMonsterTargets==='function'?
-          safety.replayMonsterTargets(baseline,selected):null;
-        if(targets&&!targets.ok){
+        const monsterSources=safety.checkMonsterSources(baseline,selected);
+        if(!monsterSources.ok){
           validation.ok=false;
-          validation.issues.push(...targets.errors);
-          if(targets.lost)validation.issues.push(tr(
-            'Пропали ранее доступные игровые цели или расчёты ударов: ',
-            'Previously available targets or hit calculations disappeared: ')+
-            targets.samples.slice(0,3).map(row=>row.name+' · '+row.detail).join('; ')+
-            (targets.lost>3?' (+'+(targets.lost-3)+')':''));
+          validation.issues.push(...monsterSources.errors);
+          if(monsterSources.invalid)validation.issues.push(tr(
+            'Повреждены исходные сведения монстров или таблица уровней: ',
+            'Invalid monster source records or level table: ')+
+            monsterSources.samples.slice(0,3).map(row=>row.name+' · '+row.detail).join('; ')+
+            (monsterSources.invalid>3?' (+'+(monsterSources.invalid-3)+')':''));
         }
         result={validation,
           comparison:safety.compare(baseline,selected,hero),
-          compatibility:safety.compatibility(baseline,selected),replay,equipment,graph,targets};
+          compatibility:safety.compatibility(baseline,selected),replay,equipment,graph,monsterSources};
       }catch(error){
         result={validation:{ok:false,issues:[String(error.message||error)]},
           comparison:null};
@@ -1880,12 +1879,10 @@
        tr(' известных числовых действий перестали рассчитываться. ',' known numeric effects are no longer calculated. ')+
        [...equipment.errors,...equipment.samples.map(x=>x.name+' / +'+
         x.grade+' / '+x.previous+' → '+x.next)].slice(0,4).join(' · '));
-      const targets=typeof safety.replayMonsterTargets==='function'?
-        safety.replayMonsterTargets(baseline,combined):null;
-      if(targets&&!targets.ok)throw Error(
-        tr('Проверка игровых целей и разницы уровней: ','Target and level-difference check: ')+
-        targets.lost+tr(' ранее доступных целей или расчётов перестали подтверждаться. ',' previously available targets or calculations can no longer be confirmed. ')+
-        [...targets.errors,...targets.samples.map(row=>
+      const monsterSources=safety.checkMonsterSources(baseline,combined);
+      if(!monsterSources.ok)throw Error(
+        tr('Проверка исходных сведений монстров и таблицы уровней: ','Monster source and level-table check: ')+
+        [...monsterSources.errors,...monsterSources.samples.map(row=>
          row.name+' / '+row.detail)].slice(0,4).join(' · '));
       const normalized=importer.normalize(combined,legacy);
       if(!Array.isArray(legacyRows)||legacyRows.length!==normalized.counts.legacyLocale)
@@ -1893,7 +1890,7 @@
       normalized.entries.legacyLocale=legacyRows; // Preserve exact IDs, payloads and source attribution.
       review.auditSelection(baseline,upstream,combined,chosen,importer.files,
         {syncRussianInstances});
-      return {combined,normalized,compatibility,replay,equipment,graph,targets};
+      return {combined,normalized,compatibility,replay,equipment,graph,monsterSources};
     }
 
     exportButton.onclick=()=>{

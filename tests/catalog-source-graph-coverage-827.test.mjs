@@ -175,7 +175,10 @@ test('complete coverage preserves all twelve source entries; samples only cap vi
 
 test('per-record status covers monster/drop/map entries and English translations',()=>{
  const old={
-  monsters:{'1':{id:1,name:'A'},'2':{id:2,name:'B'}},
+  monsters:{
+   '1':{...structuredClone(before.monsters['22104']),id:1,name:'A'},
+   '2':{...structuredClone(before.monsters['22104']),id:2,name:'B'}
+  },
   drops:{'1':{id:1,rate:1},'2':{id:2,rate:2}},
   maps:{'1':{id:1,name:'Map'}},
   'strings.en':{locale:'en',items:{'1':{n:'Old'}},skills:{'4':{n:'Old'}}}
@@ -213,6 +216,7 @@ test('owner review, preview and final publish use the same link graph and full s
  assert.match(wb,/Проверка выбранного каталога/);
  assert.match(wb,/повреждённых новых ссылок/);
  assert.match(wb,/const coverageSummary=h\('p'/);
- assert.match(wb,/return \{combined,normalized,compatibility,replay,equipment,graph,targets\}/);
+ assert.match(wb,/return \{combined,normalized,compatibility,replay,equipment,graph,monsterSources\}/);
+ assert.match(wb,/safety\.checkMonsterSources\(baseline,combined\)/);
  assert.match(read('pandora-studio-catalog-safety.js'),/entries,requiresMechanicReview/);
 });

@@ -16,7 +16,7 @@ test('only two self-contained owner stylesheets are delayed for the guest',()=>{
  assert.ok(html.includes('pandora-studio-owner-style-loader.js?v='+release));
  assert.match(html,/['"]pandora-studio-owner-style-loader\.js['"]/,
   'Optional loader must be exempt from critical bootstrap watchdog');
- assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,54);
+ assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53);
 });
 
 test('owner CSS loader pins both files to its own release key and same origin',()=>{

@@ -2786,7 +2786,7 @@ function renderStageAttributes(calculated=undefined){
   }:null;
  }
  const nextMagicConcentrationPreview=
-  window.PandoraOSTargetDamage?.nextMagicConcentrationPreview({
+  window.PandoraOSCalculator?.nextMagicConcentrationPreview({
    skillCatalog:skillMap,classes:catalog.classes||{},jobKey:cls,
    level:state.level,masteries:branchMasteries,
    branchCaps:catalog.classes?.[cls]?.branchCaps||{}

@@ -18,7 +18,7 @@ test('public copy and maintained docs avoid a specific server name',()=>{
  const page=read('index.html');
  const sources=[...page.matchAll(/(?:src|href)="([^"]+\.(?:js|css))\?v=[^"]+"/g)]
   .map(match=>match[1]);
- for(const path of [...docs,...sources.filter(s=>s!=='pandora-studio-target-damage.js'),
+ for(const path of [...docs,...sources,
   'worker/index.js']){
   assert.doesNotMatch(read(path),/Pandora Saga (?:OS|Open Server)|Pandora OS/i,
    'A project text still mentions a server brand: '+path);
@@ -26,13 +26,10 @@ test('public copy and maintained docs avoid a specific server name',()=>{
 });
 
 test('developer source attribution stays documented without polluting user-visible interface',()=>{
- const code=read('pandora-studio-target-damage.js');
- assert.match(code,/public Pandora Saga OS BuildCalculator/);
  assert.match(read('docs/OGRE_ELEMENT_DAMAGE_770.md'),/Pandora Saga OS/);
  const book=read('pandora-studio-hero-book.js');
- const target=book.slice(book.indexOf('const trapSource='),book.indexOf('const elementTerms='));
- assert.doesNotMatch(target,/current OS server|OS formula|server uncertainty|источниковая модель/);
- assert.match(read('index.html'),/pandora-studio-target-damage\.js/);
+ assert.doesNotMatch(book,/current OS server|OS formula|server uncertainty|источниковая модель/);
+ assert.doesNotMatch(read('index.html'),/pandora-studio-target-damage\.js/);
 });
 
 test('admin controls use approachable names while retaining secure API routing',()=>{

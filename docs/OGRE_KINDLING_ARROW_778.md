@@ -1,5 +1,7 @@
 # 0.778.0 · Пламенная стрела Снайпера — один проверенный удар по огру
 
+> **Архив расчёта:** в 0.1097 остаточный движок урона по цели полностью удалён. Ниже сохранено историческое описание; оно не является действующим требованием или планом восстановления. [Текущая граница и сохранённые функции](TARGET_MODEL_RETIREMENT_2026-12-06.md). Исходный код описанной модели доступен в [истории до удаления](https://github.com/bonaqu/Pandora-Saga-Build-Studio/tree/dd02f081ce20a7c6daefc935a36757c475d6e192).
+
 ## Источники
 - Действующий публичный бандл Pandora Saga OS: https://pandorasaga-os.com/assets/BuildCalculator-DBaXruFa.js. Функция `Et(skill, stats, level, mastery)` использует `bt={STR:y.STR,INT:y.INT,DEX:y.DEX,AGI:y.AGI,VIT:y.VIT,SPI:y.SPI}` и `bt[skill.powerStat]`. Сила одного elemental skill packet `G(fv1[0]*stat/1000)+G(fv1[1]*level/1000)+G(fv1[2]*greenMastery/1000)+fv1[3]`. Далее `kt()` использует **INT героя**, `Ie()` — стихию, `ve()/Tt()` — целевую защиту, модификаторы уровня и эффекты билда. Это проверка опубликованной модели, а не эксперимент в клиенте игры.
 - Актуальные игровые записи: `data/os/skills.json` IDs `213608001` (SNIPER, 50 уровень, EP_SKILL_EXEC 213608002, EP_CONSUME_AMMO 1, weaponUse=BOW) и `213608002` (SPHERE, FIRE, powerStat STR, ожог, второй эффект `EP_ELEMENT_DAMAGE [0,0,80,60]`); RU «Пламенная стрела», EN `strings.en.json` «Kindling Arrow».

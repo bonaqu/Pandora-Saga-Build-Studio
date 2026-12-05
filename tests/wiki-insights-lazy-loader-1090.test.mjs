@@ -9,7 +9,7 @@ test('Wiki skill-insights source is removed from guest HTML, with only a tiny lo
  assert.match(release,/^\d{4}\.\d{2}\.\d{2}\.\d{4}$/);
  assert.doesNotMatch(html,/<script[^>]+src="pandora-studio-wiki-skill-insights\.js\?/);
  assert.ok(html.includes('src="pandora-studio-wiki-insights-loader.js?v='+release+'"'));
- assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,54);
+ assert.equal((html.match(/<script\b[^>]+src=/g)||[]).length,53);
  assert.ok(read('pandora-studio-wiki-skill-insights.js').length>30000);
 });
 

@@ -18,7 +18,7 @@ const exports=[
 
 test('1085: guest bootstrap contains no heavy catalog audit JS or CSS',()=>{
  const eager=[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(x=>x[1]);
- assert.equal(eager.length,54,'Optional owner style controller adds one small guest script without owner CSS');
+ assert.equal(eager.length,53,'The retired target engine is no longer an eager guest script');
  for(const name of owned)assert.ok(!eager.some(x=>x.startsWith(name+'?')),
   'Owner-only script cannot be eager: '+name);
  const activeRelease=JSON.parse(read('site-version.json')).release;

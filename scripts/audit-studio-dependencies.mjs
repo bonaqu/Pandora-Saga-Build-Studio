@@ -13,6 +13,18 @@ for(const name of all){
  if(!/^[A-Za-z0-9_-]+\.(?:js|css)$/.test(name))errors.push('Invalid resource path: '+name);
  else if(!existsSync(join(root,name)))errors.push('Missing HTML resource: '+name);
 }
+// The retired hit simulator has no live runtime, global API or load path.
+// Historical source-audit documents may describe it; shipped modules must not.
+const retiredTargetFile='pandora-studio-target-damage.js';
+if(existsSync(join(root,retiredTargetFile)))
+ errors.push('Retired target-damage runtime is still present');
+if(scripts.includes(retiredTargetFile))
+ errors.push('Retired target-damage runtime is still loaded');
+for(const name of readdirSync(root).filter(name=>name.endsWith('.js'))){
+ const source=readFileSync(join(root,name),'utf8');
+ if(source.includes('PandoraOSTargetDamage')||source.includes(retiredTargetFile))
+  errors.push('Retired target-damage dependency in '+name);
+}
 const required=[
  ['pandora-studio-origin-model.js','pandora-studio-app.js'],
  ['pandora-studio-attribute-progression.js','pandora-studio-app.js'],

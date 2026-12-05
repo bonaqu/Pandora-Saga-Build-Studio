@@ -5,7 +5,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const c={};Function('window',read('pandora-os-character-calculator.js'))(c);
 const calc=c.PandoraOSCalculator;
 const pick=(slot,grade,type,element)=>({slot,grade,gem:{type,element},itemId:21});
-test('Legacy physical weapon gemstone uses exact archived +7 aura values',()=>{
+test('current physical weapon gemstone keeps the matching +7 ice base and separate legacy status',()=>{
  const result=calc.gemstonePreview([pick('weapon',7,'physical','ice')]);
  assert.equal(result.auras.ice,11);
  assert.equal(result.status.ice,7);

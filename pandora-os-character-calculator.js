@@ -1,6 +1,38 @@
 (function(root){
 'use strict';
 const plannerMaxLevel=()=>root.PandoraLevelProgression?.maxLevel()??55;
+// Current OS Warlock Concentration is consumed after one attack. Report only
+// its source-checked current-hero modifiers; no opponent or final hit is modeled.
+function nextMagicConcentrationPreview({skillCatalog,classes,jobKey,level,
+ masteries={},branchCaps={}}={}){
+ const natural=value=>Number.isSafeInteger(value)&&value>=0;
+ if(jobKey!=='WARLOCK'||!natural(level)||level<45||level>55)return null;
+ const job=classes?.WARLOCK,skill=skillCatalog?.['410000101'];
+ const cap=branchCaps?.element,mastery=masteries.element??0;
+ if(job?.id!=='WARLOCK'||job.branchCaps?.element!==cap||
+  !natural(cap)||cap>100||!natural(mastery)||mastery>cap||
+  skill?.id!==410000101||skill.learnable!==true||
+  skill.skillType!=='MYSELF'||skill.branch!=='element'||
+  skill.branchRaw!=='SORCERY_ELEMENTAL'||skill.element!==null||
+  skill.charLevel!==45||skill.powerStat!=='INT'||
+  skill.prereq!==null||skill.damage!==null||skill.weaponUse!==null||
+  JSON.stringify(skill.reqs)!=='[]'||
+  JSON.stringify(skill.classes)!=='{"WARLOCK":1}'||
+  skill.funcs?.length!==3)return null;
+ const effects=[
+  ['EP_ELEMENT_DAMAGE_SCALE',[0,0,30,20]],
+  ['EP_ELEMENT_BONUS',[0,0,0,30]],
+  ['EP_LOST_ELEM_ATK_END',[0,0,0,0]]
+ ];
+ if(!effects.every(([name,values],i)=>{
+  const fx=skill.funcs[i];
+  return fx?.ep===name&&fx.dir==='TARGET'&&
+   JSON.stringify(fx.fv1)===JSON.stringify(values)&&
+   JSON.stringify(fx.fv2)==='[0,0,0,0]';
+ }))return null;
+ return {skillId:410000101,damageRate:20+Math.floor(30*mastery/100),
+  penetration:30,mastery};
+}
 // Formula source: current game server class coefficients, cross-checked with
 // Pandora-Saga-Simulator-remaked/modern/current-vitals.js (Modern 4.25+).
 // Game-client formula coverage is NOT complete without all enhancement/set/skill sources.
@@ -4021,16 +4053,22 @@ function periodicRecoveryPreview({level,spi,benevolence=0,jobKey=null,
  return {rows,verified:false,source:'Remaked 2-second LPsec/MPsec model + source-validated OS FV1/FV2; live timing not measured'};
 }
 
-// Historical Remaked Legacy js/equip.js weapon-gem switch for enhancement +1..+10.
-// Some values were marked provisional (未) in the archival source; expose them as
-// *historical previews*, never silently merge into current OS server ATK/MATK.
-const legacyPhysicalAuras=Object.freeze([
- null,
- [3,1,5,1,4,4],[4,2,6,2,5,5],[5,3,8,3,7,7],
- [7,5,11,5,9,9],[9,6,14,6,12,12],[9,6,14,6,12,12],
- [9,11,23,6,20,20],[9,6,14,7,20,20],
- [9,6,14,7,20,20],[9,6,14,7,20,20]
-]);
+// Current published Mt base aura, before target resistance or damage spread.
+// The old Remaked high-grade rows contained provisional (未) placeholders.
+// Keep the source's physical-weapon/+1..+10 gate; its raw helper is not valid
+// for +0. Source replay and exact answers: OS_PHYSICAL_GEM_SOURCE_AUDIT_2026-12-06.md.
+const physicalWeaponGemParameters=Object.freeze({
+ fire:[3,26],ice:[1,20],lightning:[5,41],poison:[1,20],
+ light:[4,36],dark:[4,36]
+});
+function physicalWeaponGemAura(element,grade){
+ if(typeof element!=='string'||!Object.hasOwn(physicalWeaponGemParameters,element)||
+  !Number.isInteger(grade)||grade<1||grade>10)return null;
+ const [basic,max]=physicalWeaponGemParameters[element];
+ return grade+basic-1+
+  Math.trunc((max-basic-9)*(grade-1)**2/81);
+}
+// Armor, magical-gem and status previews retain their separate Legacy models.
 const legacyMagicAuras=Object.freeze([0,1,2,4,7,10,14,19,25,32,40]);
 const legacyGemElements=Object.freeze(['fire','ice','lightning','poison','light','dark','rainbow']);
 
@@ -4664,9 +4702,10 @@ function gemstonePreview(loadouts=[]){
    continue;
   }
   if(slot==='weapon'){
-   const index=legacyGemElements.indexOf(gem.element);
    if(gem.type==='physical'){
-    item.aura=legacyPhysicalAuras[grade][index]||0;
+    const aura=physicalWeaponGemAura(gem.element,grade);
+    if(aura===null)continue;
+    item.aura=aura;
     // Legacy equip.js: status infliction grade on physical fire / ice / poison.
     if(['fire','ice','poison'].includes(gem.element))item.statusChance=grade;
    }else item.magic=legacyMagicAuras[grade];
@@ -4686,8 +4725,9 @@ function gemstonePreview(loadouts=[]){
   if(row.statusChance)status[row.element]=(status[row.element]||0)+row.statusChance;
  }
  return {items:results,uncertain,auras,magic,resistance,status,verified:false,
-  source:'Pandora-Saga-Simulator-remaked/js/equip.js, legacy weapon/armor gem switches',
-  excluded:['current OS server gem rules','special rainbow weapon exceptions',
+  source:'Current published calculator: physical weapon gem base; Remaked legacy armor, magical gem and status models',
+  excluded:['final target-hit damage and resistance',
+   'current armor, magical gem and status behavior','special rainbow weapon exceptions',
    'gem-dependent Soul passives','conditional procs and damage conversion']};
 }
 
@@ -4745,7 +4785,8 @@ function auraMagnitude(base,flat,rate){
 // The executed Remaked aura branch assembles elemental bases (gem + Holy)
 // before applying shared flat and percentage channels. Equipment and the
 // selected, source-checked Enchantment contribute to those same channels.
-// Keep the historical gem/ceiling model; this is not an OS damage packet.
+// Current physical gem bases feed the retained Remaked composition/ceiling
+// model; this is not a final damage packet against a target.
 function auraDamagePreview({gemstones=null,records=[],itemForth=null,
  holyWeapon=0,enchantment=null}={}){
  const extras=secondaryEffectsPreview({records,itemForth});
@@ -6508,7 +6549,7 @@ function supportEffectPreview({skillCatalog=null,jobKey=null,level=1,
   }
   return out;
  }
-root.PandoraOSCalculator=Object.freeze({ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
+root.PandoraOSCalculator=Object.freeze({nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
  base,statAllocationValue,characterSheetPhysicalAttackRange,classBase,classBaseComponents,bonusFor,halfToEven,effectiveAbility,gatherEffects,refinementEffects,attributeBuffBonus,guildRates,honorTitles,selectedHonor,potionRecovery,potionPreview,resistancePreview,regenerationPreview,combatPreview,racialWeaponPreview,incredibleStrengthPreview,weaponAttackPreview,defensePreview,equippedCombatModifiers,magicAttackPreview,sourceEffects,activeCombatSkills,combatSkillIds,combatSkillSource,supportSkillIds,supportSkillSource,supportSkillAvailability,
  recoveryAmountPreview,healingSkillPreview,healingSpellsPreview,healingActionPreview,periodicRecoveryPreview,consumableRecoveryPreview,consumableSkillPreview,statusCurePreview,harmfulConsumablePreview,gemstonePreview,legacyBuffPreview,songSkillPreview,secondaryEffectsPreview,auraDamagePreview,attackRangePreview,skillAttackRangePreview,racialUtilityPreview,elementalMagicPreview,elementalRefinementPreview,mountedReleasePreview,unisonPreview,effectCoverage,targetResistancePreview,conditionalProcPreview,experienceBonusPreview,battleMapCloakPreview,specialEquipmentPreview,deduplicateProcDescriptions,wardingStatusPassive,dynamicSkillContracts,dynamicSkillSourceMatches
 });

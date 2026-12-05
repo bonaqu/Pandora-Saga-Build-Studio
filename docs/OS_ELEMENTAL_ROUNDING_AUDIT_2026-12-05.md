@@ -1,5 +1,7 @@
 # OS elemental average: conditional defense rounding
 
+> **Архив расчёта:** в 0.1097 остаточный движок урона по цели полностью удалён. Ниже сохранено историческое описание; оно не является действующим требованием или планом восстановления. [Текущая граница и сохранённые функции](TARGET_MODEL_RETIREMENT_2026-12-06.md). Исходный код описанной модели доступен в [истории до удаления](https://github.com/bonaqu/Pandora-Saga-Build-Studio/tree/dd02f081ce20a7c6daefc935a36757c475d6e192).
+
 Audit date: 2026-12-05. This records parity with the published Pandora Saga OS
 web calculator. It is not a new game-client or game-server measurement.
 

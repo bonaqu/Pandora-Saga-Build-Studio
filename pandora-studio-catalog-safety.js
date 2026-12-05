@@ -1156,21 +1156,37 @@ function sourcedDropLevelWeights(field,before,after){
  }
  return changed>0;
 }
+const LEVEL_GAP_SOURCE_FIELDS=Object.freeze([
+ 'diff','atk','def','magicDef','resistRate','magicEffectResist',
+ 'effectTime','magicProtection'
+]);
+function levelGapSourceIssue(rows){
+ if(!Array.isArray(rows)||rows.length!==20)
+  return 'В таблице lvModify должны быть все 20 исходных строк';
+ for(let i=0;i<rows.length;i++){
+  const row=rows[i];
+  if(!contractShape(row,LEVEL_GAP_SOURCE_FIELDS))
+   return 'Строка lvModify '+i+' содержит неполный или неизвестный набор полей';
+  // The repeated source differences 21/22 are intentional input data here.
+  // Preserve the terminal sentinel; do not infer a level/damage formula.
+  if(!Number.isSafeInteger(row.diff)||
+   (i===rows.length-1?row.diff!==-1:row.diff<0))
+   return 'Строка lvModify '+i+' содержит неверную исходную разницу уровней';
+  for(const field of LEVEL_GAP_SOURCE_FIELDS.slice(1))
+   if(!Number.isFinite(row[field])||row[field]<0||row[field]>10000)
+    return 'Строка lvModify '+i+' содержит неверное число в '+field;
+ }
+ return '';
+}
 function sourcedLevelGapWeights(field,before,after){
  if(field!=='lvModify')return false;
  const a=before?.tables?.lvModify,b=after?.tables?.lvModify;
- if(!Array.isArray(a)||!Array.isArray(b)||a.length!==20||b.length!==20)
-  return false;
- const names=['diff','atk','def','magicDef','resistRate','magicEffectResist',
-  'effectTime','magicProtection'];
+ if(levelGapSourceIssue(a)||levelGapSourceIssue(b))return false;
  let changed=0;
  for(let i=0;i<a.length;i++){
   const x=a[i],y=b[i];
-  if(!contractShape(x,names)||!contractShape(y,names)||
-   !Number.isSafeInteger(x.diff)||x.diff!==y.diff)return false;
-  for(const k of names.slice(1)){
-   if(!Number.isFinite(x[k])||!Number.isFinite(y[k])||
-    x[k]<0||x[k]>10000||y[k]<0||y[k]>10000)return false;
+  if(x.diff!==y.diff)return false;
+  for(const k of LEVEL_GAP_SOURCE_FIELDS.slice(1)){
    if(x[k]!==y[k])changed++;
   }
  }
@@ -1204,37 +1220,61 @@ function sourcedAfkThreshold(field,before,after){
   a.thresholdSec<=86400&&Number.isSafeInteger(b.thresholdSec)&&
   b.thresholdSec>=1&&b.thresholdSec<=86400&&a.thresholdSec!==b.thresholdSec;
 }
-// OS monster HP and defenses are current inputs to the target model, not
-// evidence about the server's actual hit chances or unknown effects.
-const TARGET_MONSTER_FIELDS=Object.freeze([
- 'level','life','vit','spi','ac','magicProtection','lvMod','resists'
+// Published monster parameters belong to the Encyclopedia. Their source
+// schema can be checked without claiming a server damage or hit formula.
+const MONSTER_SOURCE_NUMBERS=Object.freeze([
+ 'level','life','vit','str','agi','dex','spi','int','warding','ac',
+ 'magicProtection','lvMod'
 ]);
-function validTargetSource(id,record){
- const T=root.PandoraOSTargetDamage;
- if(!T||typeof T.availableMonsterTargets!=='function'||!validObject(record))
-  return false;
- const rows=T.availableMonsterTargets({monsters:{[id]:record}});
- return Array.isArray(rows)&&rows.some(row=>String(row.id)===String(id));
+const MONSTER_SOURCE_RESISTS=Object.freeze([
+ 'physical','fire','cold','lightning','poison','charm','magic','holy','dark'
+]);
+const MONSTER_SOURCE_FIELDS=Object.freeze([...MONSTER_SOURCE_NUMBERS,'resists']);
+const MONSTER_SOURCE_TEXT=Object.freeze(['name','nameEn','desc','descEn']);
+const MONSTER_KNOWN_FIELDS=new Set([
+ 'id',...MONSTER_SOURCE_FIELDS,...MONSTER_SOURCE_TEXT,'iconId'
+]);
+function monsterSourceIssue(id,record){
+ if(!validObject(record))return 'Запись монстра должна быть объектом';
+ if(!Number.isSafeInteger(record.id)||record.id<=0||String(record.id)!==String(id))
+  return 'Идентификатор монстра не совпадает с ключом записи';
+ if(typeof record.name!=='string'||!record.name.trim())
+  return 'Нет исходного названия монстра';
+ for(const field of MONSTER_SOURCE_NUMBERS){
+  // lvMod is absent on most current records. Do not supply a game value.
+  if(field==='lvMod'&&!Object.hasOwn(record,field))continue;
+  const value=record[field];
+  if(!Number.isSafeInteger(value)||value<0||
+   field==='level'&&(value<1||value>999)||
+   field==='life'&&value<1||field==='lvMod'&&value>1000)
+   return 'Неверное исходное число монстра: '+field;
+ }
+ for(const field of MONSTER_SOURCE_TEXT)
+  if(Object.hasOwn(record,field)&&typeof record[field]!=='string')
+   return 'Неверный исходный текст монстра: '+field;
+ if(!validObject(record.resists))return 'Нет исходных сопротивлений монстра';
+ for(const field of MONSTER_SOURCE_RESISTS){
+  const value=record.resists[field];
+  if(!Number.isSafeInteger(value)||Math.abs(value)>1000)
+   return 'Неверное исходное сопротивление монстра: '+field;
+ }
+ return '';
 }
-function verifiedMonsterTargetSource(id,old,now){
- if(!old||!now||!validTargetSource(id,old)||
-  !validTargetSource(id,now))return false;
- // Unknown nested resistance keys are NOT modeled by the OS target engine.
- // A permissive target picker must not certify their gameplay semantics.
- const known=Object.keys(root.PandoraOSTargetDamage?.target?.resists||{}).sort();
- if(!known.length||[old,now].some(record=>
-  !validObject(record.resists)||
-  !contractSame(Object.keys(record.resists).sort(),known)))return false;
+function knownMonsterSourceShape(record){
+ return validObject(record)&&
+  Object.keys(record).every(field=>MONSTER_KNOWN_FIELDS.has(field))&&
+  contractShape(record.resists,MONSTER_SOURCE_RESISTS);
+}
+function sourcedMonsterParameters(id,old,now){
+ if(!old||!now||monsterSourceIssue(id,old)||monsterSourceIssue(id,now)||
+  !knownMonsterSourceShape(old)||!knownMonsterSourceShape(now))return false;
  const fields=[...new Set([...Object.keys(old),...Object.keys(now)])]
   .filter(field=>!contractSame(old[field],now[field]));
- const allowed=new Set([...TARGET_MONSTER_FIELDS,
-  'name','nameEn','desc','descEn','iconId']);
- return fields.some(field=>TARGET_MONSTER_FIELDS.includes(field))&&
-  fields.every(field=>allowed.has(field));
+ return fields.some(field=>MONSTER_SOURCE_FIELDS.includes(field));
 }
-const MONSTER_TARGET_SOURCE_CONTRACTS=Object.freeze([
- Object.freeze({id:'monster.target-source-parameters',
-  kind:'verified',dataset:'monsters',matches:verifiedMonsterTargetSource})
+const MONSTER_SOURCE_CONTRACTS=Object.freeze([
+ Object.freeze({id:'monster.source-parameters',
+  kind:'sourceOnly',dataset:'monsters',matches:sourcedMonsterParameters})
 ]);
 
 const SERVER_TABLE_SOURCE_CONTRACTS=Object.freeze([
@@ -1258,7 +1298,7 @@ const SOURCE_CONTRACT_REGISTRY=Object.freeze([
  ...REFINEMENT_SOURCE_CONTRACTS.map(({id,kind,dataset})=>Object.freeze({id,kind,dataset})),
  ...EXPERIENCE_SOURCE_CONTRACTS.map(({id,kind,dataset})=>Object.freeze({id,kind,dataset})),
  ...SKILL_PRESENTATION_SOURCE_CONTRACTS.map(({id,kind,dataset})=>Object.freeze({id,kind,dataset})),
- ...MONSTER_TARGET_SOURCE_CONTRACTS.map(({id,kind,dataset})=>Object.freeze({id,kind,dataset})),
+ ...MONSTER_SOURCE_CONTRACTS.map(({id,kind,dataset})=>Object.freeze({id,kind,dataset})),
  ...SERVER_TABLE_SOURCE_CONTRACTS.map(({id,kind,dataset})=>Object.freeze({id,kind,dataset})),
  ...SKILL_SOURCE_CONTRACTS.map(({id,kind})=>Object.freeze({id,kind,dataset:'skills'})),
  ...EQUIPMENT_SOURCE_CONTRACTS.map(({id,kind,datasets})=>
@@ -1439,29 +1479,25 @@ function compatibility(before,after){
    }
   }
   else if(dataset==='monsters'){
+   if(!validObject(oldData)||!validObject(newData)){
+    add('needsReview','monsters','Неполный исходный справочник монстров');
+    continue;
+   }
    for(const id of new Set([...Object.keys(oldData||{}),...Object.keys(newData||{})])){
     const a=oldData?.[id],b=newData?.[id];
     if(same(a,b))continue;
-    const contract=MONSTER_TARGET_SOURCE_CONTRACTS.find(x=>
+    const contract=MONSTER_SOURCE_CONTRACTS.find(x=>
      x.matches(id,a,b,before,after));
-    const invalid=Boolean(b)&&(
-     a&&validTargetSource(id,a)&&!validTargetSource(id,b)||
-     !a&&!validTargetSource(id,b));
-    const changedFields=a&&b?[...new Set([...Object.keys(a),...Object.keys(b)])]
-     .filter(field=>!same(a[field],b[field])):[];
-    const displayOnly=new Set(['name','nameEn','desc','descEn','iconId']);
-    const unsupported=changedFields.some(field=>
-     !displayOnly.has(field)&&!TARGET_MONSTER_FIELDS.includes(field))||
-     changedFields.includes('resists')&&Boolean(a&&b)&&
-     [a,b].some(row=>!validObject(row.resists)||
-      !contractSame(Object.keys(row.resists).sort(),
-       Object.keys(root.PandoraOSTargetDamage?.target?.resists||{}).sort()));
-    const kind=contract?'verified':
-     invalid||unsupported?'needsReview':'sourceOnly';
+    const retained=Object.hasOwn(newData,id);
+    const invalid=retained?monsterSourceIssue(id,b):'';
+    // Removing an unfamiliar property/channel also changes its semantics.
+    // A simultaneous known numeric edit must not auto-approve that removal.
+    const unsupported=retained&&(!knownMonsterSourceShape(b)||
+     Object.hasOwn(oldData,id)&&!knownMonsterSourceShape(a));
+    const kind=invalid||unsupported?'needsReview':'sourceOnly';
     add(kind,'monsters:'+id,String(b?.name||a?.name||id).slice(0,90)+
-     (contract?' · данные цели проверены существующей расчётной моделью':
-      invalid?' · нельзя рассчитать игровую цель':
-      unsupported?' · изменены свойства без проверенной игровой формулы':
+     (invalid?' · повреждены исходные сведения монстра':
+      unsupported?' · неизвестная структура исходных свойств монстра':
       ' · справочные сведения, без подтверждения боевой формулы'),
      contract?.id);
    }
@@ -2317,119 +2353,42 @@ function replaySkills(before,after){
   errors:problems.slice(0,5)};
 }
 
-// An OS monster can be source-only in the Encyclopedia while the Hero Book
-// ALSO uses its current HP, level and resistances for target-hit projections.
-// A structurally valid D1 snapshot must never silently remove an old selectable
-// target or a previously source-gated hit. This is not a measurement of live
-// combat damage or a certification of unmodeled monster mechanics.
-function replayMonsterTargets(before,after){
+// A catalog preflight validates every changed monster and every changed
+// lvModify row directly. These are source records, never damage predictions.
+// Compatibility separately keeps unfamiliar fields/channels in needsReview.
+function checkMonsterSources(before,after){
  const oldMonsters=before?.monsters,newMonsters=after?.monsters;
- const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
- const changed=[...new Set([...Object.keys(oldMonsters||{}),
-  ...Object.keys(newMonsters||{})])].filter(id=>
-  !same(oldMonsters?.[id],newMonsters?.[id]));
- const gapChanged=!same(before?.tables?.lvModify,after?.tables?.lvModify);
- const empty={ok:true,changedMonsters:changed.length,gapChanged,
-  inspected:0,scenarios:0,lost:0,lostEntries:[],samples:[],errors:[]};
- if(!changed.length&&!gapChanged)return empty;
- const engine=root.PandoraOSTargetDamage;
- if(!engine||!['availableMonsterTargets','monsterLevelModifier',
-  'supportedSkillHits'].every(key=>typeof engine[key]==='function'))
-  return {...empty,ok:false,errors:[
-   'Не подключена проверенная модель расчёта урона по игровым целям.']};
- if(!validObject(oldMonsters)||!validObject(newMonsters))
-  return {...empty,ok:false,errors:['Нет полного справочника игровых целей.']};
- const prevTargets=engine.availableMonsterTargets({monsters:oldMonsters});
- const nextTargets=engine.availableMonsterTargets({monsters:newMonsters});
- if(!Array.isArray(prevTargets)||!Array.isArray(nextTargets))
-  return {...empty,ok:false,errors:[
-   'Не удалось проверить доступность игровых целей.']};
- const oldIds=new Set(prevTargets.map(row=>String(row.id)));
- const newIds=new Set(nextTargets.map(row=>String(row.id)));
- const lost=[],errors=[];
- let inspected=0,scenarios=0;
- const add=(id,module,detail)=>{
-  lost.push({id:String(id),module,detail,
-   name:String(newMonsters?.[id]?.name||oldMonsters?.[id]?.name||id).slice(0,85)});
- };
- // Check EVERY changed target, not only an arbitrary handful of heroes.
- // Deliberate removal is a separate catalog selection; an updated existing
- // record may not silently vanish from the Book's target picker.
- for(const id of changed){
-  if(!Object.hasOwn(newMonsters,id))continue;
-  inspected++;
-  if(!newIds.has(id)&&(oldIds.has(id)||!Object.hasOwn(oldMonsters,id)))
-   add(id,'target-source-shape','Неполные ОЗ, уровень или сопротивления');
- }
- // Current OS level-gap coefficients affect every target, even when none
- // of its monster records changed. Exercise the real engine over ALL old
- // selectable targets and all supported planner checkpoints (1..55).
- const evaluated=gapChanged?[...oldIds]:changed.filter(id=>oldIds.has(id));
- for(const id of evaluated){
-  if(!newIds.has(id))continue;
-  for(const level of [1,15,30,45,55]){
-   try{
-    const oldModifier=engine.monsterLevelModifier(
-     level,oldMonsters[id],before?.tables?.lvModify);
-    const newModifier=engine.monsterLevelModifier(
-     level,newMonsters[id],after?.tables?.lvModify);
-    scenarios+=2;
-    if(oldModifier&&!newModifier)
-     add(id,'target-level-gap','На '+level+'-м уровне пропал расчёт разницы уровней');
-   }catch(error){
-    errors.push('Ошибка проверки уровня '+level+' и цели '+id+': '+
-     String(error?.message||error).slice(0,100));
-   }
+ const monsterDataChanged=!contractSame(oldMonsters,newMonsters);
+ const ids=value=>validObject(value)?Object.keys(value):[];
+ const changed=[...new Set([...ids(oldMonsters),...ids(newMonsters)])]
+  .filter(id=>!contractSame(oldMonsters?.[id],newMonsters?.[id]));
+ const gapChanged=!contractSame(before?.tables?.lvModify,after?.tables?.lvModify);
+ const entries=[],errors=[];
+ let inspected=0,levelRows=0;
+ if(monsterDataChanged){
+  if(!validObject(oldMonsters)||!validObject(newMonsters))
+   errors.push('Нет полного исходного справочника монстров.');
+  else for(const id of changed){
+   // Explicit removals are governed by source-graph and selection checks.
+   // A retained or newly added row must still have complete known fields.
+   if(!Object.hasOwn(newMonsters,id))continue;
+   inspected++;
+   const detail=monsterSourceIssue(id,newMonsters[id]);
+   if(detail)entries.push({dataset:'monsters',id,detail,
+    name:String(newMonsters[id]?.name||oldMonsters[id]?.name||id).slice(0,85)});
   }
  }
- // Representative actual attack-model replay complements the exhaustive
- // target-shape and level-gap checks. The game files supply all coefficients;
- // historical Legacy data are never used as current server numbers.
- const witnesses=new Set();
- for(const id of [22104,11104,11101,600])
-  if(oldIds.has(String(id))&&newIds.has(String(id)))witnesses.add(String(id));
- const relevant=changed.filter(id=>oldIds.has(id)&&newIds.has(id));
- for(const id of [...relevant.slice(0,8),
-  ...relevant.slice(-4)])witnesses.add(id);
- const targetOptions=(snapshot,id,job)=>{
-  const klass=snapshot?.classes?.[job];
-  return {skillCatalog:snapshot?.skills,classes:snapshot?.classes,
-   monsters:snapshot?.monsters,tables:snapshot?.tables,
-   itemForth:snapshot?.itemForth||{},unison:snapshot?.unison||{},
-   jobKey:job,level:45,targetMonsterId:Number(id),
-   branchCaps:klass?.branchCaps,
-   masteries:job==='DISTURBANCE'?{trap:41}:
-    {element:70,exorcism:20,charm:20,darkness:25},
-   stats:job==='DISTURBANCE'?{dex:70,int:20}:
-    {str:55,dex:65,int:80,spi:50},
-   equipment:[],modifiers:{combat:{
-    spellDamageEquipmentRate:0,priestSong:{}},priestApplied:{}}};
- };
- for(const id of witnesses){
-  for(const job of ['DISTURBANCE','WARLOCK']){
-   try{
-    const oldHits=engine.supportedSkillHits(targetOptions(before,id,job));
-    const newHits=engine.supportedSkillHits(targetOptions(after,id,job));
-    scenarios+=2;
-    if(!Array.isArray(oldHits)||!Array.isArray(newHits)){
-     errors.push('Нет результата расчёта цели '+id+' / '+job);
-     continue;
-    }
-    const nextHitIds=new Set(newHits.map(row=>String(row.skillId)));
-    for(const row of oldHits)
-     if(Number.isSafeInteger(row?.skillId)&&!nextHitIds.has(String(row.skillId)))
-      add(id,'target-skill-hit','Исчез расчёт умения '+row.skillId+' / '+job);
-   }catch(error){
-    errors.push('Ошибка контрольного удара по цели '+id+': '+
-     String(error?.message||error).slice(0,100));
-   }
-  }
+ if(gapChanged){
+  const rows=after?.tables?.lvModify;
+  levelRows=Array.isArray(rows)?rows.length:0;
+  const detail=levelGapSourceIssue(rows);
+  if(detail)entries.push({dataset:'tables',id:'lvModify',
+   name:'lvModify',detail});
  }
- return {ok:lost.length===0&&errors.length===0,
-  changedMonsters:changed.length,gapChanged,inspected,scenarios,
-  lost:lost.length,lostEntries:lost,
-  samples:lost.slice(0,6),errors:errors.slice(0,6)};
+ return {ok:entries.length===0&&errors.length===0,sourceOnly:true,
+  changedMonsters:changed.length,gapChanged,inspected,levelRows,
+  invalid:entries.length,entries,samples:entries.slice(0,6),errors};
 }
 
-root.PandoraCatalogSafety=Object.freeze({MAX_LEVEL,EXPECTED,check,project,compare,compatibility,sourceGraphIntegrity,replaySkills,replayEquipmentEffects,replayMonsterTargets,sourceContractRegistry:SOURCE_CONTRACT_REGISTRY});
+root.PandoraCatalogSafety=Object.freeze({MAX_LEVEL,EXPECTED,check,project,compare,compatibility,sourceGraphIntegrity,replaySkills,replayEquipmentEffects,checkMonsterSources,sourceContractRegistry:SOURCE_CONTRACT_REGISTRY});
 })(typeof window==='undefined'?globalThis:window);
