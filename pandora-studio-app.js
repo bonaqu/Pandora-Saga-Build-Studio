@@ -2565,8 +2565,14 @@ function renderSlotRails(){
  }
 }
 let heroBookLoadGeneration=0;
+function focusHeroBookOpener(){
+ ($('portraitBookOpen')||$('hero'))?.focus({preventScroll:true});
+}
 function renderStageAttributes(calculated=undefined){
  const root=$('stageAttributes');if(!root)return;
+ const focusBefore=document.activeElement;
+ const bookHadFocus=root.contains(focusBefore)||focusBefore===$('hero')||
+  focusBefore===$('portraitBookOpen');
  const show=Boolean(stageAttributesPage)&&!stageSlotPickerOpen;
  const priorPage=root.querySelector('.stage-book-page')?.dataset.bookVisible||null;
  const priorScroll=root.querySelector('.stage-book-page')?.scrollTop||0;
@@ -2588,8 +2594,15 @@ function renderStageAttributes(calculated=undefined){
    Boolean(stageAttributesPage)&&!stageSlotPickerOpen&&root.isConnected;
   const status=h('p',{class:'muted',role:'status','aria-live':'polite',
    text:lang==='en'?'Loading Hero Book…':'Загружаем Книгу героя…'});
-  const request=()=>{
-   root.replaceChildren(status);
+  const close=h('button',{type:'button',class:'button-action',
+   text:lang==='en'?'Return to portrait':'Вернуть портрет',
+   onclick:()=>{
+    stageAttributesPage=null;renderStageAttributes();saveView();
+    focusHeroBookOpener();
+   }});
+  const request=(restoreFocus=bookHadFocus)=>{
+   root.replaceChildren(status,close);
+   if(restoreFocus)close.focus({preventScroll:true});
    void Promise.resolve().then(()=>{
     const loader=window.PandoraHeroBookLoader;
     if(!loader?.ensure)throw Error('Hero Book loader unavailable');
@@ -2600,13 +2613,17 @@ function renderStageAttributes(calculated=undefined){
     renderStageAttributes();
    },error=>{
     if(!isCurrent())return;
+    console.warn('Hero Book module unavailable',error);
     const message=h('p',{class:'item-incompatible',role:'alert',
-     text:(lang==='en'?'Could not load Hero Book: ':
-      'Не удалось загрузить Книгу героя: ')+String(error?.message||error)});
+     text:lang==='en'?'Could not load Hero Book. Try again.':
+      'Не удалось загрузить Книгу героя. Попробуйте ещё раз.'});
     const retry=h('button',{type:'button',class:'button-action',
      text:lang==='en'?'Retry Hero Book':'Повторить загрузку Книги героя'});
-    retry.onclick=()=>{if(isCurrent()){retry.disabled=true;request()}};
-    root.replaceChildren(message,retry);
+    retry.onclick=()=>{if(isCurrent()){retry.disabled=true;request(true)}};
+    const restoreFocus=root.contains(document.activeElement);
+    const keepCloseFocus=document.activeElement===close;
+    root.replaceChildren(message,retry,close);
+    if(restoreFocus)(keepCloseFocus?close:retry).focus({preventScroll:true});
    });
   };
   request();return;
@@ -2799,7 +2816,7 @@ function renderStageAttributes(calculated=undefined){
    stageAttributesPage=null;
    window.PandoraStageAttributes?.resetDisclosureState?.();
    renderStageAttributes();saveView();
-   $('portraitBookOpen')?.focus({preventScroll:true});
+   focusHeroBookOpener();
   },
   onPage:name=>{
    if(!window.PandoraStageAttributes.bookPages.some(([id])=>id===name))return;
@@ -2814,7 +2831,7 @@ function renderStageAttributes(calculated=undefined){
   if(scroll)scroll.scrollTop=priorScroll;
   if(activeControl)root.querySelector('[data-book-setting="'+activeControl+'"]')
    ?.focus({preventScroll:true});
- }else{
+ }else if(bookHadFocus){
   root.querySelector('[role="tab"][aria-selected="true"]')?.focus({preventScroll:true});
  }
 }
@@ -12066,6 +12083,13 @@ async function showOverrideManager(event){
   const loader=window.PandoraStudioOwnerHistoryLoader;
   if(!loader?.ensure)throw Error('Owner history loader is missing');
   await loader.ensure();
+  // Saved Book captions need their authored defaults for review/search and
+  // Restore Original. Share the optional Book source only when it is used.
+  if(Object.keys(override).some(key=>key.startsWith('guideedit.book.ui.label.book-'))){
+   const book=window.PandoraHeroBookLoader;
+   if(!book?.ensure)throw Error('Hero Book loader unavailable');
+   await book.ensure();
+  }
  }catch(error){
   console.warn('Owner history module could not load',error);
   if(adminEditing&&adminToken===tokenAtClick)
@@ -13819,7 +13843,8 @@ $('stageAttributes')?.addEventListener('keydown',event=>{
  if(!stageAttributesPage||stageSlotPickerOpen||
   event.target.closest?.('input,select,textarea'))return;
  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
- const pages=window.PandoraStageAttributes.bookPages.map(([id])=>id);
+ const pages=window.PandoraStageAttributes?.bookPages?.map(([id])=>id);
+ if(!pages?.length)return;
  const position=pages.indexOf(stageAttributesPage);
  if(position<0)return;
  event.preventDefault();
@@ -13970,7 +13995,7 @@ document.addEventListener('keydown',event=>{
   if(stageSlotPickerOpen){closeStagePicker();return}
   if(stageAttributesPage){
    stageAttributesPage=null;renderStageAttributes();saveView();
-   $('portraitBookOpen')?.focus({preventScroll:true});return;
+   focusHeroBookOpener();return;
   }
   closeWorkbench();
  }else if(event.key==='Tab'&&$('detailPanel').classList.contains('is-open')&&$('modalRoot').hidden){

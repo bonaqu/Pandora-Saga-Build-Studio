@@ -19,7 +19,9 @@ const required=[
  ['pandora-os-character-calculator.js','pandora-studio-app.js'],
  ['pandora-studio-enchantment.js','pandora-studio-equipment-ui.js'],
  ['pandora-studio-equipment-ui.js','pandora-studio-app.js'],
- ['pandora-studio-hero-book.js','pandora-studio-app.js'],
+ ['pandora-studio-numeric-field.js','pandora-studio-hero-book-loader.js'],
+ ['pandora-studio-search-field.js','pandora-studio-hero-book-loader.js'],
+ ['pandora-studio-hero-book-loader.js','pandora-studio-app.js'],
  ['pandora-studio-catalog-admin-loader.js','pandora-studio-app.js'],
  ['pandora-studio-item-owner-editor.js','pandora-studio-app.js'],
  ['pandora-studio-app.js','pandora-studio-update-manager.js']
@@ -53,6 +55,16 @@ if(!loader.includes("moduleUrl('"+lazyStyle+"')"))
 if(!loader.includes('name+loaderURL.search')||
  !loader.includes('loaderURL.origin!==location.origin'))
  errors.push('Owner loader did not preserve release cache key or same-origin restriction');
+// Hero Book is shared by portrait and saved-build comparison. Keep its file,
+// source URL and prerequisites covered after removing the eager script tag.
+const bookFile='pandora-studio-hero-book.js';
+const bookLoader=readFileSync(join(root,'pandora-studio-hero-book-loader.js'),'utf8');
+if(!existsSync(join(root,bookFile)))errors.push('Missing lazy Hero Book module');
+if(scripts.includes(bookFile))errors.push('Hero Book module unexpectedly eager');
+if(!bookLoader.includes("new URL('"+bookFile+"'+base.search,base)")||
+ !bookLoader.includes('base.origin!==location.origin')||
+ !bookLoader.includes('directory(target.pathname)!==directory(base.pathname)'))
+ errors.push('Hero Book loader did not preserve release URL or same-origin directory');
 for(const path of ['pandora-studio-theme.css','pandora-studio-equipment-tooltip.css',
  'pandora-studio-item-owner-editor.css'])if(!styles.includes(path))errors.push('Missing CSS: '+path);
 const meta=html.match(/<meta name="ps-studio-release" content="([^"]+)"/)?.[1];

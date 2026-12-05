@@ -8,7 +8,7 @@ test('character portrait can toggle source-backed stats without page scroll',()=
  assert.match(html,/id="stageAttributes"/);
  assert.doesNotMatch(html,/id="stageAttributeToggle"/);
  assert.match(html,/id="hero"[^>]*role="button"/);
- assert.match(html,/pandora-studio-hero-book\.js\?v=/);
+ assert.match(html,/pandora-studio-hero-book-loader\.js\?v=/);
  assert.match(app,/function renderStageAttributes\(/);
  assert.match(app,/window\.PandoraStageAttributes\.render/);
  assert.match(attrs,/\['attack','Атака'\]/);

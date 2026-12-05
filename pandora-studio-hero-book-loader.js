@@ -14,11 +14,17 @@ if(target.origin!==base.origin||directory(target.pathname)!==directory(base.path
 const ready=()=>typeof root.PandoraStageAttributes?.render==='function'&&
  typeof root.PandoraStageAttributes?.summaryRows==='function'&&
  Array.isArray(root.PandoraStageAttributes?.bookPages);
-let pending=null;
+let pending=null,attempt=0;
 function download(){
  return new Promise((resolve,reject)=>{
+  // Removing a timed-out script does not cancel its fetch in every browser.
+  // A retry needs its own URL while preserving the release and local path.
+  const requestUrl=new URL(target.href);
+  if(attempt>0)requestUrl.searchParams.set('bookRetry',String(attempt));
+  attempt++;
   const element=document.createElement('script');
-  element.async=false;element.src=target.href;
+  // This independent module must not wait behind an obsolete ordered script.
+  element.async=true;element.src=requestUrl.href;
   element.dataset.heroBookLazy='';
   let settled=false;
   const finish=error=>{

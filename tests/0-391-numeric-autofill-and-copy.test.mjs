@@ -102,7 +102,7 @@ test('numeric guard is shared by all Hero Path, Origin and Hero Book factories',
   path=read('pandora-studio-hero-path.js'),book=read('pandora-studio-hero-book.js');
  assert.ok(html.includes('src="pandora-studio-numeric-field.js?v='+JSON.parse(read('site-version.json')).release+'"></script>'),
   'new helper must have its own closed script tag before loading Hero Book');
- assert.ok(html.indexOf('pandora-studio-numeric-field.js')<html.indexOf('pandora-studio-hero-book.js'));
+ assert.ok(html.indexOf('pandora-studio-numeric-field.js')<html.indexOf('pandora-studio-hero-book-loader.js'));
  assert.match(app,/PandoraNumericField\?\.prepare\(el\)/);
  assert.match(path,/PandoraNumericField\?\.prepare\(e\)/);
  assert.match(book,/PandoraNumericField\?\.prepare\(n\)/);

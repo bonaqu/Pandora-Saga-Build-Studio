@@ -46,6 +46,7 @@ export async function runGlobalSearchAutofill797Smoke(browser,base){
   // Hero Book no longer has a target search. Its removal must not
   // weaken common credential-autofill protections for the remaining searches.
   await page.evaluate(async()=>{
+   await window.PandoraHeroBookLoader.ensure();
    const [skills,classes,english]=await Promise.all([
     'data/os/skills.json','data/os/classes.json','data/os/strings.en.json'
    ].map(async path=>{

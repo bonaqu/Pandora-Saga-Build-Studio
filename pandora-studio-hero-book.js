@@ -1,5 +1,9 @@
 (function(root){
 'use strict';
+// A timed-out lazy script can still execute after removal. Its replacement
+// owns the live Book API and disclosure state; ignore the obsolete response.
+const lazyScript=typeof document==='undefined'?null:document.currentScript;
+if(lazyScript?.dataset?.heroBookLazy!==undefined&&lazyScript.isConnected===false)return;
 // Partial source-backed combat preview. Do not claim current OS parity for missing buffs or procs.
 // Exact, player-interface labels only; source names and item descriptions stay untouched.
 const bookEnglish=Object.freeze({
