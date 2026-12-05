@@ -183,8 +183,10 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  if(warId!=null){
   const entry=article.battles.find(war=>war.id===warId);
   browse.append(editorial('p','muted','warsHeading','PvP-войны','PvP wars'));
-  browse.append(node('h4','wiki-location-list-heading',
-   label('chapter','honor','Честь','Honor')));
+  const chapterHeading=node('h4','wiki-location-list-heading',
+   label('chapter','honor','Честь','Honor'));
+  chapterHeading.dataset.honorLabelGroup='chapter';chapterHeading.dataset.honorLabelId='honor';
+  browse.append(chapterHeading);
   for(const war of article.battles){
    const name=en?war.nameEn:war.nameRu;
    const anchor=warLink(war.id,name);
@@ -218,8 +220,10 @@ function render({browse,detail,make,lang='ru',article,editable=false,
    }
    detail.append(titleRow);
    // Use existing Honor information instead of inventing war-specific rules.
-   detail.append(node('p','wiki-honor-copy wiki-honor-war-copy',
-    en?article.overview.gainEn:article.overview.gainRu));
+   const gainCopy=node('p','wiki-honor-copy wiki-honor-war-copy',
+    en?article.overview.gainEn:article.overview.gainRu);
+   gainCopy.dataset.honorOverviewField=en?'gainEn':'gainRu';
+   detail.append(gainCopy);
   }else detail.append(editorial('h3','wiki-honor-title','warNotFound',
    'Война не найдена','War not found'));
   if(hasSearch){
@@ -241,6 +245,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
   const element=make('section',{class:'wiki-honor-section',id:'honor-'+id});
   const name=label('honor',id,ru,english);
   const heading=node('h4','wiki-honor-heading',name);
+  heading.dataset.honorLabelGroup='honor';heading.dataset.honorLabelId=id;
   const headingRow=make('div',{class:'wiki-honor-heading-row'});
   headingRow.append(heading);
   if(editable){
@@ -257,6 +262,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
   return element;
  };
  const editableText=(target,value,key,field,multiline=false)=>{
+  if(key==='honor.overview')target.dataset.honorOverviewField=field;
   if(!editable)return target;
   target.classList.add('wiki-honor-editable');
   target.setAttribute('tabindex','0');
@@ -306,8 +312,10 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  sectionsLabel.append(editorial('span','','sectionsHeading','Разделы','Sections'),
   node('span','wiki-honor-live-count',' · '+sidebar.length));
  browse.append(sectionsLabel);
- browse.append(node('h4','wiki-location-list-heading',
-  label('chapter','honor','Честь','Honor')));
+ const chapterHeading=node('h4','wiki-location-list-heading',
+  label('chapter','honor','Честь','Honor'));
+ chapterHeading.dataset.honorLabelGroup='chapter';chapterHeading.dataset.honorLabelId='honor';
+ browse.append(chapterHeading);
  const nav=[];
  const selectSection=id=>{
   for(const jump of nav){
@@ -322,6 +330,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
    'data-honor-section':id,'aria-current':id===oldSection?'location':null});
   const navCaption=node('span','wiki-honor-nav-caption',
    label('honor',id,ru,english));
+  navCaption.dataset.honorLabelGroup='honor';navCaption.dataset.honorLabelId=id;
   jump.append(node('span','wiki-honor-nav-icon',glyph),navCaption);
   if(editable){
    // The sidebar and the article heading share an existing wiki.labels
@@ -357,6 +366,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  }
  const honorTitle=label('chapter','honor','Честь','Honor');
  const title=node('h3','wiki-honor-title',honorTitle);
+ title.dataset.honorLabelGroup='chapter';title.dataset.honorLabelId='honor';
  const titleRow=make('div',{class:'wiki-honor-heading-row wiki-honor-title-row'});
  titleRow.append(title);
  if(editable){

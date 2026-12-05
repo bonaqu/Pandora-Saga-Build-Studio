@@ -5123,12 +5123,22 @@ function renderWikiWithSource(root,initialSourceError=null){
     // Global action guard cancels a deferred owner click on an unrelated
     // pointerdown and preserves native keyboard activation.
     guardAction:(button,caption)=>ownerCaptionActionGuard(button,caption),
-    editLabel:(node,group,id,initial)=>editWikiValue(node,initial,{type:'text',
-     onCommit:value=>saveGuidePatch('wiki.labels',{
-      [window.PandoraWikiLabels.key(group,id,lang)]:value
-     })}),
-    editText:(node,initial,multiline,onCommit)=>editWikiValue(node,initial,{
-     type:multiline?'textarea':'text',onCommit}),
+    editLabel:(node,group,id,initial)=>{
+     const editLang=lang;
+     editWikiValue(node,window.PandoraWikiLabels.value(override,group,id,editLang),{
+      type:'text',onCommit:value=>saveGuidePatch('wiki.labels',{
+       [window.PandoraWikiLabels.key(group,id,editLang)]:value
+      }),onCommitted:()=>refreshVisibleWikiLabels()});
+    },
+    editText:(node,initial,multiline,onCommit)=>{
+     // Plain overview copy can refresh in place. Structured cloak entries
+     // retain their raw source text and link-preserving full renderer.
+     const plain=Boolean(node.dataset.honorOverviewField);
+     editWikiValue(node,plain?node.textContent:initial,{
+      type:multiline?'textarea':'text',onCommit,
+      onCommitted:value=>{if(plain&&node.isConnected)ownerDockPatchText(node,value)}
+     });
+    },
     saveText:saveGuidePatch,saveList:saveGuideList,
     warId:/^war-[a-z][a-z0-9-]{0,35}$/.test(wikiSelection.id||'')?
      wikiSelection.id.slice(4):null,
@@ -11361,6 +11371,31 @@ function refreshVisibleWikiLabels(){
   const caption=row.querySelector('.wiki-skill-label-caption');
   ownerDockPatchText(caption,name);
  }
+ for(const node of document.querySelectorAll('[data-honor-label-group][data-honor-label-id]')){
+  if(node.querySelector('.wiki-inline-input,[data-owner-text-field]'))continue;
+  ownerDockPatchText(node,labels.value(override,node.dataset.honorLabelGroup,
+   node.dataset.honorLabelId,lang));
+ }
+}
+// A late copy-only CAS must not remount a newer locale's Honor editor.
+// Cloak groups are structured, linked content and keep their own renderer.
+function honorOverviewPlainChange(before,after){
+ try{
+  const a=JSON.parse(before||'{}'),b=JSON.parse(after||'{}');
+  return Boolean(a&&b&&typeof a==='object'&&typeof b==='object'&&
+   !Array.isArray(a)&&!Array.isArray(b)&&
+   ['cloaksRu','cloaksEn'].every(field=>a[field]===b[field]));
+ }catch{return false}
+}
+function refreshVisibleHonorOverview(){
+ const overview=window.PandoraHonorGuide?.article(override)?.overview;
+ if(!overview)return;
+ for(const node of document.querySelectorAll('[data-honor-overview-field]')){
+  const field=node.dataset.honorOverviewField;
+  if(!Object.hasOwn(overview,field)||typeof overview[field]!=='string'||
+   node.querySelector('.wiki-inline-input,[data-owner-text-field]'))continue;
+  ownerDockPatchText(node,overview[field]);
+ }
 }
 // Admin toolbar captions use the same bilingual, CAS-protected guideedit.book
 // D1 store as other authored labels. Never store diagnostics or credentials.
@@ -12153,8 +12188,12 @@ async function undoOwnerEdit(){
     if(last.before===null){await apiRequest('/api/admin/reset',{key:last.key});delete override[last.key];}
     else{await apiRequest('/api/admin/override',{key:last.key,value:last.before});override[last.key]=last.before;}
     ownerEdits.pop();closeInlineEditor();
-    if(last.key==='guideedit.wiki.labels')refreshVisibleWikiLabels();
-    if(last.key.startsWith('guideedit.book.origin.')){
+    if(last.key==='guideedit.wiki.labels'){
+     refreshVisibleWikiLabels();saveView();
+    }else if(last.key==='guideedit.honor.overview'&&
+      honorOverviewPlainChange(last.after,last.before)){
+     refreshVisibleHonorOverview();saveView();
+    }else if(last.key.startsWith('guideedit.book.origin.')){
       refreshVisibleOriginCopy(last.key);saveView();
      }else if(last.key.startsWith('guideedit.book.profile.')){
      refreshVisibleProfileCopy();
@@ -12441,7 +12480,12 @@ async function showOverrideManager(event){
       await apiRequest('/api/admin/reset',{key:record.key});
       ownerEdits.push({key:record.key,before:previous,after:null});
       delete override[record.key];draw();
-       if(record.key.startsWith('guideedit.book.origin.')){
+       if(record.key==='guideedit.wiki.labels'){
+        refreshVisibleWikiLabels();saveView();
+       }else if(record.key==='guideedit.honor.overview'&&
+         honorOverviewPlainChange(previous,null)){
+        refreshVisibleHonorOverview();saveView();
+       }else if(record.key.startsWith('guideedit.book.origin.')){
         refreshVisibleOriginCopy(record.key);saveView();
        }else if(record.key.startsWith('guideedit.book.profile.')){
         refreshVisibleProfileCopy();saveView();
@@ -12781,6 +12825,8 @@ async function saveGuidePatchNow(key,fields){
  try{
   await apiRequest('/api/admin/override',{key:overrideKey,value:serialized});
   override[overrideKey]=serialized;ownerEdits.push({key:overrideKey,before,after:serialized});
+  const plainHonor=key==='honor.overview'&&honorOverviewPlainChange(before,serialized);
+  if(plainHonor)refreshVisibleHonorOverview();
   if(key==='wiki.labels')refreshVisibleWikiLabels();
   if(key.startsWith('book.origin.'))refreshVisibleOriginCopy('guideedit.'+key);
   if(key.startsWith('book.profile.'))refreshVisibleProfileCopy();
@@ -12797,7 +12843,7 @@ async function saveGuidePatchNow(key,fields){
      key.startsWith('book.compare-metric.')||
      /^book\.wiki\.(?:map\.text|monster\.text|npc\.trade|chest\.text|item\.text)\.[a-z][a-z0-9-]*$/.test(key))
    refreshVisibleOwnerCopy('guideedit.'+key);
-  if(activeTab==='wiki'&&wikiSelection.type==='honor'&&
+  if(activeTab==='wiki'&&wikiSelection.type==='honor'&&key!=='wiki.labels'&&!plainHonor&&
      !key.startsWith('book.catalog-sync.')&&
      !key.startsWith('book.honor-view.')){
    // Only data/list changes need a full Honor rerender. Source-authored
@@ -12807,7 +12853,7 @@ async function saveGuidePatchNow(key,fields){
    wikiRenderSelected?.();
    if(pane)pane.scrollTop=position;
    saveView();
-  }else if(key==='wiki.labels')saveView();
+  }else if(key==='wiki.labels'||plainHonor)saveView();
   else if(key.startsWith('book.origin.')||
    key.startsWith('book.ui.label.account-')||
    key.startsWith('book.ui.label.library-')||
