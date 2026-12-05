@@ -68,7 +68,7 @@ try{
  assert.ok(await ring.evaluate(node=>node.classList.contains('equipped')),
   'Ring should remain equipped after level change');
  await page.locator('#hero').click();
- await page.locator('#stageAttributes').waitFor({state:'visible',timeout:30000});
+ await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible',timeout:30000});
  assert.ok(await page.locator('#stageBookPanel .stage-result-tile').count()>0,
   'Hero Book must render computed stats with the newly unlocked equipment');
  assert.deepEqual(errors,[],'Public Hero Book or gear UI script errors');
