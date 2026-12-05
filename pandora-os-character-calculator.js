@@ -1207,8 +1207,8 @@ function magicAttackPreview({int,jobKey=null,magicMastery=0,weapon=null,guildAro
   (staffId===2841?20:(staffId===2802||staffId===2812)?0:15):0;
  const guild=[0,2,4,6,8,10][guildArouse],baseExact=100+step+passive+staff+guild;
  // OS news #4: magical weapon refinement adds MATK percent points from
- // tables.magicPlus[grade].ratio. The source's additional "flat" column is
- // a different undocumented field; never count it as a second MATK bonus.
+ // tables.magicPlus[grade].ratio. The source's additional "flat" column
+ // belongs to a separate element stage; never count it as a second MATK bonus.
  const magical=weaponEnhancementType==='magical'&&weapon?.slot==='weapon'&&weaponGrade>0;
  const tier=magical?magicPlus?.[String(weaponGrade)]:null;
  const refinement=magical?(Number.isFinite(tier?.ratio)?tier.ratio:null):0;
@@ -4068,8 +4068,7 @@ function physicalWeaponGemAura(element,grade){
  return grade+basic-1+
   Math.trunc((max-basic-9)*(grade-1)**2/81);
 }
-// Armor, magical-gem and status previews retain their separate Legacy models.
-const legacyMagicAuras=Object.freeze([0,1,2,4,7,10,14,19,25,32,40]);
+// Armor and status previews retain their separate Legacy models.
 const legacyGemElements=Object.freeze(['fire','ice','lightning','poison','light','dark','rainbow']);
 
 // Explicit, source-checked chains for the three current OS hymn toggles.
@@ -4682,7 +4681,7 @@ function legacyBuffPreview({spi,blessing=0,hymn=0,alchemy=0}={}){
   toxicAura:{value:quotient(alchemy,15)}
  };
 }
-function gemstonePreview(loadouts=[]){
+function gemstonePreview(loadouts=[],magicPlus=null){
  if(!Array.isArray(loadouts))return null;
  const results=[],uncertain=[];
  const physicalSlots=new Set(['weapon','shield','head','body','gloves','legs','feet']);
@@ -4708,7 +4707,19 @@ function gemstonePreview(loadouts=[]){
     item.aura=aura;
     // Legacy equip.js: status infliction grade on physical fire / ice / poison.
     if(['fire','ice','poison'].includes(gem.element))item.statusChance=grade;
-   }else item.magic=legacyMagicAuras[grade];
+   }else{
+    // Published wt returns the matching element's percentage from the same
+    // confirmed table already used by the general MATK refinement preview.
+    // Require the source row; neither the legacy percentage nor zero is a
+    // fallback. Validate both columns, but never apply the separate flat.
+    if(!magicPlus||typeof magicPlus!=='object'||Array.isArray(magicPlus)||
+     !Object.hasOwn(magicPlus,String(grade)))continue;
+    const tier=magicPlus[String(grade)];
+    if(!tier||typeof tier!=='object'||Array.isArray(tier)||
+     !['ratio','flat'].every(key=>Object.hasOwn(tier,key)&&
+      boundedMetric(tier[key])&&tier[key]>=0))continue;
+    item.magic=tier.ratio;
+   }
   }else if(gem.element==='light'){
    const amount=Math.floor(grade/2);
    item.resistance={fire:amount,ice:amount,lightning:amount};
@@ -4716,18 +4727,23 @@ function gemstonePreview(loadouts=[]){
   else item.resistance={[gem.element]:grade};
   results.push(item);
  }
- const resistance={},auras={},magic={},status={};
+ const resistance={},auras={},magic={},status={},unsafeMagic=new Set();
  for(const row of results){
   for(const [key,value] of Object.entries(row.resistance))
    resistance[key]=(resistance[key]||0)+value;
   if(row.aura)auras[row.element]=(auras[row.element]||0)+row.aura;
-  if(row.magic)magic[row.element]=(magic[row.element]||0)+row.magic;
+  if(row.magic&&!unsafeMagic.has(row.element)){
+   const total=(magic[row.element]||0)+row.magic;
+   if(boundedMetric(total))magic[row.element]=total;
+   else{delete magic[row.element];unsafeMagic.add(row.element);}
+  }
   if(row.statusChance)status[row.element]=(status[row.element]||0)+row.statusChance;
  }
  return {items:results,uncertain,auras,magic,resistance,status,verified:false,
-  source:'Current published calculator: physical weapon gem base; Remaked legacy armor, magical gem and status models',
+  source:'Current published calculator: physical weapon gem base and magical weapon gem ratio; Remaked legacy armor and status models',
   excluded:['final target-hit damage and resistance',
-   'current armor, magical gem and status behavior','special rainbow weapon exceptions',
+   'current armor and status behavior','magical gem flat and final spell behavior',
+   'special rainbow weapon exceptions',
    'gem-dependent Soul passives','conditional procs and damage conversion']};
 }
 
@@ -4935,7 +4951,7 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
   jobKey:combatContext.jobKey,wardingMastery:combatContext.wardingMastery,
   wardingCap:classData.branchCaps?.warding,skillCatalog:combatContext.skillCatalog});
  const regeneration=regenerationPreview({stats,guild:attributeBuffs});
- const gemstones=gemstonePreview(gemSelections);
+ const gemstones=gemstonePreview(gemSelections,combatContext.magicPlus);
  const otherEquipment=secondaryEffectsPreview({records:combinedRecords,itemForth});
  const targetResistance=targetResistancePreview({records:combinedRecords,itemForth});
  const rawProcPreview=conditionalProcPreview({records:combinedRecords,itemForth,skills:combatContext.skillCatalog});

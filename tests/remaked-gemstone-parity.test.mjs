@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const c={};Function('window',read('pandora-os-character-calculator.js'))(c);
 const calc=c.PandoraOSCalculator;
+const {magicPlus}=JSON.parse(read('data/os/tables.json'));
 const pick=(slot,grade,type,element)=>({slot,grade,gem:{type,element},itemId:21});
 test('current physical weapon gemstone keeps the matching +7 ice base and separate legacy status',()=>{
  const result=calc.gemstonePreview([pick('weapon',7,'physical','ice')]);
@@ -12,10 +13,11 @@ test('current physical weapon gemstone keeps the matching +7 ice base and separa
  assert.equal(result.magic.ice,undefined);
  assert.equal(result.verified,false);
 });
-test('Legacy magical weapon +10 and +1 have non-linear bonuses',()=>{
- assert.equal(calc.gemstonePreview([pick('weapon',10,'magical','fire')]).magic.fire,40);
- assert.equal(calc.gemstonePreview([pick('weapon',1,'magical','fire')]).magic.fire,1);
- assert.equal(calc.gemstonePreview([pick('weapon',0,'magical','fire')]).items.length,0);
+test('current magical weapon +10 and +1 use the supplied table without legacy fallback',()=>{
+ assert.equal(calc.gemstonePreview([pick('weapon',10,'magical','fire')],magicPlus).magic.fire,32);
+ assert.equal(calc.gemstonePreview([pick('weapon',1,'magical','fire')],magicPlus).magic.fire,1);
+ assert.equal(calc.gemstonePreview([pick('weapon',0,'magical','fire')],magicPlus).items.length,0);
+ assert.deepEqual(calc.gemstonePreview([pick('weapon',10,'magical','fire')]).magic,{});
 });
 test('Legacy light armor gemstone gives half-grade three elemental resistances',()=>{
  const v=calc.gemstonePreview([
