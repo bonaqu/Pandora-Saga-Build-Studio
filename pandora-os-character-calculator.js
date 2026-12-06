@@ -2601,7 +2601,7 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
  jobKey=null,meleeMastery=0,magicMastery=0,techniqueInnate=0,
  techniqueTrained=0,guildArouse=0,combatBuffs={},skillCatalog=null,
  priestEffects={},branchMasteries={},branchCaps=null,ridingMastery=0,
- allyClasses=null}={}){
+ allyClasses}={}){
  if(!stats||typeof stats!=='object'||Array.isArray(stats)||
   !bonuses||typeof bonuses!=='object'||Array.isArray(bonuses)||
   !Number.isInteger(level)||level<1||level>plannerMaxLevel()||
@@ -2815,11 +2815,11 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
   excluded:['unmapped equipment and status-based ranged evasion']};
  // Remaked Calc('CastSPD') sets Status_78 to 50 when legacy Flag 14_8
  // is enabled. Current OS confirms the same target-side 50 effect vector.
- // The recipient's selected ally buff changes the displayed percentage;
- // neither caster mastery nor recipient job is involved.
+ // The selected ally buff changes the displayed percentage after its source
+ // proves a feasible external caster. The recipient needs no class/mastery.
  const inspiration=Array.isArray(combatBuffs?.remakedSkillIds)&&
   combatBuffs.remakedSkillIds.includes(320006001)?
-  alliedInspirationPreview({skillCatalog}):null;
+  alliedInspirationPreview({skillCatalog,classCatalog:allyClasses}):null;
  const castTime={known:inspiration?.castTimePercent??100,base:100,
   allyReduction:inspiration?.castTimeReductionPercent??0,verified:false,
   source:"Remaked Calc('CastSPD'), Status_78 + current OS Воодушевление",
@@ -4297,39 +4297,79 @@ function guildPassiveAtLevel(level=0){
  return Object.freeze({level,guildHp:hp,guildMp:hp,guildLifeRecovery:regen,
   guildManaRecovery:regen,physicalReduction:reduction,magicReduction:reduction,experience:exp});
 }
-// The old archived OS Inspiration had CANCEL_IDENTITY + SKILL_DELAY_FIN.
-// The newer D1 source removed CANCEL_IDENTITY but preserves the verified
-// TARGET 50 vector. Both exact source shapes give the same recipient-side
-// 100% -> 50% skill-use/casting-time model. Never assume unrelated
-// server-side duration, stacking or actual cast-speed calculations.
-function alliedInspirationPreview({skillCatalog=null}={}){
- const skill=skillCatalog?.['320006001'];
- const exact=(ep,values)=>{
-  const f=Array.isArray(skill?.funcs)?
-   skill.funcs.filter(f=>f?.ep===ep&&f.dir==='TARGET'):[];
-  return f.length===1&&Array.isArray(f[0].fv1)&&f[0].fv1.length===4&&
-   f[0].fv1.every((n,i)=>n===values[i])&&
-   Array.isArray(f[0].fv2)&&f[0].fv2.length===4&&
-   f[0].fv2.every(n=>n===0);
- };
- const oldShape=skill?.funcs?.length===2&&
-  exact('EP_CANCEL_IDENTITY',[0,0,0,0]);
- const currentShape=skill?.funcs?.length===1;
- const effects=skill?.funcs?.filter(f=>f?.ep==='EP_SKILL_DELAY_FIN');
- if(skill?.id!==320006001||skill.skillType!=='ALLY'||
-  skill.learnable!==true||skill.prereq!==null||
-  JSON.stringify(skill.reqs)!=='[{"branch":"blessing","amount":54}]'||
-  !(oldShape||currentShape)||effects?.length!==1)return null;
- const effect=effects[0],fv=effect.fv1;
- if(effect.dir!=='TARGET'||!Array.isArray(fv)||fv.length!==4||
-  !fv.every(Number.isSafeInteger)||fv.slice(0,3).some(n=>n!==0)||
-  fv[3]<1||fv[3]>100||
-  !Array.isArray(effect.fv2)||effect.fv2.length!==4||
-  effect.fv2.some(n=>n!==0))return null;
+// One source-only contract for independent allied Natural Recovery and
+// Inspiration. Choice availability and numerical models share every access
+// and action guard; the recipient's class, level and masteries are irrelevant.
+// Undefined classCatalog preserves legacy direct helper calls. Any supplied
+// catalog, including null or an empty object, must prove a feasible caster.
+function alliedBuffSource({id,skillCatalog=null,classCatalog}={}){
+ if(id!==330005001&&id!==320006001)return null;
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ if(!object(skillCatalog)||!Object.hasOwn(skillCatalog,String(id)))return null;
+ const skill=skillCatalog[String(id)],natural=id===330005001,
+  access=osAllyRecipientAccess[id];
+ const identity={id,skillType:'ALLY',learnable:true,prereq:null,
+  branch:access.branch,branchRaw:natural?'PRAYER_EXORCISM':'PRAYER_BLESS',
+  charLevel:access.level,reqLevel:natural?0:54,isLevelBased:natural,
+  powerStat:'SPI',weaponUse:null,damage:null};
+ if(!object(skill)||!Object.entries(identity).every(([key,value])=>
+   Object.hasOwn(skill,key)&&skill[key]===value)||
+  !['classes','reqs','funcs'].every(key=>Object.hasOwn(skill,key))||
+  !ownedAllyCasterClasses(skill,id)||
+  !Array.isArray(skill.reqs)||skill.reqs.length!==(natural?0:1))return null;
+ if(!natural){
+  const req=skill.reqs[0];
+  if(!object(req)||Object.keys(req).sort().join(',')!=='amount,branch'||
+   req.branch!=='blessing'||req.amount!==54)return null;
+ }
+ if(classCatalog!==undefined){
+  if(!object(classCatalog)||!access.classes.some(key=>{
+   if(!Object.hasOwn(classCatalog,key))return false;
+   const caster=classCatalog[key],caps=caster?.branchCaps;
+   return object(caster)&&Object.hasOwn(caster,'id')&&caster.id===key&&
+    Object.hasOwn(caster,'branchCaps')&&object(caps)&&
+    skill.reqs.every(req=>Object.hasOwn(caps,req.branch)&&
+     Number.isSafeInteger(caps[req.branch])&&caps[req.branch]>=req.amount);
+  }))return null;
+ }
+ if(!Array.isArray(skill.funcs)||
+  (natural?skill.funcs.length!==1:![1,2].includes(skill.funcs.length)))return null;
+ const vector=value=>Array.isArray(value)&&value.length===4&&
+  [0,1,2,3].every(index=>Object.hasOwn(value,index)&&
+   Number.isSafeInteger(value[index]));
+ for(const effect of skill.funcs){
+  if(!object(effect)||Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
+   effect.dir!=='TARGET'||!vector(effect.fv1)||!vector(effect.fv2))return null;
+ }
+ if(natural){
+  const effect=skill.funcs[0],fv=effect.fv1;
+  if(effect.ep!=='EP_HEAL_MANA_REGENERATOR'||!safeHealingFV(fv)||
+   fv[0]!==0||fv[2]!==0||
+   !effect.fv2.every((value,index)=>value===(index===3?2:0)))return null;
+  return {id,record:skill,fv1:fv};
+ }
+ // Archived OS includes one zero-vector cancellation action. Current OS
+ // omits it; both shapes retain exactly one independent casting-time action.
+ if(skill.funcs.some(effect=>effect.fv2.some(value=>value!==0)))return null;
+ const effects=skill.funcs.filter(effect=>effect.ep==='EP_SKILL_DELAY_FIN');
+ if(effects.length!==1)return null;
+ if(skill.funcs.length===2){
+  const cancellation=skill.funcs.filter(effect=>effect.ep==='EP_CANCEL_IDENTITY');
+  if(cancellation.length!==1||cancellation[0].fv1.some(value=>value!==0))return null;
+ }
+ const fv=effects[0].fv1;
+ if(fv.slice(0,3).some(value=>value!==0)||fv[3]<1||fv[3]>100)return null;
+ return {id,record:skill,fv1:fv};
+}
+// The archived and current exact source shapes give the same recipient-side
+// casting-time model. Never infer server duration, stacking or cast-speed rules.
+function alliedInspirationPreview({skillCatalog=null,classCatalog}={}){
+ const source=alliedBuffSource({id:320006001,skillCatalog,classCatalog});
+ if(!source)return null;
  // The current OS final target index is confirmed; interpreting it as
  // cast-time percent and reciprocally as speed is a Remaked model, not
  // measured current-server cast time or effective attack speed.
- const castTimePercent=fv[3];
+ const castTimePercent=source.fv1[3];
  return {id:320006001,castTimePercent,
   castTimeReductionPercent:100-castTimePercent,
   speedMultiplier:100/castTimePercent,sourceConfirmed:true};
@@ -4339,24 +4379,17 @@ function alliedInspirationPreview({skillCatalog=null}={}){
 // interval slot fv2[3] = 2. Remaked's existing periodic-recovery formula
 // supplies independent floors. Caster level is hypothetical: never consume
 // the recipient's level, masteries or skill points to compute this spell.
-function alliedNaturalRecoveryPreview({skillCatalog=null,casterLevel=45}={}){
- const skill=skillCatalog?.['330005001'];
- if(skill?.id!==330005001||skill.skillType!=='ALLY'||
-  skill.learnable!==true||skill.charLevel!==20||skill.prereq!==null||
-  !Array.isArray(skill.reqs)||skill.reqs.length!==0||
-  !Array.isArray(skill.funcs)||skill.funcs.length!==1||
-  !Number.isSafeInteger(casterLevel)||casterLevel<20||casterLevel>plannerMaxLevel())
+function alliedNaturalRecoveryPreview({skillCatalog=null,casterLevel=45,classCatalog}={}){
+ const source=alliedBuffSource({id:330005001,skillCatalog,classCatalog});
+ if(!source||!Number.isSafeInteger(casterLevel)||
+  casterLevel<20||casterLevel>plannerMaxLevel())
   return null;
- const effect=skill.funcs[0];
- if(effect?.ep!=='EP_HEAL_MANA_REGENERATOR'||effect.dir!=='TARGET'||
-  !safeHealingFV(effect.fv1)||effect.fv1[0]!==0||effect.fv1[2]!==0||
-  JSON.stringify(effect.fv2)!=='[0,0,0,2]')return null;
  // Current official FV1 supplies level/base terms, while a new SPI or
  // mastery dependency is rejected: this preview has no such caster inputs.
  // The 2-second interval agrees with legacy Remaked MPsec and OS FV2[3].
  // Do not infer total duration or server-side stacking.
- return {id:330005001,mpPerPulse:effect.fv1[3]+
-   Math.floor(casterLevel*effect.fv1[1]/100),
+ return {id:330005001,mpPerPulse:source.fv1[3]+
+   Math.floor(casterLevel*source.fv1[1]/100),
   casterLevel,intervalSourceValue:2,intervalSeconds:2,modeled:true};
 }
 // Existing party skills are received by the current hero. Their relevant
@@ -4366,16 +4399,24 @@ function alliedNaturalRecoveryPreview({skillCatalog=null,casterLevel=45}={}){
 // Read known target-side ally bonus lanes from the current official OS
 // catalog. Values are source-confirmed; combat stacking/floor stages are
 // still Remaked/client MODELS and not a server execution guarantee.
-// Current official OS root-skill access contracts for six externally cast
+// Current official OS root-skill access contracts for supported external
 // recipient effects. Their FV1 amounts stay live/source-driven. Changes to
 // caster lineage, class count, required mastery or skill level need review:
 // the recipient cannot treat a structurally unknown root as a proven buff.
+const allAllyCasterClasses=Object.freeze([
+ 'ACOLYTE','AGENT','ARCHER','ASCETIC','ASSASSIN','CALAMITY','CLERIC',
+ 'CONJURER','DARKROAR','DISTURBANCE','DRAGOON','ENCHANTER','EXORCIST',
+ 'GENERAL','GLADIATOR','JESTER','JUGGERNAUT','KNIGHT','MAGE','MONK',
+ 'PALADIN','PREDATOR','PRIEST','SCOUT','SNIPER','WARLOCK','WARRIOR','WIZARD'
+]);
 const osAllyRecipientAccess=Object.freeze({
+ 320006001:{branch:'blessing',level:0,classes:allAllyCasterClasses},
+ 330005001:{branch:'exorcism',level:20,classes:['ASCETIC','EXORCIST','MONK']},
  320001001:{branch:'martial',level:28,classes:['DRAGOON','GLADIATOR','JUGGERNAUT']},
  100055001:{branch:'archery',level:28,classes:['AGENT','ASSASSIN','DISTURBANCE']},
  260006001:{branch:'exorcism',level:28,classes:['ASCETIC','EXORCIST','MONK']},
  320004001:{branch:'archery',level:28,classes:['ARCHER','PREDATOR','SNIPER']},
- 260010001:{branch:'warding',level:0,classes:["ACOLYTE","AGENT","ARCHER","ASCETIC","ASSASSIN","CALAMITY","CLERIC","CONJURER","DARKROAR","DISTURBANCE","DRAGOON","ENCHANTER","EXORCIST","GENERAL","GLADIATOR","JESTER","JUGGERNAUT","KNIGHT","MAGE","MONK","PALADIN","PREDATOR","PRIEST","SCOUT","SNIPER","WARLOCK","WARRIOR","WIZARD"]},
+ 260010001:{branch:'warding',level:0,classes:allAllyCasterClasses},
  330004001:{branch:'martial',level:28,classes:['GENERAL','KNIGHT','PALADIN']},
  320002001:{branch:'blessing',level:20,classes:['CLERIC','ENCHANTER','PRIEST']}
 });
@@ -5117,6 +5158,7 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
  const allyNaturalRecovery=selectedRemakedIds.includes(330005001)?
   alliedNaturalRecoveryPreview({
    skillCatalog:combatContext.skillCatalog,
+   classCatalog:combatContext.allyClasses,
    casterLevel:attributeBuffs.allyNaturalLevel===undefined?
      45:attributeBuffs.allyNaturalLevel
   }):null;
@@ -6572,7 +6614,7 @@ function supportEffectPreview({skillCatalog=null,jobKey=null,level=1,
   }
   return out;
  }
-root.PandoraOSCalculator=Object.freeze({nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
+root.PandoraOSCalculator=Object.freeze({nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedBuffSource,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
  base,statAllocationValue,characterSheetPhysicalAttackRange,classBase,classBaseComponents,bonusFor,halfToEven,effectiveAbility,gatherEffects,refinementEffects,attributeBuffBonus,guildRates,honorTitles,selectedHonor,potionRecovery,potionPreview,resistancePreview,regenerationPreview,combatPreview,racialWeaponPreview,incredibleStrengthPreview,weaponAttackPreview,defensePreview,equippedCombatModifiers,magicAttackPreview,sourceEffects,activeCombatSkills,combatSkillIds,combatSkillSource,supportSkillIds,supportSkillSource,supportSkillAvailability,
  recoveryAmountPreview,healingSkillPreview,healingSpellsPreview,healingActionPreview,periodicRecoveryPreview,consumableRecoveryPreview,consumableSkillPreview,statusCurePreview,harmfulConsumablePreview,gemstonePreview,legacyBuffPreview,songSkillPreview,secondaryEffectsPreview,auraDamagePreview,attackRangePreview,skillAttackRangePreview,racialUtilityPreview,elementalMagicPreview,elementalRefinementPreview,mountedReleasePreview,unisonPreview,effectCoverage,targetResistancePreview,conditionalProcPreview,experienceBonusPreview,battleMapCloakPreview,specialEquipmentPreview,deduplicateProcDescriptions,wardingStatusPassive,dynamicSkillContracts,dynamicSkillSourceMatches
 });

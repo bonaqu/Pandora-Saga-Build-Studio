@@ -43,10 +43,13 @@ test('Book lists all supported ally numeric summaries and distinct priest stat b
  assert.match(book,/320002001:restKnown/);
  assert.match(book,/const inspirationKnown=/);
  assert.match(book,/alliedInspirationPreview\?\.\(/);
- assert.match(engine,/skill\.skillType!=='ALLY'/);
- assert.match(engine,/const castTimePercent=fv\[3\]/);
+ assert.equal(C.alliedInspirationPreview({skillCatalog:skills})?.castTimePercent,50);
+ const wrongScope=structuredClone(skills);
+ wrongScope[320006001].skillType='ENEMY';
+ assert.equal(C.alliedInspirationPreview({skillCatalog:wrongScope}),null,
+  'Book numeric helper accepts only the confirmed allied source');
  assert.match(book,/const inspirationKnown=Number\.isSafeInteger/);
- assert.match(book,/alliedNaturalRecoveryPreview\?\.\(\{\s*skillCatalog:gameTerms\.skills,casterLevel:allyValue\('allyNaturalLevel',45\)/);
+ assert.match(book,/alliedNaturalRecoveryPreview\?\.\(\{\s*skillCatalog:gameTerms\.skills,classCatalog:gameTerms\.classes\|\|\{\},\s*casterLevel:allyValue\('allyNaturalLevel',45\)/);
  assert.doesNotMatch(book,/const naturalKnown=osVector\(330005001/,
   'Natural summary reuses the strict supported-FV helper instead of a second literal coefficient gate');
  assert.match(book,/Модель изменения времени применения умений/);

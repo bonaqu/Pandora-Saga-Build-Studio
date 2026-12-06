@@ -1022,6 +1022,7 @@ function buffsPage(body,options){
  const english=document.documentElement?.lang==='en';
  // Count selected effects, never mastery input numbers or a disabled priest.
  const guildSelected=Number(buffs.guildLevel)>0;
+ const retainedAllyIds=new Set([320006001,330005001]);
  const guildLevelCount=Number(buffs.guildLevel)||0;
  const guildPassiveCount=guildSelected?1+(guildLevelCount>=2?2:0)+
   (guildLevelCount>=4?2:0)+(guildLevelCount>=6?2:0):0;
@@ -1054,7 +1055,8 @@ function buffsPage(body,options){
   !(guildSelected&&['guildHp','guildMp'].includes(key))&&selected(value)).length+
   selectedResistanceSkills+remakedBuffRows.filter(row=>!row.existing&&
    (row.selected||(row.id===330004001&&
-    buffs.resistanceSkillIds?.includes(330004001)))&&row.available&&
+    buffs.resistanceSkillIds?.includes(330004001)))&&
+   (row.available||retainedAllyIds.has(row.id))&&
    (![320011001,330051001,340001001,340004001].includes(row.id)||
     buffs.priestEnabled===true)).length;
  const status=make('div',{class:'stage-buff-overview'},[
@@ -1109,13 +1111,16 @@ function buffsPage(body,options){
     (Array.isArray(buffs.remakedSkillIds)&&buffs.remakedSkillIds.includes(Number(key.slice(12)))||
      (key==='legacySkill:330004001'&&buffs.resistanceSkillIds?.includes(330004001))):
     (vital?vitalsBuffs:buffs)[key]===true;
+  // Source availability controls applying or newly selecting these external
+  // effects. An existing selection stays visible and can always be removed.
+  const removableAlly=selected&&retainedAllyIds.has(skill?.id);
   // Availability may cross a mastery threshold during native blur. Keep
   // the checkbox's row stable; owner reasons must never become LABEL text.
   const node=make(skill?(options.editable?'div':'label'):(allowed?'label':'div'),{class:'stage-book-check'+
    (skill?' stage-combat-buff':'')});
   const checkbox=make('input',{type:'checkbox','data-book-setting':key,
    ...(skill&&options.editable?{id:'stageBookSetting_'+key}:{}),
-   checked:selected&&allowed,disabled:!allowed,
+   checked:selected&&(allowed||removableAlly),disabled:!allowed&&!removableAlly,
    onchange:event=>(vital?onVital:onBuff)(key,event.target.checked)});
   node.append(checkbox);
   if(skill?.icon){
@@ -1423,7 +1428,7 @@ function buffsPage(body,options){
    effects[0].fv2.every((n,i)=>n===secondary[i]);
  };
  const inspiration=root.PandoraOSCalculator?.alliedInspirationPreview?.({
-  skillCatalog:gameTerms.skills});
+  skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{}});
  const inspirationKnown=Number.isSafeInteger(inspiration?.castTimePercent)&&
   inspiration.castTimePercent>=1&&inspiration.castTimePercent<=100;
  const allyPreviews=root.PandoraOSCalculator?.alliedRecipientPreviews?.({
@@ -1432,7 +1437,8 @@ function buffsPage(body,options){
  // Null, strings and containers never become a valid hypothetical caster.
  const allyValue=(key,fallback)=>buffs[key]===undefined?fallback:buffs[key];
  const naturalRecovery=root.PandoraOSCalculator?.alliedNaturalRecoveryPreview?.({
-  skillCatalog:gameTerms.skills,casterLevel:allyValue('allyNaturalLevel',45)});
+  skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{},
+  casterLevel:allyValue('allyNaturalLevel',45)});
  const peaceful=root.PandoraOSCalculator?.alliedPeaceSongPreview?.({
   spi:allyValue('allyPeaceSpi',134),hymn:allyValue('allyPeaceHymn',30),
   skills:gameTerms.skills,classes:gameTerms.classes});
@@ -1724,7 +1730,12 @@ function buffsPage(body,options){
    scope:'party',reason:'',reasonEn:''};
  }).filter(Boolean);
  for(const row of [...remakedBuffRows,...additionalPriestRows]){
-  if(row.existing||!row.name)continue;
+  const retainedAlly=retainedAllyIds.has(row.id)&&
+   Array.isArray(buffs.remakedSkillIds)&&buffs.remakedSkillIds.includes(row.id);
+  if(row.existing||!row.name&&!retainedAlly)continue;
+  // A removed source record must not trap a saved selection. Its identifier
+  // remains honest when no official name is available in this snapshot.
+  const name=row.name||'#'+row.id,nameEn=row.nameEn||name;
   // Blessing- and Hymn-dependent spells are received from another priest.
   // A fixed party effect without caster-attribute scaling remains with allies.
   const externalPriestSkill=[320003001,320011001,330051001,
@@ -1733,14 +1744,15 @@ function buffsPage(body,options){
   const description=english?gameTerms.englishSkills?.[String(row.id)]?.d:row.description;
   const priestReady=!externalPriestSkill||(
    buffs.priestEnabled===true&&priestCanLearn(row.id));
-  toggle(target,english?row.nameEn:row.name,'legacySkill:'+row.id,false,
+  toggle(target,english?nameEn:name,'legacySkill:'+row.id,false,
    row.available&&priestReady,{
-    name:row.name,
-    id:row.id,nameEn:row.nameEn,icon:skillIconForId(row.id),
+    name,
+    id:row.id,nameEn,icon:skillIconForId(row.id),
     desc:row.description,descEn:description||row.description,
     reason:row.reason,reasonEn:row.reasonEn,
     externalPriest:externalPriestSkill,
-    allyProfileValid:row.id===330005001?Boolean(naturalRecovery):
+    allyProfileValid:row.id===330005001?row.available&&Boolean(naturalRecovery):
+     row.id===320006001?row.available&&inspirationKnown:
      row.id===340003001?Boolean(peaceful):undefined,
     pending:!row.counted,
     summary:row.counted?({

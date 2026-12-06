@@ -93,11 +93,21 @@ test('both audit records reject changed FV1/FV2 and leave the other intact',()=>
 test('Book validates both casting-source actions, never inventing a tick or damage',()=>{
  const src=read('pandora-studio-hero-book.js');
  assert.match(src,/alliedInspirationPreview\?\.\(/);
- const calc=read('pandora-os-character-calculator.js');
- assert.match(calc,/const oldShape=skill\?\.funcs\?\.length===2/);
- assert.match(calc,/const currentShape=skill\?\.funcs\?\.length===1/);
- assert.match(calc,/exact\('EP_CANCEL_IDENTITY',\[0,0,0,0\]\)/);
- assert.match(calc,/const castTimePercent=fv\[3\]/);
- assert.match(calc,/fv\[3\]<1\|\|fv\[3\]>100/);
+ const current=JSON.parse(read('data/os/skills.json'));
+ for(const catalog of [skills,current]){
+  assert.deepEqual(C.alliedInspirationPreview({skillCatalog:catalog,classCatalog:classes}),{
+   id:320006001,castTimePercent:50,castTimeReductionPercent:50,
+   speedMultiplier:2,sourceConfirmed:true
+  });
+  for(const value of [0,101]){
+   const wrong=structuredClone(catalog);
+   wrong[320006001].funcs.find(effect=>effect.ep==='EP_SKILL_DELAY_FIN').fv1[3]=value;
+   assert.equal(C.alliedInspirationPreview({skillCatalog:wrong,classCatalog:classes}),null);
+  }
+ }
+ const unknownCancel=structuredClone(skills);
+ unknownCancel[320006001].funcs.find(effect=>effect.ep==='EP_CANCEL_IDENTITY').fv1[0]=1;
+ assert.equal(C.alliedInspirationPreview({skillCatalog:unknownCancel,classCatalog:classes}),null,
+  'the historical cancellation action must remain the supported zero-vector control');
  assert.match(src,/Время применения: /);
 });

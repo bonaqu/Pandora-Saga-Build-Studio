@@ -1003,6 +1003,11 @@ function setAttributeBuff(key,value){
   const selected=new Set(window.PandoraRemakedBuffs.selectedIds(current.remakedSkillIds));
   if(value===true){
    if(priestIds.has(id)&&!priestEligible(id))return;
+   // New external selections need the same verified caster source as the
+   // Book and calculator. A restored selection can always be removed.
+   if([320006001,330005001].includes(id)&&!window.PandoraOSCalculator
+    ?.alliedBuffSource?.({id,skillCatalog:catalog.skills,
+     classCatalog:catalog.classes||{}}))return;
    selected.add(id);
   }else selected.delete(id);
   current.remakedSkillIds=[...selected].sort((a,b)=>a-b);
@@ -2718,6 +2723,7 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
  const branchMasteries=trainedBranchMasteries(innate);
  const remakedBuffRows=window.PandoraRemakedBuffs?.choices({
   skills:skillMap,englishSkills:officialEnglish?.skills||{},
+  classCatalog:catalog.classes||{},
   jobKey:cls,level:state.level,weapon:equippedWeapon,branchMasteries,
   branchCaps:catalog.classes?.[cls]?.branchCaps||{},
   branchLabels:catalog.meta?.branchLabels||{},
