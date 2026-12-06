@@ -198,8 +198,132 @@ export async function runBookProfileInput1098Smoke(browser,base){
   console.log('Chromium Book profiles1098: six canonical numeric inputs, current effects, Tab/Shift+Tab, single pointer action, RU/EN and reload');
  }finally{await context.close()}
  await runRestoredAllyProfiles1105(browser,base);
+ await runAllySourceApp1106(browser,base);
  await runRestoredPriestProfile1102(browser,base);
  await runPriestOwnerCaption1102(browser);
+}
+
+// Only localhost catalog responses change. Saved selection, the actual app
+// setter and C.base all execute through the normal application lifecycle.
+async function runAllySourceApp1106(browser,base){
+ const original=JSON.parse(readFileSync(new URL('../data/os/skills.json',import.meta.url),'utf8'));
+ const originalMeta=JSON.parse(readFileSync(new URL('../data/os/meta.json',import.meta.url),'utf8'));
+ for(const mode of ['unavailable','missing','valid-source-invalid-profile']){
+  const skills=structuredClone(original),meta=structuredClone(originalMeta);
+  if(mode==='unavailable'){
+   skills[330005001].classes={};skills[320006001].classes={WARRIOR:1};
+  }else if(mode==='missing'){
+   delete skills[330005001];delete skills[320006001];
+   // Keep the synthetic snapshot internally complete. The unchanged startup
+   // gate must still reject a short collection with an old declared count.
+   meta.counts.skills=Object.keys(skills).length;
+  }
+  const context=await browser.newContext({viewport:{width:1366,height:900}}),errors=[],writes=[];
+  await context.addInitScript(({mode})=>{
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:4,gender:0,job:0,level:45,
+    name:'Ally source fixture',attributeBuffs:{priestEnabled:false,allyNaturalLevel:56,
+     remakedSkillIds:mode==='valid-source-invalid-profile'?[]:[330005001,320006001]}}));
+   let calculator,buffs;
+   Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,get:()=>calculator,set:value=>{
+    calculator={...value,base:options=>{
+     const result=value.base(options);window.__source1106Model=result;
+     window.__source1106BaseClasses=Boolean(options.combatContext?.allyClasses?.CLERIC);
+     return result;
+    },alliedNaturalRecoveryPreview:options=>{
+     window.__source1106BookNaturalClasses=Boolean(options.classCatalog?.CLERIC);
+     return value.alliedNaturalRecoveryPreview(options);
+    },alliedInspirationPreview:options=>{
+     window.__source1106BookInspirationClasses=Boolean(options.classCatalog?.CLERIC);
+     return value.alliedInspirationPreview(options);
+    }};
+   }});
+   Object.defineProperty(window,'PandoraRemakedBuffs',{configurable:true,get:()=>buffs,set:value=>{
+    buffs={...value,choices:options=>{
+     window.__source1106ChoiceClasses=Boolean(options.classCatalog?.CLERIC);
+     return value.choices(options);
+    }};
+   }});
+  },{mode});
+  await context.route('**/*',route=>{
+   const request=route.request(),url=request.url();
+   if(!url.startsWith(base+'/')){
+    if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+url);
+    return route.abort();
+   }
+   if(new URL(url).pathname==='/data/os/skills.json')
+    return route.fulfill({contentType:'application/json',body:JSON.stringify(skills)});
+   if(new URL(url).pathname==='/data/os/meta.json')
+    return route.fulfill({contentType:'application/json',body:JSON.stringify(meta)});
+   return route.continue();
+  });
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  const field=id=>page.locator('#stageBookPanel [data-book-setting="legacySkill:'+id+'"]');
+  const summary=id=>page.locator('#stageBookPanel [data-book-buff-summary="legacySkill:'+id+'"]');
+  const status=id=>page.locator('#stageBookPanel [data-book-ally-unapplied="legacySkill:'+id+'"]');
+  const current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  try{
+   for(const language of ['ru','en']){
+    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+    await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+    await page.locator('#locale [data-locale="'+language+'"]').click();
+    await page.waitForFunction(language=>document.documentElement.lang===language,language);
+    if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+    await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+    const group=field(330005001).locator('xpath=ancestor::details[1]');
+    if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+    assert.deepEqual(await page.evaluate(()=>[window.__source1106BaseClasses,
+     window.__source1106ChoiceClasses,window.__source1106BookNaturalClasses,
+     window.__source1106BookInspirationClasses]),[true,true,true,true],
+     'The real app propagates source class data to choices, Book and C.base');
+    if(mode==='valid-source-invalid-profile'){
+     assert.equal(await field(330005001).isEnabled(),true);
+     await field(330005001).check();
+     assert.equal((await current()).attributeBuffs.allyNaturalLevel,56,
+      'A source-only gate must not silently correct a restored caster profile');
+     assert.equal((await current()).attributeBuffs.remakedSkillIds.includes(330005001),true);
+     assert.equal(await summary(330005001).isVisible(),false);
+     assert.equal(await status(330005001).innerText(),language==='en'?'Not applied':'Не применяется');
+     assert.equal(await page.evaluate(()=>window.__source1106Model.allyNaturalRecovery),null);
+     await field(330005001).uncheck();
+     assert.equal((await current()).attributeBuffs.allyNaturalLevel,56);
+     continue;
+    }
+    assert.equal(await page.locator('#stageBookPanel .stage-buff-overview>strong').textContent(),'2');
+    for(const id of [330005001,320006001]){
+     assert.equal(await field(id).isChecked(),true,mode+' restored selected '+id);
+     assert.equal(await field(id).isEnabled(),true,mode+' selection remains removable '+id);
+     assert.equal(await summary(id).textContent(),'');
+     assert.equal(await summary(id).isVisible(),false);
+     assert.equal(await status(id).innerText(),language==='en'?'Not applied':'Не применяется');
+    }
+    assert.deepEqual(await page.evaluate(()=>[window.__source1106Model.allyNaturalRecovery,
+     window.__source1106Model.combat.castTime.known]),[null,100]);
+    for(const [index,id] of [330005001,320006001].entries()){
+     await field(id).evaluate(node=>{window.__source1106RetainedCheckbox=node});
+     await field(id).click();
+     const after=await current();
+     assert.equal(after.attributeBuffs.remakedSkillIds.includes(id),false);
+     assert.equal(after.attributeBuffs.allyNaturalLevel,56,'Physical removal preserves the raw profile');
+     assert.equal(await page.locator('#stageBookPanel .stage-buff-overview>strong').textContent(),String(1-index));
+     if(mode==='unavailable')assert.equal(await field(id).isDisabled(),true,
+      'Unavailable sources cannot be selected again');
+     else assert.equal(await field(id).count(),0,'Removed missing-source choice leaves the Book');
+     // Bypass the disabled DOM control deliberately to reach the real app's
+     // onBuff closure. Its source guard must still reject a new selection.
+     await page.evaluate(()=>{
+      const input=window.__source1106RetainedCheckbox;
+      input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
+     });
+     assert.deepEqual(await current(),after,'The actual setter rejects unavailable-source re-enabling');
+     assert.deepEqual(await page.evaluate(()=>[window.__source1106Model.allyNaturalRecovery,
+      window.__source1106Model.combat.castTime.known]),[null,100]);
+    }
+   }
+   assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium ally source app1106: class propagation, retained unavailable selections, actual setter rejection, physical removal, missing sources and raw-profile independence in RU/EN');
 }
 
 // Current official sources; incoming profiles travel through the real saved
@@ -570,30 +694,37 @@ async function runPriestOwnerCaption1102(browser){
   {kind:'natural',toggle:'legacySkill:330005001',field:'allyNaturalLevel',good:55,number:5},
   {kind:'peace',toggle:'legacySkill:340003001',field:'allyPeaceHymn',good:45,number:103}
  ];
- const mount=async(profile,mode,source=skills)=>{
+ const mount=async(profile,mode,source=skills,sourceUnavailable=false)=>{
   const page=await context.newPage();
   await page.setContent('<html lang="'+(mode==='self'?'en':'ru')+'"><body><div id="stageAttributes"></div></body></html>');
   await page.addStyleTag({content:read('pandora-studio-hero-book-additions.css')});
   for(const file of ['pandora-studio-remaked-buffs.js','pandora-os-character-calculator.js',
    'pandora-studio-honor-guide.js','pandora-studio-hero-book.js'])
    await page.addScriptTag({content:read(file)});
-  await page.evaluate(({classes,skills,mode,profile})=>{
+  await page.evaluate(({classes,skills,mode,profile,sourceUnavailable})=>{
    const buffs={priestEnabled:true,priestSpi:134,priestBlessing:500,
     priestHymn:30,priestEncouragement:true,allyNaturalLevel:56,
     allyPeaceSpi:134,allyPeaceHymn:46,remakedSkillIds:[330005001,340003001]};
    if(mode==='source')buffs.allyNaturalLevel=55;
+   const sourceId=Number(profile.toggle.slice('legacySkill:'.length)),
+    originalSource=sourceUnavailable?structuredClone(skills[sourceId]):null;
+   if(sourceUnavailable){
+    buffs.allyNaturalLevel=45;
+    if(!buffs.remakedSkillIds.includes(sourceId))buffs.remakedSkillIds.push(sourceId);
+    skills[sourceId].classes={};
+   }
    const z={vit:0,str:0,agi:0,dex:0,spi:0,int:0};
    window.__ownerPriestToggles=[];
    const render=(liveRefresh=false)=>{
     const modifiers=window.PandoraOSCalculator.base({classData:classes.WARRIOR,
      raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:z,allocation:z,level:45,
-     attributeBuffs:buffs,combatContext:{jobKey:'WARRIOR',skillCatalog:skills,
+     attributeBuffs:buffs,combatContext:{jobKey:'WARRIOR',skillCatalog:skills,allyClasses:classes,
       externalPriest:{enabled:true,spi:buffs.priestSpi,blessing:buffs.priestBlessing,
        hymn:buffs.priestHymn,jobKey:'ENCHANTER',classCaps:classes.ENCHANTER.branchCaps}}});
     window.__ownerAllyModel=modifiers.allyNaturalRecovery;
     window.PandoraStageAttributes.render(document.querySelector('#stageAttributes'),{
      page:'buffs',buffs,modifiers,liveRefresh,gameTerms:{classes,skills},canEdit:mode!=='guest',
-     remakedBuffRows:window.PandoraRemakedBuffs.choices({skills,selected:buffs.remakedSkillIds,
+     remakedBuffRows:window.PandoraRemakedBuffs.choices({skills,classCatalog:classes,selected:buffs.remakedSkillIds,
       jobKey:'WARRIOR',level:45,branchMasteries:{},branchCaps:classes.WARRIOR.branchCaps}),
      onBuff:(key,value)=>{
       if(key===profile.toggle)window.__ownerPriestToggles.push(value);
@@ -616,8 +747,9 @@ async function runPriestOwnerCaption1102(browser){
      }});
    };
    window.__ownerExternalRefresh=()=>render(true);
+   window.__ownerSourceRestore1106=()=>{skills[sourceId]=originalSource;render(true)};
    render();document.querySelectorAll('details').forEach(node=>{node.open=true});
-  },{classes,skills:source,mode,profile});
+  },{classes,skills:source,mode,profile,sourceUnavailable});
   return page;
  };
  try{
@@ -672,6 +804,42 @@ async function runPriestOwnerCaption1102(browser){
   assert.match(await page.locator('[data-book-buff-summary="legacySkill:330005001"]').innerText(),/ОМ \+6/);
   assert.equal(await page.locator('[data-book-ally-unapplied="legacySkill:330005001"]').isVisible(),false);
   await page.close();
+  for(const profile of [profiles[1],{kind:'inspiration',toggle:'legacySkill:320006001',
+   field:'allyNaturalLevel',good:55,number:50}])for(const mode of ['descendant','self']){
+   const page=await mount(profile,mode,skills,true),
+    checkbox=page.locator('[data-book-setting="'+profile.toggle+'"]'),
+    reason=page.locator('[data-book-ally-unapplied="'+profile.toggle+'"]'),
+    field=page.locator('[data-book-setting="'+profile.field+'"]');
+   assert.equal(await checkbox.isChecked(),true);
+   assert.equal(await checkbox.isEnabled(),true,'An unavailable selected source stays removable');
+   assert.equal(await reason.isVisible(),true);
+   if(mode==='descendant')await reason.dblclick();
+   else{await reason.focus();await page.keyboard.press('F2')}
+   await field.evaluate(node=>{window.__ownerSourceNumber1106=node});
+   await field.fill(String(profile.good));await field.press('Tab');
+   assert.equal(await field.evaluate(node=>node===window.__ownerSourceNumber1106),true);
+   assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.isConnected),true);
+   assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.textContent),'Pending owner caption');
+   assert.equal(await page.locator('[data-book-buff-summary="'+profile.toggle+'"]').isVisible(),false,
+    'Correcting a profile must not authorize its unavailable source');
+   assert.equal(await page.evaluate(()=>{
+    const number=window.__ownerSourceNumber1106,editor=window.__pendingPriestOwner,
+     status=window.__pendingPriestReason;
+    window.__ownerSourceRestore1106();
+    return number.isConnected&&editor.isConnected&&status.isConnected;
+   }),true,'Source recovery refresh preserves pending owner caption and native input');
+   assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.textContent),'Pending owner caption');
+   assert.equal(await page.evaluate(()=>window.__pendingPriestReason.hidden),false,
+    'An unfinished owner caption remains accessible until the editor completes');
+   const summary=page.locator('[data-book-buff-summary="'+profile.toggle+'"]');
+   assert.equal(await summary.getAttribute('data-guide-key'),null);
+   assert.match(await summary.innerText(),new RegExp(String(profile.number)));
+   assert.equal(await checkbox.isChecked(),true);
+   assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[],
+    'Owner editing and numeric/source refresh never toggle the saved external effect');
+   await page.close();
+  }
   console.log('Chromium profile owner1102/1105: RU/EN F2/double-click, pending captions, stable numeric refresh, removable invalid choices and supported Natural FV parity');
+  console.log('Chromium ally source owner1106: invalid source, native numeric commit and source recovery keep owner drafts and calculated summaries separate');
  }finally{await context.close()}
 }

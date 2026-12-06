@@ -81,17 +81,22 @@ const readableWeapon=record=>{
  return ['Не подходит выбранное оружие','Current weapon is incompatible'];
 };
 function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries={},
- branchCaps=null,branchLabels={},englishBranches={}}={}){
+ branchCaps=null,branchLabels={},englishBranches={},classCatalog}={}){
  const source=skills?.[String(row.id)];
  if(!source||source.id!==row.id||
-  !Array.isArray(source.funcs)||!source.funcs.some(effect=>effect.dir==='TARGET'))
+  !Array.isArray(source.funcs)||!source.funcs.some(effect=>effect?.dir==='TARGET'))
   return {allowed:false,ru:'Умение не найдено в игровом каталоге',
    en:'Skill is unavailable in the game catalog'};
  // A group/target spell may be cast BY a different party member.
  // Recipient eligibility MUST NOT be tested against caster class, level,
  // trained mastery, or weapon. Only self-cast skills need those checks.
  if(row.scope==='party'){
-  const sourceAccess=source.learnable===true&&source.prereq===null&&
+  // These two independent ally models share their exact source/FV/caster
+  // gate with the calculator. Profile input validity is checked separately.
+  const sharedSource=row.id===330005001||row.id===320006001;
+  const sourceAccess=sharedSource?Boolean(root.PandoraOSCalculator?.alliedBuffSource?.({
+   id:row.id,skillCatalog:skills,classCatalog})):
+   source.learnable===true&&source.prereq===null&&
    Number.isSafeInteger(source.charLevel)&&source.charLevel>=0&&
    source.charLevel<=55&&Array.isArray(source.reqs)&&
    source.reqs.every(req=>typeof req?.branch==='string'&&req.branch.length>0&&
@@ -206,12 +211,12 @@ function selfSourceFV(record,id){
  return v;
 }
 function choices({skills={},englishSkills={},jobKey=null,level=1,weapon=null,
- branchMasteries={},branchCaps=null,branchLabels={},englishBranches={},selected=[]}={}){
+ branchMasteries={},branchCaps=null,branchLabels={},englishBranches={},selected=[],classCatalog}={}){
  const active=new Set(selectedIds(selected));
  return definitions.map(row=>{
-  const record=skills[String(row.id)];
+  const record=skills?.[String(row.id)];
   const gate=enabled(row,{skills,jobKey,level,weapon,branchMasteries,
-   branchCaps,branchLabels,englishBranches});
+   branchCaps,branchLabels,englishBranches,classCatalog});
   return {...row,name:record?.name||'',nameEn:englishSkills[String(row.id)]?.n||
    record?.name||'',description:record?.desc||'',
    selected:active.has(row.id),available:gate.allowed,
