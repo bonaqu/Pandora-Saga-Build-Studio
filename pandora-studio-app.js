@@ -909,9 +909,9 @@ function previewBaseStats(snap=state){
    externalPriest:{enabled:snap.attributeBuffs?.priestEnabled===true,
     jobKey:'ENCHANTER',
     classCaps:catalog.classes?.ENCHANTER?.branchCaps||null,
-    spi:snap.attributeBuffs?.priestSpi||0,
-    blessing:snap.attributeBuffs?.priestBlessing||0,
-    hymn:snap.attributeBuffs?.priestHymn||0,
+    spi:snap.attributeBuffs?.priestSpi===undefined?0:snap.attributeBuffs.priestSpi,
+    blessing:snap.attributeBuffs?.priestBlessing===undefined?0:snap.attributeBuffs.priestBlessing,
+    hymn:snap.attributeBuffs?.priestHymn===undefined?0:snap.attributeBuffs.priestHymn,
     benevolence:0,
     exorcism:26},...masteries}
  });
@@ -972,12 +972,10 @@ function setAttributeBuff(key,value){
  const priestIds=new Set([320007001,320008001,320012001,320003001,
   320011001,330051001,340001001,340004001]);
  const masteryKeys={blessing:'priestBlessing',hymn:'priestHymn'};
- const casterCaps=()=>catalog.classes?.ENCHANTER?.branchCaps||{};
- const priestEligible=id=>{
-  const skill=catalog.skills?.[String(id)],caps=casterCaps();
-  return skill?.id===id&&skill.classes?.ENCHANTER===1&&
-   (skill.reqs||[]).every(req=>Number(caps[req.branch]||0)>=req.amount);
- };
+ const priestSource=window.PandoraOSCalculator?.priestSourceAvailability?.({
+  skillCatalog:catalog.skills,classCatalog:catalog.classes||{}});
+ const casterCaps=()=>priestSource?.classCaps||{};
+ const priestEligible=id=>priestSource?.skills?.[id]===true;
  const selectedPriestIds=()=>[
   ...window.PandoraRemakedBuffs.selectedIds(current.remakedSkillIds)
    .filter(id=>priestIds.has(id)),
@@ -986,7 +984,7 @@ function setAttributeBuff(key,value){
   ...(current.priestEncouragement?[320012001]:[])
  ];
  const minimumFor=branch=>selectedPriestIds().reduce((n,id)=>
-  Math.max(n,...(catalog.skills?.[String(id)]?.reqs||[])
+  Math.max(n,...(priestEligible(id)?priestSource.requirements[id]||[]:[])
    .filter(req=>req.branch===branch).map(req=>req.amount)),0);
  const clampMastery=()=>{
   for(const [branch,field] of Object.entries(masteryKeys)){
@@ -1013,7 +1011,9 @@ function setAttributeBuff(key,value){
    selected.add(id);
   }else selected.delete(id);
   current.remakedSkillIds=[...selected].sort((a,b)=>a-b);
-  if(priestIds.has(id))clampMastery();
+  // Removing a restored choice must not normalize its saved profile or
+  // activate neighbouring effects. New choices keep the existing bounds.
+  if(priestIds.has(id)&&value===true)clampMastery();
   // A separate CLERIC casts Peace Song: Healing 61 is a fixed requirement,
   // not an input that increases the effect. Hymn scales its value.
   if(id===340003001&&value===true){
@@ -1066,7 +1066,7 @@ function setAttributeBuff(key,value){
    !window.PandoraOSCalculator?.alliedFreeWindPreview?.({
     skillCatalog:catalog.skills,classCatalog:catalog.classes||{}}))return;
   current[key]=value===true;
-  if(['priestGratia','priestLapisMedio','priestEncouragement'].includes(key))
+  if(value===true&&['priestGratia','priestLapisMedio','priestEncouragement'].includes(key))
    clampMastery();
   if(current.combatRage&&key==='combatRage')current.combatDefender=false;
   if(current.combatDefender&&key==='combatDefender')current.combatRage=false;
@@ -1074,9 +1074,11 @@ function setAttributeBuff(key,value){
   const n=Number(value);if(!Number.isInteger(n)||n<0||n>12)return;
   current.guildLevel=n;
  }else if(['priestSpi','priestBlessing','priestHymn'].includes(key)){
-  const n=Number(value);if(!Number.isInteger(n)||n<0||n>500)return;
+  const n=typeof value==='number'?value:
+   typeof value==='string'&&value.trim()?Number(value):NaN;
+  if(!Number.isSafeInteger(n)||n<0||n>500)return;
   const branch=Object.keys(masteryKeys).find(name=>masteryKeys[name]===key);
-  const maximum=branch?Number(casterCaps()[branch]||0):500;
+  const maximum=branch&&priestSource?.valid?Number(casterCaps()[branch]):500;
   const minimum=branch?minimumFor(branch):0;
   current[key]=Math.max(Math.min(minimum,maximum),Math.min(n,maximum));
  }else if(key==='allyNaturalLevel'){
@@ -10524,13 +10526,14 @@ function sanitizeSharedState(original){
   if(['ENCHANTER','CLERIC'].includes(rawAttributes.priestClass))
    safe.attributeBuffs.priestClass=rawAttributes.priestClass;
   // Missing legacy profiles keep their genuine defaults. An explicitly bad
-  // ally profile must not become a valid caster merely by opening a link.
+  // caster profile must not become valid merely by opening a link.
   // Preserve numeric input for correction; never carry foreign containers.
-  for(const key of ['allyNaturalLevel','allyPeaceSpi','allyPeaceHymn']){
+  for(const key of ['allyNaturalLevel','allyPeaceSpi','allyPeaceHymn',
+   'priestSpi','priestBlessing','priestHymn']){
    if(!Object.hasOwn(rawAttributes,key)||rawAttributes[key]===undefined)continue;
    safe.attributeBuffs[key]=Number.isFinite(rawAttributes[key])?rawAttributes[key]:null;
   }
-  for(const [key,limit] of [['guildLevel',12],['priestSpi',500],['priestBlessing',500],['priestHymn',500],['priestBenevolence',500],['priestExorcism',500],
+  for(const [key,limit] of [['guildLevel',12],['priestBenevolence',500],['priestExorcism',500],
    ['allyHealingLevel',55],['allyHealingSpi',500],['allyHealingMastery',90],
    ['guildLifeRecovery',4],['guildManaRecovery',4],['guildHealing',5],['guildArouse',5],
    ['guildPhysicalReduction',3],['guildMagicReduction',3],['guildExperience',8]]){

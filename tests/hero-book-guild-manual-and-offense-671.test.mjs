@@ -43,7 +43,13 @@ test('manual effect ranks are validated, preserved and included in actual calcul
 });
 test('priest buff text remains legible when externally disabled and old ally signs are moved',()=>{
  assert.match(guild,/toggle\(priest,english\?officialEnglish:officialName,key/);
- assert.match(guild,/officialName=row\?\.name\|\|canonical\?\.name\|\|key/);
+ const nameSource=guild.match(/\bofficialName=([^,\n]+),/)?.[1];
+ assert.ok(nameSource,'Current priest caption expression is available');
+ const officialName=Function('row','canonical','id','return '+nameSource);
+ assert.equal(officialName({name:'Знак атаки'},{name:'Каталог'},320007001),'Знак атаки');
+ assert.equal(officialName(null,{name:'Знак защиты'},320008001),'Знак защиты');
+ assert.equal(officialName(null,null,320012001),'#320012001',
+  'Missing source uses the real skill ID, not an internal state key');
  assert.match(guild,/externalPriest:true/);
  assert.match(guild,/if\(skill&&!skill\.externalPriest\)\{\s*const reasonHost=make\('div'\);\s*if\(!allowed\)/);
  assert.match(guild,/reason\.setAttribute\('data-book-buff-reason',key\);reason\.hidden=allowed/);

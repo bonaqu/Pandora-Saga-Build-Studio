@@ -24,7 +24,8 @@ test('old priest mastery persists for gates and never counts as a selected buff'
  assert.match(book,/priestRequired\(branch\)/);
  assert.match(book,/340003001/);
  assert.match(book,/allyPeaceHymn/);
- assert.match(book,/const priestClass='ENCHANTER'/);
+ assert.match(book,/priestSourceAvailability\?\.\(\{/);
+ assert.match(book,/const priestCanLearn=id=>priestSource\?\.skills\?\.\[id\]===true/);
  assert.match(book,/330051001/);
  assert.match(book,/if\(\['priestSpi','priestBlessing','priestHymn','priestBenevolence','priestExorcism','priestEnabled'/);
 });
