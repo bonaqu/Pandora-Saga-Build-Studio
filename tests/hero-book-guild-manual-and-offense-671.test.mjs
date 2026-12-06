@@ -51,7 +51,7 @@ test('priest buff text remains legible when externally disabled and old ally sig
  assert.equal(officialName(null,null,320012001),'#320012001',
   'Missing source uses the real skill ID, not an internal state key');
  assert.match(guild,/externalPriest:true/);
- assert.match(guild,/if\(skill&&!skill\.externalPriest\)\{\s*const reasonHost=make\('div'\);\s*if\(!allowed\)/);
+ assert.match(guild,/if\(skill&&!skill\.externalPriest&&!skill\.resistanceBuff\)\{\s*const reasonHost=make\('div'\);\s*if\(!allowed\)/);
  assert.match(guild,/reason\.setAttribute\('data-book-buff-reason',key\);reason\.hidden=allowed/);
  // Chromium checks visible magnitudes under the real skill names. Their
  // mounted summaries may be reused rather than conditionally reconstructed.

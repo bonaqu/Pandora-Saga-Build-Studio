@@ -954,6 +954,7 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
  const fields=pairs('data-book-profile-number'),summaries=pairs('data-book-buff-summary'),
   ranges=pairs('data-book-profile-range'),unapplied=pairs('data-book-priest-unapplied'),
   allyUnapplied=pairs('data-book-ally-unapplied'),selfUnapplied=pairs('data-book-self-unapplied'),
+  resistanceUnapplied=pairs('data-book-resistance-unapplied'),
   selfNotIncluded=pairs('data-book-self-not-included');
  const controls=allControls?pairs('data-book-setting'):[],
   reasons=allControls?pairs('data-book-buff-reason'):[];
@@ -961,7 +962,7 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
  const nextCount=fresh.querySelector('.stage-buff-overview>strong');
  // Validate every affected key before any patch. Ordinary mastery changes
  // alter availability and effects, not the current source-controlled row set.
- if(!fields||!summaries||!ranges||!unapplied||!allyUnapplied||!selfUnapplied||!selfNotIncluded||!controls||!reasons||!count||!nextCount)return false;
+ if(!fields||!summaries||!ranges||!unapplied||!allyUnapplied||!selfUnapplied||!resistanceUnapplied||!selfNotIncluded||!controls||!reasons||!count||!nextCount)return false;
  if(controls.some(([input,next])=>input.tagName!==next.tagName||input.type!==next.type||
   (input.tagName==='SELECT'&&(input.options.length!==next.options.length||
    [...input.options].some((option,i)=>option.value!==next.options[i].value||
@@ -1007,7 +1008,7 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
    patchBookAttribute(reason,name,next.getAttribute(name));
   if(reason.hidden!==next.hidden)reason.hidden=next.hidden;
  }
- for(const [range,next] of [...ranges,...unapplied,...allyUnapplied,...selfUnapplied,...selfNotIncluded]){
+ for(const [range,next] of [...ranges,...unapplied,...allyUnapplied,...selfUnapplied,...resistanceUnapplied,...selfNotIncluded]){
   if(bookHasPendingEditor(range))continue;
   if(range.hidden!==next.hidden)range.hidden=next.hidden;
  }
@@ -1020,10 +1021,13 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
 }
 function buffsPage(body,options){
  const {buffs={},vitalsBuffs={},onBuff=()=>{},onVital=()=>{},honorTitles=[],
-  availability={},combatSkillCards={},resistanceSkillChoices=[],modifiers,gameTerms={},
+  availability={},combatSkillCards={},resistanceSkillChoices:providedResistanceSkillChoices=[],modifiers,gameTerms={},
   nextMagicConcentrationPreview=null,
   remakedBuffRows=[],skillIconForId=()=>null}=options;
  const english=document.documentElement?.lang==='en';
+ const resistanceSelection=gameTerms.skills&&root.PandoraOSCalculator?.resistanceSkillSelection?.({
+  skillCatalog:gameTerms.skills,selected:buffs.resistanceSkillIds});
+ const resistanceSkillChoices=resistanceSelection?.rows||providedResistanceSkillChoices;
  // Count selected effects, never mastery input numbers or a disabled priest.
  const guildSelected=Number(buffs.guildLevel)>0;
  const retainedAllyIds=new Set([320006001,330005001,320001001,260006001,
@@ -1045,11 +1049,15 @@ function buffsPage(body,options){
  const selected=value=>value===true||
   (typeof value==='number'&&value>0)||
   (typeof value==='string'&&value!==''&&value!=='0');
- // Old imported saves may have multiple choices: preview only one.
- const selectedResistanceSkill=Array.isArray(buffs.resistanceSkillIds)?
-  resistanceSkillChoices.find(s=>s.id!==330004001&&
-   buffs.resistanceSkillIds.includes(s.id))?.id:null;
- const selectedResistanceSkills=selectedResistanceSkill==null?0:1;
+ const selectedResistanceIds=new Set((Array.isArray(buffs.resistanceSkillIds)?
+  buffs.resistanceSkillIds:[])
+  .filter(id=>id!==330004001&&resistanceSkillChoices.some(row=>row.id===id)));
+ // Show every retained checkbox, including old multiple selections. Only
+ // the unchanged reader's first available elemental choice has an effect.
+ const selectedResistanceSkill=selectedResistanceIds.size?
+  resistanceSkillChoices.find(s=>s.id!==330004001&&s.available!==false&&
+   selectedResistanceIds.has(s.id))?.id??null:null;
+ const selectedResistanceSkills=selectedResistanceIds.size;
  const configured=Object.entries(buffs).filter(([key,value])=>{
   if(key==='proelium'||key==='resistanceSkillIds'||key==='guildLevel')return false;
   // Caster profiles are hypothetical inputs, NEVER selected buffs. Their
@@ -1119,7 +1127,7 @@ function buffsPage(body,options){
  };
  const toggle=(parent,name,key,vital=false,allowed=true,skill=null)=>{
   const selected=key.startsWith('resistSkill:')?
-   selectedResistanceSkill===Number(key.slice('resistSkill:'.length)):
+   selectedResistanceIds.has(Number(key.slice('resistSkill:'.length))):
    key.startsWith('legacySkill:')?
     (Array.isArray(buffs.remakedSkillIds)&&buffs.remakedSkillIds.includes(Number(key.slice(12)))||
      (key==='legacySkill:330004001'&&buffs.resistanceSkillIds?.includes(330004001))):
@@ -1159,7 +1167,7 @@ function buffsPage(body,options){
    root.PandoraGuideTooltip?.attach(sourceName,description,{hoverDelay:650});
   // External-priest eligibility is a caster condition, not a profession
   // restriction of the recipient. Preserve the user's selected checkbox.
-  if(skill&&!skill.externalPriest){
+  if(skill&&!skill.externalPriest&&!skill.resistanceBuff){
    const reasonHost=make('div');
    if(!allowed){
    const source=buffStatusCopyRows.find(row=>row[0]===skill.reasonCopyKey);
@@ -1183,19 +1191,23 @@ function buffsPage(body,options){
     (!allowed||modifiers?.priestAvailability?.skills?.[skill.id]===false);
    const allyUnapplied=selected&&skill.allyProfileValid===false;
    const selfUnapplied=selected&&skill.selfBuff===true&&!allowed;
-   const profileUnapplied=priestUnapplied||allyUnapplied||selfUnapplied;
+   const resistanceUnapplied=selected&&skill.resistanceBuff===true&&skill.resistanceApplied!==true;
+   const profileUnapplied=priestUnapplied||allyUnapplied||selfUnapplied||resistanceUnapplied;
    info.append(make('small',{'data-book-buff-summary':key,
     text:profileUnapplied?'':skill.summary||'',hidden:profileUnapplied||!skill.summary}));
-   if(skill.externalPriest||skill.allyProfileValid!==undefined||skill.selfBuff){
+   if(skill.externalPriest||skill.allyProfileValid!==undefined||skill.selfBuff||skill.resistanceBuff){
     // Keep authorial copy separate from the calculated summary. After a
     // profile correction, numeric values must never inherit owner bindings.
     const reason=make('small',{
      [skill.externalPriest?'data-book-priest-unapplied':skill.selfBuff?
-      'data-book-self-unapplied':'data-book-ally-unapplied']:key,
+      'data-book-self-unapplied':skill.resistanceBuff?
+      'data-book-resistance-unapplied':'data-book-ally-unapplied']:key,
      hidden:!profileUnapplied});
     if(skill.externalPriest)guideLabel(reason,'buffs.reason.priestProfileUnavailable',
      'Не применяется','Not applied',options);
     else if(skill.selfBuff)guideLabel(reason,'buffs.reason.selfUnavailable',
+     'Не применяется','Not applied',options);
+    else if(skill.resistanceBuff)guideLabel(reason,'buffs.reason.resistanceUnavailable',
      'Не применяется','Not applied',options);
     else guideLabel(reason,'buffs.reason.allyProfileUnavailable',
      'Не применяется','Not applied',options);
@@ -1928,11 +1940,12 @@ function buffsPage(body,options){
     (english?(en[type]||type):(ru[type]||type))+' '+(value>0?'+':'')+value).join(' · ');
    const game=gameTerms.skills?.[String(skill.id)];
    const translated=gameTerms.englishSkills?.[String(skill.id)];
-   toggle(group,skill.name,'resistSkill:'+skill.id,false,true,{
+   toggle(group,skill.name,'resistSkill:'+skill.id,false,skill.available!==false,{
     id:skill.id,name:skill.name,
     nameEn:translated?.n||skill.nameEn||skill.name,
     icon:skillIconForId(skill.id),desc:game?.desc,
-    descEn:translated?.d||game?.desc,summary:effect
+    descEn:translated?.d||game?.desc,summary:effect,
+    resistanceBuff:true,resistanceApplied:skill.id===selectedResistanceSkill
    });
   }
  }

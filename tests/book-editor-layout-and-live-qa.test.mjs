@@ -57,6 +57,7 @@ test('Book editing keeps stable stat and header tracks, not overlay pencils',()=
  assert.doesNotMatch(owner,/position:absolute;top:5px;right/);
  assert.match(wiki,/\.wiki-item-field-inline-editor/);
  assert.match(app,/dd\.after\(editorHost\)/);
- assert.match(app,/onCommitted:\(\)=>\{if\(stageAttributesPage/);
+ // The actual Book completion/cancel lifecycle is exercised before reload
+ // by browser-shared-state-fidelity-1095, including source recovery and 0 CAS.
  assert.match(app,/else if\(key\.startsWith\('book\.'\)\)saveView\(\)/);
 });

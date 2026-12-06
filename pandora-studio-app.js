@@ -965,7 +965,9 @@ function setVitalsEnhancement(key,value){
  
 }
 function setAttributeBuff(key,value){
- const current={guildAll:0,honorCuriosity:false,honorTitle:null,proelium:false,proeliumPotency:0,potionEffectsEnabled:false,guildLifeRecovery:0,guildManaRecovery:0,guildHealing:0,
+ const removingResistance=key.startsWith('resistSkill:')&&value!==true;
+ const current=removingResistance?{...(state.attributeBuffs||{})}:
+  {guildAll:0,honorCuriosity:false,honorTitle:null,proelium:false,proeliumPotency:0,potionEffectsEnabled:false,guildLifeRecovery:0,guildManaRecovery:0,guildHealing:0,
   ...(state.attributeBuffs||{})};
  // New personal selections use the same current hero requirements as the
  // Book. A saved choice can always be removed after those requirements change.
@@ -991,7 +993,8 @@ function setAttributeBuff(key,value){
    masteries:branchMasteries,branchCaps}));
  };
  // Current OS class caps belong to the ALLIED caster, never the receiving hero.
- current.priestClass='ENCHANTER'; // The specifically named Жрец, not Клирик.
+ // Removing a retained resistance choice changes only that saved selection.
+ if(!removingResistance)current.priestClass='ENCHANTER'; // The specifically named Жрец, not Клирик.
  const priestIds=new Set([320007001,320008001,320012001,320003001,
   320011001,330051001,340001001,340004001]);
  const masteryKeys={blessing:'priestBlessing',hymn:'priestHymn'};
@@ -1053,17 +1056,24 @@ function setAttributeBuff(key,value){
    current.resistanceSkillIds=current.resistanceSkillIds.filter(x=>x!==330004001);
  }else if(key.startsWith('resistSkill:')){
   const id=Number(key.slice('resistSkill:'.length));
-  if(!Number.isSafeInteger(id)||!window.PandoraOSCalculator
-   .resistanceSkillChoices(catalog.skills||{}).some(row=>row.id===id))return;
-  // Elemental skills are exclusive, but a legacy save may contain the
-  // independent Divine Blessing alias. Keep that unrelated buff intact.
-  if(id===330004001)return;
-  const oldDivine=Array.isArray(current.resistanceSkillIds)&&
-   current.resistanceSkillIds.includes(330004001);
-  current.resistanceSkillIds=[
-   ...(oldDivine?[330004001]:[]),
-   ...(value===true?[id]:[])
-  ];
+  if(!Number.isSafeInteger(id)||id===330004001)return;
+  if(value===true){
+   if(!window.PandoraOSCalculator.resistanceSkillChoices(catalog.skills||{})
+    .some(row=>row.id===id))return;
+   // New elemental choices remain exclusive. Divine Blessing is an
+   // independent old alias owned by the separate Ally Buff switch.
+   const oldDivine=Array.isArray(current.resistanceSkillIds)&&
+    current.resistanceSkillIds.includes(330004001);
+   current.resistanceSkillIds=[...(oldDivine?[330004001]:[]),id];
+  }else{
+   const allowed=window.PandoraOSCalculator.resistanceSkillSelection({
+    skillCatalog:catalog.skills||{},selected:[id]}).ids.includes(id);
+   if(!allowed||!Array.isArray(current.resistanceSkillIds)||
+    !current.resistanceSkillIds.includes(id))return;
+   // A temporarily unsupported source cannot trap a saved checkbox. Keep
+   // every other raw choice and profile, including old multiple selections.
+   current.resistanceSkillIds=current.resistanceSkillIds.filter(value=>value!==id);
+  }
  }else if(key==='honorTitle'){
   const id=Number(value);
   if(!Number.isInteger(id)||id<0||id>=window.PandoraOSCalculator.honorTitles.length)return;
@@ -2910,9 +2920,10 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
   onTextEdit:(node,key,field,initial)=>editWikiValue(node,initial,{
    type:field==='hintRu'||field==='hintEn'?'textarea':'text',
    onCommit:value=>saveGuidePatch('book.'+key,{[field]:value}),
-   // The editor must finish and restore its original label before the Book
-   // is refreshed; never unmount an input during its D1 save request.
-   onCommitted:()=>{if(stageAttributesPage&&!stageSlotPickerOpen)renderStageAttributes()}
+   // Refresh only after the editor restores its label, including cancellation
+   // and unchanged text. Apply any deferred status without replacing controls
+   // or interrupting a pending draft or save request.
+   onFinished:()=>{if(stageAttributesPage&&!stageSlotPickerOpen)renderStageAttributes(undefined,true)}
   }),
   onHonor:()=>openWiki('honor','overview'),
   onBuff:(key,value)=>setAttributeBuff(key,value),
@@ -10589,12 +10600,10 @@ function sanitizeSharedState(original){
   safe.attributeBuffs.remakedSkillIds=window.PandoraRemakedBuffs?.selectedIds(
    rawAttributes.remakedSkillIds)||[];
   if(Array.isArray(rawAttributes.resistanceSkillIds)){
-   const allowed=new Set(window.PandoraOSCalculator.resistanceSkillChoices(
-    catalog.skills||{}).map(row=>row.id));
-   // Preserve the independently supported old Divine Blessing alias too.
-   // The calculator retains its existing exclusive elemental-spell rule.
-   safe.attributeBuffs.resistanceSkillIds=[...new Set(rawAttributes.resistanceSkillIds
-    .filter(id=>Number.isSafeInteger(id)&&allowed.has(id)))];
+   // Keep canonical saved identities even while their source is unavailable.
+   // The unchanged reader still decides whether any effect can be applied.
+   safe.attributeBuffs.resistanceSkillIds=window.PandoraOSCalculator.resistanceSkillSelection({
+    skillCatalog:catalog.skills||{},selected:rawAttributes.resistanceSkillIds}).ids;
   }
   for(const key of ['combatWarCry','combatRage','combatDefender','combatLunge',
    'combatWindAssist','combatWindBlessing','combatConcentration','nextMagicConcentration'])
