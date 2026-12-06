@@ -90,7 +90,8 @@ function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries=
  if(row.scope==='party'){
   // These ally models share their exact source/FV/caster
   // gate with the calculator. Profile input validity is checked separately.
-  const sharedSource=[330005001,320006001,320001001,260006001,320004001].includes(row.id);
+  const sharedSource=[330005001,320006001,320001001,260006001,320004001,
+   340003001].includes(row.id);
   const sourceAccess=sharedSource?Boolean(root.PandoraOSCalculator?.alliedBuffSource?.({
    id:row.id,skillCatalog:skills,classCatalog})):
    source.learnable===true&&source.prereq===null&&
