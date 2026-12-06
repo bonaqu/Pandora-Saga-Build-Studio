@@ -1064,7 +1064,7 @@ function setAttributeBuff(key,value){
    id:alliedSourceId,skillCatalog:catalog.skills,classCatalog:catalog.classes||{}}))return;
   if(key==='combatFreeWind'&&value===true&&
    !window.PandoraOSCalculator?.alliedFreeWindPreview?.({
-    skillCatalog:catalog.skills,classCatalog:catalog.classes}))return;
+    skillCatalog:catalog.skills,classCatalog:catalog.classes||{}}))return;
   current[key]=value===true;
   if(['priestGratia','priestLapisMedio','priestEncouragement'].includes(key))
    clampMastery();

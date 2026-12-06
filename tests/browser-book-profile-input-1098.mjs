@@ -200,6 +200,7 @@ export async function runBookProfileInput1098Smoke(browser,base){
  await runRestoredAllyProfiles1105(browser,base);
  await runAllySourceApp1106(browser,base);
  await runPeaceSourceApp1108(browser,base);
+ await runFreeWindSourceApp1109(browser,base);
  await runRestoredPriestProfile1102(browser,base);
  await runPriestOwnerCaption1102(browser);
 }
@@ -533,6 +534,116 @@ async function runPeaceSourceApp1108(browser,base){
   }finally{await context.close()}
  }
  console.log('Chromium Peace app1108: 9 modes × RU/EN, normal startup and source drift, real enable/removal guards, unclamped unavailable-source editing, raw preservation and unchanged C.base');
+}
+
+async function runFreeWindSourceApp1109(browser,base){
+ const read=name=>JSON.parse(readFileSync(new URL('../data/os/'+name+'.json',import.meta.url),'utf8')),
+  originalSkills=read('skills'),originalClasses=read('classes'),originalMeta=read('meta');
+ const modes=[['current',200],['zero',0],['revised',201],['maximum',1000],
+  ['low-cap',null],['unsupported-level',null],['missing-root',null],
+  ['wrong-id',null],['inherited-record',null]];
+ for(const [mode,expected] of modes){
+  const skills=structuredClone(originalSkills),classes=structuredClone(originalClasses),meta=structuredClone(originalMeta);
+  if(['zero','revised','maximum'].includes(mode))skills[260010001].funcs[0].fv1[3]=expected;
+  if(mode==='low-cap')classes.SNIPER.branchCaps.warding=65;
+  if(mode==='unsupported-level')skills[260010001].charLevel=56;
+  if(mode==='missing-root'){delete skills[260010001];meta.counts.skills=Object.keys(skills).length}
+  const context=await browser.newContext({viewport:{width:1366,height:900}}),errors=[],writes=[];
+  await context.addInitScript(mode=>{
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:4,gender:0,job:0,level:45,
+    name:'Free Wind source fixture',attributeBuffs:{priestEnabled:false,allyNaturalLevel:56,
+     allyPeaceSpi:134,allyPeaceHymn:46,remakedSkillIds:[320006001,330005001,340003001],
+     combatWarCry:true,combatWindAssist:true,combatWindBlessing:true,combatFreeWind:true}}));
+   let calculator;const mutatedClasses=new WeakSet();
+   const mutate=classes=>{
+    if(!classes?.SNIPER||mutatedClasses.has(classes))return;
+    mutatedClasses.add(classes);
+    if(mode==='wrong-id')classes.SNIPER.id='WARRIOR';
+    if(mode==='inherited-record'){
+     const sniper=classes.SNIPER;delete classes.SNIPER;Object.setPrototypeOf(classes,{SNIPER:sniper});
+    }
+   };
+   window.__freeWindAppCalls1109=0;
+   Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,get:()=>calculator,set:value=>{
+    calculator={...value,base:options=>{
+     mutate(options.combatContext?.allyClasses);window.__freeWindAppCalls1109++;
+     const full=value.base(options),solo=value.base({...options,
+      attributeBuffs:{...options.attributeBuffs,combatWindBlessing:false}});
+     window.__freeWindAppModel1109=full?.combat?.movementSpeed;
+     window.__freeWindAppSolo1109=solo?.combat?.movementSpeed?.known;return full;
+    },alliedFreeWindPreview:options=>{
+     mutate(options.classCatalog);return value.alliedFreeWindPreview(options);
+    }};
+   }});
+  },mode);
+  await context.route('**/*',route=>{
+   const request=route.request(),url=request.url();
+   if(!url.startsWith(base+'/')){
+    if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+url);
+    return route.abort();
+   }
+   const fixture={'/data/os/skills.json':skills,'/data/os/classes.json':classes,
+    '/data/os/meta.json':meta}[new URL(url).pathname];
+   return fixture?route.fulfill({contentType:'application/json',body:JSON.stringify(fixture)}):route.continue();
+  });
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.stack||error.message));
+  const field=()=>page.locator('#stageBookPanel [data-book-setting="combatFreeWind"]'),
+   summary=()=>page.locator('#stageBookPanel [data-book-buff-summary="combatFreeWind"]'),
+   status=()=>page.locator('#stageBookPanel [data-book-ally-unapplied="combatFreeWind"]'),
+   current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  try{
+   for(const language of ['ru','en']){
+    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+    await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+    await page.locator('#locale [data-locale="'+language+'"]').click();
+    await page.waitForFunction(language=>document.documentElement.lang===language,language);
+    if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+    await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+    const group=field().locator('xpath=ancestor::details[1]');
+    if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+    const valid=expected!==null,bonus=expected??0,initial=(await current()).attributeBuffs;
+    assert.equal(await field().isChecked(),true,mode+' restored Free Wind');
+    assert.equal(await field().isEnabled(),true,mode+' removable Free Wind');
+    assert.equal(await summary().isVisible(),valid,mode+' '+language+' source amount');
+    assert.equal(await status().isVisible(),!valid);
+    const model=await page.evaluate(()=>window.__freeWindAppModel1109);
+    assert.equal(model.freeWind,bonus);assert.equal(model.active,40);
+    assert.equal(model.unknownStacking,bonus>0);assert.equal(model.known,bonus>0?null:140);
+    assert.equal(await page.evaluate(()=>window.__freeWindAppSolo1109),100+bonus);
+    assert.deepEqual([initial.allyNaturalLevel,initial.allyPeaceSpi,initial.allyPeaceHymn],[56,134,46]);
+    if(valid)assert.match(await summary().innerText(),new RegExp('\\+'+bonus+'(?: |$)'));
+    else{
+     assert.equal(await summary().textContent(),'');
+     assert.equal(await status().innerText(),language==='en'?'Not applied':'Не применяется');
+    }
+    await field().evaluate(node=>{window.__freeWindAppRetained1109=node});
+    await field().click();
+    const removed=await current();
+    assert.equal(removed.attributeBuffs.combatFreeWind,false);
+    for(const key of ['remakedSkillIds','combatWarCry','combatWindAssist','combatWindBlessing',
+     'allyNaturalLevel','allyPeaceSpi','allyPeaceHymn'])
+     assert.deepEqual(removed.attributeBuffs[key],initial[key],mode+' preserves '+key);
+    assert.equal((await page.evaluate(()=>window.__freeWindAppModel1109)).freeWind,0);
+    if(valid){
+     await field().check();
+     assert.equal((await current()).attributeBuffs.combatFreeWind,true);
+     assert.equal((await page.evaluate(()=>window.__freeWindAppModel1109)).freeWind,expected);
+    }else{
+     assert.equal(await field().isDisabled(),true);
+     const calls=await page.evaluate(()=>window.__freeWindAppCalls1109);
+     await page.evaluate(()=>{
+      const input=window.__freeWindAppRetained1109;
+      input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
+     });
+     assert.deepEqual(await current(),removed,'Actual handler rejects unavailable Free Wind before persistence');
+     assert.equal(await page.evaluate(()=>window.__freeWindAppCalls1109),calls,'Rejected enable does not recalculate');
+    }
+   }
+   assert.deepEqual(errors,[],mode+' source scenario');assert.deepEqual(writes,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium Free Wind app1109: 9 modes × RU/EN, dynamic source values 0/201/1000, real removal/re-enable guards, raw profiles, six neighbors and unknown stacking');
 }
 
 // Current official sources; incoming profiles travel through the real saved
@@ -936,8 +1047,10 @@ async function runPriestOwnerCaption1102(browser){
      branchMasteries:{},selected:{combatWarCry:true,combatWindAssist:true,combatWindBlessing:true}},
      combat=window.PandoraOSCalculator.activeCombatSkills(availableOptions),
      support=window.PandoraOSCalculator.supportSkillAvailability(availableOptions);
-    window.__ownerRuntimeAmount1107=window.PandoraOSCalculator.alliedRecipientPreviews({
-     skillCatalog:skills,classCatalog:classes,combat:modifiers.combat})?.[profile.kind]?.bonus??null;
+    window.__ownerRuntimeAmount1107=profile.kind==='freeWind'?
+     window.PandoraOSCalculator.alliedFreeWindPreview({skillCatalog:skills,classCatalog:classes})?.bonus??null:
+     window.PandoraOSCalculator.alliedRecipientPreviews({
+      skillCatalog:skills,classCatalog:classes,combat:modifiers.combat})?.[profile.kind]?.bonus??null;
     window.PandoraStageAttributes.render(document.querySelector('#stageAttributes'),{
      page:'buffs',buffs,modifiers,liveRefresh,gameTerms:{classes,skills},canEdit:mode!=='guest',
      availability:{combatWarCry:combat.warCry,combatWindAssist:support.windAssist,
@@ -1022,8 +1135,9 @@ async function runPriestOwnerCaption1102(browser){
   assert.match(await page.locator('[data-book-buff-summary="legacySkill:330005001"]').innerText(),/ОМ \+6/);
   assert.equal(await page.locator('[data-book-ally-unapplied="legacySkill:330005001"]').isVisible(),false);
   await page.close();
-   for(const profile of [profiles[1],profiles[2],{kind:'inspiration',toggle:'legacySkill:320006001',
+  for(const profile of [profiles[1],profiles[2],{kind:'inspiration',toggle:'legacySkill:320006001',
    field:'allyNaturalLevel',good:55,number:50},
+   {kind:'freeWind',id:260010001,toggle:'combatFreeWind',field:'allyNaturalLevel',good:55},
    ...[['combatWarCry',320001001,'warCry'],['combatWindAssist',260006001,'windAssist'],
     ['combatWindBlessing',320004001,'windBlessing']].map(([toggle,id,kind])=>({
      toggle,id,kind,field:'allyNaturalLevel',good:55}))
@@ -1064,6 +1178,6 @@ async function runPriestOwnerCaption1102(browser){
    await page.close();
   }
   console.log('Chromium profile owner1102/1105: RU/EN F2/double-click, pending captions, stable numeric refresh, removable invalid choices and supported Natural FV parity');
-  console.log('Chromium ally source owner1106/1107/1108: six external effects, invalid source, native numeric commit and recovery keep owner drafts and calculated summaries separate');
+  console.log('Chromium ally source owner1106/1107/1108/1109: seven external effects, invalid source, native numeric commit and recovery keep owner drafts and calculated summaries separate');
  }finally{await context.close()}
 }
