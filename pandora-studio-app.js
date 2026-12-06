@@ -14154,8 +14154,12 @@ const openHeroBook=()=>{
 };
 if($('portraitBookOpen'))$('portraitBookOpen').onclick=openHeroBook;
 $('stageAttributes')?.addEventListener('keydown',event=>{
+ // Page shortcuts must leave text editing, selection and consumed keys to
+ // their current control. Owner text fields are contenteditable spans/divs.
+ if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||
+  event.metaKey||event.shiftKey)return;
  if(!stageAttributesPage||stageSlotPickerOpen||
-  event.target.closest?.('input,select,textarea'))return;
+  event.target.closest?.('input,select,textarea,[contenteditable]'))return;
  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
  const pages=window.PandoraStageAttributes?.bookPages?.map(([id])=>id);
  if(!pages?.length)return;

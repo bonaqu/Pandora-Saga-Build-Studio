@@ -3,7 +3,169 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {buildEditorialDefaultsManifest} from '../scripts/plan-editorial-d1-defaults.mjs';
 
+// Book shortcuts must leave native caret movement inside owner text fields
+// alone. A chapter rerender here blurs/saves the draft, then loses it on 409.
+async function checkBookOwnerArrowEditing(browser,base){
+ const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
+ const record='guideedit.book.summary.0';
+ for(const locale of ['ru','en']){
+  const context=await browser.newContext({viewport:{width:1440,height:1000}});
+  const values={},attempts=[],errors=[];
+  let refusal=null;
+  await context.addInitScript(locale=>{
+   localStorage.setItem('ps-build-lang',locale);
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
+    race:1,gender:0,job:9,level:45,name:'Book caret QA',
+    stats:{'Сноровка':3},points:{warding:41},masteryAuto:false,
+    masteryFormat:2,mastery:{warding:41},equipment:{0:{id:2401}},
+    souls:{},refinements:{},gems:{},
+    attributeBuffs:{honorTitle:null,priestEnabled:true,
+     priestSpi:134,priestBlessing:90,priestHymn:30}
+   }));
+  },locale);
+  // Only the external persistence boundary is replaced. Bootstrap, owner
+  // authentication UI, editors, keyboard handlers and save callbacks are real.
+  await context.route('**/*',route=>{
+   const req=route.request(),url=req.url();
+   if(url.startsWith(base+'/'))return route.continue();
+   if(!url.startsWith(api+'/'))return route.abort();
+   const headers={'access-control-allow-origin':'*',
+    'access-control-allow-headers':'Authorization,Content-Type',
+    'access-control-allow-methods':'GET,POST,OPTIONS'};
+   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+   const reply=(body,status=200)=>route.fulfill({status,headers,
+    contentType:'application/json',body:JSON.stringify(body)});
+   const path=new URL(url).pathname;
+   if(path==='/api/overrides')return reply({values});
+   if(path==='/api/admin/login')return reply({token:'a'.repeat(43),
+    expires:Date.now()+600000});
+   if(path==='/api/admin/override'){
+    const data=req.postDataJSON();attempts.push(data);
+    assert.equal(req.headers().authorization,'Bearer '+'a'.repeat(43));
+    assert.equal(data.key,record);
+    assert.equal(data.expectedValue,values[record]??null);
+    const fail=refusal;refusal=null;
+    if(fail==='network')return route.abort('failed');
+    if(fail==='conflict')return reply({code:'OWNER_EDIT_CONFLICT',
+     error:'Mock concurrent edit'},409);
+    values[record]=data.value;
+    return reply({ok:true,key:data.key,value:data.value,conditional:true});
+   }
+   return route.abort();
+  });
+  const page=await context.newPage();
+  page.on('pageerror',error=>errors.push(error.message));
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>document.querySelector('#startupOverlay')?.hidden===true,
+    null,{timeout:30000});
+   await page.keyboard.press('Control+Alt+Shift+P');
+   await page.locator('input[placeholder="Пароль администратора"]').fill('Correct admin password!');
+   await page.locator('#modalRoot .modal').getByRole('button',{name:'Войти',exact:true}).click();
+   await page.locator('#ownerDock').waitFor({state:'visible',timeout:15000});
+   await page.locator('#hero').click();
+   const caption=page.locator('#stageBookPanel [data-guide-key="summary.0"]');
+   await caption.waitFor({state:'visible'});
+   const hero=await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'));
+   const openEditor=async(hint=false)=>{
+    if(hint)await page.locator('#stageBookPanel .stage-result-grid .stage-guide-actions')
+     .first().locator('.stage-guide-edit-hint').click();
+    else{await caption.focus();await page.keyboard.press('F2')}
+    const editor=caption.locator('[data-owner-text-field]');
+    await editor.waitFor({state:'visible'});return editor;
+   };
+   const checkArrows=async(editor,label)=>{
+    const count=attempts.length,draft=await editor.textContent();
+    const original=await editor.elementHandle();
+    // Set only the initial selection; every change below is a native key.
+    await editor.evaluate(node=>getSelection().setBaseAndExtent(node.firstChild,4,node.firstChild,4));
+    for(const [key,anchor,focus] of [
+     ['ArrowLeft',3,3],['ArrowRight',4,4],
+     ['Shift+ArrowLeft',4,3],['Shift+ArrowRight',4,4]
+    ]){
+     await page.keyboard.press(key);
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+     const actual=await original.evaluate(node=>{
+      const selection=getSelection();
+      return {connected:node.isConnected,focused:document.activeElement===node,
+       text:node.textContent,chapter:document.querySelector('#stageBookPanel')?.dataset.bookVisible,
+       selectionInside:node.contains(selection.anchorNode)&&node.contains(selection.focusNode),
+       anchor:selection.anchorOffset,focus:selection.focusOffset};
+     });
+     assert.deepEqual(actual,{connected:true,focused:true,text:draft,chapter:'summary',
+      selectionInside:true,anchor,focus},locale+' '+label+' '+key+' must edit the live draft');
+     assert.equal(attempts.length,count,locale+' '+label+' '+key+' must not submit an owner save');
+    }
+    await original.dispose();
+   };
+   const waitSaved=async()=>{
+    await caption.locator('[data-owner-text-field]').waitFor({state:'detached'});
+    assert.equal(await page.locator('#stageBookPanel').getAttribute('data-book-visible'),'summary');
+   };
+   // Native Enter commits a one-line caption; Tab commits a multiline hint.
+   for(const hint of [false,true]){
+    const field=hint?(locale==='en'?'hintEn':'hintRu'):locale;
+    const draft='Owner '+locale+(hint?' hint':' caption'),before=JSON.parse(values[record]||'{}');
+    const count=attempts.length,editor=await openEditor(hint);
+    assert.equal(await editor.evaluate(node=>node.tagName),hint?'DIV':'SPAN');
+    await editor.fill(draft);await checkArrows(editor,hint?'hint':'caption');
+    await page.keyboard.press(hint?'Tab':'Enter');await waitSaved();
+    assert.equal(attempts.length,count+1,'Only the explicit commit submits the draft');
+    assert.deepEqual(JSON.parse(values[record]),{...before,[field]:draft});
+   }
+   // Both refusal paths retain the SAME editable node, caret and retry/cancel
+   // controls. Arrow keys must neither retry nor discard the rejected draft.
+   for(const failure of ['conflict','network'])for(const finish of ['retry','escape']){
+    const count=attempts.length,before=values[record];
+    const editor=await openEditor(),original=await editor.elementHandle();
+    const draft='Draft '+locale+' '+failure+' '+finish;
+    await editor.fill(draft);await checkArrows(editor,failure+' before commit');
+    refusal=failure;await page.keyboard.press(failure==='conflict'?'Enter':'Tab');
+    await caption.locator('.ui-content-inline-error').waitFor({state:'visible'});
+    assert.equal(attempts.length,count+1);
+    assert.equal(values[record],before,'A failed save cannot change the confirmed caption');
+    assert.equal(await original.evaluate(node=>node.isConnected&&document.activeElement===node),true);
+    assert.equal(await editor.getAttribute('contenteditable'),'plaintext-only');
+    assert.equal(await editor.textContent(),draft);
+    await checkArrows(editor,failure+' rejected draft');
+    await page.keyboard.press(finish==='retry'?'Enter':'Escape');await waitSaved();
+    assert.equal(attempts.length,count+(finish==='retry'?2:1));
+    assert.equal(await caption.textContent(),finish==='retry'?draft:JSON.parse(before)[locale]);
+    assert.equal(values[record],finish==='retry'?
+     JSON.stringify({...JSON.parse(before),[locale]:draft}):before);
+    await original.dispose();
+   }
+   const count=attempts.length;
+   await page.locator('#stageAttributes [data-book-page="summary"]').press('ArrowRight');
+   assert.equal(await page.locator('#stageBookPanel').getAttribute('data-book-visible'),'attack',
+    'A chapter control still supports keyboard navigation outside an editor');
+   const mounted=page.locator('#stageBookMountedToggle');
+   await mounted.focus();await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowRight');
+   assert.equal(await mounted.evaluate(node=>document.activeElement===node),true);
+   assert.equal(await page.locator('#stageBookPanel').getAttribute('data-book-visible'),'attack');
+   await page.locator('#stageAttributes [data-book-page="attack"]').press('ArrowLeft');
+   assert.equal(await page.locator('#stageBookPanel').getAttribute('data-book-visible'),'summary');
+   await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+   const priest=page.locator('#stageBookPanel [data-book-section="priest"]');
+   if(!await priest.evaluate(node=>node.open))await priest.locator('summary').click();
+   const number=priest.locator('[data-book-setting="priestSpi"]');
+   assert.equal(await number.isEnabled(),true,'The numeric caret control is available in this fixture');
+   const numberBefore=await number.inputValue();
+   await number.focus();await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowRight');
+   assert.equal(await number.evaluate(node=>document.activeElement===node),true);
+   assert.equal(await number.inputValue(),numberBefore);
+   assert.equal(await page.locator('#stageBookPanel').getAttribute('data-book-visible'),'buffs');
+   assert.equal(attempts.length,count,'Ordinary Book navigation and input carets do not save owner text');
+   assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),hero,
+    'Owner text editing and caret navigation must preserve the current hero');
+   assert.deepEqual(errors,[]);
+   console.log('Chromium Book owner arrows '+locale+': native caret/selection, Enter/Tab, 409/network retry/Escape passed');
+  }finally{await context.close()}
+ }
+}
+
 export async function runUIContentInlineSmoke(browser,base){
+ await checkBookOwnerArrowEditing(browser,base);
  const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
  const context=await browser.newContext({viewport:{width:1100,height:810}});
  // The results matrix exists only for an actual character. Start with a
