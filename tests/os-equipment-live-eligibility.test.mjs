@@ -38,7 +38,8 @@ test('hero book and calculator share every trained mastery and only eligible wea
  const app=read('pandora-studio-app.js');
  assert.equal(app.split('trainedBranchMasteries(').length>=3,true);
  assert.match(app,/const branchMasteries=trainedBranchMasteries\(innate\)/);
- assert.match(app,/skillCatalog:skillMap,jobKey:cls,level:state\.level,branchMasteries/);
+ assert.match(app,/skillCatalog:skillMap,classCatalog:catalog\.classes\|\|\{\},jobKey:cls,level:state\.level,branchMasteries/,
+  'Allied source classes travel separately from the recipient mastery and equipment context');
  assert.match(app,/const equippedShield=shieldCandidate&&!equipmentIssue\(shieldCandidate,1\)\.length/);
  assert.match(app,/const equippedWeapon=weaponCandidate&&!equipmentIssue\(weaponCandidate,0\)\.length/);
 });

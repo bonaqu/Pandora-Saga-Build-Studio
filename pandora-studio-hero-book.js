@@ -1022,7 +1022,7 @@ function buffsPage(body,options){
  const english=document.documentElement?.lang==='en';
  // Count selected effects, never mastery input numbers or a disabled priest.
  const guildSelected=Number(buffs.guildLevel)>0;
- const retainedAllyIds=new Set([320006001,330005001]);
+ const retainedAllyIds=new Set([320006001,330005001,320001001,260006001,320004001]);
  const guildLevelCount=Number(buffs.guildLevel)||0;
  const guildPassiveCount=guildSelected?1+(guildLevelCount>=2?2:0)+
   (guildLevelCount>=4?2:0)+(guildLevelCount>=6?2:0):0;
@@ -1432,7 +1432,7 @@ function buffsPage(body,options){
  const inspirationKnown=Number.isSafeInteger(inspiration?.castTimePercent)&&
   inspiration.castTimePercent>=1&&inspiration.castTimePercent<=100;
  const allyPreviews=root.PandoraOSCalculator?.alliedRecipientPreviews?.({
-  skillCatalog:gameTerms.skills,combat:modifiers?.combat})||{};
+  skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{},combat:modifiers?.combat})||{};
  // Match the strict model: only an absent field has a legacy default.
  // Null, strings and containers never become a valid hypothetical caster.
  const allyValue=(key,fallback)=>buffs[key]===undefined?fallback:buffs[key];
@@ -1580,22 +1580,27 @@ function buffsPage(body,options){
     externalPriest:true,
     summary});
  }
- for(const [key,label,effect] of [
-  ['combatWarCry','Боевой клич','warCry'],
-  ['combatWindAssist','Помощь ветра','windAssist'],
-  ['combatWindBlessing','Благословение ветра','windBlessing']
+ for(const [key,id,effect] of [
+  ['combatWarCry',320001001,'warCry'],
+  ['combatWindAssist',260006001,'windAssist'],
+  ['combatWindBlessing',320004001,'windBlessing']
  ]){
-  const skill=combatSkillCards[key];
-  const preview=allyPreviews[effect];
+  const skill=combatSkillCards[key]||{},record=gameTerms.skills?.[String(id)],
+   official=gameTerms.englishSkills?.[String(id)];
+  const name=record?.name||skill.name||'#'+id,nameEn=official?.n||skill.nameEn||name;
+  const source=root.PandoraOSCalculator?.alliedBuffSource?.({id,
+   skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{}});
+  const preview=source?allyPreviews[effect]:null;
   const category=effect==='warCry'?(english?' attack':' атаки'):
    effect==='windAssist'?(english?' evasion':' уклонения'):
     (english?' movement-speed index':' к скорости передвижения');
   const summary=preview?
-   '+'+preview.bonus+category+
+   (preview.bonus>0?'+':'')+preview.bonus+category+
     (Number.isFinite(preview.base)?
-     (english?' (base ':' (база ')+preview.base+')':''):skill?.summary;
-  toggle(party,label,key,false,availability[key]===true,
-   skill?{...skill,summary}:null);
+     (english?' (base ':' (база ')+preview.base+')':''):null;
+  toggle(party,name,key,false,availability[key]===true&&Boolean(source),{
+   ...skill,id,name,nameEn,desc:record?.desc||skill.desc,
+   descEn:official?.d||skill.descEn,summary,allyProfileValid:Boolean(preview)});
  }
  // These OS skills are not in the older Remaked Set.Buff toggles.
  // They are separate recipient effects, never the hero's trained skills.

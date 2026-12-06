@@ -388,9 +388,9 @@ test('#390 Book dynamic level/mastery blockers edit only words, not source thres
  assert.match(app,/return \{kind:'mastery',amount:req\.amount,branchName\}/);
  assert.match(app,/reason===levelReason\(ability\.charLevel\)/);
  assert.match(app,/reason===missingCombatMastery\(ability\)/);
- assert.match(app,/reasonParts:buffRequirementParts\(ability,reason\)/);
- assert.equal((app.match(/reasonParts:buffRequirementParts/g)||[]).length,1,
-  'Party support buffs must not be subjected to recipient class restrictions');
+ assert.match(app,/reasonParts:name==='warCry'\?null:buffRequirementParts\(ability,reason\)/);
+ assert.equal((app.match(/reasonParts:[^\n]*buffRequirementParts/g)||[]).length,1,
+  'Only self buffs receive recipient requirement metadata; external War Cry is excluded');
  assert.match(source,/if\(english\)status\.append\(term\('levelLead'\),' ',term\('levelUnit'\),' ',value\)/);
  assert.match(source,/else status\.append\(term\('levelLead'\),' ',value,' ',term\('levelUnit'\)\)/);
  assert.match(source,/if\(english\)status\.append\(term\('masteryLead'\),' ',value,' ',branch,' '/);

@@ -151,6 +151,8 @@ async function runAllySourceParity1106(page){
   const original=window.__buffQATerms,C=window.PandoraOSCalculator;
   const host=document.querySelector('#buff-parity-qa');
   const zero={vit:0,str:0,agi:0,dex:0,spi:0,int:0};
+  const runtime=[['combatWarCry',320001001,'warCry'],
+   ['combatWindAssist',260006001,'windAssist'],['combatWindBlessing',320004001,'windBlessing']];
   const cases=[
    {name:'current',expected:[4,50]},
    {name:'level-one recipient',recipient:'MAGE',level:1,expected:[4,50]},
@@ -158,7 +160,7 @@ async function runAllySourceParity1106(page){
     mutate:skills=>{skills[330005001].classes={}}},
    {name:'Natural classes disabled',expected:[null,50],
     mutate:skills=>{skills[330005001].classes={ASCETIC:0,MONK:0,EXORCIST:0}}},
-   {name:'Natural caster classes missing',expected:[null,50],
+   {name:'Natural caster classes missing',expected:[null,50],runtimeAvailable:[true,false,true],
     mutate:(_skills,classes)=>{for(const key of ['ASCETIC','MONK','EXORCIST'])delete classes[key]}},
    {name:'Inspiration classes empty',expected:[4,100],
     mutate:skills=>{skills[320006001].classes={}}},
@@ -174,36 +176,71 @@ async function runAllySourceParity1106(page){
      classes.ENCHANTER.branchCaps.blessing=53;classes.CLERIC.branchCaps.blessing=54}},
    {name:'missing source records',expected:[null,100],
     mutate:skills=>{delete skills[330005001];delete skills[320006001]}},
-   {name:'empty class catalog',expected:[null,100],
+   {name:'empty class catalog',expected:[null,100],runtimeAvailable:[false,false,false],
     mutate:(_skills,classes)=>{for(const key of Object.keys(classes))delete classes[key]}},
    {name:'supported coefficient revision',expected:[6,40],casterLevel:55,
     mutate:skills=>{skills[330005001].funcs[0].fv1[1]=11;
-     skills[320006001].funcs[0].fv1[3]=40}}
+     skills[320006001].funcs[0].fv1[3]=40}},
+   ...runtime.flatMap(([,id],index)=>[
+    {name:'Runtime requirement '+id,expected:[4,50],
+     runtimeAvailable:runtime.map((_,i)=>i!==index),
+     mutate:skills=>{skills[id].reqs=[{branch:'blessing',amount:999}]}},
+    {name:'Runtime level '+id,expected:[4,50],
+     runtimeAvailable:runtime.map((_,i)=>i!==index),
+     mutate:skills=>{skills[id].charLevel=29}}
+   ]),
+   {name:'Runtime classes disabled',expected:[4,50],runtimeAvailable:[false,false,false],
+    mutate:skills=>{for(const [,id] of runtime)for(const key of Object.keys(skills[id].classes))
+     skills[id].classes[key]=0}},
+   {name:'Runtime records missing',expected:[4,50],runtimeAvailable:[false,false,false],
+    mutate:skills=>{for(const [,id] of runtime)delete skills[id]}},
+   {name:'Runtime signed and fractional source',expected:[4,50],
+    mutate:skills=>{
+     skills[320001001].funcs.find(f=>f.ep==='EP_DAMAGERATE_SCALE').fv1[3]=20.5;
+     skills[260006001].funcs.find(f=>f.ep==='EP_AVOIDANCE_CONST').fv1[3]=15.5;
+     skills[320004001].funcs.find(f=>f.ep==='EP_MOVESPEED_SCALE').fv1[3]=-40;
+    }}
   ];
   window.__allySourceMount1106=(name,lang)=>{
    const entry=cases.find(row=>row.name===name),skills=structuredClone(original.skills),
     classes=structuredClone(original.classes),recipient=entry.recipient||'WARRIOR',level=entry.level||45;
    entry.mutate?.(skills,classes);
    const buffs={priestEnabled:false,allyNaturalLevel:entry.casterLevel||45,
-    remakedSkillIds:[330005001,320006001]},changes=[];
+    remakedSkillIds:[330005001,320006001],
+    combatWarCry:true,combatWindAssist:true,combatWindBlessing:true},changes=[];
    document.documentElement.lang=lang;
-   let modifiers,rows;
+   let modifiers,baseline,rows,previews,availability;
    const render=(liveRefresh=false)=>{
-    modifiers=C.base({classData:original.classes[recipient],
+    const calculate=attributeBuffs=>C.base({classData:original.classes[recipient],
      raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:zero,allocation:zero,
-     level,attributeBuffs:buffs,combatContext:{jobKey:recipient,skillCatalog:skills,
+     level,attributeBuffs,combatContext:{jobKey:recipient,skillCatalog:skills,
       allyClasses:classes,branchMasteries:{}}});
+    modifiers=calculate(buffs);
+    baseline=calculate({...buffs,combatWarCry:false,combatWindAssist:false,combatWindBlessing:false});
+    const access={selected:buffs,skillCatalog:skills,classCatalog:classes,jobKey:recipient,
+     level,branchMasteries:{},branchCaps:original.classes[recipient].branchCaps},
+     active=C.activeCombatSkills(access),support=C.supportSkillAvailability(access);
+    availability={combatWarCry:active.warCry,combatWindAssist:support.windAssist,
+     combatWindBlessing:support.windBlessing};
+    previews=C.alliedRecipientPreviews({skillCatalog:skills,classCatalog:classes,combat:modifiers.combat});
+    const combatSkillCards=Object.fromEntries(runtime.map(([key,id])=>[key,{id,
+     name:skills[id]?.name||'#'+id,nameEn:original.englishSkills[id]?.n,
+     summary:'Stale source fallback +999'}]));
     rows=window.PandoraRemakedBuffs.choices({skills,classCatalog:classes,
      englishSkills:original.englishSkills,jobKey:recipient,level,
      branchCaps:original.classes[recipient].branchCaps,branchMasteries:{},selected:buffs.remakedSkillIds});
     window.PandoraStageAttributes.render(host,{page:'buffs',buffs,modifiers,
      gameTerms:{...original,skills,classes},remakedBuffRows:rows,liveRefresh,
+     availability,combatSkillCards,
      heroJobKey:recipient,heroLevel:level,heroMasteries:{},
      heroBranchCaps:original.classes[recipient].branchCaps,vitalsBuffs:{},skillIconForId:()=>null,
      onBuff:(key,value)=>{
-      changes.push([key,value]);const id=Number(key.slice('legacySkill:'.length));
-      if(value)buffs.remakedSkillIds.push(id);
-      else buffs.remakedSkillIds=buffs.remakedSkillIds.filter(selected=>selected!==id);
+      changes.push([key,value]);
+      if(key.startsWith('legacySkill:')){
+       const id=Number(key.slice('legacySkill:'.length));
+       if(value)buffs.remakedSkillIds.push(id);
+       else buffs.remakedSkillIds=buffs.remakedSkillIds.filter(selected=>selected!==id);
+      }else buffs[key]=value;
       render();
      }});
     host.querySelectorAll('details').forEach(node=>{node.open=true});
@@ -221,13 +258,26 @@ async function runAllySourceParity1106(page){
       unapplied:unapplied?.textContent,unappliedHidden:unapplied?.hidden,
       name:input?.closest('.stage-combat-buff')?.querySelector('.stage-combat-buff-copy')?.firstChild?.textContent,
       number:index===0?modifiers.allyNaturalRecovery?.mpPerPulse??null:modifiers.combat.castTime.known};
+    }),runtime:runtime.map(([key,id,effect],index)=>{
+     const input=host.querySelector('[data-book-setting="'+key+'"]'),
+      summary=host.querySelector('[data-book-buff-summary="'+key+'"]'),
+      unapplied=host.querySelector('[data-book-ally-unapplied="'+key+'"]');
+     const metric=['attack','dodge','movementSpeed'][index];
+     return {key,id,expected:entry.runtimeAvailable?.[index]??true,selected:buffs[key],
+      available:rows.find(row=>row.id===id).available,activation:availability[key],
+      checked:input?.checked,disabled:input?.disabled,
+      name:input?.closest('.stage-combat-buff')?.querySelector('.stage-combat-buff-copy')?.firstChild?.textContent,
+      summary:summary?.textContent,summaryHidden:summary?.hidden,
+      unapplied:unapplied?.textContent,unappliedHidden:unapplied?.hidden,
+      delta:modifiers.combat[metric].known-baseline.combat[metric].known,
+      preview:previews[effect]?.bonus??null};
     })});
    window.__allySourceInspect1106=inspect;render();return inspect();
   };
   return cases.flatMap(({name})=>['ru','en'].map(lang=>window.__allySourceMount1106(name,lang)));
  });
  for(const entry of records){
-  assert.equal(entry.configured,2,entry.name+' counts retained choices');
+  assert.equal(entry.configured,5,entry.name+' counts retained choices');
   assert.deepEqual(entry.selected,[330005001,320006001]);
   for(const [index,effect] of entry.effects.entries()){
    const expected=entry.expected[index],applied=index===0?expected!==null:expected!==100,
@@ -246,6 +296,28 @@ async function runAllySourceParity1106(page){
    if(entry.name==='missing source records'&&entry.lang==='ru')
     assert.equal(effect.name,'#'+effect.id,'Missing source uses an identifier without inventing a name');
   }
+  for(const effect of entry.runtime){
+   const message=entry.name+' '+entry.lang+' '+effect.key;
+   assert.equal(effect.available,effect.expected,message+' source choice');
+   assert.equal(effect.activation,effect.expected,message+' actual runtime activation');
+   assert.equal(effect.checked,true,message+' retains selection');
+   assert.equal(effect.disabled,false,message+' can remove selection');
+   assert.equal(effect.summaryHidden,!effect.expected,message+' summary visibility');
+   assert.equal(effect.unappliedHidden,effect.expected,message+' application status');
+   if(effect.expected){
+    assert.equal(effect.delta,effect.preview,message+' C.base matches recipient preview');
+    assert.ok(effect.summary.startsWith((effect.delta>0?'+':'')+effect.delta+' '),
+     message+' Book uses the actual signed runtime bonus');
+    assert.ok(!effect.summary.includes('+-'),message+' signed prefix');
+   }else{
+    assert.equal(effect.delta,0,message+' no runtime contribution');
+    assert.equal(effect.preview,null,message+' no source preview');
+    assert.equal(effect.summary,'',message+' no stale card fallback');
+    assert.equal(effect.unapplied,entry.lang==='en'?'Not applied':'Не применяется');
+   }
+   if(entry.name==='Runtime records missing'&&entry.lang==='ru')
+    assert.equal(effect.name,'#'+effect.id,'Missing runtime source uses its identifier');
+  }
  }
  for(const lang of ['ru','en']){
   await page.evaluate(lang=>window.__allySourceMount1106('missing source records',lang),lang);
@@ -253,12 +325,22 @@ async function runAllySourceParity1106(page){
    await page.locator('#buff-parity-qa [data-book-setting="legacySkill:'+id+'"]').click();
    const state=await page.evaluate(()=>window.__allySourceInspect1106());
    assert.equal(state.selected.includes(id),false,'A physical click removes the missing-source selection');
-   assert.equal(state.configured,1-index);
+   assert.equal(state.configured,4-index);
    assert.equal(state.casterLevel,45,'Removal does not rewrite the caster profile');
    assert.equal(await page.locator('#buff-parity-qa [data-book-setting="legacySkill:'+id+'"]').count(),0,
     'A missing record may disappear only after its saved selection is removed');
    assert.deepEqual(state.changes[index],['legacySkill:'+id,false]);
   }
+  await page.evaluate(lang=>window.__allySourceMount1106('Runtime records missing',lang),lang);
+  for(const [index,key] of ['combatWarCry','combatWindAssist','combatWindBlessing'].entries()){
+   const checkbox=page.locator('#buff-parity-qa [data-book-setting="'+key+'"]');
+   await checkbox.click();
+   const state=await page.evaluate(()=>window.__allySourceInspect1106()),effect=state.runtime[index];
+   assert.equal(effect.selected,false,'A physical click removes the missing runtime source');
+   assert.equal(effect.delta,0);assert.equal(state.configured,4-index);
+   assert.equal(await checkbox.isDisabled(),true,'Missing runtime source cannot be re-enabled');
+   assert.equal(state.casterLevel,45,'Other external profiles remain untouched');
+  }
  }
- console.log('Chromium ally source1106: 13 source states, RU/EN, real C.base parity, recipient independence and removable missing-source selections');
+ console.log('Chromium ally source1106/1107: 22 source states, RU/EN, five recipient effects, real C.base totals, signed coefficients and removable missing-source selections');
 }

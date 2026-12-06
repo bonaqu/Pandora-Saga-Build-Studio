@@ -48,10 +48,11 @@ test('selected game language is forwarded into the inspector without modifying p
   'Original English requirement wording must preserve source branch name');
  assert.match(app,/return \{kind:'mastery',amount:req.amount,branchName\}/,
   'Mastery branch and number remain source data, not D1 editor text');
- assert.match(app,/reasonParts:buffRequirementParts\(ability,reason\)/,
-  'The current game rule supplies separate word/number rendering metadata');
+ assert.match(app,/reasonParts:name==='warCry'\?null:buffRequirementParts\(ability,reason\)/,
+  'Self requirements keep separate words/numbers; external War Cry never uses recipient requirements');
  assert.doesNotMatch(app,/Нужно 26 очков мастерства рубящего оружия/);
- assert.match(app,/const reason=unavailableReason\(ability\)/);
+ assert.match(app,/const reason=name==='warCry'\?\(availability\[setting\]\?null/);
+ assert.match(app,/:unavailableReason\(ability\)\|\|/);
  assert.match(app,/const reason=availability\[setting\]\?null/);
  assert.match(app,/skillCatalog:skillMap/);
  assert.match(app,/bookEn\?' movement speed'/);

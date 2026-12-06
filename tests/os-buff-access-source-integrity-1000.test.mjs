@@ -95,7 +95,8 @@ test('wind source requires explicit learnable true, prerequisite null and valid 
  for(const kind of Object.keys(C.supportSkillIds)){
   const id=C.supportSkillIds[kind],toggle=kind==='windAssist'?
    'combatWindAssist':'combatWindBlessing';
-  const base={selected:{[toggle]:true},skillCatalog:skills,jobKey:'KNIGHT',level:45};
+  const base={selected:{[toggle]:true},skillCatalog:skills,classCatalog:classes,
+   jobKey:'KNIGHT',level:1,branchMasteries:{}};
   assert.equal(C.supportSkillAvailability(base)[kind],true,kind);
   for(const change of [
    s=>{s.learnable=null},s=>{delete s.learnable},
@@ -107,10 +108,13 @@ test('wind source requires explicit learnable true, prerequisite null and valid 
    assert.doesNotThrow(()=>C.supportSkillAvailability({...base,skillCatalog:altered}));
    assert.equal(C.supportSkillAvailability({...base,skillCatalog:altered})[kind],false);
   }
-  // An external caster's trained mastery must never be subtracted from the recipient.
-  const optional=clone(skills);
-  optional[String(id)].reqs=[{branch:'exorcism',amount:26}];
-  assert.equal(C.supportSkillAvailability({...base,skillCatalog:optional})[kind],true);
+  // The exact current external source works for a level-one recipient without
+  // mastery. Invented source requirements need review even for a trained hero.
+  const changed=clone(skills);
+  changed[String(id)].reqs=[{branch:'exorcism',amount:26}];
+  for(const branchMasteries of [{},{exorcism:99}])
+   assert.equal(C.supportSkillAvailability({...base,skillCatalog:changed,
+    branchMasteries})[kind],false);
  }
 });
 
