@@ -61,18 +61,18 @@ test('all six base stat investments affect their supported final computed output
 });
 test('Origin and trained/allocated skill changes must invalidate the OPEN Book',()=>{
  const app=read('pandora-studio-app.js');
- const start=app.indexOf('function renderOriginVitals(calculated=undefined){');
+ const start=app.indexOf('function renderOriginVitals(calculated=undefined,liveRefresh=false){');
  const end=app.indexOf('function setVitalsEnhancement(key,value){',start);
  assert.ok(start>=0&&end>start);
- assert.match(app.slice(start,end),/refreshOpenHeroBook\(calculated\);/);
- assert.match(app,/function refreshOpenHeroBook\(calculated=undefined\)\{\s*if\(stageAttributesPage&&!stageSlotPickerOpen\)renderStageAttributes\(calculated\)/);
- assert.match(app,/function renderStageAttributes\(calculated=undefined\)/);
+ assert.match(app.slice(start,end),/refreshOpenHeroBook\(calculated,liveRefresh\);/);
+ assert.match(app,/function refreshOpenHeroBook\(calculated=undefined,liveRefresh=false\)\{\s*if\(stageAttributesPage&&!stageSlotPickerOpen\)renderStageAttributes\(calculated,liveRefresh\)/);
+ assert.match(app,/function renderStageAttributes\(calculated=undefined,liveRefresh=false\)/);
  assert.match(app,/const bookModifiers=calculated===undefined\?previewBaseStats\(\):calculated/);
  assert.match(app,/modifiers:bookModifiers/);
  assert.doesNotMatch(app,/targetSkillDamages|ensureOgreSource|selectedDamageTargetId/);
- assert.match(app,/if\(allocationChanged&&!final\)refreshOpenHeroBook\(\)/);
- assert.match(app,/if\(!final\)refreshOpenHeroBook\(\)/);
- assert.match(app,/function setAttributePoints[\s\S]*?renderOriginVitals\(\)/);
+ assert.match(app,/if\(allocationChanged&&!final\)refreshOpenHeroBook\(undefined,true\)/);
+ assert.match(app,/if\(!final\)refreshOpenHeroBook\(undefined,true\)/);
+ assert.match(app,/function setAttributePoints[\s\S]*?renderOriginVitals\(undefined,true\)/);
  assert.match(app,/\$\('pathResetPoints'\)\.onclick=[\s\S]*?renderOriginVitals\(\)/);
  assert.match(app,/\$\('pathAutoMastery'\)\.onchange=[\s\S]*?renderOriginVitals\(\)/);
  assert.match(app,/updateGrade:n=>[\s\S]*?renderOriginVitals\(\)/);

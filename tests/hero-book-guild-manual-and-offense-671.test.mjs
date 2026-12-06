@@ -45,7 +45,8 @@ test('priest buff text remains legible when externally disabled and old ally sig
  assert.match(guild,/toggle\(priest,english\?officialEnglish:officialName,key/);
  assert.match(guild,/officialName=row\?\.name\|\|canonical\?\.name\|\|key/);
  assert.match(guild,/externalPriest:true/);
- assert.match(guild,/if\(skill&&!allowed&&!skill\.externalPriest\)/);
+ assert.match(guild,/if\(skill&&!skill\.externalPriest\)\{\s*const reasonHost=make\('div'\);\s*if\(!allowed\)/);
+ assert.match(guild,/reason\.setAttribute\('data-book-buff-reason',key\);reason\.hidden=allowed/);
  // Chromium checks visible magnitudes under the real skill names. Their
  // mounted summaries may be reused rather than conditionally reconstructed.
  for(const id of ['320003001','320011001','330051001','340001001','340003001','340004001'])

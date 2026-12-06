@@ -64,8 +64,8 @@ test('Path rich tooltip has one reusable source for Buffs, Effects and triggered
  assert.match(app,/path-skill-hover-tooltip/);
  assert.match(book,/root\.PandoraSkillPreview\?\.attach\(label,id\)/);
  assert.match(book,/root\.PandoraSkillPreview\?\.attach\(badge,skill\.id\)/);
- assert.match(book,/root\.PandoraSkillPreview\?\.attach\(info,skill\.id\)/);
- assert.match(book,/root\.PandoraSkillPreview\?\.attach\(info,skill\.id\)/);
+ assert.match(book,/root\.PandoraSkillPreview\?\.attach\(sourceName,skill\.id\)/);
+ assert.match(book,/sourceText\('label',displayName,\{for:checkbox\.id\}\):info/);
  assert.match(app,/id:combatSkillCatalog\.supportSkillIds\[kind\]/);
  assert.match(app,/if\(type==='skill'&&typeof window!=='undefined'\)/);
  assert.match(app,/window\.PandoraSkillPreview\?\.attach\(link,displayId\)/);

@@ -15,11 +15,11 @@ test('right side exposes free/spent/total budget and immediate branch allocation
  const html=read('index.html'),app=read('pandora-studio-app.js'),ui=read('pandora-studio-hero-path.js');
  assert.match(html,/id="budgetState"/);
  for(const text of ['Свободно','Вложено','Всего'])assert.ok(app.includes(text));
- assert.match(ui,/onAllocate\(key,requested,final\)/);
+ assert.match(ui,/onAllocate\(key,requested,final,preserveGrowth\)/);
  assert.match(app,/model\.canAllocate\(gameTables\?\.abilityPoint/);
  assert.match(ui,/const raw=input\.value\.trim\(\),requested=raw===''\?0:Number\(raw\)/);
  assert.match(ui,/!Number\.isInteger\(requested\)\|\|requested<0\|\|/);
- assert.match(ui,/!api\.onMastery\(key,requested\)/);
+ assert.match(ui,/!api\.onMastery\(key,requested,true,true\)/);
 });
 test('path has gallery with available/grey skill cards and both pages',()=>{
  const html=read('index.html'),ui=read('pandora-studio-hero-path.js');

@@ -394,14 +394,14 @@ async function runPriestOwnerCaption1102(browser){
      priestHymn:30,priestEncouragement:true};
     const z={vit:0,str:0,agi:0,dex:0,spi:0,int:0};
     window.__ownerPriestToggles=[];
-    const render=()=>{
+    const render=(liveRefresh=false)=>{
      const modifiers=window.PandoraOSCalculator.base({classData:classes.WARRIOR,
       raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:z,allocation:z,level:45,
       attributeBuffs:buffs,combatContext:{jobKey:'WARRIOR',skillCatalog:skills,
        externalPriest:{enabled:true,spi:buffs.priestSpi,blessing:buffs.priestBlessing,
         hymn:buffs.priestHymn,jobKey:'ENCHANTER',classCaps:classes.ENCHANTER.branchCaps}}});
      window.PandoraStageAttributes.render(document.querySelector('#stageAttributes'),{
-      page:'buffs',buffs,modifiers,gameTerms:{classes,skills},canEdit:mode!=='guest',
+      page:'buffs',buffs,modifiers,liveRefresh,gameTerms:{classes,skills},canEdit:mode!=='guest',
       onBuff:(key,value)=>{
        if(key==='priestEncouragement')window.__ownerPriestToggles.push(value);
        buffs[key]=typeof value==='boolean'?value:Number(value);render();
@@ -415,6 +415,7 @@ async function runPriestOwnerCaption1102(browser){
        window.__pendingPriestOwner=editor;window.__pendingPriestReason=node;
       }});
     };
+    window.__ownerExternalRefresh=()=>render(true);
     render();document.querySelectorAll('details').forEach(node=>{node.open=true});
    },{classes,skills,mode});
    const checkbox=page.locator('[data-book-setting="priestEncouragement"]');
@@ -437,6 +438,14 @@ async function runPriestOwnerCaption1102(browser){
     activation+' opens the owner caption without toggling or rerendering it');
    assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[false,true],
     'Only explicit owner checkbox clicks change the saved selection');
+   assert.equal(await page.evaluate(()=>{
+    const target=document.querySelector('#stageAttributes');
+    const controls=['.stage-attribute-head','.stage-attribute-tabs',
+     '[data-book-setting="priestEncouragement"]'].map(selector=>target.querySelector(selector));
+    window.__ownerExternalRefresh();
+    return controls.every(node=>node.isConnected)&&window.__pendingPriestOwner.isConnected;
+   }),true,'External numeric refresh keeps the pending caption and native navigation mounted');
+   assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.textContent),'Pending owner caption');
    const field=page.locator('[data-book-setting="priestBlessing"]');
    await field.fill('90');await field.press('Tab');
    assert.equal(await field.getAttribute('aria-invalid'),null);

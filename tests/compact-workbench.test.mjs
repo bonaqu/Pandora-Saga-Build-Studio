@@ -44,7 +44,7 @@ test('HP and MP render in the Origin area and refresh when allocation/equipment 
  assert.equal(fake.originMp.textContent,'—');
  assert.equal(fake.originVitals.attrs['aria-label'],
   'ОЗ и ОМ появятся после загрузки игровых данных.');
- assert.match(app,/function setAttributePoints\([\s\S]*?persist\(\);renderOriginVitals\(\)/);
+ assert.match(app,/function setAttributePoints\([\s\S]*?persist\(\);renderOriginVitals\(undefined,true\)/);
  assert.match(app,/function render\(\)[\s\S]*?renderOriginVitals\(calculated\);\s*renderOriginCopyLabels\(\);renderWorkbenchHintEditors\(\)/);
  assert.doesNotMatch(app,/renderVitalsEnhancements\(/);
 });

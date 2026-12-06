@@ -1005,6 +1005,40 @@ test('group totals update only numeric spans without deleting edited D1 captions
   'Each of five group summaries binds exactly three authorial captions');
 });
 
+test('numeric commits refresh skill readiness in place and preserve open details and owner caption drafts',()=>{
+ const {api,target,state}=fixture('CLERIC','prayer','benevolence');
+ api.canEdit=true;api.copyLabel=(key,ru)=>key==='pathUnlockReady'?'CUSTOM READY':ru;
+ const bindings=[];api.editLabel=(node,key)=>bindings.push({node,key});
+ const skill={id:901236,name:'Readiness check',classes:{CLERIC:true},charLevel:1,
+  branch:'benevolence',learnable:true,reqs:[{branch:'benevolence',amount:20}]};
+ api.skillCatalog=[skill];api.milestones=()=>[{threshold:20,skills:[skill],locked:false}];
+ root.PandoraHeroPath.viewGrowth(target,api);
+ const find=className=>walk(target).find(node=>node.classList?.contains(className));
+ const field=walk(target).find(node=>node.attributes?.['data-branch-control']==='benevolence:potential-number');
+ const details=find('path-unlock-details'),row=find('path-unlock-skill'),word=find('path-unlock-state');
+ const tick=find('path-unlock-notch');
+ details.open=true;
+ assert.equal(word.hidden,true);assert.equal(row.classList.contains('reached'),false);
+ field.value='15';field.listeners.change();
+ assert.equal(state.points.benevolence,15);
+ assert.equal(word.hidden,false);assert.equal(word.textContent,'CUSTOM READY');
+ assert.equal(row.classList.contains('reached'),true);assert.equal(tick.classList.contains('reached'),true);
+ assert.equal(find('path-unlock-details'),details);assert.equal(details.open,true);
+ assert.equal(find('path-unlock-state'),word);
+ assert.equal(bindings.filter(({key})=>key==='pathUnlockReady').length,1,
+  'Accepting numbers must not register the same owner caption again');
+ const draft=new BrowserElement('input');draft.value='unsaved owner wording';
+ word.append(draft);word.isContentEditable=true;
+ field.value='0';field.listeners.change();
+ assert.equal(state.points.benevolence,0);
+ assert.equal(row.classList.contains('reached'),false);assert.equal(tick.classList.contains('reached'),false);
+ assert.equal(word.children[0],draft);assert.equal(draft.value,'unsaved owner wording');
+ assert.equal(word.hidden,false,'An active owner caption remains visible while readiness changes');
+ word.isContentEditable=false;
+ field.value='0';field.listeners.change();
+ assert.equal(word.hidden,true);assert.equal(details.open,true);
+});
+
 test('requirements use bilingual editable fragments while source numbers and branches are immutable',()=>{
  const {api}=fixture('CLERIC','prayer','benevolence');
  api.canEdit=true;

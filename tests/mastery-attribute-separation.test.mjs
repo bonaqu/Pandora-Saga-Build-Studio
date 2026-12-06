@@ -14,7 +14,7 @@ test('Origin stat purchases never use equipment, Souls or trained ability values
 test('class cap and spend are tracked independently of green progress',()=>{
  const app=read('pandora-studio-app.js'),m=read('pandora-studio-skill-progression.js');
  assert.match(app,/PandoraSkillProgression\.spending\(gameTables\?\.abilityPoint/);
- assert.match(app,/onAllocate:\(key,requested,final\)=>/);
+ assert.match(app,/onAllocate:\(key,requested,final,preserveGrowth=false\)=>/);
  assert.match(m,/if\(amount<=current\)return true/);
  assert.match(m,/function trained\(/);
 });

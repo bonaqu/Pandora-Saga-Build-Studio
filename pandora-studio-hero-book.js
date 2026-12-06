@@ -450,8 +450,8 @@ function guardBookSummaryCaption(node){
   bookSummaryPending=queued;
  },true);
 }
-// Disabled skill rows use DIV, not LABEL, so authorial copy stays editable.
-// Native LABEL remains for enabled checkbox activation.
+// Owner skill reasons stay outside the native source-name LABEL so their
+// editors remain reachable when the associated checkbox becomes disabled.
 function guideLabel(node,key,ru,en,options={},fallbackRu='',fallbackEn=''){
  if(!node)return node;
  const guide=root.PandoraHonorGuide;
@@ -817,6 +817,7 @@ function summaryRows(calc){
  ];
 }
 
+const summaryResultIdentity=new WeakMap();
 function summaryPage(body,calc,options={}){
  if(!calc){body.append(make('p',{class:'stage-attribute-note',
   text:document.documentElement?.lang==='en'?
@@ -858,6 +859,7 @@ function summaryPage(body,calc,options={}){
     make('span',{text:en?result.en:result.ru}),
     make('strong',{text})
    ]);
+   summaryResultIdentity.set(tile,JSON.stringify([groupIndex,result.ru,result.en]));
    guideLabel(tile.firstChild,'summary.'+summaryIndex++,result.ru,result.en,options);
    if(result.confidence==='legacy-model'){
     // Preserve editable D1 captions and numeric results; show source status.
@@ -903,6 +905,22 @@ function gameClassName(id,ru,en,terms={},english=false){
 // Number changes fired by native blur run before the next field/click receives
 // focus. Keep that small synchronous update on the mounted Buffs controls.
 let numericBuffCommit=null;
+function bookHasPendingEditor(node){
+ const selector='.wiki-inline-input,[data-owner-text-field],[contenteditable],.ui-content-edit-host';
+ return Boolean(node&&(node.matches?.(selector)||node.querySelector?.(selector)||
+  node.nextElementSibling?.classList?.contains('ui-content-edit-host')));
+}
+function patchBookText(node,value){
+ if(!node||bookHasPendingEditor(node))return;
+ if(typeof root.ownerDockPatchText==='function')root.ownerDockPatchText(node,value);
+ else if(node.textContent!==value)node.textContent=value;
+}
+function patchBookAttribute(node,name,value){
+ if(node.getAttribute(name)===value)return;
+ if(value===null)node.removeAttribute(name);
+ else if(typeof root.ownerDockPatchAttr==='function')root.ownerDockPatchAttr(node,name,value);
+ else node.setAttribute(name,value);
+}
 function profileNumber(attrs,onChange){
  const input=make('input',{...attrs,'data-book-profile-number':''});
  input.addEventListener('change',event=>{
@@ -921,7 +939,7 @@ function profileNumber(attrs,onChange){
  });
  return input;
 }
-function refreshBuffProfile(current,fresh){
+function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false}={}){
  const pairs=attribute=>{
   const selector='['+attribute+']';
   const before=[...current.querySelectorAll(selector)],after=[...fresh.querySelectorAll(selector)];
@@ -935,30 +953,62 @@ function refreshBuffProfile(current,fresh){
  };
  const fields=pairs('data-book-profile-number'),summaries=pairs('data-book-buff-summary'),
   ranges=pairs('data-book-profile-range'),unapplied=pairs('data-book-priest-unapplied');
+ const controls=allControls?pairs('data-book-setting'):[],
+  reasons=allControls?pairs('data-book-buff-reason'):[];
  const count=current.querySelector('.stage-buff-overview>strong');
  const nextCount=fresh.querySelector('.stage-buff-overview>strong');
- // Profile-only edits cannot change the selected buffs or their source IDs.
- // If a future caller changes structure too, use the normal complete render.
- if(!fields||!summaries||!ranges||!unapplied||!count||!nextCount)return false;
+ // Validate every affected key before any patch. Ordinary mastery changes
+ // alter availability and effects, not the current source-controlled row set.
+ if(!fields||!summaries||!ranges||!unapplied||!controls||!reasons||!count||!nextCount)return false;
+ if(controls.some(([input,next])=>input.tagName!==next.tagName||input.type!==next.type||
+  (input.tagName==='SELECT'&&(input.options.length!==next.options.length||
+   [...input.options].some((option,i)=>option.value!==next.options[i].value||
+    option.textContent!==next.options[i].textContent)))))return false;
  for(const [input,next] of fields){
-  if(input.value!==next.value){input.value=next.value;root.PandoraNonCredentialGuard?.sync(input)}
+  if(!(preserveDraft&&document.activeElement===input)&&input.value!==next.value){
+   input.value=next.value;root.PandoraNonCredentialGuard?.sync(input);
+  }
   if(input.defaultValue!==next.value)input.defaultValue=next.value;
   for(const name of ['min','max','step','aria-invalid','aria-describedby']){
    const value=next.getAttribute(name);
-   if(input.getAttribute(name)!==value){
-    if(value===null)input.removeAttribute(name);else input.setAttribute(name,value);
-   }
+   patchBookAttribute(input,name,value);
   }
   if(input.disabled!==next.disabled)input.disabled=next.disabled;
  }
+ for(const [input,next] of controls){
+  if(input.disabled!==next.disabled)input.disabled=next.disabled;
+  if(input.type==='checkbox'){
+   if(input.checked!==next.checked)input.checked=next.checked;
+  }else if(!input.hasAttribute('data-book-profile-number')&&
+    !(preserveDraft&&document.activeElement===input)&&input.value!==next.value)
+   input.value=next.value;
+  patchBookAttribute(input,'aria-label',next.getAttribute('aria-label'));
+ }
+ for(const [reason,next] of reasons){
+  if(bookHasPendingEditor(reason))continue;
+  const identity=node=>node.getAttribute('data-requirement-kind')||
+   [...node.querySelectorAll('[data-guide-key]')].map(n=>n.getAttribute('data-guide-key')).join('|');
+  const key=identity(reason),nextKey=identity(next);
+  if(key&&key===nextKey){
+   // Keep the authored fragments and their callbacks. Only the source
+   // threshold and branch name can change within one requirement kind.
+   for(const selector of ['.stage-buff-reason-value','.stage-buff-reason-source-branch']){
+    const value=reason.querySelector(selector),nextValue=next.querySelector(selector);
+    if(value&&nextValue)patchBookText(value,nextValue.textContent);
+   }
+  }else if(key!==nextKey||reason.textContent!==next.textContent)
+   reason.replaceChildren(...next.childNodes);
+  for(const name of ['class','data-requirement-kind'])
+   patchBookAttribute(reason,name,next.getAttribute(name));
+  if(reason.hidden!==next.hidden)reason.hidden=next.hidden;
+ }
  for(const [range,next] of [...ranges,...unapplied]){
-  const editor='.wiki-inline-input,[data-owner-text-field],[contenteditable]';
-  if(range.matches(editor)||range.querySelector(editor))continue;
+  if(bookHasPendingEditor(range))continue;
   if(range.hidden!==next.hidden)range.hidden=next.hidden;
  }
  for(const [summary,next] of [...summaries,[count,nextCount]]){
-  if(summary.querySelector('.wiki-inline-input,[data-owner-text-field]'))continue;
-  if(summary.textContent!==next.textContent)summary.textContent=next.textContent;
+  if(bookHasPendingEditor(summary))continue;
+  patchBookText(summary,next.textContent);
   if(summary.hidden!==next.hidden)summary.hidden=next.hidden;
  }
  return true;
@@ -1058,9 +1108,12 @@ function buffsPage(body,options){
     (Array.isArray(buffs.remakedSkillIds)&&buffs.remakedSkillIds.includes(Number(key.slice(12)))||
      (key==='legacySkill:330004001'&&buffs.resistanceSkillIds?.includes(330004001))):
     (vital?vitalsBuffs:buffs)[key]===true;
-  const node=make(allowed?'label':'div',{class:'stage-book-check'+
+  // Availability may cross a mastery threshold during native blur. Keep
+  // the checkbox's row stable; owner reasons must never become LABEL text.
+  const node=make(skill?(options.editable?'div':'label'):(allowed?'label':'div'),{class:'stage-book-check'+
    (skill?' stage-combat-buff':'')});
   const checkbox=make('input',{type:'checkbox','data-book-setting':key,
+   ...(skill&&options.editable?{id:'stageBookSetting_'+key}:{}),
    checked:selected&&allowed,disabled:!allowed,
    onchange:event=>(vital?onVital:onBuff)(key,event.target.checked)});
   node.append(checkbox);
@@ -1077,15 +1130,20 @@ function buffsPage(body,options){
   // The name of a source skill is game data. Never pass it through generic
   // UI caption matching, which could turn a future overlapping skill name
   // into an accidental editable Book label or change its translation.
-  const info=skill?sourceText('span',displayName,{class:'stage-combat-buff-copy'}):
+  const info=skill?sourceText('span',options.editable?'':displayName,{class:'stage-combat-buff-copy'}):
    make('span',{class:'stage-combat-buff-copy',text:displayName});
+  const sourceName=skill&&options.editable?
+   sourceText('label',displayName,{for:checkbox.id}):info;
+  if(sourceName!==info)info.append(sourceName);
   const description=english?skill?.descEn||skill?.desc:skill?.desc;
-  const rich=skill?.id!=null&&root.PandoraSkillPreview?.attach(info,skill.id);
+  const rich=skill?.id!=null&&root.PandoraSkillPreview?.attach(sourceName,skill.id);
   if(!rich&&typeof description==='string'&&description.trim())
-   root.PandoraGuideTooltip?.attach(info,description,{hoverDelay:650});
+   root.PandoraGuideTooltip?.attach(sourceName,description,{hoverDelay:650});
   // External-priest eligibility is a caster condition, not a profession
   // restriction of the recipient. Preserve the user's selected checkbox.
-  if(skill&&!allowed&&!skill.externalPriest){
+  if(skill&&!skill.externalPriest){
+   const reasonHost=make('div');
+   if(!allowed){
    const source=buffStatusCopyRows.find(row=>row[0]===skill.reasonCopyKey);
    if(source){
     const [key,ru,en]=source;
@@ -1093,10 +1151,14 @@ function buffsPage(body,options){
     reason.tabIndex=options.editable?0:-1;
     guideLabel(reason,'buffs.reason.'+key,ru,en,options);
     const small=make('small',{class:'stage-buff-reason'},[reason]);
-    info.append(small);
-   }else if(!renderBuffRequirement(info,skill.reasonParts,options))
-    info.append(make('small',{text:(english?skill.reasonEn:skill.reason)||
+    reasonHost.append(small);
+   }else if(!renderBuffRequirement(reasonHost,skill.reasonParts,options))
+    reasonHost.append(make('small',{text:(english?skill.reasonEn:skill.reason)||
      (english?'Unavailable to this hero':'Недоступно для героя')}));
+   }
+   const reason=reasonHost.firstChild||make('small');
+   reason.setAttribute('data-book-buff-reason',key);reason.hidden=allowed;
+   info.append(reason);
   }
   if(skill){
    const priestUnapplied=skill.externalPriest===true&&
@@ -2960,6 +3022,134 @@ function decorateChapterCaptions(body,page,options){
   guideLabel(label,section+'.caption.'+key,ru,en,options);
  }
 }
+// Build every child plan before touching either live or fresh DOM. The caller
+// may then fall back to the untouched complete page if any later plan fails.
+// Retained native controls and ancestors are never removed or reinserted.
+function planBookChildren(current,fresh,pairs,extra=[]){
+ const keep=new Set([...pairs.map(([before])=>before),...extra]);
+ const replacements=new Map(pairs.map(([before,after])=>[after,before]));
+ const next=[...fresh.childNodes].map(node=>replacements.get(node)||node);
+ const retainedBefore=[...current.childNodes].filter(node=>keep.has(node));
+ // A disappearing result may retain its pending caption until that editor
+ // closes. Place it relative to the other retained nodes, without moving it.
+ for(const node of retainedBefore.filter(node=>extra.includes(node))){
+  const following=retainedBefore.slice(retainedBefore.indexOf(node)+1).find(item=>next.includes(item));
+  const index=following?next.indexOf(following):next.length;
+  next.splice(index,0,node);
+ }
+ const retainedAfter=next.filter(node=>keep.has(node));
+ if(keep.size!==pairs.length+extra.length||retainedBefore.length!==keep.size||
+  retainedAfter.length!==keep.size||retainedBefore.some((node,i)=>node!==retainedAfter[i]))return null;
+ return ()=>{
+  for(const node of [...current.childNodes])if(!keep.has(node))node.remove();
+  let cursor=current.firstChild;
+  for(const node of next){
+   if(node===cursor)cursor=cursor.nextSibling;
+   else current.insertBefore(node,cursor);
+  }
+ };
+}
+function planBookResultGrid(current,fresh){
+ const before=[...current.children],after=[...fresh.children];
+ const key=node=>summaryResultIdentity.get(node);
+ // Semantic identities are internal to the renderer. Editable text and the
+ // historical ordinal guide keys cannot identify a numerical result.
+ if(before.some(node=>!key(node))||after.some(node=>!key(node)))return null;
+ const byKey=new Map(before.map(node=>[key(node),node])),nextKeys=new Set(after.map(key));
+ if(byKey.size!==before.length||nextKeys.size!==after.length)return null;
+ const pairs=[],updates=[];
+ for(const next of after){
+  const node=byKey.get(key(next));
+  if(!node||node.tagName!==next.tagName)continue;
+  const label=node.firstElementChild,nextLabel=next.firstElementChild;
+  const pending=bookHasPendingEditor(label);
+  // When conditional rows shift, a pending editor keeps its original D1
+  // callback/key. Its number still belongs to this same semantic result.
+  // Other changed editorial keys need fresh callbacks from the normal node.
+  if(!pending&&(label.getAttribute('data-guide-key')!==nextLabel.getAttribute('data-guide-key')||
+   label.textContent!==nextLabel.textContent))continue;
+  const value=node.querySelector(':scope > strong'),nextValue=next.querySelector(':scope > strong');
+  if(!value||!nextValue)return null;
+  updates.push(()=>{
+   patchBookText(value,nextValue.textContent);
+   for(const name of ['data-source-confidence','title'])patchBookAttribute(node,name,next.getAttribute(name));
+   patchBookAttribute(value,'aria-label',nextValue.getAttribute('aria-label'));
+  });
+  pairs.push([node,next]);
+ }
+ const removed=before.filter(node=>!nextKeys.has(key(node))&&bookHasPendingEditor(node.firstElementChild));
+ for(const node of removed){
+  const value=node.querySelector(':scope > strong');if(!value)return null;
+  updates.push(()=>{
+   patchBookText(value,'—');
+   for(const name of ['data-source-confidence','title'])patchBookAttribute(node,name,null);
+   patchBookAttribute(value,'aria-label',null);
+  });
+ }
+ let childPlan=planBookChildren(current,fresh,pairs,removed);
+ // A changed noninteractive tile order can rebuild those tiles while the
+ // pending editor and native section header remain connected.
+ if(!childPlan)childPlan=planBookChildren(current,fresh,
+  pairs.filter(([node])=>bookHasPendingEditor(node.firstElementChild)),removed);
+ if(!childPlan)return null;
+ return ()=>{for(const update of updates)update();childPlan()};
+}
+function refreshLiveBookChapter(current,fresh,page){
+ const plans=[];
+ if(page==='summary'){
+  const groups=[...current.children],nextGroups=[...fresh.children];
+  if(groups.length!==4||nextGroups.length!==4)return false;
+  const sections=groups.map((node,index)=>{
+   const next=nextGroups[index],heading=node.querySelector(':scope > summary'),
+    nextHeading=next.querySelector(':scope > summary'),
+    grid=node.querySelector(':scope > .stage-result-grid'),
+    nextGrid=next.querySelector(':scope > .stage-result-grid');
+   return node.matches('details.stage-result-section')&&next.matches('details.stage-result-section')&&
+    node.dataset.resultIndex===next.dataset.resultIndex&&heading&&nextHeading&&grid&&nextGrid?
+    {node,next,heading,nextHeading,grid,nextGrid}:null;
+  });
+  if(sections.some(row=>!row))return false;
+  for(const {node,next,heading,nextHeading,grid,nextGrid} of sections){
+   plans.push(planBookResultGrid(grid,nextGrid));
+   plans.push(planBookChildren(node,next,[[heading,nextHeading],[grid,nextGrid]]));
+  }
+  plans.push(planBookChildren(current,fresh,sections.map(({node,next})=>[node,next])));
+ }else{
+  const key=page==='attack'?'mounted':page==='recovery'?'potionEffectsEnabled':null;
+  if(!key)return false;
+  const input=current.querySelector('[data-book-setting="'+key+'"]'),
+   nextInput=fresh.querySelector('[data-book-setting="'+key+'"]');
+  const row=input?.closest('.stage-book-check'),nextRow=nextInput?.closest('.stage-book-check');
+  if(!row||!nextRow||input.type!==nextInput.type||input.checked!==nextInput.checked)return false;
+  if(page==='attack'){
+   if(row.parentElement!==current||nextRow.parentElement!==fresh)return false;
+   const value=row.querySelector('.stage-mounted-percent'),nextValue=nextRow.querySelector('.stage-mounted-percent');
+   if(!value||!nextValue)return false;
+   plans.push(()=>patchBookText(value,nextValue.textContent));
+   plans.push(planBookChildren(current,fresh,[[row,nextRow]]));
+  }else{
+   const group=row.parentElement,nextGroup=nextRow.parentElement,
+    heading=group.querySelector(':scope > summary'),nextHeading=nextGroup.querySelector(':scope > summary');
+   if(group.parentElement!==current||nextGroup.parentElement!==fresh||
+    !group.matches('details.stage-potion-book')||!nextGroup.matches('details.stage-potion-book')||
+    !heading||!nextHeading)return false;
+   plans.push(planBookChildren(group,nextGroup,[[heading,nextHeading],[row,nextRow]]));
+   plans.push(planBookChildren(current,fresh,[[group,nextGroup]]));
+  }
+ }
+ if(plans.some(plan=>!plan))return false;
+ for(const apply of plans)apply();
+ return true;
+}
+
+const mountedBooks=new WeakMap();
+function bookCopySnapshot(copy){
+ return new Map(Object.entries(copy).filter(([key])=>key.startsWith('guideedit.book.')));
+}
+function sameBookCopy(previous,current){
+ return previous.size===current.size&&[...current].every(([key,value])=>
+  previous.has(key)&&previous.get(key)===value);
+}
 function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPage=()=>{},onClose=()=>{},modifiers=null,
  buffs={},vitalsBuffs={},onBuff=()=>{},onVital=()=>{},honorTitles=[],availability={},
  combatSkillCards={},resistanceSkillChoices=[],remakedBuffRows=[],
@@ -2967,23 +3157,46 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
  heroWeaponKind='BARE_HAND',heroHasShield=false,
  nextMagicConcentrationPreview=null,
  itemById=()=>null,onItem=()=>{},onSkill=null,gameTerms={},
- copy={},onTextEdit=null,canEdit=false,onHonor=()=>{}}={}){
+ copy={},onTextEdit=null,canEdit=false,onHonor=()=>{},liveRefresh=false}={}){
  root.PandoraGuideTooltip?.dismiss();
  // Keep the same scrolling pane mounted on ordinary value changes: re-attaching
  // a newly animated pane used to reset scroll/focus and visibly flash the Book.
  const stablePanel=target.querySelector?.('.stage-book-page');
  const pinnedOwnerPanel=target.querySelector?.('#ownerBookAccessibilityCopy');
  const reusePanel=stablePanel?.dataset.bookVisible===page;
+ const priorMount=mountedBooks.get(target),header=target.querySelector?.('.stage-attribute-head'),
+  tabs=target.querySelector?.('.stage-attribute-tabs');
+ // Book wrappers/options are newly composed by the app on every calculation.
+ // Compare their underlying sources and immutable copy values instead.
+ const identity=[page,document.documentElement?.lang,canEdit,heroJobKey,heroLevel,
+  heroWeaponKind,heroHasShield,
+  ...['skills','englishSkills','items','englishItems','souls','englishSouls',
+   'branchLabels','englishBranches','classes','englishClasses'].map(key=>{
+    const source=gameTerms[key];
+    // Missing alternate-language tables are passed as fresh empty objects.
+    return source&&Object.keys(source).length?source:null;
+   }),
+  root.PandoraHonorGuide,root.PandoraUILocale,root.PandoraOwnerBilingual,
+  root.PandoraEditorialDefaults,root.PandoraEditorialDefaults?.status?.().snapshot];
+ const copySnapshot=bookCopySnapshot(copy);
+ const sameMount=Boolean(reusePanel&&target.isConnected&&priorMount&&
+  priorMount.panel===stablePanel&&priorMount.header===header&&priorMount.tabs===tabs&&
+  header?.parentElement===target&&tabs?.parentElement===target&&
+  identity.every((value,i)=>value===priorMount.identity[i])&&
+  sameBookCopy(priorMount.copySnapshot,copySnapshot));
+ const keepNavigation=liveRefresh&&sameMount;
  const copyOptions={overrides:copy,editable:canEdit,onTextEdit,onHonor};
  const buffOptions={buffs,vitalsBuffs,onBuff,onVital,
   honorTitles,availability,combatSkillCards,resistanceSkillChoices,modifiers,
   gameTerms,remakedBuffRows,skillIconForId,nextMagicConcentrationPreview,
   heroJobKey,heroLevel,heroMasteries,heroBranchCaps,heroWeaponKind,heroHasShield,
   ...copyOptions};
- if(reusePanel&&page==='buffs'&&numericBuffCommit&&stablePanel.contains(numericBuffCommit)){
+ if(sameMount&&page==='buffs'&&(liveRefresh||
+   (numericBuffCommit&&stablePanel.contains(numericBuffCommit)))){
   const fresh=make('div');
   buffsPage(fresh,buffOptions);
-  if(refreshBuffProfile(stablePanel,fresh))return;
+  if(refreshBuffProfile(stablePanel,fresh,{
+   allControls:liveRefresh,preserveDraft:liveRefresh&&!numericBuffCommit}))return;
  }
  if(reusePanel&&page==='summary')
   for(const node of stablePanel.querySelectorAll?.('details.stage-result-section')||[]){
@@ -3011,7 +3224,9 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
    .map(detail=>[detail.dataset.bookSkillMore,detail.open])):null;
  const storedScroll=reusePanel?stablePanel.scrollTop:0;
  if(reusePanel){
-  for(const child of [...target.children])if(child!==stablePanel&&child!==pinnedOwnerPanel)child.remove();
+  for(const child of [...target.children])
+   if(child!==stablePanel&&child!==pinnedOwnerPanel&&
+    !(keepNavigation&&(child===header||child===tabs)))child.remove();
  }else if(pinnedOwnerPanel){
   for(const child of [...target.children])if(child!==pinnedOwnerPanel)child.remove();
  }else target.replaceChildren();
@@ -3025,7 +3240,7 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   text:document.documentElement?.lang==='en'?'HERO BOOK':'КНИГА ГЕРОЯ'});
  if(bookTitleText.dataset?.bookEditorialKey)
   bookTitleText.dataset.ownerCopyKey=bookTitleText.dataset.bookEditorialKey;
- const bookHeader=make('div',{class:'stage-attribute-head'},[
+ const bookHeader=keepNavigation?header:make('div',{class:'stage-attribute-head'},[
   make('button',{type:'button',class:'stage-book-arrow',text:'‹','data-book-aria-action':'previous',
    onclick:()=>onPage(prior),'aria-label':document.documentElement?.lang==='en'?'Previous page':'Предыдущая страница'}),
   make('div',{class:'stage-book-heading'},[
@@ -3037,14 +3252,16 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   make('button',{type:'button',text:'✕',class:'stage-book-close','data-book-aria-action':'close',onclick:onClose,
    'aria-label':document.documentElement?.lang==='en'?'Return to portrait':'Вернуть портрет'})
  ]);
- if(reusePanel)target.insertBefore(bookHeader,stablePanel);
- else target.append(bookHeader);
+ if(!keepNavigation){
+  if(reusePanel)target.insertBefore(bookHeader,stablePanel);
+  else target.append(bookHeader);
+ }
  const headingTitle=target.querySelector?.('.stage-book-heading strong');
- if(headingTitle)guideLabel(headingTitle,'chapter.'+chosen,
+ if(headingTitle&&!keepNavigation)guideLabel(headingTitle,'chapter.'+chosen,
   bookPages[index][1],bookEnglish[bookPages[index][1]]||bookPages[index][1],
   copyOptions);
- const nav=make('nav',{class:'stage-attribute-tabs',role:'tablist','data-book-aria-action':'tabs','aria-label':document.documentElement?.lang==='en'?'Hero Book chapters':'Разделы книги героя'});
- for(const [name,label] of bookPages){
+ const nav=keepNavigation?tabs:make('nav',{class:'stage-attribute-tabs',role:'tablist','data-book-aria-action':'tabs','aria-label':document.documentElement?.lang==='en'?'Hero Book chapters':'Разделы книги героя'});
+ if(!keepNavigation)for(const [name,label] of bookPages){
   const button=make('button',{
    type:'button',role:'tab',text:chapterTitle(name,label),id:'stageBookTab_'+name,
    'aria-controls':'stageBookPanel','aria-selected':String(chosen===name),
@@ -3079,8 +3296,10 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
    nav.append(button);
   }else nav.append(button);
  }
- if(reusePanel)target.insertBefore(nav,stablePanel);
- else target.append(nav);
+ if(!keepNavigation){
+  if(reusePanel)target.insertBefore(nav,stablePanel);
+  else target.append(nav);
+ }
  const body=make('div',{class:'stage-attribute-scroll stage-book-page',
   id:'stageBookPanel',role:'tabpanel','aria-labelledby':'stageBookTab_'+chosen,
   'data-book-visible':chosen});
@@ -3272,7 +3491,8 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   node.setAttribute('data-owner-copy-key',node.dataset.bookEditorialKey);
  }
  if(reusePanel){
-  stablePanel.replaceChildren(...body.childNodes);
+  if(!(keepNavigation&&refreshLiveBookChapter(stablePanel,body,chosen)))
+   stablePanel.replaceChildren(...body.childNodes);
   stablePanel.scrollTop=storedScroll;
  }else target.append(body);
  // Owner-only, collapsed accessibility editing; no label pencils or
@@ -3311,6 +3531,8 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   target.append(ownerPanel);
  }else ownerPanel?.remove();
  refreshBookAccessibility(target,copy,chosen);
+ mountedBooks.set(target,{panel:reusePanel?stablePanel:body,header:bookHeader,tabs:nav,
+  identity,copySnapshot});
 }
 root.PandoraStageAttributes=Object.freeze({render,bookPages,bookText,bookEditorialKey,
  bookEditorialDefaults:bookEnglish,buffStatusCopyRows,buffRequirementCopyRows,

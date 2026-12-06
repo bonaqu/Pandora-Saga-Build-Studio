@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 
 // Replays reported player failures with an OPEN Hero Book, offline OS data and
 // the real browser editor. No account login or production D1 writes.
@@ -165,7 +166,500 @@ export async function runHeroBookLiveRecalcSmoke(browser,base){
    'Language change must retain the buff selection');
   assert.equal(await page.evaluate(()=>
    JSON.parse(localStorage.getItem('ps-build-studio.v1')).vitalsBuffs.guildHp),1);
+  // Book settings can change tooltips and conditional row structure. Their
+  // redraw must not use the narrower external numeric-recalculation patch.
+  for(const locale of ['ru','en']){
+   await page.locator('#locale [data-locale="'+locale+'"]').click();
+   const reveal=async input=>{
+    const detail=input.locator('xpath=ancestor::details[1]');
+    if(await detail.getAttribute('open')===null)await detail.locator(':scope > summary').click();
+   };
+   const honor=page.locator('[data-book-setting="honorTitle"]');
+   await reveal(honor);await honor.selectOption('0');await honor.selectOption('1');
+   const description=locale==='en'?'All attributes +1':'Все характеристики +1';
+   assert.equal(await page.locator('.stage-honor-selected-hint').getAttribute('aria-label'),description,
+    'Selecting Honor must refresh the selected tooltip, not only the select value');
+   assert.equal(await honor.evaluate(node=>node.selectedOptions[0].title),description);
+   const guildLevel=page.locator('[data-book-setting="guildLevel"]');
+   await reveal(guildLevel);await guildLevel.selectOption('0');
+   for(const [level,expected] of [
+    ['1',{experience:'+2%'}],
+    ['2',{guildHp:'+2%',guildMp:'+2%',experience:'+2%'}],
+    ['6',{guildHp:'+6%',guildMp:'+6%',guildLifeRecovery:'+5%',guildManaRecovery:'+5%',
+     physicalReduction:'−3%',magicReduction:'−3%',experience:'+4%'}]
+   ]){
+    await guildLevel.selectOption(level);
+    assert.deepEqual(await page.locator('[data-guild-passive]').evaluateAll(nodes=>
+     Object.fromEntries(nodes.map(node=>[node.dataset.guildPassive,node.querySelector('strong').textContent]))),expected,
+    'Guild '+level+' must rebuild every available passive and its current value');
+   }
+  }
   assert.deepEqual(errors,[]);
   console.log('Chromium live Hero Book passed: DEX 9→10→20, green Tactics 85→65, auto and slider');
  }finally{await context.close()}
+ await checkSummaryShapeRefresh(browser);
+ await checkBuffMasteryTransitions(browser,base);
+ await checkNumericCommitWorkflow(browser,base);
+}
+
+// Synthetic calculator snapshots isolate renderer shape changes; these numbers
+// are not assertions about game formulas. Real numeric navigation is below.
+async function checkSummaryShapeRefresh(browser){
+ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const context=await browser.newContext();
+ await context.route('**/*',route=>route.abort());
+ try{
+  for(const locale of ['ru','en'])for(const mode of [
+   'ordinary','conditional','later-order','later-fallback','conditional-pending','removed-pending'
+  ]){
+   const page=await context.newPage();
+   await page.setContent('<html lang="'+locale+'"><body><div id="live"></div><div id="expected"></div></body></html>');
+   for(const name of ['pandora-studio-honor-guide.js','pandora-studio-ui-locale.js','pandora-studio-hero-book.js'])
+    await page.addScriptTag({content:read(name)});
+   const result=await page.evaluate(({mode,locale})=>{
+    const live=document.querySelector('#live'),expected=document.querySelector('#expected');
+    const options={page:'summary',copy:{},canEdit:true,heroJobKey:'SCOUT',heroLevel:45,
+     onTextEdit:(label,key)=>{
+      label.hidden=true;
+      const host=document.createElement('span');host.className='ui-content-edit-host';
+      const editor=document.createElement('span');editor.contentEditable='true';
+      editor.className='wiki-inline-input';editor.textContent='Pending author caption';
+      host.append(editor);label.after(host);
+      window.__shapePending={tile:label.parentElement,label,host,editor,key};
+     }};
+    const before={hp:100,mp:30,combat:{attack:{known:40},accuracy:{known:80,confidence:'legacy-model'},
+     dodge:{known:20,confidence:'legacy-model'}}};
+    const after={hp:120,mp:50,combat:{attack:{known:50},accuracy:{known:90},dodge:{known:25}}};
+    if(mode!=='ordinary'){
+     after.priestApplied={priestEnchantment:{magicRate:15}};
+     after.combat.priestSong={sageElementDamage:9};
+    }
+    if(['later-order','later-fallback','removed-pending'].includes(mode)){
+     before.priestApplied={priestEnchantment:{magicRate:10}};delete after.priestApplied;
+    }
+    window.PandoraStageAttributes.render(live,{...options,modifiers:before});
+    const headings=[...live.querySelectorAll('.stage-result-section > summary')];
+    const grid=live.querySelector('[data-result-index="2"] > .stage-result-grid');
+    if(mode==='later-order')grid.insertBefore(grid.children[1],grid.children[0]);
+    if(mode==='later-fallback')grid.append(grid.firstElementChild.cloneNode(true));
+    if(mode.endsWith('-pending')){
+     const title=mode==='removed-pending'?
+      (locale==='en'?'Enhancement · elemental damage':'Чары усиления · стихийный урон'):
+      (locale==='en'?'Accuracy':'Точность');
+     const label=[...live.querySelectorAll('.stage-result-tile > span')].find(node=>node.textContent===title);
+     label.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));
+    }
+    window.PandoraStageAttributes.render(live,{...options,modifiers:after,liveRefresh:true});
+    window.PandoraStageAttributes.render(expected,{...options,modifiers:after});
+    const pending=window.__shapePending;
+    const snapshot=(node,{skip=null,ignoreKey=null}={})=>[...node.querySelectorAll('.stage-result-section')].map(section=>
+     [...section.querySelectorAll('.stage-result-tile')].filter(tile=>tile!==skip).map(tile=>({
+      label:tile.firstElementChild.textContent,value:tile.querySelector('strong').textContent,
+      key:tile===ignoreKey?null:tile.firstElementChild.dataset.guideKey,
+      confidence:tile.dataset.sourceConfidence??null,aria:tile.querySelector('strong').getAttribute('aria-label')})));
+    const expectedPending=mode==='conditional-pending'?[...expected.querySelectorAll('.stage-result-tile')]
+     .find(tile=>tile.firstElementChild.textContent===pending.label.textContent):null;
+    const observed={mode,locale,
+     live:snapshot(live,{skip:mode==='removed-pending'?pending.tile:null,ignoreKey:pending?.tile}),
+     expected:snapshot(expected,{ignoreKey:expectedPending}),
+     sameHeadings:headings.every((node,i)=>node===live.querySelectorAll('.stage-result-section > summary')[i]),
+     pending:pending?{connected:pending.editor.isConnected,text:pending.editor.textContent,
+      value:pending.tile.querySelector('strong').textContent,originalKey:pending.key,
+      retainedKey:pending.label.dataset.guideKey}:null};
+    if(pending){
+     pending.host.remove();pending.label.hidden=false;
+     window.PandoraStageAttributes.render(live,{...options,modifiers:after});
+     observed.afterEditor=snapshot(live);observed.expectedAfterEditor=snapshot(expected);
+    }
+    return observed;
+   },{mode,locale});
+   assert.deepEqual(result.live,result.expected,locale+' '+mode+' matches a complete fresh render');
+   if(mode!=='later-fallback')assert.equal(result.sameHeadings,true);
+   if(result.pending){
+    assert.equal(result.pending.connected,true);assert.equal(result.pending.text,'Pending author caption');
+    assert.equal(result.pending.value,mode==='removed-pending'?'—':'90');
+    assert.equal(result.pending.retainedKey,result.pending.originalKey,
+     'A pending author edit keeps its original D1 key and callback');
+    assert.deepEqual(result.afterEditor,result.expectedAfterEditor,
+     'Ordinary rendering after the editor closes removes any retained obsolete result');
+   }
+   await page.close();
+  }
+ }finally{await context.close()}
+ console.log('Chromium Summary: atomic fallback, conditional semantic rows and pending captions in RU/EN');
+}
+
+// Reusing mounted controls must also update eligibility and computed effects.
+// The saved choice survives temporarily falling below the skill requirement.
+async function checkBuffMasteryTransitions(browser,base){
+ for(const locale of ['ru','en'])for(const magic of [false,true]){
+  const context=await browser.newContext({viewport:{width:1440,height:1000}});
+  await context.addInitScript(({locale,magic})=>{
+   const branch=magic?'element':'slash';
+   localStorage.setItem('ps-build-lang',locale);
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:1,gender:0,job:magic?23:8,
+    level:45,name:'Book mastery transition',branch,stats:{'Сноровка':3},
+    points:magic?{element:0}:{slash:22},masteryAuto:false,masteryFormat:2,
+    mastery:magic?{element:4}:{slash:26},equipment:{},souls:{},refinements:{},gems:{},
+    attributeBuffs:{priestEnabled:false,combatConcentration:!magic,nextMagicConcentration:magic}}));
+   sessionStorage.setItem('ps-studio-navigation.v2',JSON.stringify({origin:'stats',
+    skillGroup:magic?'magic':'melee',groupTouched:true,expandedBranch:branch}));
+  },{locale,magic});
+  await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
+   route.continue():route.abort());
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+   await page.locator('#hero').click();
+   await page.locator('#stageAttributes [data-book-page="buffs"]').waitFor();
+   await page.evaluate(()=>{
+    const book=window.PandoraStageAttributes;
+    window.PandoraStageAttributes={...book,render(target,options){
+     window.__liveBuffOptions=options;return book.render(target,options);
+    }};
+   });
+   await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+   const key=magic?'nextMagicConcentration':'combatConcentration',branch=magic?'element':'slash';
+   const checkbox=page.locator('[data-book-setting="'+key+'"]');
+   const field=page.locator('[data-branch-control="'+branch+':mastery-number"]');
+   await checkbox.evaluate(node=>window.__liveBuffOriginal=node);
+   await page.locator('#stageBookTab_attack').evaluate(node=>window.__liveBuffTab=node);
+   for(const amount of magic?[3,4]:[25,26]){
+    await field.fill(String(amount));await field.press('Tab');
+    const result=await page.evaluate(({key,branch})=>{
+     const saved=JSON.parse(localStorage.getItem('ps-build-studio.v1'));
+     const input=document.querySelector('[data-book-setting="'+key+'"]');
+     const reason=document.querySelector('[data-book-buff-reason="'+key+'"]');
+     return {mastery:saved.mastery[branch],selected:saved.attributeBuffs[key],
+      checked:input.checked,disabled:input.disabled,
+      reason:reason.hidden?'':reason.textContent,
+      summary:document.querySelector('[data-book-buff-summary="'+key+'"]').textContent,
+      sameInput:input===window.__liveBuffOriginal,
+      sameTab:document.querySelector('#stageBookTab_attack')===window.__liveBuffTab,
+      accuracyBonus:window.__liveBuffOptions.modifiers.combat.accuracy.activeBonus,
+      nextMagic:window.__liveBuffOptions.nextMagicConcentrationPreview};
+    },{key,branch});
+    assert.equal(result.mastery,amount);assert.equal(result.selected,true);
+    assert.equal(result.sameInput,true);assert.equal(result.sameTab,true);
+    assert.equal(result.checked,magic||amount>=26);assert.equal(result.disabled,!magic&&amount<26);
+    if(magic){
+     const expected=amount===3?20:21;
+     assert.equal(result.nextMagic.damageRate,expected);
+     assert.ok(result.summary.includes('+'+expected+'%'));
+    }else{
+     assert.equal(result.accuracyBonus,amount>=26?100:0);
+     assert.equal(result.reason,amount>=26?'':locale==='en'?
+      'Requires 26 Slash mastery':'Требуется мастерство «Секущий удар»: 26');
+    }
+   }
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium live Buffs: retained RU/EN controls, mastery 26→25→26 and magic 21→20→21%');
+}
+
+// Number changes and the next native action must form one coherent sequence.
+// Keep this beside the existing Origin/Path/live-Book integration scenario.
+async function checkNumericCommitWorkflow(browser,base){
+ for(const locale of ['ru','en']){
+  const context=await browser.newContext({viewport:{width:1440,height:1000}});
+  await context.addInitScript(()=>{
+   if(localStorage.getItem('numeric-commit-seeded'))return;
+   localStorage.setItem('numeric-commit-seeded','1');
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
+    race:1,gender:0,job:8,level:45,branch:'alchemy',name:'Numeric commit regression',
+    stats:{'Сноровка':3},points:{archery:50,alchemy:26},
+    masteryAuto:false,masteryFormat:2,mastery:{archery:55,alchemy:30},
+    equipment:{},souls:{},refinements:{},gems:{},attributeBuffs:{priestEnabled:false}
+   }));
+   sessionStorage.setItem('ps-studio-navigation.v2',JSON.stringify({
+    origin:'stats',skillGroup:'tactics',groupTouched:true,expandedBranch:'alchemy'
+   }));
+  });
+  await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
+   route.continue():route.abort());
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const field=kind=>page.locator('[data-branch-control="alchemy:'+kind+'-number"]');
+  const step=(input,sign)=>input.locator('xpath=..').locator(
+   sign==='+'?'.path-point-increment':'.path-point-decrement');
+  const active=locator=>locator.evaluate(node=>document.activeElement===node);
+  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  const clearWrites=()=>page.evaluate(()=>{window.__numericWrites=[]});
+  const pointWrites=()=>page.evaluate(()=>window.__numericWrites.map(x=>x.points.alchemy));
+  const recordWrites=()=>page.evaluate(()=>{
+   const native=Storage.prototype.setItem;window.__numericWrites=[];
+   Storage.prototype.setItem=function(key,value){
+    if(key==='ps-build-studio.v1')window.__numericWrites.push(JSON.parse(value));
+    return native.call(this,key,value);
+   };
+  });
+  const pointerClick=async locator=>{
+   await locator.scrollIntoViewIfNeeded();
+   const box=await locator.boundingBox();
+   await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+  };
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await page.waitForFunction(()=>
+    document.querySelector('#catalogStatus')?.textContent?.includes('навыков')&&
+    document.querySelector('#originMp')?.textContent!=='—',null,{timeout:25000});
+   await field('potential').waitFor({state:'visible'});
+   if(locale==='en')await page.locator('#locale [data-locale="en"]').click();
+   await page.waitForFunction(value=>document.documentElement.lang===value,locale);
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await recordWrites();
+   await page.evaluate(()=>{
+    window.__numericNodes={};
+    for(const kind of ['potential','mastery'])window.__numericNodes[kind]=
+     document.querySelector('[data-branch-control="alchemy:'+kind+'-number"]');
+   });
+   const initial=await stored();
+   await page.locator('#hero').click();
+   await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+   const priest=page.locator('#stageBookPanel [data-book-setting="priestEnabled"]');
+   const priestGroup=priest.locator('xpath=ancestor::details[1]');
+   if(await priestGroup.getAttribute('open')===null)
+    await priestGroup.locator(':scope > summary').click();
+   await priest.evaluate(node=>{
+    window.__pathBookNativeClick=null;
+    node.addEventListener('click',()=>{
+     window.__pathBookNativeClick={connected:node.isConnected,
+      points:JSON.parse(localStorage.getItem('ps-build-studio.v1')).points.alchemy};
+    },{capture:true,once:true});
+   });
+   await field('potential').fill('20');await pointerClick(priest);
+   assert.equal(await priest.isChecked(),true,
+    'Accepting pending Path investment preserves one physical Book checkbox click');
+   assert.equal((await stored()).points.alchemy,20);
+   assert.equal((await stored()).attributeBuffs.priestEnabled,true);
+   assert.deepEqual(await page.evaluate(()=>window.__pathBookNativeClick),{connected:true,points:20},
+    'The original checkbox receives the native click after the pending number commits');
+   assert.equal(await active(priest),true);
+   await field('mastery').fill('10');
+   await pointerClick(page.locator('#stageAttributes [data-book-page="attack"]'));
+   assert.equal(await page.locator('#stageBookPanel').getAttribute('data-book-visible'),'attack',
+    'Accepting pending mastery preserves one physical Book chapter click');
+   assert.equal((await stored()).mastery.alchemy,10);
+   // Attack and Recovery have their own native settings outside Buffs.
+   for(const [chapter,key,amount] of [['attack','mounted',11],['recovery','potionEffectsEnabled',12]]){
+    await page.locator('[data-book-page="'+chapter+'"]').click();
+    const target=page.locator('[data-book-setting="'+key+'"]');
+    const group=target.locator('xpath=ancestor::details[1]');
+    if(await group.count()&&await group.getAttribute('open')===null)
+     await group.locator(':scope > summary').click();
+    await target.evaluate(node=>{
+     window.__bookSettingClick=null;
+     node.addEventListener('click',()=>{window.__bookSettingClick={connected:node.isConnected,
+      mastery:JSON.parse(localStorage.getItem('ps-build-studio.v1')).mastery.alchemy}},
+     {capture:true,once:true});
+    });
+    await field('mastery').fill(String(amount));await pointerClick(target);
+    assert.deepEqual(await page.evaluate(()=>window.__bookSettingClick),{connected:true,mastery:amount});
+    assert.equal((await stored()).attributeBuffs[key],true);
+    assert.equal(await target.isChecked(),true,
+     chapter+' accepts the original native click after pending mastery');
+   }
+   await page.locator('[data-book-page="summary"]').click();
+   for(let index=0;index<4;index++){
+    const group=page.locator('.stage-result-section[data-result-index="'+index+'"]');
+    const heading=group.locator(':scope > summary');
+    const wasOpen=await group.evaluate(node=>node.open);
+    await heading.evaluate(node=>{
+     window.__bookSummaryTarget=node;
+     window.__bookSummaryAncestor=node.parentElement;
+    });
+    await field('mastery').fill(String(13+index));await pointerClick(heading);
+    assert.equal(await group.evaluate(node=>node.open),!wasOpen,
+     'Pending mastery preserves native disclosure '+index);
+    assert.equal(await heading.evaluate(node=>node===window.__bookSummaryTarget&&
+     node.parentElement===window.__bookSummaryAncestor&&node.isConnected),true);
+   }
+   await page.locator('#stageAttributes .stage-book-close').click();
+   await field('potential').fill('26');await field('potential').press('Tab');
+   await field('mastery').fill('30');await field('mastery').press('Tab');
+   const originVit=page.locator('#originStats .origin-stat-input').first();
+   const originPlus=originVit.locator('xpath=..').locator('.stat-step-increment');
+   await page.evaluate(()=>{window.__originalOriginVit=document.querySelector('#originStats .origin-stat-input')});
+   await field('potential').fill('20');await pointerClick(originPlus);
+   assert.equal(await originVit.inputValue(),'4',
+    'Accepting pending Path investment must preserve a single native Origin step');
+   assert.equal((await stored()).points.alchemy,20);
+   assert.equal((await stored()).mastery.alchemy,24);
+   assert.equal(await active(originPlus),true);
+   await field('mastery').fill('10');await pointerClick(originPlus);
+   assert.equal(await originVit.inputValue(),'5',
+    'Accepting pending mastery must preserve a single native Origin step');
+   assert.equal((await stored()).mastery.alchemy,10);
+   await field('potential').fill('21');await pointerClick(originVit);
+   assert.equal(await active(originVit),true,'A single cross-panel pointer click must focus the existing Origin field');
+   assert.equal((await stored()).points.alchemy,21);
+   await field('mastery').fill('11');await pointerClick(originVit);
+   assert.equal(await active(originVit),true);
+   assert.equal(await originVit.evaluate(node=>node===window.__originalOriginVit),true);
+   await originVit.fill('20');await pointerClick(step(field('potential'),'+'));
+   assert.equal(await originVit.inputValue(),'20','The reverse step preserves the newly accepted attribute');
+   assert.equal(await field('potential').inputValue(),'22');
+   await originVit.fill('3');await originVit.press('Tab');
+   assert.equal(await active(originPlus),true,'Native Origin Tab still follows cross-panel refreshes');
+   await field('potential').fill('26');await field('potential').press('Tab');
+   await field('mastery').fill('30');await field('mastery').press('Tab');
+   await clearWrites();await field('potential').fill('026');await field('potential').press('Tab');
+   assert.equal(await field('potential').inputValue(),'26');
+   assert.equal(await active(step(field('potential'),'+')),true);
+   assert.deepEqual(await pointWrites(),[],'Canonicalizing an unchanged number does not save it');
+   await field('potential').fill('20');await field('potential').press('Tab');
+   assert.equal(await field('potential').inputValue(),'20',locale+' commits potential on Tab');
+   assert.equal(await active(step(field('potential'),'+')),true,
+    'Committing branch points with Tab must reach the native next button');
+   await field('potential').fill('21');await field('potential').press('Shift+Tab');
+   assert.equal(await active(step(field('potential'),'-')),true,
+    'Shift+Tab must reach the previous button after committing branch points');
+   await field('mastery').fill('10');await field('mastery').press('Tab');
+   assert.equal(await active(step(field('mastery'),'+')),true,
+    'Manual mastery must preserve native Tab');
+   await field('mastery').fill('11');await field('mastery').press('Shift+Tab');
+   assert.equal(await active(step(field('mastery'),'-')),true);
+   assert.equal(await page.evaluate(()=>Object.entries(window.__numericNodes).every(([kind,node])=>
+    node===document.querySelector('[data-branch-control="alchemy:'+kind+'-number"]'))),true,
+    'Ordinary numeric commits keep both original fields mounted');
+   await field('mastery').fill('999');await field('mastery').press('Tab');
+   assert.equal(await field('mastery').inputValue(),'11','Unavailable mastery is rejected');
+   assert.equal(await active(step(field('mastery'),'+')),true);
+   await field('potential').fill('2.5');await field('potential').press('Tab');
+   assert.equal(await field('potential').inputValue(),'21','Fractional branch allocation is rejected');
+   assert.equal(await active(step(field('potential'),'+')),true);
+
+   await field('potential').fill('22');
+   await page.locator('[data-path-branch="assassin"]').click();
+   await page.locator('[data-branch-control="assassin:potential-number"]').waitFor({state:'visible'});
+   assert.equal((await stored()).points.alchemy,22,
+    'The edit commits before a single click opens another branch');
+   await page.locator('[data-path-branch="alchemy"]').click();
+
+   await clearWrites();await field('potential').fill('20');
+   await step(field('potential'),'+').click();
+   assert.equal(await field('potential').inputValue(),'21',
+    'A pointer step must start from the newly accepted typed value');
+   assert.deepEqual(await pointWrites(),[20,21],
+    'Native blur after explicit pending commit must not save either number again');
+   await clearWrites();await field('potential').fill('25');
+   await step(field('potential'),'-').click();
+   assert.equal(await field('potential').inputValue(),'24');
+   assert.deepEqual(await pointWrites(),[25,24]);
+   await field('potential').fill('2.5');await step(field('potential'),'+').click();
+   assert.equal(await field('potential').inputValue(),'25',
+    'Rejected pending branch input restores the accepted state before stepping');
+   await clearWrites();await field('potential').fill('999');
+   await step(field('potential'),'+').click();
+   assert.equal(await field('potential').inputValue(),'46',
+    'ARCHER Alchemy stays within source cap 50 minus four starting points');
+   assert.deepEqual(await pointWrites(),[46]);
+   await clearWrites();await field('mastery').fill('20');await step(field('mastery'),'+').click();
+   assert.equal(await field('mastery').inputValue(),'21');
+   assert.deepEqual(await page.evaluate(()=>window.__numericWrites.map(x=>x.mastery.alchemy)),[20,21],
+    'Manual mastery does not repeat either save during native blur or pointerup');
+   await field('mastery').fill('25');await step(field('mastery'),'-').click();
+   assert.equal(await field('mastery').inputValue(),'24');
+   await clearWrites();await field('mastery').fill('999');await step(field('mastery'),'+').click();
+   assert.equal(await field('mastery').inputValue(),'25');
+   assert.deepEqual(await page.evaluate(()=>window.__numericWrites.map(x=>x.mastery.alchemy)),[25]);
+
+   const range=page.locator('[data-branch-control="alchemy:potential-range"]');
+   await range.focus();await range.press('ArrowLeft');await range.press('ArrowLeft');
+   assert.equal(await range.inputValue(),'48');assert.equal(await active(range),true);
+   const rect=await range.boundingBox();
+   await page.mouse.move(rect.x+rect.width*.34,rect.y+rect.height/2);await page.mouse.down();
+   await page.mouse.move(rect.x+rect.width*.4,rect.y+rect.height/2,{steps:10});await page.mouse.up();
+   assert.equal(await range.inputValue(),'35');assert.equal(await active(range),true,
+    'Existing native range drag still commits and retains its control');
+   const beforeHold=Number(await field('potential').inputValue());
+   const hold=step(field('potential'),'+'),button=await hold.boundingBox();
+   await page.mouse.move(button.x+button.width/2,button.y+button.height/2);
+   await page.mouse.down();await page.waitForTimeout(600);await page.mouse.up();
+   const afterHold=Number(await field('potential').inputValue());
+   assert.ok(afterHold>beforeHold+1&&afterHold<=46,'Press-hold repeats within the source cap');
+   await page.waitForTimeout(180);
+   assert.equal(Number(await field('potential').inputValue()),afterHold,'Release stops repetition');
+
+   const vit=page.locator('#originStats .origin-stat-input').first();
+   const originStep=sign=>vit.locator('xpath=..').locator(
+    sign==='+'?'.stat-step-increment':'.stat-step-decrement');
+   await clearWrites();await vit.fill('20');await originStep('+').click();
+   assert.equal(await vit.inputValue(),'21','Origin step accepts pending absolute VIT first');
+   assert.deepEqual(await page.evaluate(()=>window.__numericWrites.map(x=>x.stats['Выносливость'])),
+    [17,18],'Race/class base three stays separate from invested VIT; blur does not save again');
+   await vit.fill('20');await originStep('-').click();assert.equal(await vit.inputValue(),'19');
+   await vit.fill('20.5');await originStep('+').click();assert.equal(await vit.inputValue(),'21',
+    'Origin retains its existing truncation rule before applying the step');
+   await vit.fill('');await originStep('-').click();assert.equal(await vit.inputValue(),'20',
+    'An empty Origin value restores the current accepted value before decrement');
+   await vit.fill('999');await originStep('+').click();
+   assert.ok(Number(await vit.inputValue())<=99);
+   assert.equal(await originStep('+').isDisabled(),true,'Level budget still bounds the accepted attribute');
+   // Native pointerdown can accept pending text before deciding whether the
+   // previously disabled step is now allowed. Do not force-enable the button.
+   await vit.fill('20');await pointerClick(originStep('+'));
+   assert.equal(await vit.inputValue(),'21','A previously capped + uses the newly freed budget');
+   await vit.fill('3');await vit.press('Tab');
+   assert.equal(await originStep('-').isDisabled(),true);
+   await vit.fill('20');await pointerClick(originStep('-'));
+   assert.equal(await vit.inputValue(),'19','A previously disabled - can refund the newly accepted value');
+   const originBefore=Number(await vit.inputValue()),originButton=await originStep('+').boundingBox();
+   await page.mouse.move(originButton.x+originButton.width/2,originButton.y+originButton.height/2);
+   await page.mouse.down();await page.waitForTimeout(600);await page.mouse.up();
+   const originAfter=Number(await vit.inputValue());
+   assert.ok(originAfter>originBefore+1,'Origin pointer hold still repeats after pending-number commits');
+   await page.waitForTimeout(180);assert.equal(Number(await vit.inputValue()),originAfter);
+   const ending=await stored();
+   for(const key of ['race','gender','job','level','equipment','souls','refinements','gems'])
+    assert.deepEqual(ending[key],initial[key],key+' must remain unchanged');
+   assert.equal(ending.stats['Сноровка'],initial.stats['Сноровка']);
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   assert.deepEqual((await stored()).points,ending.points);
+   assert.deepEqual((await stored()).mastery,ending.mastery);
+   assert.deepEqual((await stored()).stats,ending.stats);
+   assert.equal(await page.locator('html').getAttribute('lang'),locale);
+   // Refunding a forbidden legacy branch changes Growth's structure only.
+   // Its final full render must still retain the clicked Origin control.
+   await page.evaluate(()=>{
+    const saved=JSON.parse(localStorage.getItem('ps-build-studio.v1'));
+    Object.assign(saved,{job:0,branch:'alchemy',points:{alchemy:2},stats:{},
+     masteryAuto:false,masteryFormat:2,mastery:{}});
+    localStorage.setItem('ps-build-studio.v1',JSON.stringify(saved));
+    sessionStorage.setItem('ps-studio-navigation.v2',JSON.stringify({
+     origin:'stats',skillGroup:'tactics',groupTouched:true,expandedBranch:'alchemy'}));
+   });
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await field('potential').waitFor({state:'visible'});
+   const baseVit=Number(await originVit.inputValue());
+   await recordWrites();
+   await originPlus.evaluate(node=>{window.__legacyOriginStep=node});
+   await field('potential').fill('0');await pointerClick(originPlus);
+   assert.equal(await field('potential').isDisabled(),true);
+   assert.equal((await stored()).points.alchemy,0);
+   assert.equal(Number(await originVit.inputValue()),baseVit+1);
+   assert.equal(await originPlus.evaluate(node=>node===window.__legacyOriginStep),true);
+   assert.equal(await active(originPlus),true);
+   assert.deepEqual(await page.evaluate(()=>window.__numericWrites.map(x=>
+    [x.points.alchemy,x.stats['Выносливость']??0])),[[0,0],[0,1]],
+    'The final refund saves once before exactly one Origin step, without reentrant writes');
+   await page.locator('[data-path-branch="archery"]').click();
+   const next=page.locator('[data-branch-control="archery:potential-number"]');
+   await clearWrites();
+   await next.fill('1');await next.press('Tab');
+   await next.fill('2');await next.press('Tab');
+   assert.equal(await next.inputValue(),'2');
+   assert.equal(await active(step(next,'+')),true);
+   assert.deepEqual(await page.evaluate(()=>window.__numericWrites.map(x=>x.points.archery)),[1,2],
+    'Subsequent ordinary numeric commits remain enabled after the structural refund');
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium numeric commit: native Tab/Shift+Tab, single click, pending +/- without duplicate saves, caps, hold, range and RU/EN reload');
 }

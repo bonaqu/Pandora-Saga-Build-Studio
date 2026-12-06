@@ -348,8 +348,10 @@ test('#390: Book buff statuses have five direct RU/EN captions, not editable gam
  assert.ok(locale.bookFieldKey('Недоступно для героя'));
 
  assert.match(source,/reason\.tabIndex=options\.editable\?0:-1/);
- assert.match(source,/make\(allowed\?'label':'div'/,
-  'Native label for enabled buffs; editable DIV for disabled skill rows');
+ assert.match(source,/make\(skill\?\(options\.editable\?'div':'label'\):\(allowed\?'label':'div'\)/,
+  'Skill row identity survives availability changes; owner reasons stay outside the native source-name label');
+ assert.match(source,/sourceText\('label',displayName,\{for:checkbox\.id\}\):info/,
+  'Owner skill names still activate their associated checkbox through a native label');
  assert.match(source,/if\(!allowed\)checkbox\.setAttribute\('aria-label',displayName\)/);
  assert.match(source,/event\.preventDefault\(\);event\.stopImmediatePropagation\(\)/);
  assert.doesNotMatch(source,/function guardBookCheckCaption/,
@@ -397,7 +399,8 @@ test('#390 Book dynamic level/mastery blockers edit only words, not source thres
  assert.match(source,/value\.textContent=String\(parts\.amount\)/);
  assert.match(source,/guideLabel\(node,'buffs\.reason\.'\+id,ru,en,options\)/);
  assert.match(source,/!Number\.isFinite\(Number\(parts\.amount\)\)/);
- assert.match(source,/!renderBuffRequirement\(info,skill\.reasonParts,options\)/);
+ assert.match(source,/!renderBuffRequirement\(reasonHost,skill\.reasonParts,options\)/);
+ assert.match(source,/reason\.setAttribute\('data-book-buff-reason',key\);reason\.hidden=allowed/);
  assert.equal(manifest.records.some(row=>/QA source branch|QA source level/.test(row.value)),false);
 });
 
@@ -605,8 +608,10 @@ test('#390 OS guild passive and buff skill names never become owner Book text',(
   'Source-derived skill names must not be owner CAS captions');
  assert.match(src,/PandoraGuideTooltip\?\.attach\(name,originalDescription/,
   'Official passive skill description remains available as hover-only source');
- assert.match(src,/const info=skill\?sourceText\('span',displayName/,
+ assert.match(src,/const info=skill\?sourceText\('span',options\.editable\?'':displayName/,
   'Buff source names must not accidentally match an editable generic UI key');
+ assert.match(src,/sourceText\('label',displayName,\{for:checkbox\.id\}\):info/,
+  'Owner source-name labels have the same source-only boundary');
 });
 
 test('#390 source skill and item names bypass generic editable Book dictionary',()=>{

@@ -11,6 +11,7 @@ const names=['Выносливость','Сила','Ловкость','Снор�
 const labels=['vit','str','agi','dex','spi','int'].map((code,i)=>({code,name:names[i],short:code}));
 const app=read('pandora-studio-app.js');
 const code=app.slice(app.indexOf('function renderOriginStats(calculated=undefined){'),app.indexOf('\nfunction renderOriginPassives(){'));
+const patches=app.slice(app.indexOf('function ownerDockPatchText('),app.indexOf('// Refresh the public update notice'));
 assert.ok(code.startsWith('function renderOriginStats(calculated=undefined){'),'origin renderer must exist');
 class Element{
  constructor(tag){
@@ -21,6 +22,7 @@ class Element{
  replaceChildren(...items){this.children=[...items]}
  addEventListener(type,fn){this.listeners[type]=fn}
  setAttribute(key,value){this.attributes[key]=String(value)}
+ getAttribute(key){return this.attributes[key]??null}
 }
 function fixture(level=55){
  const roots={originStats:new Element('root'),originStatSummary:new Element('summary'),
@@ -37,7 +39,7 @@ function fixture(level=55){
  const state={stats:Object.fromEntries(names.map(k=>[k,0]))};
  const snapshot=()=>model.snapshot({tables,race:'RAPIN',klass:'SCOUT',level,
   added:names.map(k=>state.stats[k])});
- let persisted=0;
+ let persisted=0,dexBonus=11;
  const change=(i,value)=>{
   if(!model.allowed(snapshot(),i,value))return false;
   state.stats[names[i]]=value;persisted++;return true;
@@ -45,7 +47,7 @@ function fixture(level=55){
  const estimate=()=>{
   const s=snapshot();
   return {stats:Object.fromEntries(labels.map((label,i)=>[
-   label.code,s.values[i]+(label.code==='dex'?11:0)]))};
+   label.code,s.values[i]+(label.code==='dex'?dexBonus:0)]))};
  };
  const holdSource=app.slice(app.indexOf('function bindHoldStep('),app.indexOf('function setAttributePoints('));
  const bindHoldStep=Function('lang',holdSource+'\nreturn bindHoldStep;')('ru');
@@ -53,13 +55,17 @@ function fixture(level=55){
   app.indexOf('function openAttributeAllocationRecovery('));
  const invalid=Function('state','STATS','window',invalidSource+'\nreturn invalidAttributeAllocations;')(
   state,names,lib);
- const render=Function('$','h','STATS','ORIGIN_STAT_LABELS','state',
+ const document={activeElement:null};
+ const view=Function('$','h','STATS','ORIGIN_STAT_LABELS','state',
   'attributeSnapshot','previewBaseStats','setAttributePoints','window','renderDetails','activeTab',
-  'bindHoldStep','lang','invalidAttributeAllocations','openAttributeAllocationRecovery',
-  code+'\nreturn renderOriginStats;')(get,h,names,labels,state,snapshot,estimate,change,
-  lib,()=>{},'character',bindHoldStep,'ru',invalid,()=>{});
+  'bindHoldStep','lang','invalidAttributeAllocations','openAttributeAllocationRecovery','document',
+  patches+code+'\nreturn {render:renderOriginStats,setLanguage:value=>{lang=value}};')(get,h,names,labels,state,snapshot,estimate,change,
+  lib,()=>{},'character',bindHoldStep,'ru',invalid,()=>{},document);
+ const {render}=view;
  render();
- return{rows:roots.originStats.children[0].children,state,snapshot,get persisted(){return persisted}};
+ return{rows:roots.originStats.children[0].children,state,snapshot,roots,...view,document,
+  setDexBonus:value=>{dexBonus=value},
+  get persisted(){return persisted}};
 }
 test('all origin fields show Rapin Scout base rather than zero invested points',()=>{
  const f=fixture();
@@ -97,4 +103,36 @@ test('Soul and enhancement changes rerender visible base/effective stats',()=>{
  const source=read('pandora-studio-app.js');
  assert.match(source,/updateGrade:n=>[\s\S]*?renderOriginStats\(\);renderOriginVitals\(\)/);
  assert.match(source,/assignSoul:entry=>[\s\S]*?renderOriginStats\(\);renderOriginVitals\(\)/);
+});
+test('external Path refresh keeps Origin controls and authored summary drafts while updating effective values',()=>{
+ const f=fixture(),summary=f.roots.originStatSummary;
+ const list=f.roots.originStats.children[0],caption=summary.children[0],number=summary.children[1];
+ const draft=new Element('input');draft.value='unsaved caption';caption.append(draft);
+ const vit=f.rows[0].children[2],result=f.rows[0].children[4].children[0];
+ f.state.stats['Выносливость']=10;
+ assert.equal(f.render.refresh(),true);
+ assert.equal(f.roots.originStats.children[0],list);assert.equal(vit.value,'13');
+ assert.equal(result.textContent,'13');assert.equal(summary.children[0],caption);
+ assert.equal(caption.children.at(-1),draft);assert.equal(draft.value,'unsaved caption');
+ assert.equal(summary.children[1],number);assert.ok(number.textContent.includes(' / '));
+ const dex=f.rows[3].children,dexField=dex[2],dexResult=dex[4].children[0];
+ assert.equal(dexResult.textContent,'18');f.setDexBonus(12);
+ assert.equal(f.render.refresh(),true);
+ assert.equal(dexResult.textContent,'19');assert.equal(dexField.value,'7',
+  'Changing a derived bonus must update the result without investing attribute points');
+ vit.value='20.5';f.document.activeElement=vit;
+ assert.equal(f.render.refresh(),true);assert.equal(vit.value,'20.5','External refresh preserves the active numeric draft');
+ vit.listeners.change();assert.equal(vit.value,'20','The explicit own commit still normalizes the draft');
+});
+test('mounted Origin refresh fails closed when the root/list identity or hero identity changes',()=>{
+ const f=fixture(),initial=f.roots.originStats;
+ f.roots.originStats=new Element('replacement');assert.equal(f.render.refresh(),false);
+ f.roots.originStats=initial;
+ initial.replaceChildren(new Element('another list'));assert.equal(f.render.refresh(),false);
+ f.render();f.state.race=3;assert.equal(f.render.refresh(),false);
+ f.render();f.state.job=7;assert.equal(f.render.refresh(),false);
+ f.render();f.state.level=56;assert.equal(f.render.refresh(),false);
+ f.render();f.setLanguage('en');assert.equal(f.render.refresh(),false);
+ f.render();f.state.stats['Выносливость']='broken';assert.equal(f.render.refresh(),false,
+  'An invalid allocation requires the existing repair structure');
 });
