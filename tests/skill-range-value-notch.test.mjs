@@ -75,7 +75,7 @@ test('obsolete circular slider thumb CSS is removed, invisible native 18px hit a
 test('allocation semantics remain untouched across numeric clearing, hover and source-backed milestone geometry',()=>{
  for(const statement of [
   "const raw=numeric.value.trim();",
-  "update(raw===''?0:Number(raw),true);",
+  "update(raw===''?0:Number(raw),true,true);",
   "const raw=input.value.trim(),requested=raw===''?0:Number(raw);",
   "const visualMax=90;",
   "tick.style.left=(threshold/visualMax*100).toFixed(4)+'%';",

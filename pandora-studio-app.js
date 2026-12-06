@@ -933,7 +933,7 @@ function refreshOriginVitalsAccessible(){
    statsUiText('invalidAllocationHelp'):statsUiText('vitalsLoadingAria'));
  holder.title=''; // No duplicate browser tooltip over the game UI.
 }
-function renderOriginVitals(calculated=undefined){
+function renderOriginVitals(calculated=undefined,liveRefresh=false){
  // The supported calculator returns rounded numeric totals. Parity with all server
  // buffs, sets and conditional effects is still unverified; don't imply otherwise.
  if(calculated===undefined)calculated=previewBaseStats();
@@ -946,7 +946,7 @@ function renderOriginVitals(calculated=undefined){
  refreshOriginVitalsAccessible();
  // The Book shares this exact derived snapshot with the vitals panel.
  // Recalculating here would add a full combat pass to every input change.
- refreshOpenHeroBook(calculated);
+ refreshOpenHeroBook(calculated,liveRefresh);
 }
 
 function setVitalsEnhancement(key,value){
@@ -2621,7 +2621,7 @@ let heroBookLoadGeneration=0;
 function focusHeroBookOpener(){
  ($('portraitBookOpen')||$('hero'))?.focus({preventScroll:true});
 }
-function renderStageAttributes(calculated=undefined){
+function renderStageAttributes(calculated=undefined,liveRefresh=false){
  const root=$('stageAttributes');if(!root)return;
  const focusBefore=document.activeElement;
  const bookHadFocus=root.contains(focusBefore)||focusBefore===$('hero')||
@@ -2829,7 +2829,7 @@ function renderStageAttributes(calculated=undefined){
  // Monster targeting belongs outside the Book and is not fetched here.
  const bookModifiers=calculated===undefined?previewBaseStats():calculated;
  window.PandoraStageAttributes.render(root,{
-  page:stageAttributesPage,items,nextMagicConcentrationPreview,
+  page:stageAttributesPage,items,nextMagicConcentrationPreview,liveRefresh,
   skillIconForId:id=>{
    const record=skillMap[String(id)];
    return record?skillIcon(record.branch,id,record):null;
@@ -2889,9 +2889,10 @@ function renderStageAttributes(calculated=undefined){
  }
 }
 // The Hero Book is a live calculation, not a snapshot captured on open.
-// Re-render preserves the active chapter, scroll position and setting focus.
-function refreshOpenHeroBook(calculated=undefined){
- if(stageAttributesPage&&!stageSlotPickerOpen)renderStageAttributes(calculated);
+// Live refresh also retains native targets while an external number commits.
+// Page, language and owner copy transitions use the ordinary render path.
+function refreshOpenHeroBook(calculated=undefined,liveRefresh=false){
+ if(stageAttributesPage&&!stageSlotPickerOpen)renderStageAttributes(calculated,liveRefresh);
 }
 function focusSelectedSlot(){
  document.querySelector('.equipment-rail .equipment-slot[data-slot-index="'+selectedSlot+'"]')?.focus({preventScroll:true});
@@ -3349,7 +3350,9 @@ function bindHoldStep(button,step){
   if(button.disabled)stop();
  };
  button.addEventListener('pointerdown',event=>{
-  if(button.disabled||event.button!==0||event.isPrimary===false)return;
+  if(event.button!==0||event.isPrimary===false)return;
+  window.PandoraNumericField?.commitPending(document.activeElement);
+  if(button.disabled||!button.isConnected)return;
   stop();pressed=true;skipClick=true;run();
   if(!pressed)return;
   delay=setTimeout(()=>{
@@ -3362,7 +3365,10 @@ function bindHoldStep(button,step){
  button.addEventListener('click',event=>{
   // Keyboard/assistive clicks have detail=0; never consume them merely because
   // a previous pointer gesture was cancelled or its click was suppressed.
-  if(event?.detail===0){skipClick=false;run();return}
+  if(event?.detail===0){
+   window.PandoraNumericField?.commitPending(document.activeElement);
+   skipClick=false;run();return;
+  }
   if(skipClick){skipClick=false;return}
   run();
  });
@@ -3379,8 +3385,12 @@ function bindHoldStep(button,step){
   lang==='en'?hintEn:hintRu);
 }
 function setAttributePoints(index,added){
- if(!window.PandoraAttributeProgression.allowed(attributeSnapshot(),index,added))return false;
- state.stats[STATS[index]]=added;persist();renderOriginVitals();return true;
+ const current=attributeSnapshot();
+ if(!window.PandoraAttributeProgression.allowed(current,index,added))return false;
+ // A step commits pending text before native blur. That subsequent blur must
+ // not persist the same accepted allocation a second time.
+ if(current.added[index]===added)return true;
+ state.stats[STATS[index]]=added;persist();renderOriginVitals(undefined,true);return true;
 }
 const ORIGIN_STAT_LABELS=[
  {short:'ВЫН',name:'Выносливость',nameEn:'Vitality',code:'vit'},
@@ -3423,6 +3433,9 @@ function renderOriginStats(calculated=undefined){
  if(!root||!summary)return;
  root.replaceChildren();
  const list=h('div',{class:'origin-stat-list'}),entries=[];
+ const editingOwner=()=>typeof adminEditing!=='undefined'&&Boolean(adminEditing&&adminToken);
+ const identity={race:state.race,job:state.job,level:state.level,lang,owner:editingOwner()};
+ let summaryMode=null,remainingValue=null,spentValue=null,levelValue=null;
  const tr=(ru,en)=>lang==='en'?en:ru;
  const copy=(key,ru,en)=>typeof ownerCopy==='function'?
   ownerCopy('stats-ui',key,ru,en):tr(ru,en);
@@ -3437,66 +3450,76 @@ function renderOriginStats(calculated=undefined){
   visibleCaption(key,ru,en),h('span',{text:' '})
  ]);
  // Saved stats remain invested-only. The input is the absolute race/class baseline + investment.
- function refresh(known=undefined){
+ function refresh(known=undefined,preserveDraft=false){
   // Interactive handlers call refresh() without a snapshot so edits always
   // recompute; only a caller-owned, same-state initial render may reuse one.
   const snap=attributeSnapshot(),estimate=known===undefined?previewBaseStats():known;
+  const mode=snap?'ready':invalidAttributeAllocations().length?'invalid':'missing';
+  if(mode!==summaryMode){
+   summaryMode=mode;
+   if(snap){
+    remainingValue=h('span');spentValue=h('span');
+    summary.replaceChildren(
+     statCaption('remainingPrefix','Свободно:','Available:'),remainingValue,
+     h('span',{text:' · '}),statCaption('spentPrefix','Потрачено:','Spent:'),spentValue);
+   }else if(mode==='invalid'){
+    const repairCaption=visibleCaption('repairAllocation','Исправить значения','Repair values');
+    const repair=h('button',{type:'button',class:'button-action',
+     'data-stat-allocation-repair':'',onclick:openAttributeAllocationRecovery},repairCaption);
+    ownerCaptionActionGuard(repair,repairCaption);
+    summary.replaceChildren(visibleCaption('invalidAllocationHelp',
+     'Некоторые сохранённые значения характеристик некорректны. Расчёт приостановлен.',
+     'Some saved attribute values are invalid. Calculations are paused.'),h('span',{text:' '}),repair);
+   }else{
+    levelValue=h('span');
+    summary.replaceChildren(
+     visibleCaption('chooseRaceClass','Выберите расу и профессию','Choose a race and class'),
+     h('span',{text:' · '}),visibleCaption('levelBudgetPrefix','Бюджет уровня:','Level budget:'),levelValue);
+   }
+  }
   if(snap){
-   summary.replaceChildren(
-    statCaption('remainingPrefix','Свободно:','Available:'),
-    h('span',{text:String(snap.remaining)+' / '+String(snap.total)}),
-    h('span',{text:' · '}),
-    statCaption('spentPrefix','Потрачено:','Spent:'),
-    h('span',{text:String(snap.spent)})
-   );
-  }else if(invalidAttributeAllocations().length){
-   const repairCaption=visibleCaption('repairAllocation','Исправить значения','Repair values');
-   const repair=h('button',{type:'button',class:'button-action',
-    'data-stat-allocation-repair':'',onclick:openAttributeAllocationRecovery},
-    repairCaption);
-   ownerCaptionActionGuard(repair,repairCaption);
-   summary.replaceChildren(visibleCaption('invalidAllocationHelp',
-    'Некоторые сохранённые значения характеристик некорректны. Расчёт приостановлен.',
-    'Some saved attribute values are invalid. Calculations are paused.'),h('span',{text:' '}),repair);
-  }else summary.replaceChildren(
-   visibleCaption('chooseRaceClass','Выберите расу и профессию','Choose a race and class'),
-   h('span',{text:' · '}),
-   visibleCaption('levelBudgetPrefix','Бюджет уровня:','Level budget:'),
-   h('span',{text:' '+(window.PandoraAttributeProgression.budget(state.level)??'—')})
-  );
+   ownerDockPatchText(remainingValue,String(snap.remaining)+' / '+String(snap.total));
+   ownerDockPatchText(spentValue,String(snap.spent));
+  }else if(mode==='missing')
+   ownerDockPatchText(levelValue,' '+(window.PandoraAttributeProgression.budget(state.level)??'—'));
   summary.classList.toggle('over-budget',!!snap?.overBudget||invalidAttributeAllocations().length>0);
   for(const row of entries){
    const base=snap?.base[row.i],spent=window.PandoraOSCalculator.statAllocationValue(state.stats?.[STATS[row.i]]);
    const allocated=base===undefined?null:base+spent;
-   row.input.value=allocated===null?'':String(allocated);
-   globalThis.PandoraNonCredentialGuard?.sync(row.input);
+   if(!preserveDraft||document.activeElement!==row.input){
+    const value=allocated===null?'':String(allocated);
+    if(row.input.value!==value)row.input.value=value;
+    globalThis.PandoraNonCredentialGuard?.sync(row.input);
+   }
    row.input.min=String(base??0);
    row.input.max=String(snap?.max[row.i]??99);
    row.input.disabled=!snap;
    const key=ORIGIN_STAT_LABELS[row.i].code,effective=estimate?.stats?.[key];
    const shown=Number.isFinite(effective)?effective:allocated;
-   row.result.textContent=shown===null?'—':String(shown);
+   ownerDockPatchText(row.result,shown===null?'—':String(shown));
    const delta=shown===null||allocated===null?0:shown-allocated;
-   row.bonusNumber.textContent=delta?(delta>0?'+':'')+delta:'';
+   ownerDockPatchText(row.bonusNumber,delta?(delta>0?'+':'')+delta:'');
    row.bonusNumber.hidden=!delta;row.bonusSpace.hidden=!delta;
-   row.bonusLabel.hidden=!delta;row.totalLabel.hidden=!!delta;
+   for(const [caption,hidden] of [[row.bonusLabel,!delta],[row.totalLabel,!!delta]])
+    if(!caption.isContentEditable&&!caption.querySelector?.('.wiki-inline-input,[contenteditable="true"],[data-owner-text-field]'))
+     caption.hidden=hidden;
    const nextCost=window.PandoraAttributeProgression.nextCost(snap,row.i);
-   row.result.setAttribute('aria-label',
+   ownerDockPatchAttr(row.result,'aria-label',
     copy('baseAria','База','Base')+' '+(base??'—')+' '+
     copy('pointsAria','+ очки','+ allocated points')+' '+(spent??'—')+' '+
     copy('knownBonusesAria','+ известные бонусы','+ known bonuses')+
     ' '+delta+' = '+row.result.textContent);
    row.minus.disabled=!snap||spent<=0;
    row.plus.disabled=!window.PandoraAttributeProgression.allowed(snap,row.i,spent+1);
-   row.plus.setAttribute('aria-label',
+   ownerDockPatchAttr(row.plus,'aria-label',
     copy('increaseAria','Увеличить','Increase')+' '+row.name+'. '+
     copy('costAria','Стоимость:','Cost:')+' '+
     (nextCost??copy('maximumAria','максимум','maximum')));
-   if(row.wrap.dataset)Object.assign(row.wrap.dataset,{
+   if(row.wrap.dataset)for(const [key,value] of Object.entries({
     originStatBase:String(base??'—'),originStatSpent:String(spent??'—'),
     originStatDelta:String(delta),
     originStatCost:nextCost===null||nextCost===undefined?'':String(nextCost)
-   });
+   }))ownerDockPatchData(row.wrap,key,value);
   }
  }
  ORIGIN_STAT_LABELS.forEach((info,i)=>{
@@ -3530,7 +3553,9 @@ function renderOriginStats(calculated=undefined){
   };
   bindHoldStep(minus,()=>commit((attributeSnapshot()?.values[i]??0)-1));
   bindHoldStep(plus,()=>commit((attributeSnapshot()?.values[i]??0)+1));
-  input.addEventListener('change',()=>commit(input.value));
+  const commitInput=()=>commit(input.value);
+  input.addEventListener('change',commitInput);
+  window.PandoraNumericField?.registerCommit(input,commitInput);
   wrap.append(title,minus,input,plus,box);
   list.append(wrap);entries.push({i,wrap,input,result,caption,minus,plus,name,
    bonusNumber,bonusSpace,bonusLabel,totalLabel});
@@ -3555,6 +3580,17 @@ function renderOriginStats(calculated=undefined){
   }
  }
  refresh(calculated);
+ // External Path commits must update effective bonuses without removing the
+ // Origin target of the same native pointer/focus action. Only this mounted
+ // view may be reused; real schema, locale or identity changes render afresh.
+ renderOriginStats.refresh=()=>{
+  if(!root.isConnected||$('originStats')!==root||$('originStatSummary')!==summary||
+   root.children[0]!==list||identity.race!==state.race||identity.job!==state.job||
+   identity.level!==state.level||identity.lang!==lang||identity.owner!==editingOwner())return false;
+  const mode=attributeSnapshot()?'ready':invalidAttributeAllocations().length?'invalid':'missing';
+  if(mode!==summaryMode)return false;
+  refresh(undefined,true);return true;
+ };
 }
 function renderOriginPassives(){
  const root=$('originPassives');if(!root)return;
@@ -3840,6 +3876,19 @@ function heroSkillRows(source){
  heroSkillRowsCache.set(source,rows);
  return rows;
 }
+function finishPathEdit(preserveGrowth=false){
+ const activeControl=preserveGrowth?null:
+  document.activeElement?.getAttribute?.('data-branch-control');
+ if(preserveGrowth){
+  closePathResetConfirm();activeSkillPreview?.remove();activeSkillPreview=null;
+ }else renderBranches();
+ if(!renderOriginStats.refresh?.())renderOriginStats();
+ renderOriginVitals(undefined,true);
+ if(activeControl)document.querySelector('[data-branch-control="'+activeControl+'"]')
+  ?.focus({preventScroll:true});
+ if(heroPathPage==='skills')renderPathSkills();
+ saveView();
+}
 function heroPathApi(){
  const groups=window.PandoraGameNavigation.groups,klass=jobKeys[state.job];
  return {
@@ -3921,7 +3970,7 @@ function heroPathApi(){
    document.querySelector('[data-path-branch="'+key+'"]')?.focus({preventScroll:true});
    saveView();
   },
-  onAllocate:(key,requested,final)=>{
+  onAllocate:(key,requested,final,preserveGrowth=false)=>{
    const model=window.PandoraSkillProgression,current=model.potential(state,key);
    if(!Number.isInteger(requested)||requested<0)return current;
    const target=requested<=current?Math.max(0,requested):Math.min(Math.max(0,requested),allowedBranch(key));
@@ -3937,33 +3986,24 @@ function heroPathApi(){
    // Do not rewrite the draft or rebuild the budget for those no-op inputs.
    if(allocationChanged||branchChanged){persist();refreshBudgetLabel()}
    // Show automatic-mastery impact during a drag without remounting its slider.
-   if(allocationChanged&&!final)refreshOpenHeroBook();
-   if(final){
-    const activeControl=document.activeElement?.getAttribute?.('data-branch-control');
-    renderBranches();renderOriginStats();renderOriginVitals();
-    if(activeControl)document.querySelector('[data-branch-control="'+activeControl+'"]')
-     ?.focus({preventScroll:true});
-    if(heroPathPage==='skills')renderPathSkills();
-    saveView();
-   }
+   if(allocationChanged&&!final)refreshOpenHeroBook(undefined,true);
+   // Refunding the last legacy point of a now-forbidden branch changes the
+   // structure to its disabled explanation; ordinary commits keep the controls.
+   if(final)finishPathEdit(preserveGrowth&&(available||target>0));
    return target;
   },
-  onMastery:(key,requested,final=true)=>{
-   if(state.masteryAuto!==false||!Number.isInteger(requested)||requested<0||
-    !window.PandoraSkillProgression.setTrained(state,key,requested,
-     innateBranches(),branchCapacities()))return false;
-   const activeControl=document.activeElement?.getAttribute?.('data-branch-control');
-   persist();
+  onMastery:(key,requested,final=true,preserveGrowth=false)=>{
+   if(state.masteryAuto!==false||!Number.isInteger(requested)||requested<0)return false;
+   const model=window.PandoraSkillProgression,
+    current=model.branchMastery(state,key,innateBranches(),branchCapacities());
+   if(requested!==current){
+    if(!model.setTrained(state,key,requested,innateBranches(),branchCapacities()))return false;
+    persist();
+   }
    // Hold-to-repeat updates the existing rail without removing the pressed
    // button. The final pointerup/keyboard commit refreshes all derived stats.
-   if(!final)refreshOpenHeroBook();
-   if(final){
-    renderBranches();renderOriginStats();renderOriginVitals();
-    if(activeControl)document.querySelector('[data-branch-control="'+activeControl+'"]')
-     ?.focus({preventScroll:true});
-    if(heroPathPage==='skills')renderPathSkills();
-    saveView();
-   }
+   if(!final)refreshOpenHeroBook(undefined,true);
+   if(final)finishPathEdit(preserveGrowth);
    return true;
   },
   onSkill:skill=>{
@@ -9423,7 +9463,9 @@ function renderStats(root){
   bindHoldStep(minus,()=>change((attributeSnapshot()?.values[i]??0)-1));
   bindHoldStep(plus,()=>change((attributeSnapshot()?.values[i]??0)+1));
   range.addEventListener('input',()=>change(range.value));
-  exact.addEventListener('change',()=>change(exact.value));
+  const commitExact=()=>change(exact.value);
+  exact.addEventListener('change',commitExact);
+  window.PandoraNumericField?.registerCommit(exact,commitExact);
   card.append(head,note,total,bar,h('div',{class:'stat-visual-controls'},[minus,range,plus,exact]));
   controls.push({i,note,total,range,exact,fill,minus,plus});grid.append(card);
  });

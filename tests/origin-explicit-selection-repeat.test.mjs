@@ -8,6 +8,7 @@ const css=read('pandora-studio-theme.css');
 const host={};
 Function('window',read('pandora-studio-attribute-progression.js'))(host);
 Function('window',read('pandora-studio-skill-progression.js'))(host);
+Function('window',read('pandora-studio-numeric-field.js'))(host);
 const stats=host.PandoraAttributeProgression;
 const skills=host.PandoraSkillProgression;
 const os=JSON.parse(read('data/os/tables.json'));
@@ -82,12 +83,12 @@ function fakeButton(){
   setAttribute(k,v){this.attributes[k]=v},
   dispatch(type,details={}){handlers.get(type)?.({button:0,isPrimary:true,detail:1,key:null,...details})}};
 }
-function binder(clock){
+function binder(clock,document={activeElement:null}){
  const source=app.slice(app.indexOf('function bindHoldStep('),app.indexOf('function setAttributePoints('));
  assert.ok(source.startsWith('function bindHoldStep('));
- return Function('setTimeout','clearTimeout','setInterval','clearInterval','lang',
+ return Function('setTimeout','clearTimeout','setInterval','clearInterval','lang','window','document',
   source+'; return bindHoldStep;')(
-    clock.setTimeout,clock.clearTimeout,clock.setInterval,clock.clearInterval,'ru');
+    clock.setTimeout,clock.clearTimeout,clock.setInterval,clock.clearInterval,'ru',host,document);
 }
 
 test('short pointer click adjusts by exactly one; keyboard clicks still work',()=>{
@@ -119,6 +120,22 @@ test('holding repeatedly adds points until release, leave, or a disabled cap',()
  button.dispatch('click',{detail:0});
  assert.equal(count,previous+1,'a cancelled pointer gesture must not eat the next keyboard click');
  assert.equal(clock.pending(),0);
+});
+test('a step commits only the active registered number before rechecking the current budget',()=>{
+ const clock=fakeClock(),button=fakeButton(),document={activeElement:null};
+ const input={type:'number',value:'20',ownerDocument:document,isConnected:true},calls=[];
+ document.activeElement=input;let value=3;button.disabled=true;
+ host.PandoraNumericField.registerCommit(input,()=>{
+  calls.push('commit');value=Number(input.value);button.disabled=value<=3;
+ });
+ binder(clock,document)(button,()=>{calls.push('step');value--});
+ button.dispatch('pointerdown');button.dispatch('pointerup');button.dispatch('click');
+ assert.deepEqual(calls,['commit','step']);assert.equal(value,19);
+ assert.equal(clock.pending(),0);
+ document.activeElement={isContentEditable:true,textContent:'unsaved owner text'};
+ button.dispatch('click',{detail:0});
+ assert.deepEqual(calls,['commit','step','step']);assert.equal(value,18);
+ assert.equal(document.activeElement.textContent,'unsaved owner text');
 });
 test('race passive selection flows to the book calculator, not only the visual checkmark',()=>{
  assert.match(app,/potionContext:\{racialPassiveId:window\.PandoraGameNavigation\.canonicalRacialPassiveId\(/);

@@ -112,6 +112,50 @@ export async function runUIContentInlineSmoke(browser,base){
     JSON.stringify(expected)+'; actual='+JSON.stringify(actual),{cause:error});
   }
  };
+ // Keep failures of the native double-click visible instead of retrying an
+ // owner action. A text-only save wait can still observe the submitted draft.
+ const openHonorNavEditor=async(section,label)=>{
+  const nav='.wiki-layout-honor [data-honor-section="'+section+'"]';
+  const selector=nav+' .wiki-honor-nav-caption';
+  const editor=page.locator(nav+' [contenteditable]');
+  await page.evaluate(selector=>{
+   const node=document.querySelector(selector),events=[];
+   const names=['pointerdown','mousedown','mouseup','click','dblclick','focusin','focusout'];
+   const listen=event=>{
+    const target=event.target?.closest?.('.wiki-layout-honor [data-honor-section]');
+    if(target&&events.length<40)events.push({type:event.type,detail:event.detail,
+     section:target.dataset.honorSection,at:performance.now()});
+   };
+   names.forEach(name=>document.addEventListener(name,listen,true));
+   window.__honorNavEditorProbe={node,events,cleanup:()=>
+    names.forEach(name=>document.removeEventListener(name,listen,true))};
+  },selector);
+  try{
+   await page.locator(selector).dblclick();
+   await editor.waitFor({state:'visible',timeout:30000});
+   return editor;
+  }catch(error){
+   const actual=await page.evaluate(selector=>{
+    const probe=window.__honorNavEditorProbe,node=document.querySelector(selector);
+    const active=document.activeElement,rect=node?.getBoundingClientRect();
+    const hit=rect?document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2):null;
+    return {language:document.documentElement.lang,
+     originalConnected:probe?.node?.isConnected,currentIsOriginal:node===probe?.node,
+     text:node?.textContent??null,busy:Boolean(node?.closest('[aria-busy="true"]')),
+     pending:node?.closest('[data-owner-caption-pending]')?.dataset.ownerCaptionPending??null,
+     editors:document.querySelectorAll('.wiki-layout-honor [data-owner-text-field]').length,
+     ownerStatus:document.querySelector('#ownerDock [role="status"]')?.textContent??null,
+     active:{tag:active?.tagName,section:active?.closest('[data-honor-section]')?.dataset.honorSection??null},
+     hit:{tag:hit?.tagName,section:hit?.closest('[data-honor-section]')?.dataset.honorSection??null},
+     scroll:document.querySelector('#detailContent')?.scrollTop??null,events:probe?.events||[]};
+   },selector);
+   throw new Error('Honor native editor '+label+' did not open; actual='+
+    JSON.stringify(actual),{cause:error});
+  }finally{
+   await page.evaluate(()=>{window.__honorNavEditorProbe?.cleanup();
+    delete window.__honorNavEditorProbe});
+  }
+ };
  const chooseWikiChapter=async key=>{
   const selector='[data-wiki-chapter="'+key+'"]';
   await page.locator(selector).click();
@@ -2440,10 +2484,11 @@ export async function runUIContentInlineSmoke(browser,base){
   await sectionsCaption.dblclick();
   const sectionsInput=page.locator('.wiki-layout-honor .wiki-honor-sections-label [contenteditable]');
   await sectionsInput.fill('Категории');
+  slowWrites.add('guideedit.book.honor-view.sections-heading');
   await sectionsInput.press('Tab');
-  await page.waitForFunction(()=>document.querySelector(
-   '.wiki-honor-sections-label [data-owner-copy-id="sectionsHeading"]')
-   ?.textContent==='Категории',null,{timeout:15000});
+  await expectHonorCaption(
+   '.wiki-honor-sections-label [data-owner-copy-id="sectionsHeading"]',
+   'Категории','RU sections heading');
   assert.equal(JSON.parse(values['guideedit.book.honor-view.sections-heading']).ru,'Категории');
   assert.equal(await page.locator('.wiki-layout-honor .wiki-honor-live-count').textContent(),' · 5');
   // The left navigation shares the actual Wiki honor label with its chapter,
@@ -2455,10 +2500,13 @@ export async function runUIContentInlineSmoke(browser,base){
   const honorNavInput=page.locator(
    '.wiki-layout-honor [data-honor-section="overview"] [contenteditable]');
   await honorNavInput.fill('Правила чести');
+  // The text is already visible inside the draft while this CAS is pending.
+  // Only a restored, confirmed caption is ready for the next native action.
+  slowWrites.add('guideedit.wiki.labels');
   await honorNavInput.press('Tab');
-  await page.waitForFunction(()=>document.querySelector(
-   '.wiki-layout-honor [data-honor-section="overview"] .wiki-honor-nav-caption')
-   ?.textContent==='Правила чести',null,{timeout:15000});
+  await expectHonorCaption(
+   '.wiki-layout-honor [data-honor-section="overview"] .wiki-honor-nav-caption',
+   'Правила чести','RU overview navigation');
   assert.equal(JSON.parse(values['guideedit.wiki.labels']).honor_overview_ru,'Правила чести');
   assert.equal(await honorPane.locator('#honor-victories').count(),1,
    'A double-click in the chapter menu must not navigate away from Honor');
@@ -2468,9 +2516,7 @@ export async function runUIContentInlineSmoke(browser,base){
    '.wiki-layout-honor [data-honor-section="victories"] .wiki-honor-nav-caption');
   await victoryNav.waitFor({state:'visible'});
   assert.equal(await victoryNav.innerText(),'Победы в PvP');
-  await victoryNav.dblclick();
-  const victoryEditor=page.locator(
-   '.wiki-layout-honor [data-honor-section="victories"] [contenteditable]');
+  const victoryEditor=await openHonorNavEditor('victories','RU PvP navigation');
   await victoryEditor.fill('Победы героев PvP');
   await victoryEditor.press('Tab');
   await expectHonorCaption(
@@ -2488,9 +2534,7 @@ export async function runUIContentInlineSmoke(browser,base){
    '.wiki-layout-honor [data-honor-section="victories"] .wiki-honor-nav-caption');
   await victoryEnglish.waitFor({state:'visible',timeout:15000});
   assert.equal(await victoryEnglish.innerText(),'PvP Victories');
-  await victoryEnglish.dblclick();
-  const victoryEnglishInput=page.locator(
-   '.wiki-layout-honor [data-honor-section="victories"] [contenteditable]');
+  const victoryEnglishInput=await openHonorNavEditor('victories','EN PvP navigation');
   await victoryEnglishInput.fill('Hero PvP Victories');
   await victoryEnglishInput.press('Tab');
   await expectHonorCaption(

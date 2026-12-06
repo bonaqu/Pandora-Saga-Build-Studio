@@ -108,7 +108,7 @@ function requirementRow(api,name,metrics){
 }
 // Match the established Origin stat button behavior: one point per click,
 // continuous increments after holding 340 ms, repeat every 85 ms.
-// During a hold we update state in place; pointerup commits a single rerender.
+// During a hold we update state in place; pointerup refreshes derived values.
 function bindPathHoldStep(button,step,commit,api){
  let delay=null,interval=null,active=false,skipClick=false,changed=false;
  const cleanup=()=>{
@@ -126,7 +126,9 @@ function bindPathHoldStep(button,step,commit,api){
   else if(active)finish();
  };
  button.addEventListener('pointerdown',event=>{
-  if(button.disabled||event.button!==0||event.isPrimary===false)return;
+  if(event.button!==0||event.isPrimary===false)return;
+  root.PandoraNumericField?.commitPending(document.activeElement);
+  if(button.disabled||!button.isConnected)return;
   cleanup();active=true;changed=false;skipClick=true;run();
   if(!active)return;
   delay=setTimeout(()=>{
@@ -142,7 +144,10 @@ function bindPathHoldStep(button,step,commit,api){
  button.addEventListener('lostpointercapture',finish);
  button.addEventListener('blur',finish);
  button.addEventListener('click',event=>{
-  if(event?.detail===0){skipClick=false;run();finish();return}
+  if(event?.detail===0){
+   root.PandoraNumericField?.commitPending(document.activeElement);
+   skipClick=false;run();finish();return;
+  }
   if(skipClick){skipClick=false;return}
   run();finish();
  });
@@ -511,7 +516,7 @@ function viewGrowth(target,api){
      'Class limit:','aria-label',' '+cap+' / '+visualMax);
     setPotentialEdge();
     const currentNotch=make('span',{class:'path-current-notch','aria-hidden':'true'});
-    const milestonesOnTrack=[];
+    const milestonesOnTrack=[],unlockRows=[];
     const paint=()=>{
      const invested=M.potential(state,key),level=M.branchPotential(state,key,innate,caps);
      const mastery=M.branchMastery(state,key,innate,caps);
@@ -533,6 +538,17 @@ function viewGrowth(target,api){
      for(const entry of milestonesOnTrack)
       entry.tick.classList.toggle('reached',
        !entry.locked&&entry.skills.some(skill=>readiness(skill,api,new Set(),skillIndex).learned));
+     for(const entry of unlockRows){
+      const learned=readiness(entry.skill,api,new Set(),skillIndex).learned;
+      entry.button.classList.toggle('reached',!entry.locked&&learned);
+      // Only readiness changes. Keep authored labels, active inputs and pending
+      // owner edits mounted instead of rebuilding the entire branch on blur.
+      const editing=entry.word.isContentEditable||
+       entry.word.querySelector?.('.wiki-inline-input,[contenteditable="true"]');
+      if(!editing){
+       entry.word.hidden=entry.separator.hidden=!entry.locked&&!learned;
+      }
+     }
     };
     track.append(bed,gold,green,locked);
     track.append(currentNotch);
@@ -555,11 +571,12 @@ function viewGrowth(target,api){
      range.value=String(M.branchPotential(state,key,innate,caps));numeric.value=current;
      root.PandoraNonCredentialGuard?.sync(numeric);
     };
-    const update=(requested,final)=>{
+    const update=(requested,final,preserveGrowth=false)=>{
      if(!Number.isInteger(requested)||requested<0){restorePotential();return}
-     const target=api.onAllocate(key,requested,final);
+     const target=api.onAllocate(key,requested,final,preserveGrowth);
      if(!Number.isInteger(target)){restorePotential();return}
      range.value=String(M.branchPotential(state,key,innate,caps));numeric.value=String(target);
+     numeric.max=String(Math.max(target,Math.max(0,cap-base)));
      root.PandoraNonCredentialGuard?.sync(numeric);
      branchCount.textContent=cap>0?
       M.branchPotential(state,key,innate,caps)+' / '+cap:
@@ -571,14 +588,24 @@ function viewGrowth(target,api){
      input.max=String(M.branchPotential(state,key,innate,caps));
      // The class limit is constant while dragging; preserve its D1 caption.
      paint();
-     // Committing rebuilds the UI so all branch totals stay synchronized.
+     // Range completion may rebuild the rail. Numeric and stepper commits
+     // synchronize the same nodes so native blur can finish its next action.
     };
     range.addEventListener('input',()=>update(Number(range.value)-base,false));
     range.addEventListener('change',()=>update(Number(range.value)-base,true));
-    numeric.addEventListener('change',()=>{
-     const raw=numeric.value.trim();
-     update(raw===''?0:Number(raw),true);
-    });
+    let committingPotential=false;
+    const commitPotential=()=>{
+     // Refunding a final forbidden point legitimately replaces Growth.
+     // Native change during that same unmount must not re-enter its render.
+     if(committingPotential)return;
+     committingPotential=true;
+     try{
+      const raw=numeric.value.trim();
+      update(raw===''?0:Number(raw),true,true);
+     }finally{committingPotential=false}
+    };
+    numeric.addEventListener('change',commitPotential);
+    root.PandoraNumericField?.registerCommit(numeric,commitPotential);
     const skills=skillsByBranch.get(key)||[];
     const marks=api.milestones(skills,key,cap);
     let unlockDetails=null;
@@ -707,18 +734,18 @@ function viewGrowth(target,api){
        const unit=authored(api,'pathUnlockPoints','оч.','pts',
         'span','path-unlock-unit');
        status.append(make('span',{text:' '}),unit);
-       let word=null;
-       if(mark.locked||gate.learned){
-        word=authored(api,mark.locked?'pathUnlockOverCap':'pathUnlockReady',
-         mark.locked?'выше лимита':'доступно',
-         mark.locked?'above limit':'available','span','path-unlock-state');
-        status.append(make('span',{text:' · '}),word);
-       }
+       const word=authored(api,mark.locked?'pathUnlockOverCap':'pathUnlockReady',
+        mark.locked?'выше лимита':'доступно',
+        mark.locked?'above limit':'available','span','path-unlock-state');
+       const separator=make('span',{text:' · '});
+       word.hidden=separator.hidden=!mark.locked&&!gate.learned;
+       status.append(separator,word);
+       unlockRows.push({button,word,separator,skill,locked:mark.locked});
        copy.append(make('strong',{text:skill.name||tr(api,'Умение','Skill')}),status);
        button.append(copy);list.append(button);
        if(api.canEdit){
         api.guardAction?.(button,unit);
-        if(word)api.guardAction?.(button,word);
+        api.guardAction?.(button,word);
        }
       }
      }
@@ -731,13 +758,19 @@ function viewGrowth(target,api){
      'data-branch-control':key+':mastery-number'});
     bindPathCopy(api,input,'pathMasteryAria','Мастерство',
      'Mastery:','aria-label',' '+api.branchName(key));
-    input.addEventListener('change',()=>{
+    const commitMastery=()=>{
      const raw=input.value.trim(),requested=raw===''?0:Number(raw);
      if(!Number.isInteger(requested)||requested<0||
-      !api.onMastery(key,requested))
-      input.value=String(M.branchMastery(state,key,innate,caps));
-      root.PandoraNonCredentialGuard?.sync(input);
-    });
+      !api.onMastery(key,requested,true,true)){
+       input.value=String(M.branchMastery(state,key,innate,caps));
+       root.PandoraNonCredentialGuard?.sync(input);return;
+     }
+     input.value=String(M.branchMastery(state,key,innate,caps));
+     root.PandoraNonCredentialGuard?.sync(input);
+     refreshGroupSummary();paint();
+    };
+    input.addEventListener('change',commitMastery);
+    root.PandoraNumericField?.registerCommit(input,commitMastery);
     const controls=make('div',{class:'path-point-controls'});
     const stepPotential=delta=>{
      const before=M.potential(state,key);
@@ -778,8 +811,8 @@ function viewGrowth(target,api){
      'aria-label',name+tr(api,' на один',' by one'));
     const step=mastery?stepMastery:stepPotential;
      const commit=mastery?
-      ()=>api.onMastery(key,M.branchMastery(state,key,innate,caps),true):
-      ()=>update(M.potential(state,key),true);
+      ()=>api.onMastery(key,M.branchMastery(state,key,innate,caps),true,true):
+      ()=>update(M.potential(state,key),true,true);
      bindPathHoldStep(minus,()=>step(-1),commit,api);
      bindPathHoldStep(plus,()=>step(1),commit,api);
      stepper.append(minus,field,plus);group.append(title,stepper);

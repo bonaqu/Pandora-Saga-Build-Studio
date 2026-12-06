@@ -6,6 +6,21 @@
 // value as an additional hint, but explicitly does not guarantee enforcement.
 // Never use this on login/password inputs: users must retain credential filling.
 const installed=new WeakSet();
+// Only these explicitly registered game controls participate in a stepper
+// commit. Never blur, dispatch events to, or submit unrelated owner/login fields.
+const commits=new WeakMap();
+const registerCommit=(input,commit)=>{
+ if(input&&String(input.type||input.getAttribute?.('type')||'').toLowerCase()==='number'&&
+  typeof commit==='function')commits.set(input,commit);
+ return input;
+};
+const commitPending=input=>{
+ if(!input||input.ownerDocument?.activeElement!==input||input.isConnected===false||
+  input.disabled||input.readOnly)return false;
+ const commit=commits.get(input);
+ if(!commit)return false;
+ commit();return true;
+};
 const prepare=input=>{
  if(!input||String(input.type||input.getAttribute?.('type')||'').toLowerCase()!=='number')
   return input;
@@ -29,5 +44,5 @@ const prepare=input=>{
   input.readOnly=true;
  return input;
 };
-root.PandoraNumericField=Object.freeze({prepare});
+root.PandoraNumericField=Object.freeze({prepare,registerCommit,commitPending});
 })(typeof window==='undefined'?globalThis:window);

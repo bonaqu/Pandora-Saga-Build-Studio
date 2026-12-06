@@ -89,6 +89,36 @@ test('standard Chromium number fields stay editable for direct manual typing and
  assert.equal(field.getAttribute('autocomplete'),'none');
  assert.equal(field.readOnly,false);
 });
+test('only an explicitly registered active numeric field can commit before a step',()=>{
+ const field=new Input(),other=new Input(),calls=[];
+ const numeric=host.PandoraNumericField;
+ numeric.registerCommit(field,()=>calls.push(field.value));
+ field.value='20';
+ assert.equal(numeric.commitPending(field),true);
+ assert.deepEqual(calls,['20']);
+ assert.equal(numeric.commitPending(other),false,'Unregistered fields cannot be committed');
+ field.ownerDocument.activeElement=other;
+ assert.equal(numeric.commitPending(field),false,'A detached focus owner must not be committed');
+ field.ownerDocument.activeElement=field;
+ for(const property of ['disabled','readOnly']){
+  field[property]=true;assert.equal(numeric.commitPending(field),false,property);
+  field[property]=false;
+ }
+ field.isConnected=false;assert.equal(numeric.commitPending(field),false);
+ assert.deepEqual(calls,['20']);
+});
+test('numeric commit registration excludes credentials and replaces callbacks without accumulating handlers',()=>{
+ const numeric=host.PandoraNumericField,calls=[];
+ for(const type of ['password','text','search','range']){
+  const field=new Input(type);numeric.registerCommit(field,()=>calls.push(type));
+  assert.equal(numeric.commitPending(field),false,type);
+ }
+ const field=new Input();numeric.registerCommit(field,()=>calls.push('old'));
+ numeric.registerCommit(field,()=>calls.push('current'));
+ assert.equal(numeric.commitPending(field),true);
+ assert.deepEqual(calls,['current']);
+ assert.deepEqual(field.registrations,{},'Registration itself does not install competing native handlers');
+});
 test('numeric guard never touches credentials or normal text/search controls',()=>{
  for(const type of ['password','text','search','checkbox','range']){
   const input=new Input(type);
