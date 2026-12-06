@@ -1,6 +1,85 @@
 (function(root){
 'use strict';
 const plannerMaxLevel=()=>root.PandoraLevelProgression?.maxLevel()??55;
+// Five opt-in self buffs share one source contract with their read-only
+// previews. Source identity is separate from the current hero's eligibility.
+// Keep legitimate FV1 revisions within the existing modeled domain; unknown
+// acquisition, target, loss or secondary channels must not apply an old model.
+const selfBuffAllClasses=Object.freeze([
+ 'ACOLYTE','AGENT','ARCHER','ASCETIC','ASSASSIN','CALAMITY','CLERIC','CONJURER',
+ 'DARKROAR','DISTURBANCE','DRAGOON','ENCHANTER','EXORCIST','GENERAL','GLADIATOR',
+ 'JESTER','JUGGERNAUT','KNIGHT','MAGE','MONK','PALADIN','PREDATOR','PRIEST',
+ 'SCOUT','SNIPER','WARLOCK','WARRIOR','WIZARD'
+]);
+const selfBuffSourceSpecs=Object.freeze({
+ 142051001:{branch:'brush',raw:'MELEE_BRUSH',level:0,req:21,power:'STR',
+  element:'NONE',classes:selfBuffAllClasses,weapons:['1H_AXE','2H_AXE'],
+  ep:'EP_CRITICALRATE_CONST',stat:0,mastery:100,
+  extra:['EP_LOST_CHANGE_WEAPON',[0,0,0,0]]},
+ 260005001:{branch:'warding',raw:'TECHNIQUE_WARDING',level:0,req:16,power:'AGI',
+  element:'NONE',classes:selfBuffAllClasses,weapons:null,
+  ep:'EP_AVOIDANCE_CONST',stat:100,mastery:100},
+ 260008001:{branch:'warding',raw:'TECHNIQUE_WARDING',level:0,req:41,power:'AGI',
+  element:null,classes:selfBuffAllClasses,weapons:null,
+  ep:'EP_AVOIDANCE_CONST',stat:0,mastery:0,
+  extra:['EP_LOST_WARDING_DAMAGE',[0,0,0,2]]},
+ 260002001:{branch:'warding',raw:'TECHNIQUE_WARDING',level:12,req:0,power:'AGI',
+  element:'NONE',classes:['AGENT','ARCHER','ASSASSIN','DISTURBANCE','PREDATOR','SCOUT','SNIPER'],
+  weapons:null,ep:'EP_MOVESPEED_SCALE',stat:0,mastery:0},
+ 213702001:{branch:'archery',raw:'TECHNIQUE_ARCHERY',level:35,req:0,power:'DEX',
+  element:null,classes:['ARCHER','PREDATOR','SNIPER'],weapons:['CROSSBOW'],
+  ep:'EP_ATTACKINTERVAL_SCALE',stat:0,mastery:0,
+  extra:['EP_LOST_CHANGE_WEAPON',[0,0,0,0]]}
+});
+function selfBuffSource({id,skillCatalog}={}){
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ const spec=selfBuffSourceSpecs[id];
+ if(!Number.isSafeInteger(id)||!spec||!object(skillCatalog)||
+  !Object.hasOwn(skillCatalog,String(id)))return null;
+ const record=skillCatalog[String(id)];
+ const identity={id,skillType:'MYSELF',learnable:true,prereq:null,damage:null,
+  branch:spec.branch,branchRaw:spec.raw,charLevel:spec.level,reqLevel:spec.req,
+  isLevelBased:spec.level>0,powerStat:spec.power,element:spec.element};
+ if(!object(record)||!Object.entries(identity).every(([key,value])=>
+  Object.hasOwn(record,key)&&record[key]===value)||
+  !['classes','reqs','weaponUse','funcs'].every(key=>Object.hasOwn(record,key))||
+  !object(record.classes))return null;
+ const classes=Object.keys(record.classes).sort();
+ if(classes.length!==spec.classes.length||classes.some((key,index)=>
+  key!==spec.classes[index]||record.classes[key]!==1))return null;
+ const reqs=record.reqs;
+ if(!Array.isArray(reqs)||reqs.length!==(spec.req?1:0))return null;
+ if(spec.req){
+  const requirement=reqs[0];
+  if(!Object.hasOwn(reqs,0)||!object(requirement)||
+   Object.keys(requirement).sort().join(',')!=='amount,branch'||
+   requirement.branch!==spec.branch||requirement.amount!==spec.req)return null;
+ }
+ const weapons=record.weaponUse;
+ if(spec.weapons===null?weapons!==null:
+  (!Array.isArray(weapons)||weapons.length!==spec.weapons.length||
+   spec.weapons.some((kind,index)=>!Object.hasOwn(weapons,index)||weapons[index]!==kind)))return null;
+ const vector=value=>Array.isArray(value)&&value.length===4&&
+  [0,1,2,3].every(index=>Object.hasOwn(value,index)&&Number.isSafeInteger(value[index]));
+ const funcs=record.funcs;
+ if(!Array.isArray(funcs)||funcs.length!==(spec.extra?2:1))return null;
+ for(let index=0;index<funcs.length;index++){
+  if(!Object.hasOwn(funcs,index))return null;
+  const effect=funcs[index];
+  if(!object(effect)||Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
+   effect.dir!=='TARGET'||!vector(effect.fv1)||!vector(effect.fv2)||
+   effect.fv2.some(value=>value!==0))return null;
+ }
+ const primary=funcs[0],value=primary.fv1;
+ if(primary.ep!==spec.ep||value[1]!==0||
+  value[0]<0||value[0]>spec.stat||value[2]<0||value[2]>spec.mastery||
+  value[3]<0||value[3]>200)return null;
+ if(spec.extra){
+  const [ep,expected]=spec.extra,extra=funcs[1];
+  if(extra.ep!==ep||extra.fv1.some((amount,index)=>amount!==expected[index]))return null;
+ }
+ return {id,record,vector:value,ep:spec.ep};
+}
 // Current OS Warlock Concentration is consumed after one attack. Report only
 // its source-checked current-hero modifiers; no opponent or final hit is modeled.
 function nextMagicConcentrationPreview({skillCatalog,classes,jobKey,level,
@@ -1332,6 +1411,7 @@ function defensiveSkillPreview({skillCatalog=null,jobKey=null,level=1,
   !Number.isSafeInteger(level)||level<1||level>plannerMaxLevel())return [];
  return defensivePreviewSkillIds.flatMap(id=>{
   const record=skillCatalog[String(id)];
+  if(selfBuffSourceSpecs[id]&&!selfBuffSource({id,skillCatalog}))return [];
   if(!record||record.id!==id||record.classes?.[jobKey]!==1||
    !Number.isSafeInteger(record.charLevel)||record.charLevel<0||
    record.charLevel>plannerMaxLevel()||
@@ -1692,6 +1772,8 @@ function movementSkillSourcePreview({skillCatalog=null,jobKey=null,level=1,
  const result=[];
  for(const [id,type,branch,direction,prereq,sign] of movementSkillRules){
   const record=skillCatalog[String(id)];
+  const personalSource=id===260002001?selfBuffSource({id,skillCatalog}):null;
+  if(id===260002001&&!personalSource)continue;
   if(record?.id!==id||record.learnable!==true||record.skillType!==type||
    record.branch!==branch||record.prereq!==prereq||
    !Array.isArray(record.reqs)||!Array.isArray(record.funcs)||
@@ -1707,7 +1789,8 @@ function movementSkillSourcePreview({skillCatalog=null,jobKey=null,level=1,
   if(effects.length!==1||effects[0].dir!==direction)continue;
   const effect=effects[0],v=effect.fv1;
   if(!Array.isArray(v)||v.length!==4||!v.every(Number.isSafeInteger)||
-   v.slice(0,3).some(n=>n!==0)||v[3]*sign<=0||Math.abs(v[3])>300||
+   v.slice(0,3).some(n=>n!==0)||
+   (!personalSource&&(v[3]*sign<=0||Math.abs(v[3])>300))||
    !Array.isArray(effect.fv2)||effect.fv2.length!==4||
    effect.fv2.some(n=>n!==0))continue;
   const recipient=type==='ALLY',hostile=type==='ENEMY',
@@ -2000,51 +2083,6 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
   }
   return values;
  };
- // Two personal coefficients now use current validated FV1 channels rather
- // than freezing their original numbers. Check the COMPLETE effect record:
- // Cold Blood also stops after changing weapons. New/unknown channels or
- // changed access metadata must not masquerade as an ordinary coefficient.
- // These remain read-only Remaked-style arithmetic, not measured server rolls.
- const selfCoefficientFV=id=>{
-  const proof={
-   260005001:{ep:'EP_AVOIDANCE_CONST',branch:'warding',
-    branchRaw:'TECHNIQUE_WARDING',req:16,powerStat:'AGI',
-    weaponUse:null,loss:false,stat:true},
-   142051001:{ep:'EP_CRITICALRATE_CONST',branch:'brush',
-    branchRaw:'MELEE_BRUSH',req:21,powerStat:'STR',
-    weaponUse:['1H_AXE','2H_AXE'],loss:true,stat:false}
-  }[id];
-  const s=skill(id);
-  if(!proof||s?.id!==id||s.skillType!=='MYSELF'||
-   s.learnable!==true||s.isLevelBased!==false||
-   s.prereq!==null||s.charLevel!==0||s.reqLevel!==proof.req||
-   s.branch!==proof.branch||s.branchRaw!==proof.branchRaw||
-   s.powerStat!==proof.powerStat||
-   !Array.isArray(s.reqs)||s.reqs.length!==1||
-   s.reqs[0]?.branch!==proof.branch||
-   s.reqs[0]?.amount!==proof.req||
-   !s.classes||Object.keys(s.classes).length!==28||
-   !Object.values(s.classes).every(v=>v===1)||
-   JSON.stringify(s.weaponUse)!==JSON.stringify(proof.weaponUse)||
-   !Array.isArray(s.funcs)||s.funcs.length!==(proof.loss?2:1))
-   return null;
-  const effect=s.funcs[0],v=effect?.fv1;
-  if(effect?.ep!==proof.ep||effect.dir!=='TARGET'||
-   Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
-   !Array.isArray(v)||v.length!==4||
-   !v.every(Number.isSafeInteger)||v[1]!==0||
-   v[0]<0||v[0]>(proof.stat?100:0)||
-   v[2]<0||v[2]>100||v[3]<0||v[3]>200||
-   JSON.stringify(effect.fv2)!=='[0,0,0,0]')return null;
-  if(proof.loss){
-   const loss=s.funcs[1];
-   if(loss?.ep!=='EP_LOST_CHANGE_WEAPON'||loss.dir!=='TARGET'||
-    Object.keys(loss).sort().join(',')!=='dir,ep,fv1,fv2'||
-    JSON.stringify(loss.fv1)!=='[0,0,0,0]'||
-    JSON.stringify(loss.fv2)!=='[0,0,0,0]')return null;
-  }
-  return v;
- };
  const seen=new Set();
  const add=(id,group,required,compute,options={})=>{
   const record=skill(id);
@@ -2307,7 +2345,7 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
  }
  // Selected buffs already use these two OS coefficient vectors and the
  // matching floor stages. Share those exact results with Skill Effects.
- const quickDodgeFV=selfCoefficientFV(260005001);
+ const quickDodgeFV=selfBuffSource({id:260005001,skillCatalog})?.vector;
  const quickDodge=quickDodgeFV?coefficientModel(260005001,'EP_AVOIDANCE_CONST',
   'agi','warding','Уклонение','Evasion'):null;
  if(quickDodgeFV)add(260005001,'defense',[],
@@ -2338,7 +2376,7 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
   ],
   detailRu:'Зависит от мастерства стрельбы (модель)',
   detailEn:'Scales with Archery mastery (model)'});
- const coldBloodFV=selfCoefficientFV(142051001);
+ const coldBloodFV=selfBuffSource({id:142051001,skillCatalog})?.vector;
  const coldBlood=coldBloodFV?coefficientModel(142051001,'EP_CRITICALRATE_CONST',
   null,'brush','Шанс критического удара','Critical chance','%'):null;
  if(coldBloodFV)add(142051001,'offense',[],
@@ -2435,23 +2473,16 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
    models:[despairModel],
    detailRu:'По сумме тренированного мастерства пяти боевых веток (модель); получаемый урон +100%, эффект заканчивается после удара',
    detailEn:'Modeled from the five trained melee branches; incoming damage +100%, ends after an attack'});
- // Swift Arrow is an attack-interval enhancement with fixed OS source
- // [0,0,0,30], not direct +30 weapon damage. The displayed percentage is
- // the skill effect coefficient; no unproven firing-frequency conversion.
- const swiftArrowSource=skill(213702001)?.skillType==='MYSELF'?
-  pairedSourceRates(213702001,[
-   ['EP_ATTACKINTERVAL_SCALE',0,100],['EP_LOST_CHANGE_WEAPON',0,0]
-  ]):null;
- if(swiftArrowSource)add(213702001,'offense',[
-  ['EP_ATTACKINTERVAL_SCALE',[0,0,0,30]],
-  ['EP_LOST_CHANGE_WEAPON',[0,0,0,0]]
- ],()=>swiftArrowSource.EP_ATTACKINTERVAL_SCALE,
+ // Swift Arrow is an attack-interval enhancement. Its current source
+ // coefficient shares the applied-buff domain and does not become weapon
+ // damage or an unproven firing-frequency conversion.
+ const swiftArrowSource=selfBuffSource({id:213702001,skillCatalog});
+ const swiftArrowRate=swiftArrowSource?.vector[3];
+ if(swiftArrowSource)add(213702001,'offense',[],()=>swiftArrowRate,
  {completeSourceProof:true,modelOnly:true,branch:'archery',
   unit:'% скорости стрельбы',
-  detailRu:'Коэффициент темпа стрельбы: +'+
-   swiftArrowSource.EP_ATTACKINTERVAL_SCALE+'% (модель)',
-  detailEn:'Firing rate coefficient: +'+
-   swiftArrowSource.EP_ATTACKINTERVAL_SCALE+'% (model)'});
+  detailRu:'Коэффициент темпа стрельбы: +'+swiftArrowRate+'% (модель)',
+  detailEn:'Firing rate coefficient: +'+swiftArrowRate+'% (model)'});
  // Self-cast Dark Aura uses the modern OS source vector rather than the
  // historical Remaked 73–206 tier table (a different ruleset).
  // An exact NEXT breakpoint can be derived from the OS coefficient [8,0,0,15].
@@ -6708,7 +6739,7 @@ function supportEffectPreview({skillCatalog=null,jobKey=null,level=1,
   }
   return out;
  }
-root.PandoraOSCalculator=Object.freeze({nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedBuffSource,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,priestSourceAvailability,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
+root.PandoraOSCalculator=Object.freeze({selfBuffSource,nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedBuffSource,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,priestSourceAvailability,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
  base,statAllocationValue,characterSheetPhysicalAttackRange,classBase,classBaseComponents,bonusFor,halfToEven,effectiveAbility,gatherEffects,refinementEffects,attributeBuffBonus,guildRates,honorTitles,selectedHonor,potionRecovery,potionPreview,resistancePreview,regenerationPreview,combatPreview,racialWeaponPreview,incredibleStrengthPreview,weaponAttackPreview,defensePreview,equippedCombatModifiers,magicAttackPreview,sourceEffects,activeCombatSkills,combatSkillIds,combatSkillSource,supportSkillIds,supportSkillSource,supportSkillAvailability,
  recoveryAmountPreview,healingSkillPreview,healingSpellsPreview,healingActionPreview,periodicRecoveryPreview,consumableRecoveryPreview,consumableSkillPreview,statusCurePreview,harmfulConsumablePreview,gemstonePreview,legacyBuffPreview,songSkillPreview,secondaryEffectsPreview,auraDamagePreview,attackRangePreview,skillAttackRangePreview,racialUtilityPreview,elementalMagicPreview,elementalRefinementPreview,mountedReleasePreview,unisonPreview,effectCoverage,targetResistancePreview,conditionalProcPreview,experienceBonusPreview,battleMapCloakPreview,specialEquipmentPreview,deduplicateProcDescriptions,wardingStatusPassive,dynamicSkillContracts,dynamicSkillSourceMatches
 });

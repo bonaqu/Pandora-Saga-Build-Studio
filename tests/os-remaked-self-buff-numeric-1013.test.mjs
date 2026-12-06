@@ -343,6 +343,66 @@ test('real personal-buff setter follows ordinary mastery, weapon, class and leve
   .map(row=>row.id).sort((a,b)=>a-b),selfCases.map(row=>row.id).sort((a,b)=>a-b),
   'Every current legacy self choice is covered, including the level-acquired unmodeled choice');
 });
+const numericSelfCases=selfCases.filter(entry=>
+ [142051001,260005001,260008001,260002001,213702001].includes(entry.id));
+const numericSourceChanges=spec=>[
+ ['power stat',source=>{source.powerStat='INT'}],
+ ['acquisition kind',source=>{source.isLevelBased=!source.isLevelBased}],
+ ['weapon restriction',source=>{source.weaponUse=source.weaponUse===null?['BARE_HAND']:null}],
+ ['unknown FV2',source=>{source.funcs[0].fv2[0]=1}],
+ ...(skills[spec.id].funcs.length===2?
+  [['changed ending',source=>{source.funcs[1].fv1[3]+=1}]]:[])
+];
+
+test('real setter rejects new numeric SELF selections when an ordinary source revision no longer proves the model',()=>{
+ let rejected=0;
+ for(const spec of numericSelfCases){
+  const control=actualSelfSetter(spec),key='legacySkill:'+spec.id;
+  control.setter(key,true);
+  assert.equal(selectedIn(control.state,spec),true,key+' current source remains selectable');
+  assert.deepEqual(control.calls,{persist:1,preview:1});
+  for(const [label,mutate] of numericSourceChanges(spec)){
+   const source=structuredClone(skills);mutate(source[spec.id]);
+   const fixture=actualSelfSetter({...spec,source:JSON.parse(JSON.stringify(source))}),
+    before=structuredClone(fixture.state),sourceBefore=JSON.stringify(fixture.catalog.skills);
+   fixture.setter(key,true);
+   assert.deepEqual(fixture.state,before,key+' '+label+' cannot create a saved selection or alter profiles');
+   assert.deepEqual(fixture.calls,{persist:0,preview:0},
+    key+' '+label+' rejects before persistence and recalculation');
+   assert.equal(JSON.stringify(fixture.catalog.skills),sourceBefore,key+' source is not rewritten');
+   rejected++;
+  }
+ }
+ assert.equal(rejected,23);
+ assert.equal(JSON.stringify(skills),original);
+});
+
+test('retained numeric SELF choices remain removable after a source revision without normalizing sibling profiles',()=>{
+ let removed=0;
+ for(const spec of numericSelfCases)for(const [label,mutate] of numericSourceChanges(spec)){
+  const fixture=actualSelfSetter({...spec,source:structuredClone(skills)}),key='legacySkill:'+spec.id;
+  fixture.setter(key,true);
+  assert.equal(selectedIn(fixture.state,spec),true,key+' positive control');
+  assert.deepEqual(fixture.calls,{persist:1,preview:1});
+  mutate(fixture.catalog.skills[spec.id]);
+  const before=structuredClone(fixture.state),sourceBefore=JSON.stringify(fixture.catalog.skills);
+  fixture.setter(key,true);
+  assert.deepEqual(fixture.state,before,key+' '+label+' preserves a saved selection while refusing a new enable');
+  assert.deepEqual(fixture.calls,{persist:1,preview:1},key+' refused re-enable does no work');
+  const expected=structuredClone(before);changeSelection(expected,spec,false);
+  fixture.setter(key,false);
+  assert.deepEqual(fixture.state,expected,
+   key+' '+label+' removal changes only this choice, including the raw priest/allied profiles');
+  assert.deepEqual(fixture.calls,{persist:2,preview:2});
+  fixture.setter(key,true);
+  assert.deepEqual(fixture.state,expected,key+' cannot reselect until its source is proved');
+  assert.deepEqual(fixture.calls,{persist:2,preview:2});
+  assert.equal(JSON.stringify(fixture.catalog.skills),sourceBefore,key+' preserves the changed source for review');
+  removed++;
+ }
+ assert.equal(removed,23);
+ assert.equal(JSON.stringify(skills),original);
+});
 test('a saved level-acquired self choice remains removable after a class or acquisition-source change',()=>{
  const spec={id:100058001},key='legacySkill:'+spec.id;
  for(const change of [

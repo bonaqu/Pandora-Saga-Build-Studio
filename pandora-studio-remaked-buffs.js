@@ -144,6 +144,9 @@ function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries=
    ru:'Источник союзного умения изменён — требуется проверка',
    en:'Allied skill source changed — verification required'};
  }
+ if(selfBuffSourceSpecs[row.id]&&!selfSourceFV(row.id,skills))
+  return {allowed:false,ru:'Умение пока не доступно герою',
+   en:'This skill is not yet available to your hero'};
  if(!source.classes||typeof source.classes!=='object'||
   !Object.hasOwn(source.classes,jobKey)||source.classes[jobKey]!==1)
   return {allowed:false,
@@ -217,52 +220,91 @@ const numericIds=new Set([100055001,330004001,142051001,260005001,260008001,
 // Current official OS FV1 drives five self buffs, not frozen Remaked
 // constants. Math.floor stages remain MODELED (not proven server stacking).
 // Unknown target/secondary effects or new FV channels fail closed.
-const selfSourceSpecs=Object.freeze({
- 142051001:{branch:'brush',level:0,reqs:[['brush',21]],
-  ep:'EP_CRITICALRATE_CONST',shape:'mastery',
+// The full application uses the calculator's authoritative source proof.
+// This identical bounded contract preserves the standalone buffs API; parity
+// tests exercise both load orders and unsupported source mutations.
+const selfBuffAllClasses=Object.freeze([
+ 'ACOLYTE','AGENT','ARCHER','ASCETIC','ASSASSIN','CALAMITY','CLERIC','CONJURER',
+ 'DARKROAR','DISTURBANCE','DRAGOON','ENCHANTER','EXORCIST','GENERAL','GLADIATOR',
+ 'JESTER','JUGGERNAUT','KNIGHT','MAGE','MONK','PALADIN','PREDATOR','PRIEST',
+ 'SCOUT','SNIPER','WARLOCK','WARRIOR','WIZARD'
+]);
+const selfBuffSourceSpecs=Object.freeze({
+ 142051001:{branch:'brush',raw:'MELEE_BRUSH',level:0,req:21,power:'STR',
+  element:'NONE',classes:selfBuffAllClasses,weapons:['1H_AXE','2H_AXE'],
+  ep:'EP_CRITICALRATE_CONST',stat:0,mastery:100,
   extra:['EP_LOST_CHANGE_WEAPON',[0,0,0,0]]},
- 260005001:{branch:'warding',level:0,reqs:[['warding',16]],
-  ep:'EP_AVOIDANCE_CONST',shape:'stat-mastery'},
- 260008001:{branch:'warding',level:0,reqs:[['warding',41]],
-  ep:'EP_AVOIDANCE_CONST',shape:'constant',
+ 260005001:{branch:'warding',raw:'TECHNIQUE_WARDING',level:0,req:16,power:'AGI',
+  element:'NONE',classes:selfBuffAllClasses,weapons:null,
+  ep:'EP_AVOIDANCE_CONST',stat:100,mastery:100},
+ 260008001:{branch:'warding',raw:'TECHNIQUE_WARDING',level:0,req:41,power:'AGI',
+  element:null,classes:selfBuffAllClasses,weapons:null,
+  ep:'EP_AVOIDANCE_CONST',stat:0,mastery:0,
   extra:['EP_LOST_WARDING_DAMAGE',[0,0,0,2]]},
- 260002001:{branch:'warding',level:12,reqs:[],
-  ep:'EP_MOVESPEED_SCALE',shape:'constant'},
- 213702001:{branch:'archery',level:35,reqs:[],
-  ep:'EP_ATTACKINTERVAL_SCALE',shape:'constant',
+ 260002001:{branch:'warding',raw:'TECHNIQUE_WARDING',level:12,req:0,power:'AGI',
+  element:'NONE',classes:['AGENT','ARCHER','ASSASSIN','DISTURBANCE','PREDATOR','SCOUT','SNIPER'],
+  weapons:null,ep:'EP_MOVESPEED_SCALE',stat:0,mastery:0},
+ 213702001:{branch:'archery',raw:'TECHNIQUE_ARCHERY',level:35,req:0,power:'DEX',
+  element:null,classes:['ARCHER','PREDATOR','SNIPER'],weapons:['CROSSBOW'],
+  ep:'EP_ATTACKINTERVAL_SCALE',stat:0,mastery:0,
   extra:['EP_LOST_CHANGE_WEAPON',[0,0,0,0]]}
 });
-function selfSourceFV(record,id){
- const spec=selfSourceSpecs[id];
- if(!spec||record?.id!==id||record.skillType!=='MYSELF'||
-  record.learnable!==true||record.prereq!==null||
-  record.charLevel!==spec.level||record.branch!==spec.branch||
-  !Array.isArray(record.reqs)||record.reqs.length!==spec.reqs.length||
-  !spec.reqs.every(([branch,amount],i)=>record.reqs[i]?.branch===branch&&
-   record.reqs[i]?.amount===amount)||
-  !record.classes||!Object.values(record.classes).some(v=>v===1)||
-  !Array.isArray(record.funcs)||
-  record.funcs.length!==(spec.extra?2:1))return null;
- const parts=record.funcs.filter(f=>f?.ep===spec.ep&&f.dir==='TARGET');
- if(parts.length!==1)return null;
- const primary=parts[0],v=primary.fv1;
- if(!Array.isArray(v)||v.length!==4||!v.every(Number.isSafeInteger)||
-  v[1]!==0||v.some(x=>x<0)||v.some(x=>x>200)||
-  !Array.isArray(primary.fv2)||primary.fv2.length!==4||
-  primary.fv2.some(x=>x!==0))return null;
- if(spec.shape==='constant'&&(v[0]!==0||v[2]!==0))return null;
- if(spec.shape==='mastery'&&v[0]!==0)return null;
- if(spec.shape==='stat-mastery'&&(v[0]>100||v[2]>100))return null;
- if(spec.shape==='mastery'&&v[2]>100)return null;
- if(spec.extra){
-  const [ep,expected]=spec.extra;
-  const extras=record.funcs.filter(f=>f?.ep===ep&&f.dir==='TARGET');
-  if(extras.length!==1||
-   JSON.stringify(extras[0].fv1)!==JSON.stringify(expected)||
-   JSON.stringify(extras[0].fv2)!=='[0,0,0,0]')return null;
+function standaloneSelfBuffSource({id,skillCatalog}={}){
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ const spec=selfBuffSourceSpecs[id];
+ if(!Number.isSafeInteger(id)||!spec||!object(skillCatalog)||
+  !Object.hasOwn(skillCatalog,String(id)))return null;
+ const record=skillCatalog[String(id)];
+ const identity={id,skillType:'MYSELF',learnable:true,prereq:null,damage:null,
+  branch:spec.branch,branchRaw:spec.raw,charLevel:spec.level,reqLevel:spec.req,
+  isLevelBased:spec.level>0,powerStat:spec.power,element:spec.element};
+ if(!object(record)||!Object.entries(identity).every(([key,value])=>
+  Object.hasOwn(record,key)&&record[key]===value)||
+  !['classes','reqs','weaponUse','funcs'].every(key=>Object.hasOwn(record,key))||
+  !object(record.classes))return null;
+ const classes=Object.keys(record.classes).sort();
+ if(classes.length!==spec.classes.length||classes.some((key,index)=>
+  key!==spec.classes[index]||record.classes[key]!==1))return null;
+ const reqs=record.reqs;
+ if(!Array.isArray(reqs)||reqs.length!==(spec.req?1:0))return null;
+ if(spec.req){
+  const requirement=reqs[0];
+  if(!Object.hasOwn(reqs,0)||!object(requirement)||
+   Object.keys(requirement).sort().join(',')!=='amount,branch'||
+   requirement.branch!==spec.branch||requirement.amount!==spec.req)return null;
  }
- return v;
+ const weapons=record.weaponUse;
+ if(spec.weapons===null?weapons!==null:
+  (!Array.isArray(weapons)||weapons.length!==spec.weapons.length||
+   spec.weapons.some((kind,index)=>!Object.hasOwn(weapons,index)||weapons[index]!==kind)))return null;
+ const vector=value=>Array.isArray(value)&&value.length===4&&
+  [0,1,2,3].every(index=>Object.hasOwn(value,index)&&Number.isSafeInteger(value[index]));
+ const funcs=record.funcs;
+ if(!Array.isArray(funcs)||funcs.length!==(spec.extra?2:1))return null;
+ for(let index=0;index<funcs.length;index++){
+  if(!Object.hasOwn(funcs,index))return null;
+  const effect=funcs[index];
+  if(!object(effect)||Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
+   effect.dir!=='TARGET'||!vector(effect.fv1)||!vector(effect.fv2)||
+   effect.fv2.some(value=>value!==0))return null;
+ }
+ const primary=funcs[0],value=primary.fv1;
+ if(primary.ep!==spec.ep||value[1]!==0||
+  value[0]<0||value[0]>spec.stat||value[2]<0||value[2]>spec.mastery||
+  value[3]<0||value[3]>200)return null;
+ if(spec.extra){
+  const [ep,expected]=spec.extra,extra=funcs[1];
+  if(extra.ep!==ep||extra.fv1.some((amount,index)=>amount!==expected[index]))return null;
+ }
+ return {id,record,vector:value,ep:spec.ep};
 }
+function selfSourceFV(id,skills){
+ const shared=root.PandoraOSCalculator?.selfBuffSource;
+ const source=typeof shared==='function'?shared({id,skillCatalog:skills}):
+  standaloneSelfBuffSource({id,skillCatalog:skills});
+ return source?.vector??null;
+}
+
 function choices({skills={},englishSkills={},jobKey=null,level=1,weapon=null,
  branchMasteries={},branchCaps=null,branchLabels={},englishBranches={},selected=[],classCatalog}={}){
  const active=new Set(selectedIds(selected));
@@ -274,7 +316,7 @@ function choices({skills={},englishSkills={},jobKey=null,level=1,weapon=null,
    record?.name||'',description:record?.desc||'',
    selected:active.has(row.id),available:gate.allowed,
    reason:gate.ru,reasonEn:gate.en,
-   counted:numericIds.has(row.id)&&numericSourceAvailable(record,row.id,{skills,classCatalog})};
+   counted:numericIds.has(row.id)&&numericSourceAvailable(row.id,{skills,classCatalog})};
  });
 }
 function selectedIds(value){
@@ -305,9 +347,9 @@ function sourceConstant(record,ep){
 }
 // Book's modeled/pending status must agree with the actual applied-source
 // guard; a corrupted current-OS FV cannot be advertised as an active number.
-function numericSourceAvailable(record,id,{skills,classCatalog}={}){
+function numericSourceAvailable(id,{skills,classCatalog}={}){
  if(osPartySourceAccess[id])return Boolean(fixedPartySource(id,skills,classCatalog));
- if(selfSourceSpecs[id])return selfSourceFV(record,id)!==null;
+ if(selfBuffSourceSpecs[id])return selfSourceFV(id,skills)!==null;
  return true;
 }
 // Current OS adds caster-mastery/recipient-attribute coefficient terms
@@ -320,7 +362,6 @@ function applied({selected=[],skills={},jobKey=null,level=1,weapon=null,
   if(!chosen.has(row.id)||!numericIds.has(row.id))continue;
   const gate=enabled(row,{skills,jobKey,level,weapon,branchMasteries,branchCaps,classCatalog});
   if(!gate.allowed)continue;
-  const record=skills[String(row.id)];
   const partyEffects=osPartySourceAccess[row.id]?
    fixedPartySource(row.id,skills,classCatalog)?.effects:null;
   if(row.id===100055001){
@@ -332,27 +373,27 @@ function applied({selected=[],skills={},jobKey=null,level=1,weapon=null,
    if(partyEffects)result.providence={magic:partyEffects.EP_MAGIC_RESISTANCE_CONST};
   }else if(row.id===142051001){
    const rank=branchMasteries?.brush;
-   const vector=selfSourceFV(record,row.id);
+   const vector=selfSourceFV(row.id,skills);
    if(vector&&Number.isSafeInteger(rank)&&rank>=0&&rank<=100)
     result.coldBlood={critical:vector[3]+Math.floor(rank*vector[2]/100),
      modeled:true};
   }else if(row.id===260005001){
    const rank=branchMasteries?.warding,agi=stats?.agi;
-   const vector=selfSourceFV(record,row.id);
+   const vector=selfSourceFV(row.id,skills);
    if(vector&&Number.isSafeInteger(rank)&&rank>=0&&rank<=100&&
     Number.isSafeInteger(agi)&&agi>=0&&agi<=500)
     result.quickStep={dodge:vector[3]+Math.floor(agi*vector[0]/100)+
      Math.floor(rank*vector[2]/100),modeled:true};
   }else if(row.id===260008001){
-   const vector=selfSourceFV(record,row.id);
+   const vector=selfSourceFV(row.id,skills);
    if(vector)result.avoidance={dodge:vector[3]};
   }else if(row.id===260002001){
    // Remaked Flag 11_0, Calc(MoveSPD): additive +30 speed index.
-   const vector=selfSourceFV(record,row.id);
+   const vector=selfSourceFV(row.id,skills);
    if(vector)result.lightness={movement:vector[3]};
   }else if(row.id===213702001){
    // Same OS EP_ATTACKINTERVAL_SCALE channel as the existing Lunge preview.
-   const vector=selfSourceFV(record,row.id);
+   const vector=selfSourceFV(row.id,skills);
    if(vector)result.swiftArrow={attackSpeed:vector[3]};
   }else if(row.id===320002001){
    // An allied buff, never gated by the receiving hero's priest class.

@@ -201,6 +201,7 @@ export async function runHeroBookLiveRecalcSmoke(browser,base){
  await checkBuffMasteryTransitions(browser,base);
  await checkSelfSelectionTransitions(browser,base);
  await checkDespairSourceSummaries(browser,base);
+ await checkNumericSelfSourceParity(browser,base);
  await checkNumericCommitWorkflow(browser,base);
 }
 
@@ -792,6 +793,147 @@ async function checkDespairSourceSummaries(browser,base){
   }finally{await context.close()}
  }
  console.log('Chromium Despair source: four RU/EN live catalog flows, changed coefficient, full ending proof and unchanged combat totals');
+}
+
+// Revised source records enter through the normal loader. Each retained choice
+// must have the same proof in its checkbox, Book summary and actual combat pass.
+async function checkNumericSelfSourceParity(browser,base){
+ const original=JSON.parse(readFileSync(new URL('../data/os/skills.json',import.meta.url),'utf8'));
+ const specs=[
+  {id:142051001,key:'coldBlood',field:'critical',branch:'brush'},
+  {id:260005001,key:'quickStep',field:'dodge',branch:'warding',stat:'agi'},
+  {id:260008001,key:'avoidance',field:'dodge'},
+  {id:260002001,key:'lightness',field:'movement'},
+  {id:213702001,key:'swiftArrow',field:'attackSpeed'}
+ ];
+ const heroes=[
+  {job:2,item:601,mastery:{brush:30},ids:[142051001]},
+  {job:9,item:2401,mastery:{warding:41,archery:35},
+   ids:[260005001,260008001,260002001,213702001]}
+ ];
+ for(const locale of ['ru','en'])for(const hero of heroes)
+  for(const variant of ['coefficient','identity']){
+  const skills=structuredClone(original);
+  for(const {id} of specs){
+   if(variant==='coefficient')skills[id].funcs[0].fv1[3]+=7;
+   else skills[id].powerStat=skills[id].powerStat==='INT'?'DEX':'INT';
+  }
+  const context=await browser.newContext({viewport:{width:1440,height:1000}});
+  await context.route('**/*',route=>{
+   const url=route.request().url();
+   if(!url.startsWith(base+'/'))return route.abort();
+   if(new URL(url).pathname==='/data/os/skills.json')
+    return route.fulfill({contentType:'application/json',body:JSON.stringify(skills)});
+   return route.continue();
+  });
+  await context.addInitScript(({hero,locale})=>{
+   localStorage.setItem('ps-build-lang',locale);
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:1,gender:0,job:hero.job,
+    level:45,name:'Numeric self source proof',stats:{'Сноровка':3},
+    points:hero.mastery,masteryAuto:false,masteryFormat:2,mastery:hero.mastery,
+    equipment:{0:{id:hero.item}},souls:{},refinements:{},gems:{},
+    attributeBuffs:{honorTitle:null,priestEnabled:false,priestClass:'ENCHANTER',priestBlessing:500,
+     priestHymn:66,allyPeaceSpi:'134',resistanceSkillIds:[410003001],
+     remakedSkillIds:[...hero.ids,320002001].sort((a,b)=>a-b)}}));
+  },{hero,locale});
+  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+  const read=id=>page.evaluate(id=>{
+   const key='legacySkill:'+id,options=window.__numericSelfOptions,
+    input=document.querySelector('[data-book-setting="'+key+'"]'),
+    summary=document.querySelector('[data-book-buff-summary="'+key+'"]'),
+    unapplied=document.querySelector('[data-book-self-unapplied="'+key+'"]'),
+    notIncluded=document.querySelector('[data-book-self-not-included="'+key+'"]'),
+    row=options.remakedBuffRows.find(row=>row.id===id);
+   return {checked:input.checked,disabled:input.disabled,
+    available:row.available,counted:row.counted,
+    summary:summary.textContent,summaryHidden:summary.hidden,
+    unapplied:unapplied.hidden?'':unapplied.textContent,notIncludedHidden:notIncluded.hidden,
+    raw:JSON.parse(localStorage.getItem('ps-build-studio.v1')).attributeBuffs,
+    combat:options.modifiers.combat,stats:options.modifiers.stats,masteries:options.heroMasteries,
+    calls:window.__numericSelfCalls,writes:window.__numericSelfWrites,
+    count:Number(document.querySelector('#stageBookPanel .stage-buff-overview>strong').textContent)};
+  },id);
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>document.querySelector('#startupOverlay')?.hidden===true,
+    null,{timeout:30000});
+   await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+   await page.locator('#hero').click();await page.locator('#stageBookTab_buffs').waitFor();
+   await page.evaluate(()=>{
+    const book=window.PandoraStageAttributes,calculator=window.PandoraOSCalculator;
+    window.__numericSelfCalls=0;window.__numericSelfWrites=0;
+    window.PandoraOSCalculator={...calculator,base(options){
+     window.__numericSelfCalls++;return calculator.base(options);
+    }};
+    const persist=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+     if(key==='ps-build-studio.v1')window.__numericSelfWrites++;
+     return persist.call(this,key,value);
+    };
+    window.PandoraStageAttributes={...book,render(target,options){
+     window.__numericSelfOptions=options;return book.render(target,options);
+    }};
+   });
+   await page.locator('#stageBookTab_buffs').click();
+   const first=page.locator('[data-book-setting="legacySkill:'+hero.ids[0]+'"]'),
+    section=first.locator('xpath=ancestor::details[1]');
+   if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
+   for(const id of hero.ids){
+    const spec=specs.find(row=>row.id===id),key='legacySkill:'+id,
+     checkbox=page.locator('[data-book-setting="'+key+'"]'),before=await read(id);
+    assert.equal(before.checked,true,key+' retained choice');
+    assert.equal(before.disabled,false,key+' retained choice can be removed');
+    assert.equal(before.available,variant==='coefficient',key+' source eligibility');
+    assert.equal(before.counted,variant==='coefficient',key+' numeric source proof');
+    assert.equal(before.notIncludedHidden,true,'An unavailable numeric source is not an unmodeled SELF choice');
+    if(variant==='coefficient'){
+     const vector=original[id].funcs[0].fv1,
+      expected=vector[3]+7+Math.floor((spec.stat?before.stats[spec.stat]:0)*vector[0]/100)+
+       Math.floor((spec.branch?before.masteries[spec.branch]:0)*vector[2]/100);
+     assert.equal(before.combat.otherBuffs[spec.key]?.[spec.field],expected,
+      key+' actual calculation follows revised FV1');
+     assert.equal(before.summaryHidden,false);
+     assert.match(before.summary,new RegExp('\\+'+expected+'(?:\\D|$)'),
+      key+' visible summary matches actual applied amount');
+     assert.equal(before.unapplied,'');
+    }else{
+     assert.equal(before.combat.otherBuffs[spec.key],undefined,key+' changed identity has no numerical effect');
+     assert.equal(before.summaryHidden,true,'Rejected source cannot expose an obsolete numerical summary');
+     assert.equal(before.unapplied,locale==='en'?'Not applied':'Не применяется');
+    }
+    await checkbox.focus();await page.keyboard.press('Tab');
+    assert.equal(await checkbox.evaluate(node=>document.activeElement===node),false);
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await checkbox.evaluate(node=>document.activeElement===node),true);
+    await page.keyboard.press('Space');
+    const removed=await read(id),expectedRaw=structuredClone(before.raw);
+    expectedRaw.remakedSkillIds=expectedRaw.remakedSkillIds.filter(value=>value!==id);
+    assert.equal(removed.checked,false);assert.equal(removed.disabled,variant==='identity');
+    assert.equal(removed.writes-before.writes,1);assert.equal(removed.calls-before.calls,1);
+    assert.equal(removed.count,before.count-1);assert.deepEqual(removed.raw,expectedRaw);
+    assert.equal(removed.combat.otherBuffs[spec.key],undefined);
+    if(variant==='identity'){
+     assert.deepEqual(removed.combat,before.combat,'Removing a rejected choice cannot change combat totals');
+     const saved=await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'));
+     await page.keyboard.press('Space');
+     await page.evaluate(key=>window.__numericSelfOptions.onBuff(key,true),key);
+     const blocked=await read(id);
+     assert.equal(blocked.checked,false);assert.equal(blocked.disabled,true);
+     assert.equal(blocked.calls,removed.calls);assert.equal(blocked.writes,removed.writes);
+     assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),saved,
+      'The real setter refuses a new source-invalid selection without changing sibling profiles');
+    }else{
+     assert.equal(await checkbox.evaluate(node=>document.activeElement===node),true);
+     await page.keyboard.press('Space');const restored=await read(id);
+     assert.equal(restored.checked,true);assert.equal(restored.calls-removed.calls,1);
+     assert.equal(restored.writes-removed.writes,1);assert.deepEqual(restored.raw,before.raw);
+     assert.deepEqual(restored.combat,before.combat,'Supported coefficient uses the ordinary reversible setter');
+    }
+   }
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium numeric SELF source1114: 8 RU/EN live loads, 5 shared proofs, supported FV1, rejected identity, native removal/re-enable and raw sibling profiles');
 }
 
 async function checkSelfStatusOwnerDraft(page,key,locale){
