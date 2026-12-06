@@ -2881,29 +2881,38 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
 }
 // Every external priest effect uses this profile/caster gate, including the
 // attribute bonus needed before the recipient's derived stats are assembled.
-function externalPriestAvailability(priest,skills){
- const hasCaps=priest!=null&&Object.hasOwn(priest,'classCaps');
- const caps=priest?.classCaps;
+function externalPriestAvailability(priest,skills,context={}){
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ const hasCaps=object(priest)&&'classCaps' in priest;
+ const hasCatalog=object(context)&&'allyClasses' in context;
+ const source=hasCatalog&&Object.hasOwn(context,'allyClasses')?
+  priestSourceAvailability({skillCatalog:skills,classCatalog:context.allyClasses}):null;
+ const caps=object(priest)&&Object.hasOwn(priest,'classCaps')?priest.classCaps:null;
  const validCap=branch=>caps&&typeof caps==='object'&&!Array.isArray(caps)&&
   Object.hasOwn(caps,branch)&&Number.isSafeInteger(caps[branch])&&caps[branch]>=0;
- const valid=priest?.enabled===true&&[priest.spi,priest.blessing,priest.hymn]
+ const valid=object(priest)&&['enabled','spi','blessing','hymn'].every(key=>
+  Object.hasOwn(priest,key))&&priest.enabled===true&&[priest.spi,priest.blessing,priest.hymn]
   .every(n=>Number.isSafeInteger(n)&&n>=0&&n<=500)&&
   (!hasCaps||['blessing','hymn'].every(branch=>
-   validCap(branch)&&priest[branch]<=caps[branch]));
+   validCap(branch)&&priest[branch]<=caps[branch]))&&
+  (!hasCatalog||source?.valid===true&&Object.hasOwn(priest,'jobKey')&&
+   priest.jobKey===source.casterClass&&['blessing','hymn'].every(branch=>
+    priest[branch]<=source.classCaps[branch]));
  const canCast=id=>{
   if(!valid)return false;
-  const skill=skills?.[String(id)];
+  const proof=priestBuffSource(skills,id),skill=proof?.record;
   // Only an omitted argument keeps the legacy direct calculator contract.
   // The app supplies actual class caps; a damaged supplied source fails closed.
-  if(skill?.id!==id||(hasCaps&&skill.classes?.[priest.jobKey]!==1)||
-   !Array.isArray(skill.reqs))return false;
+  if(!proof||(hasCatalog&&source.skills[id]!==true)||
+   (hasCaps&&(!Object.hasOwn(priest,'jobKey')||skill.classes[priest.jobKey]!==1)))return false;
   const branchValues={blessing:priest.blessing,hymn:priest.hymn,
    benevolence:priest.benevolence,exorcism:priest.exorcism??26};
-  return skill.reqs.every(req=>req&&Number.isSafeInteger(req.amount)&&req.amount>=0&&
+  return proof.requirements.every(req=>
    Object.hasOwn(branchValues,req.branch)&&
    Number.isSafeInteger(branchValues[req.branch])&&branchValues[req.branch]>=req.amount&&
    (!hasCaps||(validCap(req.branch)&&caps[req.branch]>=req.amount&&
-    branchValues[req.branch]<=caps[req.branch])));
+    branchValues[req.branch]<=caps[req.branch]))&&
+   (!hasCatalog||branchValues[req.branch]<=source.classCaps[req.branch]));
  };
  return {valid,canCast};
 }
@@ -2911,35 +2920,15 @@ function encouragementSourceMagnitude(blessing,skills){
  if(!Number.isSafeInteger(blessing)||blessing<0||blessing>500)return null;
  // Equal STR/AGI/INT values use the same supported OS FV1 contract for the
  // cast preview and active effect. The historical floor stage is unchanged.
- const encourage=skills?.['320012001'];
- const encourageEps=['EP_STRENGTH_CONST','EP_AGILITY_CONST','EP_INTELIGENCE_CONST'];
- if(encourage?.id!==320012001||encourage.skillType!=='ALLY'||
-  encourage.learnable!==true||encourage.prereq!==null||
-  encourage.charLevel!==0||encourage.branch!=='blessing'||
-  encourage.classes?.CLERIC!==1||
-  JSON.stringify(encourage.reqs)!=='[{"branch":"blessing","amount":61}]'||
-  !Array.isArray(encourage.funcs)||encourage.funcs.length!==3)return null;
- let common=null;
- for(const ep of encourageEps){
-  const matches=encourage.funcs.filter(f=>f?.ep===ep&&f.dir==='TARGET');
-  if(matches.length!==1)return null;
-  const f=matches[0],v=f.fv1;
-  if(Object.keys(f).sort().join(',')!=='dir,ep,fv1,fv2'||
-   !Array.isArray(v)||v.length!==4||
-   !v.every(Number.isSafeInteger)||v[0]!==0||v[1]!==0||
-   v[2]<0||v[2]>500||v[3]<0||v[3]>5000||
-   !Array.isArray(f.fv2)||f.fv2.length!==4||
-   f.fv2.some(n=>n!==0))return null;
-  if(common&&JSON.stringify(common)!==JSON.stringify(v))return null;
-  common=v;
- }
+ const common=priestBuffSource(skills,320012001)?.values.EP_STRENGTH_CONST;
+ if(!common)return null;
  return common[3]+Math.floor(blessing*common[2]/100);
 }
 // Remaked Skill[0][14][9] = Ободрение / Battle Prayer, NOT a potion.
 function encouragementBonus(options={},context={}){
  const priest=context.externalPriest,skills=context.skillCatalog;
  if(options.priestEnabled!==true||options.priestEncouragement!==true||
-  !externalPriestAvailability(priest,skills).canCast(320012001))return 0;
+  !externalPriestAvailability(priest,skills,context).canCast(320012001))return 0;
  return encouragementSourceMagnitude(priest.blessing,skills)??0;
 }
 function attributeBuffBonus(options={},context={}){
@@ -4417,6 +4406,14 @@ const allAllyCasterClasses=Object.freeze([
  'PALADIN','PREDATOR','PRIEST','SCOUT','SNIPER','WARLOCK','WARRIOR','WIZARD'
 ]);
 const osAllyRecipientAccess=Object.freeze({
+ 320007001:{branch:'blessing',classes:allAllyCasterClasses},
+ 320008001:{branch:'blessing',classes:allAllyCasterClasses},
+ 320012001:{branch:'blessing',classes:allAllyCasterClasses},
+ 320003001:{branch:'blessing',classes:allAllyCasterClasses},
+ 330051001:{branch:'exorcism',classes:allAllyCasterClasses},
+ 320011001:{branch:'blessing',classes:['ENCHANTER']},
+ 340001001:{branch:'hymn',classes:allAllyCasterClasses},
+ 340004001:{branch:'hymn',classes:allAllyCasterClasses},
  340003001:{branch:'hymn',classes:allAllyCasterClasses},
  310002001:{branch:'benevolence',classes:allAllyCasterClasses},
  310022001:{branch:'benevolence',classes:allAllyCasterClasses},
@@ -4498,24 +4495,28 @@ function alliedRecipientPreviews({skillCatalog=null,combat=null,includeSource=fa
  if(repose)result.blessedRepose={bonus:repose.EP_HEAL_TIME_SCALE};
  return result;
 }
-// Exact mastery-acquired roots used by the standalone allied movement and
-// HP-pulse previews. These helpers share ownership checks, not arithmetic.
-function ownedMasteryAllySource(skillCatalog,{id,type,branch,raw,required,powerStat,count}){
+// Exact acquired roots used by allied movement, HP-pulse and priest models.
+// Optional level acquisition retains its separate class/level signature.
+// These helpers share ownership checks, not arithmetic.
+function ownedMasteryAllySource(skillCatalog,{id,type,branch,raw,required,powerStat,count,
+ charLevel=0,isLevelBased=false,requirements=[{branch,amount:required}]}){
  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
  if(!object(skillCatalog)||!Object.hasOwn(skillCatalog,String(id)))return null;
  const skill=skillCatalog[String(id)];
  const identity={id,skillType:type,learnable:true,branch,branchRaw:raw,
-  reqLevel:required,charLevel:0,isLevelBased:false,prereq:null,powerStat,
+  reqLevel:required,charLevel,isLevelBased,prereq:null,powerStat,
   weaponUse:null,damage:null};
  if(!object(skill)||!Object.entries(identity).every(([key,value])=>
    Object.hasOwn(skill,key)&&skill[key]===value)||
   !['classes','reqs','funcs'].every(key=>Object.hasOwn(skill,key))||
   !ownedAllyCasterClasses(skill,id)||
-  !Array.isArray(skill.reqs)||skill.reqs.length!==1||
-  !Object.hasOwn(skill.reqs,0))return null;
- const req=skill.reqs[0];
- if(!object(req)||Object.keys(req).sort().join(',')!=='amount,branch'||
-  req.branch!==branch||req.amount!==required||
+  !Array.isArray(skill.reqs)||skill.reqs.length!==requirements.length||
+  !requirements.every((expected,index)=>{
+   if(!Object.hasOwn(skill.reqs,index))return false;
+   const req=skill.reqs[index];
+   return object(req)&&Object.keys(req).sort().join(',')==='amount,branch'&&
+    req.branch===expected.branch&&req.amount===expected.amount;
+  })||
   !Array.isArray(skill.funcs)||skill.funcs.length!==count)return null;
  const vector=value=>Array.isArray(value)&&value.length===4&&
   [0,1,2,3].every(index=>Object.hasOwn(value,index)&&Number.isSafeInteger(value[index]));
@@ -4599,6 +4600,76 @@ function alliedHpPulsePreview({skillCatalog=null,classCatalog=null,
 // Read-only external-priest per-cast magnitudes. The exact Remaked floor
 // rules are retained, but every coefficient and constant is checked against
 // current OS data. No selection flag or combat mutation is involved.
+// Eight selectable spells from the independent ENCHANTER profile. Source
+// recognition is shared by availability, standalone previews and C.base;
+// the numeric functions below keep their existing separate floor stages.
+const priestSourceContracts=Object.freeze({
+ 320007001:{type:'ALLY',branch:'blessing',raw:'PRAYER_BLESS',required:8,
+  effects:['EP_ATTACKINTERVAL_SCALE','EP_LOST_CHANGE_WEAPON'],kind:'positive'},
+ 320008001:{type:'PARTY_ALL',branch:'blessing',raw:'PRAYER_BLESS',required:12,
+  effects:['EP_ARMORCLASS_CONST'],kind:'positive'},
+ 320012001:{type:'ALLY',branch:'blessing',raw:'PRAYER_BLESS',required:61,
+  effects:['EP_STRENGTH_CONST','EP_AGILITY_CONST','EP_INTELIGENCE_CONST'],kind:'encouragement'},
+ 320003001:{type:'PARTY_ALL',branch:'blessing',raw:'PRAYER_BLESS',required:26,
+  effects:['EP_ONDAMAGE_FIN_DAMAGE_SCALE'],kind:'barrier'},
+ 330051001:{type:'ALLY',branch:'exorcism',raw:'PRAYER_EXORCISM',required:26,
+  effects:['EP_AURAHOLY_CONSTANT'],kind:'holy'},
+ 320011001:{type:'ALLY',branch:'blessing',raw:'PRAYER_BLESS',required:0,
+  charLevel:45,isLevelBased:true,requirements:[],kind:'enchantment',
+  effects:['EP_AURADAMAGE_SCALE','EP_AURADAMAGE_CONST','EP_ELEMENT_DAMAGE_SCALE']},
+ 340001001:{song:true},340004001:{song:true}
+});
+function priestBuffSource(skillCatalog,id){
+ const spec=Number.isSafeInteger(id)?priestSourceContracts[id]:null;
+ if(!spec)return null;
+ if(spec.song){
+  const song=songChains.find(row=>row.id===id);
+  return ownedSongSource(skillCatalog,song);
+ }
+ const record=ownedMasteryAllySource(skillCatalog,{...spec,id,powerStat:'SPI',
+  count:spec.effects.length});
+ if(!record)return null;
+ const values={};
+ for(const ep of spec.effects){
+  const matches=record.funcs.filter(effect=>effect.ep===ep&&effect.dir==='TARGET');
+  if(matches.length!==1)return null;
+  const effect=matches[0],fv=effect.fv1;
+  if(effect.fv2.some(value=>value!==0))return null;
+  if(ep==='EP_LOST_CHANGE_WEAPON'){
+   if(fv.some(value=>value!==0))return null;
+  }else if(spec.kind==='encouragement'){
+   if(fv[0]!==0||fv[1]!==0||fv[2]<0||fv[2]>500||fv[3]<0||fv[3]>5000)return null;
+  }else{
+   if(fv.some((value,index)=>Math.abs(value)>(index===3?20000:5000))||fv[1]!==0)
+    return null;
+   if(['positive','enchantment'].includes(spec.kind)&&[fv[0],fv[2],fv[3]].some(value=>value<0))
+    return null;
+   if(spec.kind==='holy'&&(fv[0]<0||fv[2]!==0||fv[3]<0))return null;
+   if(spec.kind==='barrier'&&(fv[0]!==0||fv[2]>0||fv[3]>0))return null;
+   if(ep==='EP_ELEMENT_DAMAGE_SCALE'&&fv[0]!==0)return null;
+  }
+  values[ep]=fv;
+ }
+ if(spec.kind==='encouragement'&&!Object.values(values).every(value=>
+  JSON.stringify(value)===JSON.stringify(values.EP_STRENGTH_CONST)))return null;
+ return {id,record,requirements:record.reqs,values};
+}
+function priestSourceAvailability({skillCatalog=null,classCatalog=null}={}){
+ const branches=['blessing','hymn','exorcism','benevolence'];
+ const caster=ownedAllyCaster(classCatalog,'ENCHANTER',
+  Object.fromEntries(branches.map(branch=>[branch,0])));
+ const classCaps=caster?Object.fromEntries(branches.map(branch=>
+  [branch,caster.branchCaps[branch]])):null;
+ const result={casterClass:'ENCHANTER',valid:!!caster,classCaps,skills:{},requirements:{}};
+ for(const key of Object.keys(priestSourceContracts)){
+  const source=priestBuffSource(skillCatalog,Number(key));
+  const available=!!(caster&&source&&source.record.classes.ENCHANTER===1&&
+   source.requirements.every(req=>classCaps[req.branch]>=req.amount));
+  result.skills[key]=available;
+  result.requirements[key]=available?source.requirements.map(req=>({...req})):[];
+ }
+ return result;
+}
 function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
  const result={gratia:null,lapisMedio:null,encouragement:null,
   groupBarrier:null,holyWeapon:null,minstrel:null,sage:null,sageCooldownDelta:null,
@@ -4609,50 +4680,19 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
 
  // Read the current OS coefficient vector; the Remaked floor stages below
  // remain a model. Unknown level/extra-effect dependencies fail closed.
- const modelFv=(id,ep,{type,branch,required,kind='positive'})=>{
-  const skill=skills[String(id)];
-  if(skill?.id!==id||skill.skillType!==type||
-   skill.learnable!==true||skill.prereq!==null||skill.charLevel!==0||
-   skill.classes?.CLERIC!==1||
-   JSON.stringify(skill.reqs)!==JSON.stringify([{branch,amount:required}])||
-   !Array.isArray(skill.funcs))return null;
-  const found=skill.funcs.filter(f=>f?.ep===ep);
-  if(found.length!==1||found[0].dir!=='TARGET'||!Array.isArray(found[0].fv1)||
-   found[0].fv1.length!==4||!found[0].fv1.every((v,i)=>
-    Number.isSafeInteger(v)&&Math.abs(v)<=(i===3?20000:5000))||
-   !Array.isArray(found[0].fv2)||found[0].fv2.length!==4||
-   !found[0].fv2.every(v=>v===0))return null;
-  // Gratia contains a separate, source-known weapon-change cancellation
-  // effect, not another numeric coefficient. New unrelated effects need review.
-  if(id===320007001){
-   const other=skill.funcs.filter(f=>f!==found[0]);
-   if(other.length!==1||other[0].ep!=='EP_LOST_CHANGE_WEAPON'||
-    other[0].dir!=='TARGET'||JSON.stringify(other[0].fv1)!=='[0,0,0,0]'||
-    JSON.stringify(other[0].fv2)!=='[0,0,0,0]')return null;
-  }else if(skill.funcs.length!==1)return null;
-  const fv=found[0].fv1;
-  if(fv[1]!==0)return null; // No caster level input in this preview.
-  if(kind==='positive'&&[fv[0],fv[2],fv[3]].some(v=>v<0))return null;
-  if(kind==='holy'&&(fv[0]<0||fv[2]!==0||fv[3]<0))return null;
-  if(kind==='barrier'&&(fv[0]!==0||fv[2]>0||fv[3]>0))return null;
-  return fv;
- };
+ const modelFv=(id,ep)=>priestBuffSource(skills,id)?.values[ep]??null;
  const staged=(fv,attribute,mastery)=>fv[3]+
   Math.floor(attribute*fv[0]/100)+Math.floor(mastery*fv[2]/100);
- const gratiaFv=modelFv(320007001,'EP_ATTACKINTERVAL_SCALE',{
-  type:'ALLY',branch:'blessing',required:8});
+ const gratiaFv=modelFv(320007001,'EP_ATTACKINTERVAL_SCALE');
  if(gratiaFv)result.gratia=staged(gratiaFv,spi,blessing);
- const lapisFv=modelFv(320008001,'EP_ARMORCLASS_CONST',{
-  type:'PARTY_ALL',branch:'blessing',required:12});
+ const lapisFv=modelFv(320008001,'EP_ARMORCLASS_CONST');
  if(lapisFv)result.lapisMedio=staged(lapisFv,spi,blessing);
  result.encouragement=encouragementSourceMagnitude(blessing,skills);
- const barrierFv=modelFv(320003001,'EP_ONDAMAGE_FIN_DAMAGE_SCALE',{
-  type:'PARTY_ALL',branch:'blessing',required:26,kind:'barrier'});
+ const barrierFv=modelFv(320003001,'EP_ONDAMAGE_FIN_DAMAGE_SCALE');
  if(barrierFv)
   // Floor magnitude BEFORE applying a minus; floor(negative) is different.
   result.groupBarrier=barrierFv[3]-Math.floor(blessing*(-barrierFv[2])/100);
- const holyFv=modelFv(330051001,'EP_AURAHOLY_CONSTANT',{
-  type:'ALLY',branch:'exorcism',required:26,kind:'holy'});
+ const holyFv=modelFv(330051001,'EP_AURAHOLY_CONSTANT');
  if(exorcism>=26&&holyFv)
   result.holyWeapon=holyFv[3]+Math.floor(spi*holyFv[0]/100);
  // OS Enchantment is THREE independent caster-driven vectors. The current
@@ -4661,32 +4701,7 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
  // One linked skill, three independently signed target effects.
  // All three must remain a recognized source structure before displaying or
  // applying any Enchantment result: partial replay would invent a mixed buff.
- const enchant=skills['320011001'];
- const enchantEP=['EP_AURADAMAGE_SCALE','EP_AURADAMAGE_CONST',
-  'EP_ELEMENT_DAMAGE_SCALE'];
- const enchantValues=(()=>{
-  if(enchant?.id!==320011001||enchant.learnable!==true||
-   enchant.skillType!=='ALLY'||enchant.charLevel!==45||
-   enchant.prereq!==null||JSON.stringify(enchant.reqs)!=='[]'||
-   enchant.classes?.ENCHANTER!==1||
-   Object.keys(enchant.classes).filter(k=>enchant.classes[k]).length!==1||
-   !Array.isArray(enchant.funcs)||enchant.funcs.length!==3)return null;
-  const values={};
-  for(const ep of enchantEP){
-   const rows=enchant.funcs.filter(f=>f?.ep===ep);
-   if(rows.length!==1||rows[0].dir!=='TARGET'||!Array.isArray(rows[0].fv1)||
-    rows[0].fv1.length!==4||!rows[0].fv1.every((n,i)=>
-     Number.isSafeInteger(n)&&n>=0&&n<=(i===3?20000:5000))||
-    rows[0].fv1[1]!==0||
-    !Array.isArray(rows[0].fv2)||rows[0].fv2.length!==4||
-    rows[0].fv2.some(v=>v!==0))return null;
-   // Existing element-scale model has no caster-SPR channel. A new
-   // such channel requires separate semantic proof before prediction.
-   if(ep==='EP_ELEMENT_DAMAGE_SCALE'&&rows[0].fv1[0]!==0)return null;
-   values[ep]=rows[0].fv1;
-  }
-  return values;
- })();
+ const enchantValues=priestBuffSource(skills,320011001)?.values;
  if(enchantValues){
   const rate=enchantValues.EP_AURADAMAGE_SCALE;
   const flat=enchantValues.EP_AURADAMAGE_CONST;
@@ -4702,6 +4717,7 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
  // source graph. The final FV1 coefficients are read from current OS instead
  // of repeating old Remaked numbers, preserving independent floor stages.
  const songRecipientFv=(rootId,ep)=>{
+  if(rootId!==340003001)return modelFv(rootId,ep);
   const spec=songChains.find(x=>x.id===rootId);
   if(!spec||!songSourceMatches(skills,spec))return null;
   return skills[String(spec.last)].funcs.find(f=>f.ep===ep&&f.dir==='TARGET')?.fv1??null;
@@ -4720,16 +4736,11 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
   Math.floor(hymn*(-cooldownFv[2])/100);
  return result;
 }
-// An independent CLERIC ally may give Peace Song to any recipient,
-// irrespective of the current hero's class or the chosen ENCHANTER priest.
-// Healing 61 is a fixed acquisition gate; it does not amplify the spell.
-// Only SPR and Hymn enter the preserved current-OS coefficient formula.
-function alliedPeaceSongSource({skillCatalog,classCatalog}){
+// Owned source fields complement the existing three-stage action matcher.
+// Caster/profile rules stay outside this shared source-graph check.
+function ownedSongSource(skillCatalog,spec){
  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
- const cleric=ownedAllyCaster(classCatalog,'CLERIC',{benevolence:61,hymn:30});
- if(!object(skillCatalog)||!cleric)return null;
- const caps=cleric.branchCaps;
- const spec=songChains.find(row=>row.id===340003001);
+ if(!object(skillCatalog)||!spec)return null;
  const requirements=Object.entries(spec.requirements);
  const vector=value=>Array.isArray(value)&&value.length===4&&
   [0,1,2,3].every(index=>Object.hasOwn(value,index)&&Number.isSafeInteger(value[index]));
@@ -4738,7 +4749,7 @@ function alliedPeaceSongSource({skillCatalog,classCatalog}){
   if(!Object.hasOwn(skillCatalog,String(id)))return null;
   const record=skillCatalog[String(id)];
   const identity={id,skillType:type,learnable,branch:'hymn',branchRaw:'PRAYER_GOSPELL',
-   reqLevel:learnable?30:0,charLevel:0,isLevelBased:!learnable,
+   reqLevel:learnable?spec.requirements.hymn:0,charLevel:0,isLevelBased:!learnable,
    prereq:null,powerStat:'SPI',weaponUse:null,damage:null};
   if(!object(record)||!Object.entries(identity).every(([key,value])=>
     Object.hasOwn(record,key)&&record[key]===value)||
@@ -4764,9 +4775,21 @@ function alliedPeaceSongSource({skillCatalog,classCatalog}){
   }))return null;
  }
  if(!songSourceMatches(skillCatalog,spec))return null;
- const effect=skillCatalog[String(spec.last)].funcs.find(row=>row.ep==='EP_DAMAGE_CLEAR');
- return {id:spec.id,record:skillCatalog[String(spec.id)],fv1:effect.fv1,
-  casterClass:'CLERIC',minimumHymn:30,maximumHymn:caps.hymn,requiredHealing:61};
+ const record=skillCatalog[String(spec.id)];
+ return {id:spec.id,record,requirements:record.reqs,values:Object.fromEntries(
+  skillCatalog[String(spec.last)].funcs.map(effect=>[effect.ep,effect.fv1]))};
+}
+// An independent CLERIC ally may give Peace Song to any recipient,
+// irrespective of the current hero's class or the chosen ENCHANTER priest.
+// Healing 61 is a fixed acquisition gate; it does not amplify the spell.
+// Only SPR and Hymn enter the preserved current-OS coefficient formula.
+function alliedPeaceSongSource({skillCatalog,classCatalog}){
+ const cleric=ownedAllyCaster(classCatalog,'CLERIC',{benevolence:61,hymn:30});
+ if(!cleric)return null;
+ const source=ownedSongSource(skillCatalog,songChains.find(row=>row.id===340003001));
+ if(!source)return null;
+ return {id:source.id,record:source.record,fv1:source.values.EP_DAMAGE_CLEAR,
+  casterClass:'CLERIC',minimumHymn:30,maximumHymn:cleric.branchCaps.hymn,requiredHealing:61};
 }
 function alliedPeaceSongPreview({spi,hymn,skills=null,classes=null}={}){
  const source=alliedBuffSource({id:340003001,skillCatalog:skills,classCatalog:classes});
@@ -5020,7 +5043,7 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
  const equippedRecords=Array.isArray(records)?records:[];
  const unison=unisonPreview({records:equippedRecords,catalog:unisonCatalog});
  const combinedRecords=[...equippedRecords,...unison.supplemental];
- const effects=gatherEffects(combinedRecords,itemForth),basic={},stats={},extra=attributeBuffBonus(attributeBuffs,{externalPriest:combatContext.externalPriest,skillCatalog:combatContext.skillCatalog});
+ const effects=gatherEffects(combinedRecords,itemForth),basic={},stats={},extra=attributeBuffBonus(attributeBuffs,combatContext);
  if(!extra)return null;
  // Boolean, null and array values in a partially restored build must not
  // silently become 0, 1 or 7 through Number() coercion.
@@ -5174,7 +5197,7 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
  const priest=combatContext.externalPriest;
  const priestActive=priest?.enabled===true;
  const {valid:priestValid,canCast:priestCanCast}=
-  externalPriestAvailability(priest,combatContext.skillCatalog);
+  externalPriestAvailability(priest,combatContext.skillCatalog,combatContext);
  const priestCast=priestCastPreviews({
   spi:priest?.spi,blessing:priest?.blessing,hymn:priest?.hymn,
   exorcism:priest?.exorcism??26,skills:combatContext.skillCatalog
@@ -6685,7 +6708,7 @@ function supportEffectPreview({skillCatalog=null,jobKey=null,level=1,
   }
   return out;
  }
-root.PandoraOSCalculator=Object.freeze({nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedBuffSource,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
+root.PandoraOSCalculator=Object.freeze({nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedBuffSource,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,priestSourceAvailability,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
  base,statAllocationValue,characterSheetPhysicalAttackRange,classBase,classBaseComponents,bonusFor,halfToEven,effectiveAbility,gatherEffects,refinementEffects,attributeBuffBonus,guildRates,honorTitles,selectedHonor,potionRecovery,potionPreview,resistancePreview,regenerationPreview,combatPreview,racialWeaponPreview,incredibleStrengthPreview,weaponAttackPreview,defensePreview,equippedCombatModifiers,magicAttackPreview,sourceEffects,activeCombatSkills,combatSkillIds,combatSkillSource,supportSkillIds,supportSkillSource,supportSkillAvailability,
  recoveryAmountPreview,healingSkillPreview,healingSpellsPreview,healingActionPreview,periodicRecoveryPreview,consumableRecoveryPreview,consumableSkillPreview,statusCurePreview,harmfulConsumablePreview,gemstonePreview,legacyBuffPreview,songSkillPreview,secondaryEffectsPreview,auraDamagePreview,attackRangePreview,skillAttackRangePreview,racialUtilityPreview,elementalMagicPreview,elementalRefinementPreview,mountedReleasePreview,unisonPreview,effectCoverage,targetResistancePreview,conditionalProcPreview,experienceBonusPreview,battleMapCloakPreview,specialEquipmentPreview,deduplicateProcDescriptions,wardingStatusPassive,dynamicSkillContracts,dynamicSkillSourceMatches
 });

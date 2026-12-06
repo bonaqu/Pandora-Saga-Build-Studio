@@ -138,12 +138,142 @@ export async function runRemakedBuffParity669Smoke(browser,base){
     language+' explicit model confidence '+id);
   }
   await runAllySourceParity1106(page);
-   await runPeaceSourceParity1108(page);
-   await runFreeWindSourceParity1109(page);
+  await runPeaceSourceParity1108(page);
+  await runFreeWindSourceParity1109(page);
+  await runPriestSourceParity1110(page);
   assert.deepEqual(errors,[]);
   console.log('Chromium 975: 3 OS-sourced self-buff amounts and RU/EN copy follow edited FV1 test records');
   console.log('Chromium 669: 36 verified Remaked buff slots, 21 additional choices, any party recipient, self 21-mastery gate and RU/EN');
  }finally{await context.close()}
+}
+
+async function runPriestSourceParity1110(page){
+ const records=await page.evaluate(()=>{
+  const C=window.PandoraOSCalculator,B=window.PandoraRemakedBuffs,
+   original=window.__buffQATerms,host=document.querySelector('#buff-parity-qa'),
+   entries=[[320012001,'priestEncouragement'],[320007001,'priestGratia'],
+    [320008001,'priestLapisMedio'],...[320003001,320011001,330051001,340001001,340004001]
+     .map(id=>[id,'legacySkill:'+id])],
+   zero={vit:0,str:0,agi:0,dex:0,spi:0,int:0},out=[];
+  const cases=[{name:'current'},{name:'dynamic-coefficients'},
+   ...['source-classes','source-level','source-fv','source-learnable','missing-all',
+    'caster-id','caster-inherited-record','caster-inherited-caps','caster-missing',
+    'caster-cap-fraction','caster-cap-null','classes-missing','master-disabled']
+    .map(name=>({name})),
+   ...entries.map(([id])=>({name:'missing-one',id})),
+   ...['priestSpi','priestBlessing','priestHymn'].flatMap(field=>[
+    null,false,'', '134',-1,0.5,501].map(raw=>({name:'raw-profile',field,raw})))];
+  for(const entry of cases)for(const language of ['ru','en']){
+   const skills=structuredClone(original.skills);
+   let classes=structuredClone(original.classes);
+   const buffs={priestEnabled:true,priestSpi:134,priestBlessing:90,priestHymn:65,
+    priestEncouragement:true,priestGratia:true,priestLapisMedio:true,
+    remakedSkillIds:entries.slice(3).map(([id])=>id)};
+   if(entry.name==='dynamic-coefficients'){
+    skills[320007001].funcs.find(f=>f.ep==='EP_ATTACKINTERVAL_SCALE').fv1[3]+=1;
+    for(const f of skills[320012001].funcs)f.fv1[2]=15;
+   }
+   for(const [id] of entries){
+    if(entry.name==='source-classes')skills[id].classes={};
+    if(entry.name==='source-level')skills[id].charLevel+=1;
+    if(entry.name==='source-fv')skills[id].funcs[0].fv3=[0,0,0,0];
+    if(entry.name==='source-learnable')skills[id].learnable=false;
+    if(entry.name==='missing-all'||entry.name==='missing-one'&&entry.id===id)delete skills[id];
+   }
+   if(entry.name==='caster-id')classes.ENCHANTER.id='CLERIC';
+   if(entry.name==='caster-inherited-record'){
+    const caster=classes.ENCHANTER;delete classes.ENCHANTER;
+    Object.setPrototypeOf(classes,{ENCHANTER:caster});
+   }
+   if(entry.name==='caster-inherited-caps'){
+    const caps=classes.ENCHANTER.branchCaps,value=caps.hymn;delete caps.hymn;
+    Object.setPrototypeOf(caps,{hymn:value});
+   }
+   if(entry.name==='caster-missing')delete classes.ENCHANTER;
+   if(entry.name==='caster-cap-fraction')classes.ENCHANTER.branchCaps.hymn=65.5;
+   if(entry.name==='caster-cap-null')classes.ENCHANTER.branchCaps.blessing=null;
+   if(entry.name==='classes-missing')classes=undefined;
+   if(entry.name==='master-disabled')buffs.priestEnabled=false;
+   if(entry.name==='raw-profile')buffs[entry.field]=entry.raw;
+   const source=C.priestSourceAvailability({skillCatalog:skills,classCatalog:classes}),
+    modifiers=C.base({classData:original.classes.WARRIOR,
+     raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:zero,allocation:zero,level:45,
+     attributeBuffs:buffs,combatContext:{jobKey:'WARRIOR',skillCatalog:skills,allyClasses:classes,
+      externalPriest:{enabled:buffs.priestEnabled,jobKey:'ENCHANTER',
+       spi:buffs.priestSpi,blessing:buffs.priestBlessing,hymn:buffs.priestHymn,
+       exorcism:26,benevolence:0,classCaps:classes?.ENCHANTER?.branchCaps??null}}}),
+    rows=B.choices({skills,classCatalog:classes,selected:buffs.remakedSkillIds,
+     englishSkills:original.englishSkills,jobKey:'WARRIOR',level:45,branchMasteries:{},
+     branchCaps:original.classes.WARRIOR.branchCaps});
+   document.documentElement.lang=language;
+   window.PandoraStageAttributes.render(host,{page:'buffs',buffs,modifiers,
+    remakedBuffRows:rows,gameTerms:{...original,skills,classes},skillIconForId:()=>null});
+   const inspect=()=>entries.map(([id,key])=>{
+    const input=host.querySelector('[data-book-setting="'+key+'"]'),
+     summary=host.querySelector('[data-book-buff-summary="'+key+'"]'),
+     reason=host.querySelector('[data-book-priest-unapplied="'+key+'"]');
+    return {id,key,exists:Boolean(input),checked:input?.checked,disabled:input?.disabled,
+     summary:summary?.textContent,summaryHidden:summary?.hidden,
+     reason:reason?.textContent,reasonHidden:reason?.hidden,
+     text:input?.parentElement?.textContent};
+   });
+   const fields=Object.fromEntries(['priestSpi','priestBlessing','priestHymn'].map(key=>{
+    const input=host.querySelector('[data-book-setting="'+key+'"]');
+    return [key,{value:input.value,min:input.min,max:input.max,invalid:input.getAttribute('aria-invalid'),
+     valid:input.validity.valid,disabled:input.disabled}];
+   }));
+   out.push({entry,language,source,availability:modifiers.priestAvailability,
+    priestCast:modifiers.priestCast,rows:inspect(),fields,
+    configured:Number(host.querySelector('.stage-buff-overview>strong').textContent)});
+   if(entry.name==='current'||entry.name==='missing-all'){
+    window.PandoraStageAttributes.render(host,{page:'buffs',buffs,modifiers,
+     remakedBuffRows:[],gameTerms:{...original,skills,classes},skillIconForId:()=>null});
+    out.push({entry:{...entry,direct:true},language,source,availability:modifiers.priestAvailability,
+     priestCast:modifiers.priestCast,rows:inspect(),fields,
+     configured:Number(host.querySelector('.stage-buff-overview>strong').textContent)});
+   }
+  }
+  return out;
+ });
+ for(const record of records){
+  const {entry,language,source,availability,rows,fields}=record,
+   label=JSON.stringify(entry)+' '+language;
+  assert.equal(record.configured,entry.name==='master-disabled'?0:8,label+' selected count');
+  if(entry.name.startsWith('caster-')||entry.name==='classes-missing'){
+   assert.equal(source.valid,false,label);
+   assert.equal(source.classCaps,null,label);
+   for(const field of ['priestBlessing','priestHymn']){
+    assert.equal(fields[field].min,'0',label);assert.equal(fields[field].max,'500',label);
+   }
+  }
+  if(entry.name==='raw-profile'){
+   assert.equal(fields[entry.field].invalid,'true',label);
+   assert.equal(fields[entry.field].valid,false,label);
+   assert.equal(fields[entry.field].value,typeof entry.raw==='number'?String(entry.raw):'',label);
+  }
+  if(entry.name==='missing-one')assert.equal(source.skills[entry.id],false,label);
+  if(['source-classes','source-level','source-fv','source-learnable','missing-all'].includes(entry.name))
+   assert.equal(Object.values(source.skills).every(value=>value===false),true,label);
+  for(const row of rows){
+   assert.equal(row.exists,true,label+' row '+row.id);
+   assert.equal(row.checked,true,label+' checked '+row.id);
+   assert.equal(row.disabled,false,label+' removable '+row.id);
+   const applied=availability.skills[row.id]===true;
+   assert.equal(row.reasonHidden,applied,label+' reason '+row.id);
+   if(applied){assert.ok(row.summary,label+' summary '+row.id);assert.equal(row.summaryHidden,false,label)}
+   else{
+    assert.equal(row.summary,'',label+' numeric summary '+row.id);
+    assert.equal(row.summaryHidden,true,label);
+    assert.equal(row.reason,language==='en'?'Not applied':'Не применяется',label);
+   }
+   if(entry.name==='missing-all'&&language==='ru')assert.ok(row.text.includes('#'+row.id),label+' honest missing-source name');
+  }
+  if(entry.name==='dynamic-coefficients'){
+   assert.match(rows.find(row=>row.id===320007001).summary,/23/,label);
+   assert.match(rows.find(row=>row.id===320012001).summary,/13/,label);
+  }
+ }
+ console.log('Chromium priest1110 renderer: '+records.length+' RU/EN source/profile snapshots, eight retained effects, dynamic supported coefficients, missing-row fallback and raw fields');
 }
 
 async function runFreeWindSourceParity1109(page){

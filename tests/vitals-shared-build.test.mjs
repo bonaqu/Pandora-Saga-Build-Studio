@@ -146,6 +146,66 @@ test('saved and shared external priest profiles preserve raw values and apply on
  }
 });
 
+test('explicit invalid priest profile values cannot acquire a valid caster during saved or shared restore',()=>{
+ const {sanitize,prepare,preview,hero}=currentSharedFixture();
+ const original={...hero(),race:4,attributeBuffs:{priestEnabled:true,
+  priestSpi:134,priestBlessing:90,priestHymn:30,priestEncouragement:true,
+  priestGratia:true,priestLapisMedio:true,
+  remakedSkillIds:[320003001,320011001,330051001,340001001,340004001],
+  allyNaturalLevel:56,allyPeaceSpi:131,allyPeaceHymn:46}};
+ const emptyStats={vit:10,str:9,agi:3,dex:5,spi:5,int:2};
+ for(const [path,restore] of [['saved',prepare],['shared',sanitize]]){
+  for(const key of ['priestSpi','priestBlessing','priestHymn']){
+   const cap=key==='priestSpi'?500:key==='priestBlessing'?90:65;
+   for(const value of new Set([null,false,true,'','134',[],{},NaN,Infinity,-1,0.5,cap+1,501])){
+    const raw={...original,attributeBuffs:{...original.attributeBuffs,[key]:value}};
+    const before=structuredClone(raw),restored=restore(raw),result=preview(restored);
+    const label=path+' / '+key+' / '+String(value);
+    assert.equal(result.priestAvailability.valid,false,label+' is not a valid external profile');
+    assert.ok(Object.values(result.priestAvailability.skills).every(available=>!available),label);
+    assert.deepEqual(result.stats,emptyStats,label+' cannot add Encouragement');
+    assert.equal(result.priestApplied.gratiaPreview,null,label);
+    assert.equal(result.priestApplied.priestEnchantment,null,label);
+    assert.equal(result.combat.defense.priestBonus,0,label);
+    assert.equal(result.combat.attackSpeed.priestBonus,0,label);
+    assert.equal(result.combat.priestSong.minstrel,0,label);
+    assert.equal(result.combat.priestSong.sageElementDamage,0,label);
+    assert.deepEqual(restored.attributeBuffs[key],
+     path==='shared'&&!Number.isFinite(value)?null:value,
+     label+' retains a finite value or the nonnumeric unavailable sentinel');
+    for(const field of ['priestEnabled','priestEncouragement','priestGratia',
+     'priestLapisMedio','remakedSkillIds','allyNaturalLevel','allyPeaceSpi','allyPeaceHymn'])
+     assert.deepEqual(restored.attributeBuffs[field],before.attributeBuffs[field],label+' preserves '+field);
+    assert.deepEqual(raw,before,label+' never rewrites the original snapshot');
+   }
+  }
+ }
+});
+
+test('missing priest profiles retain real defaults while explicit zero and current caps keep saved/shared parity',()=>{
+ const {sanitize,prepare,preview,hero}=currentSharedFixture();
+ const base={...hero(),race:4,attributeBuffs:{priestEnabled:true,priestSpi:134,
+  priestBlessing:90,priestHymn:30,priestGratia:true,priestLapisMedio:true,
+  priestEncouragement:true,remakedSkillIds:[320011001]}};
+ const defaults={priestSpi:134,priestBlessing:90,priestHymn:30};
+ for(const [key,fallback] of Object.entries(defaults)){
+  const missing=structuredClone(base);delete missing.attributeBuffs[key];
+  for(const restore of [prepare,sanitize]){
+   const restored=restore(missing);
+   assert.equal(restored.attributeBuffs[key],fallback,'Missing '+key+' uses the actual fresh default');
+   assert.deepEqual(preview(restored),preview(prepare(base)));
+  }
+  for(const value of [0,key==='priestSpi'?500:key==='priestBlessing'?90:65]){
+   const raw={...base,attributeBuffs:{...base.attributeBuffs,[key]:value}};
+   const saved=prepare(raw),shared=sanitize(raw);
+   assert.equal(saved.attributeBuffs[key],value);
+   assert.equal(shared.attributeBuffs[key],value);
+   assert.equal(preview(saved).priestAvailability.valid,true,'An explicit supported '+key+' remains valid');
+   assert.deepEqual(preview(shared),preview(saved),'A valid '+key+' survives both paths unchanged');
+  }
+ }
+});
+
 test('allied profiles distinguish missing defaults from explicit invalid values through saved/shared restore',()=>{
  const {sanitize,prepare,preview,hero,window,catalog}=currentSharedFixture();
  const selected={priestEnabled:false,remakedSkillIds:[330005001,340003001]};

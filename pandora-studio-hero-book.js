@@ -1024,8 +1024,14 @@ function buffsPage(body,options){
  const guildSelected=Number(buffs.guildLevel)>0;
  const retainedAllyIds=new Set([320006001,330005001,320001001,260006001,
   320004001,340003001,260010001]);
+ const retainedPriestIds=new Set([320012001,320007001,320008001,320003001,
+  320011001,330051001,340001001,340004001]);
  const retainedPeaceWithoutRow=Array.isArray(buffs.remakedSkillIds)&&
   buffs.remakedSkillIds.includes(340003001)&&!remakedBuffRows.some(row=>row.id===340003001);
+ const retainedPriestWithoutRows=buffs.priestEnabled===true&&Array.isArray(buffs.remakedSkillIds)?
+  buffs.remakedSkillIds.filter(id=>retainedPriestIds.has(id)&&
+   ![320012001,320007001,320008001].includes(id)&&
+   !remakedBuffRows.some(row=>row.id===id)).length:0;
  const guildLevelCount=Number(buffs.guildLevel)||0;
  const guildPassiveCount=guildSelected?1+(guildLevelCount>=2?2:0)+
   (guildLevelCount>=4?2:0)+(guildLevelCount>=6?2:0):0;
@@ -1047,9 +1053,6 @@ function buffsPage(body,options){
    'allyRegeneration','allyRestoration', // historical inert selections
    'honorCuriosity','proeliumPotency'].includes(key))return false;
   if(key.startsWith('priest')&&buffs.priestEnabled!==true)return false;
-  if(key==='priestGratia'&&!(Number(buffs.priestBlessing)>=8))return false;
-  if(key==='priestLapisMedio'&&!(Number(buffs.priestBlessing)>=12))return false;
-  if(key==='priestEncouragement'&&!(Number(buffs.priestBlessing)>=61))return false;
   if(guildSelected&&['guildLifeRecovery','guildManaRecovery',
     'guildPhysicalReduction','guildMagicReduction','guildExperience'].includes(key))
    return false;
@@ -1059,9 +1062,9 @@ function buffsPage(body,options){
   selectedResistanceSkills+remakedBuffRows.filter(row=>!row.existing&&
    (row.selected||(row.id===330004001&&
     buffs.resistanceSkillIds?.includes(330004001)))&&
-   (row.available||retainedAllyIds.has(row.id))&&
-   (![320011001,330051001,340001001,340004001].includes(row.id)||
-     buffs.priestEnabled===true)).length+Number(retainedPeaceWithoutRow);
+   (row.available||retainedAllyIds.has(row.id)||retainedPriestIds.has(row.id))&&
+   (!retainedPriestIds.has(row.id)||buffs.priestEnabled===true)).length+
+  Number(retainedPeaceWithoutRow)+retainedPriestWithoutRows;
  const status=make('div',{class:'stage-buff-overview'},[
   make('span',{text:english?'Configured enhancements':'Выбранные усиления'}),
   make('strong',{text:String(configured)}),
@@ -1116,14 +1119,14 @@ function buffsPage(body,options){
     (vital?vitalsBuffs:buffs)[key]===true;
   // Source availability controls applying or newly selecting these external
   // effects. An existing selection stays visible and can always be removed.
-  const removableAlly=selected&&retainedAllyIds.has(skill?.id);
+  const removableExternal=selected&&(retainedAllyIds.has(skill?.id)||skill?.externalPriest===true);
   // Availability may cross a mastery threshold during native blur. Keep
   // the checkbox's row stable; owner reasons must never become LABEL text.
   const node=make(skill?(options.editable?'div':'label'):(allowed?'label':'div'),{class:'stage-book-check'+
    (skill?' stage-combat-buff':'')});
   const checkbox=make('input',{type:'checkbox','data-book-setting':key,
    ...(skill&&options.editable?{id:'stageBookSetting_'+key}:{}),
-   checked:selected&&(allowed||removableAlly),disabled:!allowed&&!removableAlly,
+   checked:selected&&(allowed||removableExternal),disabled:!allowed&&!removableExternal,
    onchange:event=>(vital?onVital:onBuff)(key,event.target.checked)});
   node.append(checkbox);
   if(skill?.icon){
@@ -1171,7 +1174,7 @@ function buffsPage(body,options){
   }
   if(skill){
    const priestUnapplied=skill.externalPriest===true&&
-    modifiers?.priestAvailability?.skills?.[skill.id]===false;
+    (!allowed||modifiers?.priestAvailability?.skills?.[skill.id]===false);
    const allyUnapplied=selected&&skill.allyProfileValid===false;
    const profileUnapplied=priestUnapplied||allyUnapplied;
    info.append(make('small',{'data-book-buff-summary':key,
@@ -1473,15 +1476,11 @@ function buffsPage(body,options){
  toggle(priest,english?'Use external priest':'Учитывать усиления другого жреца','priestEnabled');
  // "Жрец" is the current OS ENCHANTER class, NOT the earlier PRIEST
  // ("Священник"). The latter has different green branch caps.
- const priestClass='ENCHANTER';
- const priestClassInfo=gameTerms.classes?.[priestClass];
- const priestCaps=priestClassInfo?.branchCaps||{};
- const priestCanLearn=id=>{
-  const skill=gameTerms.skills?.[String(id)];
-  return skill?.id===id&&skill.classes?.[priestClass]===1&&
-   (skill.reqs||[]).every(req=>(priestCaps[req.branch]||0)>=req.amount);
- };
-  const selectedPriestIds=new Set([
+ const priestSource=root.PandoraOSCalculator?.priestSourceAvailability?.({
+  skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{}});
+ const priestCaps=priestSource?.classCaps||{};
+ const priestCanLearn=id=>priestSource?.skills?.[id]===true;
+ const selectedPriestIds=new Set([
   ...(Array.isArray(buffs.remakedSkillIds)?buffs.remakedSkillIds:[]),
   ...(buffs.priestGratia?[320007001]:[]),
   ...(buffs.priestLapisMedio?[320008001]:[]),
@@ -1491,7 +1490,7 @@ function buffsPage(body,options){
   let minimum=0;
   for(const id of selectedPriestIds){
    if(!priestCanLearn(id))continue;
-   for(const req of gameTerms.skills?.[String(id)]?.reqs||[])
+   for(const req of priestSource.requirements[id]||[])
     if(req.branch===branch)minimum=Math.max(minimum,req.amount);
   }
   return minimum;
@@ -1505,16 +1504,16 @@ function buffsPage(body,options){
   // A learnability threshold (e.g. Exorcism 26) is checked by OS class
   // caps automatically; it does not enter the aura magnitude formula.
   const min=branch?priestRequired(branch):0;
-  const max=branch?Number(priestCaps[branch]||0):500;
+  const max=branch&&priestSource?.valid?Number(priestCaps[branch]):500;
   // Match the calculator's missing-value fallback, without clamping a rank
   // restored from an old save. Only the user's commit may correct that rank.
-  const raw=buffs[key]||0;
+  const raw=buffs[key]===undefined?0:buffs[key];
   const invalid=!Number.isSafeInteger(raw)||raw<min||raw>max;
   const rangeId='stageBookProfileRange_'+key;
   const label=make('label',{class:'stage-book-field'},[
    make('span',{text:english?en:ru})]);
-  const input=profileNumber({type:'number',min,max,step:1,
-   value:String(raw),'aria-invalid':invalid?'true':null,'aria-describedby':rangeId,
+  const input=profileNumber({type:'number',min,max,step:1,required:true,
+   value:Number.isFinite(raw)?String(raw):'','aria-invalid':invalid?'true':null,'aria-describedby':rangeId,
    'data-book-setting':key,'aria-label':english?en:ru,
    disabled:buffs.priestEnabled!==true||max<min},
    event=>onBuff(key,event.target.value));
@@ -1564,7 +1563,7 @@ function buffsPage(body,options){
   [320008001,'priestLapisMedio',12]]){
   const row=remakedBuffRows.find(item=>item.id===id);
   const canonical=gameTerms.skills?.[String(id)],
-   officialName=row?.name||canonical?.name||key,
+   officialName=row?.name||canonical?.name||'#'+id,
    officialEnglish=row?.nameEn||
     gameTerms.englishSkills?.[String(id)]?.n||officialName;
   const benefit=id===320007001?'gratia':id===320008001?'lapisMedio':'encouragement';
@@ -1736,7 +1735,8 @@ function buffsPage(body,options){
  ].filter(id=>!ownIds.has(id)).map(id=>{
   const source=gameTerms.skills?.[String(id)];
   if(!source||source.id!==id||source.learnable!==true){
-   if(id!==340003001||!Array.isArray(buffs.remakedSkillIds)||!buffs.remakedSkillIds.includes(id))return null;
+   if((id!==340003001&&!retainedPriestIds.has(id))||
+    !Array.isArray(buffs.remakedSkillIds)||!buffs.remakedSkillIds.includes(id))return null;
    return {id,name:'',nameEn:gameTerms.englishSkills?.[String(id)]?.n,
     available:false,existing:false,counted:false,scope:'party'};
   }
@@ -1746,9 +1746,9 @@ function buffsPage(body,options){
    scope:'party',reason:'',reasonEn:''};
  }).filter(Boolean);
  for(const row of [...remakedBuffRows,...additionalPriestRows]){
-  const retainedAlly=retainedAllyIds.has(row.id)&&
+  const retainedExternal=(retainedAllyIds.has(row.id)||retainedPriestIds.has(row.id))&&
    Array.isArray(buffs.remakedSkillIds)&&buffs.remakedSkillIds.includes(row.id);
-  if(row.existing||!row.name&&!retainedAlly)continue;
+  if(row.existing||!row.name&&!retainedExternal)continue;
   // A removed source record must not trap a saved selection. Its identifier
   // remains honest when no official name is available in this snapshot.
   const name=row.name||'#'+row.id,nameEn=row.nameEn||name;

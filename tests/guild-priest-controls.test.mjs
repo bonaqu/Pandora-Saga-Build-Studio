@@ -7,6 +7,48 @@ const host={};
 Function('window',source('pandora-os-character-calculator.js'))(host);
 const calc=host.PandoraOSCalculator;
 
+test('real priest numeric commits reject empty or foreign values without writes and preserve explicit zero',()=>{
+ const app=source('pandora-studio-app.js'),from=app.indexOf('function setAttributeBuff(key,value){'),
+  to=app.indexOf('\nfunction budgetSummary(){',from);
+ assert.ok(from>=0&&to>from);
+ Function('window',source('pandora-studio-remaked-buffs.js'))(host);
+ const original={skills:JSON.parse(source('data/os/skills.json')),
+  classes:JSON.parse(source('data/os/classes.json'))};
+ const fields=['priestSpi','priestBlessing','priestHymn'];
+ const create=invalidCaster=>{
+  const catalog=structuredClone(original);
+  if(invalidCaster)catalog.classes.ENCHANTER.id='CLERIC';
+  const state={attributeBuffs:{priestEnabled:true,priestClass:'ENCHANTER',
+   priestSpi:134,priestBlessing:500,priestHymn:66,priestEncouragement:true,
+   priestGratia:true,priestLapisMedio:true,
+   remakedSkillIds:[320003001,320011001,330051001,340001001,340004001],
+   allyNaturalLevel:56,allyPeaceSpi:'134',allyPeaceHymn:46}};
+  const calls={persist:0,preview:0};
+  const setter=Function('state','window','catalog','persist','previewBaseStats',
+   'renderOriginStats','renderOriginVitals',app.slice(from,to)+';return setAttributeBuff;')(
+    state,host,catalog,()=>calls.persist++,()=>{calls.preview++;return{}},()=>{},()=>{});
+  return {state,calls,setter};
+ };
+ for(const invalidCaster of [false,true])for(const field of fields){
+  for(const value of [null,false,true,'',' \t',[],[0],[90],{},NaN,Infinity,-Infinity,-1,501,0.5]){
+   const {state,calls,setter}=create(invalidCaster),before=structuredClone(state);
+   setter(field,value);
+   assert.deepEqual(state,before,field+' rejects '+String(value)+' with invalid caster '+invalidCaster);
+   assert.deepEqual(calls,{persist:0,preview:0});
+  }
+  for(const value of [0,'0',42,'42',500,'500',' 45 ']){
+   const {state,calls,setter}=create(invalidCaster),before=structuredClone(state.attributeBuffs);
+   setter(field,value);
+   const minimum=invalidCaster?0:field==='priestBlessing'?71:field==='priestHymn'?30:0,
+    maximum=invalidCaster?500:field==='priestBlessing'?90:field==='priestHymn'?65:500;
+   assert.equal(state.attributeBuffs[field],Math.max(minimum,Math.min(Number(value),maximum)));
+   for(const other of [...fields,'allyNaturalLevel','allyPeaceSpi','allyPeaceHymn'].filter(key=>key!==field))
+    assert.equal(state.attributeBuffs[other],before[other]);
+   assert.deepEqual(calls,{persist:1,preview:1});
+  }
+ }
+});
+
 test('guild-level automatic passives match Remaked level unlock tables',()=>{
  for(const [level,hp,regen,reduce,exp] of [
   [0,0,0,0,0],[1,0,0,0,2],[2,1,0,0,2],
@@ -129,7 +171,7 @@ test('alchemy source names remain correct but never appear as external priest ca
 });
 
 // Test the actual UI counter expression without a browser harness.
-test('selected buff summary does not count unavailable priest skills or numeric inputs',()=>{
+test('selected buff summary retains unavailable priest choices without counting profile inputs',()=>{
  const code=source('pandora-studio-hero-book.js');
  const from=code.indexOf(' const guildSelected=Number(buffs.guildLevel)>0;');
  const to=code.indexOf(' const status=make(',from);
@@ -140,13 +182,19 @@ test('selected buff summary does not count unavailable priest skills or numeric 
  const selectedCount=(buffs,vitalsBuffs)=>countBefore(buffs,vitalsBuffs,[]);
  const priest={priestEnabled:true,priestSpi:134,priestBlessing:7,
   priestHymn:30,priestGratia:true,priestLapisMedio:true};
- assert.equal(selectedCount(priest,{}),0,'mastery fields and locked buffs are not selections');
- assert.equal(selectedCount({...priest,priestBlessing:8},{}),1,'Velox unlocks at 8');
- assert.equal(selectedCount({...priest,priestBlessing:12},{}),2,'Lapis unlocks at 12');
+ assert.equal(selectedCount(priest,{}),2,'saved unavailable choices remain selected and removable');
+ assert.equal(selectedCount({...priest,priestBlessing:8},{}),2,'profile thresholds do not rewrite the selection count');
+ assert.equal(selectedCount({...priest,priestBlessing:12},{}),2,'valid selected signs are counted once');
  assert.equal(selectedCount({...priest,priestEnabled:false},{}),0,'disabled priest yields zero');
  assert.equal(selectedCount({...priest,priestBlessing:12,guildLevel:10,
   guildLifeRecovery:2,guildManaRecovery:2}, {guildHp:6,guildMp:6}),9,
   'level 10 counts all seven passive effects, plus two active priest signs');
+ const allPriest={...priest,priestEncouragement:true,
+  remakedSkillIds:[320003001,320011001,330051001,340001001,340004001]};
+ assert.equal(selectedCount(allPriest,{}),8,'direct renderer retains missing source rows in the selected count');
+ assert.equal(selectedCount({...allPriest,priestEnabled:false},{}),0);
+ const rows=allPriest.remakedSkillIds.map(id=>({id,selected:true,available:false,existing:false}));
+ assert.equal(count(allPriest,{},rows),8,'unavailable rows are not dropped or counted twice');
 });
 
 test('new hero preloads an editable priest and legacy snapshots merge missing values',()=>{

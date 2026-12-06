@@ -202,6 +202,8 @@ export async function runBookProfileInput1098Smoke(browser,base){
  await runPeaceSourceApp1108(browser,base);
  await runFreeWindSourceApp1109(browser,base);
  await runRestoredPriestProfile1102(browser,base);
+ await runPriestRemoval1110(browser,base);
+ await runPriestSourceApp1110(browser,base);
  await runPriestOwnerCaption1102(browser);
 }
 
@@ -830,6 +832,248 @@ async function runRestoredAllyProfiles1105(browser,base){
 
 // Reproduce a reachable old cloud/shared snapshot through the real app. An
 // invalid saved rank stays visible until the user deliberately corrects it.
+// Turning off one restored priest selection must not repair its raw profile
+// or silently activate the remaining selections. New selections retain the
+// existing explicit mastery-normalization behavior.
+async function runPriestRemoval1110(browser,base){
+ const priestKeys=['priestEncouragement','priestGratia','priestLapisMedio',
+  'legacySkill:320003001','legacySkill:320011001','legacySkill:330051001',
+  'legacySkill:340001001','legacySkill:340004001'];
+ const seed={honorTitle:null,priestEnabled:true,priestClass:'ENCHANTER',priestSpi:134,
+  priestBlessing:500,priestHymn:66,priestEncouragement:true,
+  priestGratia:true,priestLapisMedio:true,
+  combatWarCry:true,combatWindAssist:true,combatWindBlessing:true,combatFreeWind:true,
+  allyNaturalLevel:56,allyPeaceSpi:'134',allyPeaceHymn:46,
+  remakedSkillIds:[320003001,320006001,320011001,330005001,330051001,
+   340001001,340003001,340004001]};
+ for(const language of ['ru','en'])for(const key of priestKeys){
+  const context=await browser.newContext({viewport:{width:1366,height:900}}),errors=[];
+  await context.addInitScript(seed=>{
+   if(!localStorage.getItem('priest-removal-1110-seeded')){
+    localStorage.setItem('priest-removal-1110-seeded','1');
+    localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:4,gender:0,job:0,
+     level:45,name:'Priest removal regression',attributeBuffs:seed}));
+   }
+   let calculator;
+   Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,
+    get:()=>calculator,set:value=>{
+     calculator={...value,base:options=>{
+      const result=value.base(options);
+      if(result)window.__priestRemoval1110={stats:result.stats,hp:result.hp,mp:result.mp,
+       attack:result.combat.attack.known,priestApplied:result.priestApplied,
+       priestAvailability:result.priestAvailability};
+      return result;
+     }};
+    }});
+  },seed);
+  await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
+   route.continue():route.abort());
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  const field=name=>page.locator('#stageBookPanel [data-book-setting="'+name+'"]');
+  const current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')).attributeBuffs);
+  const result=()=>page.evaluate(()=>window.__priestRemoval1110);
+  const ready=async()=>{
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+   if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+   await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+   const section=field('priestSpi').locator('xpath=ancestor::details[1]');
+   if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
+  };
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});await ready();
+   await page.locator('#locale [data-locale="'+language+'"]').click();
+   await page.waitForFunction(language=>document.documentElement.lang===language,language);await ready();
+   const before=await current(),beforeResult=await result();
+   assert.equal(before.priestBlessing,500);assert.equal(before.priestHymn,66);
+   assert.equal(beforeResult.priestAvailability.valid,false);
+   assert.equal(await field(key).isChecked(),true);assert.equal(await field(key).isDisabled(),false);
+   await field(key).scrollIntoViewIfNeeded();
+   const box=await field(key).boundingBox();assert.ok(box);
+   assert.equal(await field(key).evaluate(node=>{
+    const r=node.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===node;
+   }),true);
+   await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+   const expected={...before,remakedSkillIds:[...before.remakedSkillIds]};
+   if(key.startsWith('legacySkill:'))expected.remakedSkillIds=expected.remakedSkillIds
+    .filter(id=>id!==Number(key.slice('legacySkill:'.length)));
+   else expected[key]=false;
+   assert.deepEqual(await current(),expected,
+    language+' '+key+': removal changes only the requested selection, preserving every raw profile');
+   assert.deepEqual(await result(),beforeResult,
+    'Removing an unapplied buff cannot activate the other priest effects');
+   assert.equal(await field(key).isChecked(),false);
+   for(const other of priestKeys.filter(other=>other!==key)){
+    assert.equal(await field(other).isChecked(),true);
+    assert.equal(await field(other).isDisabled(),false);
+    const summary=page.locator('#stageBookPanel [data-book-buff-summary="'+other+'"]'),
+     reason=page.locator('#stageBookPanel [data-book-priest-unapplied="'+other+'"]');
+    assert.equal(await summary.isVisible(),false);assert.equal(await summary.textContent(),'');
+    assert.equal(await reason.innerText(),language==='en'?'Not applied':'Не применяется');
+   }
+   if(key==='legacySkill:340004001'){
+    await page.reload({waitUntil:'domcontentloaded'});await ready();
+    assert.deepEqual(await current(),expected,'Reload preserves the unchanged raw profile');
+   }
+   await field(key).check();
+   const enabled=await current();
+   assert.equal(enabled.priestBlessing,90);assert.equal(enabled.priestHymn,65);
+   assert.equal((await result()).priestAvailability.valid,true,
+    'Explicit new selection keeps the existing verified-profile normalization');
+   for(const name of ['allyNaturalLevel','allyPeaceSpi','allyPeaceHymn',
+    'combatWarCry','combatWindAssist','combatWindBlessing','combatFreeWind'])
+    assert.equal(enabled[name],before[name]);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium priest1110 removal: all eight selections preserve raw profiles and unapplied neighbours in RU/EN; explicit new enable retains normalization');
+}
+
+// Whole-app source changes use coherent localhost catalogs. Invalid own-class
+// metadata is applied only to complete in-memory objects, after the unchanged
+// startup schema gate, and separately for every locale-created snapshot.
+async function runPriestSourceApp1110(browser,base){
+ const original=JSON.parse(readFileSync(new URL('../data/os/skills.json',import.meta.url),'utf8')),
+  originalMeta=JSON.parse(readFileSync(new URL('../data/os/meta.json',import.meta.url),'utf8'));
+ const entries=[[320012001,'priestEncouragement'],[320007001,'priestGratia'],
+  [320008001,'priestLapisMedio'],...[320003001,320011001,330051001,340001001,340004001]
+   .map(id=>[id,'legacySkill:'+id])];
+ for(const mode of ['source-classes','missing','caster-id','caster-inherited-cap']){
+  const skills=structuredClone(original),meta=structuredClone(originalMeta);
+  if(mode==='source-classes')for(const [id] of entries)skills[id].classes={};
+  if(mode==='missing'){
+   for(const [id] of entries)delete skills[id];
+   // A missing root also removes its learnable upgrade: the unchanged boot
+   // gate must still reject a surviving prerequisite to an absent record.
+   for(let changed=true;changed;){
+    changed=false;
+    for(const [id,skill] of Object.entries(skills))if(skill.prereq>0&&!skills[skill.prereq]){
+     delete skills[id];changed=true;
+    }
+   }
+   meta.counts.skills=Object.keys(skills).length;
+  }
+  for(const language of ['ru','en']){
+   const context=await browser.newContext({viewport:{width:1366,height:900}}),errors=[];
+   await context.addInitScript(({mode,entries})=>{
+    localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:4,gender:0,job:0,level:45,
+     name:'Priest source regression',attributeBuffs:{honorTitle:null,priestEnabled:true,
+      priestClass:'ENCHANTER',priestSpi:134,priestBlessing:90,priestHymn:65,
+      priestEncouragement:true,priestGratia:true,priestLapisMedio:true,
+      combatWarCry:true,combatWindAssist:true,combatWindBlessing:true,combatFreeWind:true,
+      allyNaturalLevel:56,allyPeaceSpi:'134',allyPeaceHymn:46,
+      remakedSkillIds:[...entries.slice(3).map(([id])=>id),320006001,330005001,340003001]
+       .sort((a,b)=>a-b)}}));
+    const changed=new WeakSet();
+    const mutate=classes=>{
+     if(!mode.startsWith('caster-')||!classes?.ENCHANTER||changed.has(classes))return;
+     changed.add(classes);
+     if(mode==='caster-id')classes.ENCHANTER.id='CLERIC';
+     else{
+      const caps={...classes.ENCHANTER.branchCaps},blessing=caps.blessing;
+      delete caps.blessing;Object.setPrototypeOf(caps,{blessing});
+      classes.ENCHANTER.branchCaps=caps;
+     }
+    };
+    window.__priestSource1110Calls=0;window.__priestSource1110Writes=0;
+    const setItem=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+     if(key==='ps-build-studio.v1')window.__priestSource1110Writes++;
+     return setItem.call(this,key,value);
+    };
+    let calculator;
+    Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,
+     get:()=>calculator,set:value=>{
+      calculator={...value,priestSourceAvailability:options=>{
+       mutate(options.classCatalog);return value.priestSourceAvailability(options);
+      },base:options=>{
+       mutate(options.combatContext?.allyClasses);
+       const result=value.base(options);window.__priestSource1110Calls++;
+       if(result)window.__priestSource1110Result={stats:result.stats,hp:result.hp,mp:result.mp,
+        attack:result.combat.attack.known,priestApplied:result.priestApplied,
+        priestAvailability:result.priestAvailability};
+       return result;
+      }};
+     }});
+   },{mode,entries});
+   await context.route('**/*',route=>{
+    const url=route.request().url();if(!url.startsWith(base+'/'))return route.abort();
+    if(new URL(url).pathname==='/data/os/skills.json')return route.fulfill({
+     contentType:'application/json',body:JSON.stringify(skills)});
+    if(new URL(url).pathname==='/data/os/meta.json')return route.fulfill({
+     contentType:'application/json',body:JSON.stringify(meta)});
+    return route.continue();
+   });
+   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+   const field=key=>page.locator('#stageBookPanel [data-book-setting="'+key+'"]');
+   const current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')).attributeBuffs);
+   const result=()=>page.evaluate(()=>window.__priestSource1110Result);
+   try{
+    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+    await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+    await page.locator('#locale [data-locale="'+language+'"]').click();
+    await page.waitForFunction(language=>document.documentElement.lang===language,language);
+    if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+    await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+    const section=field('priestSpi').locator('xpath=ancestor::details[1]');
+    if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
+    assert.equal((await current()).priestBlessing,90);assert.equal((await current()).priestHymn,65);
+    assert.equal(await page.locator('#stageBookPanel .stage-buff-overview>strong').textContent(),'15');
+    for(const [id,key] of entries){
+     assert.equal(await field(key).isChecked(),true,mode+' '+id+' retained selection');
+     assert.equal(await field(key).isDisabled(),false,'A saved unavailable priest choice stays removable');
+     const summary=page.locator('#stageBookPanel [data-book-buff-summary="'+key+'"]'),
+      reason=page.locator('#stageBookPanel [data-book-priest-unapplied="'+key+'"]');
+     assert.equal(await summary.isVisible(),false);assert.equal(await summary.textContent(),'');
+     assert.equal(await reason.innerText(),language==='en'?'Not applied':'Не применяется');
+     assert.equal((await result()).priestAvailability.skills[id],false);
+    }
+    if(mode.startsWith('caster-'))for(const [key,next] of [
+     ['priestBlessing','priestHymn'],['priestHymn','priestEncouragement']]){
+     assert.equal(await field(key).getAttribute('min'),'0');
+     assert.equal(await field(key).getAttribute('max'),'500');
+     await field(key).evaluate(node=>{window.__priestSource1110Number=node});
+     await field(key).fill('450');await field(key).press('Tab');
+     assert.equal(await field(key).evaluate(node=>node===window.__priestSource1110Number),true);
+     assert.equal(await page.evaluate(()=>document.activeElement?.dataset.bookSetting),next);
+     assert.equal((await current())[key],450,'An unverified caster cap cannot clamp an explicit profile edit');
+    }
+    const before=await current(),beforeResult=await result();
+    for(let index=0;index<entries.length;index++){
+     const [id,key]=entries[index];
+     await field(key).evaluate(node=>{window.__priestSource1110Toggle=node});
+     await field(key).scrollIntoViewIfNeeded();const box=await field(key).boundingBox();assert.ok(box);
+     assert.equal(await field(key).evaluate(node=>{
+      const r=node.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===node;
+     }),true);
+     await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+     const after=await current();
+     if(key.startsWith('legacySkill:'))assert.ok(!after.remakedSkillIds.includes(id));
+     else assert.equal(after[key],false);
+     assert.equal(await page.locator('#stageBookPanel .stage-buff-overview>strong').textContent(),String(14-index));
+     for(const name of ['priestSpi','priestBlessing','priestHymn','allyNaturalLevel','allyPeaceSpi','allyPeaceHymn',
+      'combatWarCry','combatWindAssist','combatWindBlessing','combatFreeWind'])assert.equal(after[name],before[name]);
+     for(const neighbor of [320006001,330005001,340003001])assert.ok(after.remakedSkillIds.includes(neighbor));
+     assert.deepEqual(await result(),beforeResult,'Removing an unavailable source cannot apply a neighbouring effect');
+     const rejected=await page.evaluate(()=>{
+      const before={state:localStorage.getItem('ps-build-studio.v1'),
+       calls:window.__priestSource1110Calls,writes:window.__priestSource1110Writes};
+      const input=window.__priestSource1110Toggle;input.checked=true;
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+      return {before,after:{state:localStorage.getItem('ps-build-studio.v1'),
+       calls:window.__priestSource1110Calls,writes:window.__priestSource1110Writes}};
+     });
+     assert.deepEqual(rejected.after,rejected.before,
+      'The real setter rejects a new unavailable source without persist or recalculation');
+    }
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ }
+ console.log('Chromium priest1110 source: eight saved effects, missing records, invalid caster metadata, explicit profile correction, one-click removal and rejected re-enable in RU/EN');
+}
+
 async function runRestoredPriestProfile1102(browser,base){
  const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
  const user={username:'priest_profile_1102',token:'p'.repeat(43)};
@@ -839,10 +1083,15 @@ async function runRestoredPriestProfile1102(browser,base){
    priestGratia:true,priestLapisMedio:true,remakedSkillIds:[320011001]}};
  const invalid={...valid,attributeBuffs:{...valid.attributeBuffs,priestBlessing:500}};
  const saved={id:'c'.repeat(32),name:valid.name,at:1102,data:invalid};
- const beforeSaved=JSON.stringify(saved),writes=[];
+ const invalidType={...valid,name:'Invalid restored priest SPR',
+  attributeBuffs:{...valid.attributeBuffs,priestSpi:null}};
+ const savedType={id:'d'.repeat(32),name:invalidType.name,at:1110,data:invalidType};
+ const beforeSaved=JSON.stringify(saved),beforeSavedType=JSON.stringify(savedType),writes=[];
  const shares=new Map([
   ['P1102bless1',invalid],
-  ['P1102hymn01',{...valid,attributeBuffs:{...valid.attributeBuffs,priestHymn:66}}]
+  ['P1102hymn01',{...valid,attributeBuffs:{...valid.attributeBuffs,priestHymn:66}}],
+  ['P1110bless1',{...valid,attributeBuffs:{...valid.attributeBuffs,priestBlessing:false}}],
+  ['P1110hymn01',{...valid,attributeBuffs:{...valid.attributeBuffs,priestHymn:''}}]
  ]);
  const context=await browser.newContext({viewport:{width:1366,height:900}});
  await context.addInitScript(({user})=>{
@@ -882,7 +1131,8 @@ async function runRestoredPriestProfile1102(browser,base){
   if(method!=='GET'){writes.push({path,method});return reply({error:'Unexpected write'},403)}
   if(path==='/api/account/me')return reply({account:{username:user.username}});
   if(path==='/api/overrides')return reply({values:{}});
-  if(path==='/api/library')return reply({records:[{id:saved.id,entry:saved}]});
+  if(path==='/api/library')return reply({records:[
+   {id:saved.id,entry:saved},{id:savedType.id,entry:savedType}]});
   if(path.startsWith('/api/shared/')){
    const data=shares.get(path.split('/').pop());
    return data?reply({share:{schema:1,type:'build',data}}):reply({error:'Unknown share'},404);
@@ -956,6 +1206,24 @@ async function runRestoredPriestProfile1102(browser,base){
   assert.deepEqual(actual.enchantment,{rate:54,flat:20,magicRate:28,verified:false,
    model:'Remaked aura stages with current OS effect coefficients'});
  };
+ const invalidRaw=async key=>{
+  assert.equal((await current()).attributeBuffs[key],null,
+   'An explicit invalid saved/shared value stays invalid instead of receiving a fresh default');
+  assert.equal(await field(key).inputValue(),'');
+  assert.equal(await field(key).getAttribute('aria-invalid'),'true');
+  assert.equal(await field(key).evaluate(node=>node.validity.valid),false);
+  assert.equal(await hint(key).isVisible(),true);
+  for(const chosen of chosenPriestKeys){
+   assert.equal(await field(chosen).isChecked(),true);
+   assert.equal(await field(chosen).isDisabled(),false);
+   assert.equal(await summary(chosen).isVisible(),false);
+   assert.equal(await summary(chosen).textContent(),'');
+   assert.equal(await unapplied(chosen).isVisible(),true);
+  }
+  const actual=await result();
+  assert.equal(actual.encouragement,0);assert.equal(actual.attack,5);
+  assert.equal(actual.gratia,null);assert.equal(actual.enchantment,null);
+ };
  try{
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});await ready();
   await page.locator('#snapshot').click();
@@ -996,9 +1264,42 @@ async function runRestoredPriestProfile1102(browser,base){
   assert.equal(await field('priestHymn').inputValue(),'30');
   assert.equal(await field('priestBlessing').getAttribute('aria-invalid'),null);
   assert.equal((await result()).encouragement,9,'The corrected profile survives reload without double application');
+  if(await page.locator('#stageAttributes').isVisible())await page.locator('.stage-book-close').click();
+  await page.locator('#snapshot').click();
+  const invalidCard=page.locator('.build-card').filter({
+   has:page.locator('.build-card-title',{hasText:savedType.name})});
+  await invalidCard.getByRole('button',{name:'Открыть',exact:true}).click();
+  const invalidDiscard=invalidCard.locator('[data-owner-copy-key="libraryOpenWithoutSave"]');
+  if(await invalidDiscard.isVisible())await invalidDiscard.click();
+  await book();await invalidRaw('priestSpi');
+  await page.reload({waitUntil:'domcontentloaded'});await ready();await book();
+  await invalidRaw('priestSpi');await correct('priestSpi',134);
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.bookSetting),'priestBlessing');
+  const beforeBlank=JSON.stringify(await current());
+  await field('priestSpi').evaluate(node=>{window.__priest1110BlankField=node});
+  await field('priestSpi').fill('');await field('priestSpi').press('Tab');
+  assert.equal(JSON.stringify(await current()),beforeBlank,'An empty numeric commit cannot silently become zero');
+  assert.equal(await field('priestSpi').inputValue(),'134');
+  assert.equal(await field('priestSpi').evaluate(node=>node===window.__priest1110BlankField),true);
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.bookSetting),'priestBlessing');
+  for(const [share,key,corrected,next] of [
+   ['P1110bless1','priestBlessing',90,'priestHymn'],
+   ['P1110hymn01','priestHymn',30,'priestEncouragement']
+  ]){
+   if(await page.locator('#stageAttributes').isVisible())await page.locator('.stage-book-close').click();
+   const before=JSON.stringify(await current());
+   await page.evaluate(id=>{location.hash='#b/'+id},share);
+   const dialog=page.getByRole('dialog',{name:'Открыть билд по ссылке?'});
+   await dialog.waitFor({state:'visible'});
+   assert.equal(JSON.stringify(await current()),before);
+   await dialog.getByRole('button',{name:'Открыть без сохранения',exact:true}).click();
+   await book();await invalidRaw(key);await correct(key,corrected);
+   assert.equal(await page.evaluate(()=>document.activeElement?.dataset.bookSetting),next);
+  }
   assert.equal(JSON.stringify(saved),beforeSaved,'The stored cloud record is never rewritten');
+  assert.equal(JSON.stringify(savedType),beforeSavedType,'Invalid source data is not rewritten in its saved cloud card');
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
-  console.log('Chromium priest1102: saved/shared invalid caps stay visible, no active bonus, explicit correction, stable focus, RU/EN and reload');
+  console.log('Chromium priest1102/1110: saved/shared invalid caps and raw types stay visible, no active bonus, explicit correction, stable native Tab, RU/EN and reload');
  }finally{await context.close()}
 }
 
@@ -1012,7 +1313,9 @@ async function runPriestOwnerCaption1102(browser){
  const profiles=[
   {kind:'priest',toggle:'priestEncouragement',field:'priestBlessing',good:90,number:9},
   {kind:'natural',toggle:'legacySkill:330005001',field:'allyNaturalLevel',good:55,number:5},
-  {kind:'peace',toggle:'legacySkill:340003001',field:'allyPeaceHymn',good:45,number:103}
+  {kind:'peace',toggle:'legacySkill:340003001',field:'allyPeaceHymn',good:45,number:103},
+  ...[['priestSpi',null,134],['priestBlessing',false,90],['priestHymn','',30]]
+   .map(([field,bad,good])=>({kind:'priest',id:320007001,toggle:'priestGratia',field,bad,good,number:22}))
  ];
  const mount=async(profile,mode,source=skills,sourceUnavailable=false)=>{
   const page=await context.newPage();
@@ -1025,14 +1328,22 @@ async function runPriestOwnerCaption1102(browser){
    const buffs={priestEnabled:true,priestSpi:134,priestBlessing:500,
     priestHymn:30,priestEncouragement:true,allyNaturalLevel:56,
     allyPeaceSpi:134,allyPeaceHymn:46,remakedSkillIds:[330005001,340003001]};
+   if(Object.hasOwn(profile,'bad')){
+    buffs.priestBlessing=90;buffs.priestHymn=30;
+    buffs[profile.field]=profile.bad;buffs[profile.toggle]=true;
+   }
    if(mode==='source')buffs.allyNaturalLevel=55;
    const sourceId=profile.id??Number(profile.toggle.slice('legacySkill:'.length)),
-    originalSource=sourceUnavailable?structuredClone(skills[sourceId]):null;
+    originalSource=sourceUnavailable?structuredClone(skills[sourceId]):null,
+    originalCaster=profile.casterUnavailable?structuredClone(classes.ENCHANTER):null;
    if(sourceUnavailable){
     buffs.allyNaturalLevel=45;
+    if(profile.kind==='priest'){buffs.priestBlessing=90;buffs.priestHymn=65}
     if(profile.id)buffs[profile.toggle]=true;
     else if(!buffs.remakedSkillIds.includes(sourceId))buffs.remakedSkillIds.push(sourceId);
-    skills[sourceId].classes={};
+    if(profile.casterUnavailable){
+     classes.ENCHANTER.id='CLERIC';buffs.priestBlessing=450;buffs.priestHymn=450;
+    }else skills[sourceId].classes={};
    }
    const z={vit:0,str:0,agi:0,dex:0,spi:0,int:0};
    window.__ownerPriestToggles=[];
@@ -1043,6 +1354,10 @@ async function runPriestOwnerCaption1102(browser){
       externalPriest:{enabled:true,spi:buffs.priestSpi,blessing:buffs.priestBlessing,
        hymn:buffs.priestHymn,jobKey:'ENCHANTER',classCaps:classes.ENCHANTER.branchCaps}}});
     window.__ownerAllyModel=modifiers.allyNaturalRecovery;
+    window.__ownerPriestValues1110=modifiers.priestCast;
+    window.__ownerPriestState1110={blessing:buffs.priestBlessing,hymn:buffs.priestHymn,
+     availability:modifiers.priestAvailability,
+     source:window.PandoraOSCalculator.priestSourceAvailability({skillCatalog:skills,classCatalog:classes})};
     const availableOptions={skillCatalog:skills,classCatalog:classes,jobKey:'WARRIOR',level:45,
      branchMasteries:{},selected:{combatWarCry:true,combatWindAssist:true,combatWindBlessing:true}},
      combat=window.PandoraOSCalculator.activeCombatSkills(availableOptions),
@@ -1078,7 +1393,11 @@ async function runPriestOwnerCaption1102(browser){
      }});
    };
    window.__ownerExternalRefresh=()=>render(true);
-   window.__ownerSourceRestore1106=()=>{skills[sourceId]=originalSource;render(true)};
+   window.__ownerSourceRestore1106=()=>{
+    skills[sourceId]=originalSource;
+    if(originalCaster)classes.ENCHANTER=originalCaster;
+    render(true);
+   };
    render();document.querySelectorAll('details').forEach(node=>{node.open=true});
   },{classes,skills:source,mode,profile,sourceUnavailable});
   return page;
@@ -1140,11 +1459,19 @@ async function runPriestOwnerCaption1102(browser){
    {kind:'freeWind',id:260010001,toggle:'combatFreeWind',field:'allyNaturalLevel',good:55},
    ...[['combatWarCry',320001001,'warCry'],['combatWindAssist',260006001,'windAssist'],
     ['combatWindBlessing',320004001,'windBlessing']].map(([toggle,id,kind])=>({
-     toggle,id,kind,field:'allyNaturalLevel',good:55}))
+     toggle,id,kind,field:'allyNaturalLevel',good:55})),
+   ...[[320012001,'priestEncouragement','encouragement'],[320007001,'priestGratia','gratia'],
+    [320008001,'priestLapisMedio','lapisMedio'],[320003001,null,'groupBarrier'],
+    [320011001,null,'enchantAuraRate'],[330051001,null,'holyWeapon'],
+    [340001001,null,'minstrel'],[340004001,null,'sage']].map(([id,toggle,amountKey])=>({
+     ...(toggle?{id}:{}),toggle:toggle||'legacySkill:'+id,kind:'priest',amountKey,
+     field:'priestSpi',good:135})),
+   {kind:'priest',id:320012001,toggle:'priestEncouragement',field:'priestSpi',good:135,
+    casterUnavailable:true}
   ])for(const mode of ['descendant','self']){
    const page=await mount(profile,mode,skills,true),
     checkbox=page.locator('[data-book-setting="'+profile.toggle+'"]'),
-    reason=page.locator('[data-book-ally-unapplied="'+profile.toggle+'"]'),
+    reason=page.locator('[data-book-'+(profile.kind==='priest'?'priest':'ally')+'-unapplied="'+profile.toggle+'"]'),
     field=page.locator('[data-book-setting="'+profile.field+'"]');
    assert.equal(await checkbox.isChecked(),true);
    assert.equal(await checkbox.isEnabled(),true,'An unavailable selected source stays removable');
@@ -1169,9 +1496,23 @@ async function runPriestOwnerCaption1102(browser){
     'An unfinished owner caption remains accessible until the editor completes');
    const summary=page.locator('[data-book-buff-summary="'+profile.toggle+'"]');
    assert.equal(await summary.getAttribute('data-guide-key'),null);
-   const amount=profile.id?await page.evaluate(()=>window.__ownerRuntimeAmount1107):profile.number;
-   assert.equal(Number.isFinite(amount),true,'Recovered source has a numeric recipient effect');
-   assert.match(await summary.innerText(),new RegExp(String(amount)));
+   if(profile.casterUnavailable){
+    const restored=await page.evaluate(()=>window.__ownerPriestState1110);
+    assert.equal(restored.source.valid,true);assert.equal(restored.availability.valid,false);
+    assert.equal(restored.blessing,450);assert.equal(restored.hymn,450);
+    for(const [key,max] of [['priestBlessing',90],['priestHymn',65]]){
+     const mastery=page.locator('[data-book-setting="'+key+'"]');
+     assert.equal(await mastery.inputValue(),'450');assert.equal(await mastery.getAttribute('max'),String(max));
+     assert.equal(await mastery.getAttribute('aria-invalid'),'true');
+    }
+    assert.equal(await summary.isVisible(),false);assert.equal(await summary.textContent(),'');
+   }else{
+    const amount=profile.kind==='priest'?
+     await page.evaluate(key=>window.__ownerPriestValues1110[key],profile.amountKey):
+     profile.id?await page.evaluate(()=>window.__ownerRuntimeAmount1107):profile.number;
+    assert.equal(Number.isFinite(amount),true,'Recovered source has a numeric recipient effect');
+    assert.match(await summary.innerText(),new RegExp(String(amount)));
+   }
    assert.equal(await checkbox.isChecked(),true);
    assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[],
     'Owner editing and numeric/source refresh never toggle the saved external effect');
@@ -1179,5 +1520,6 @@ async function runPriestOwnerCaption1102(browser){
   }
   console.log('Chromium profile owner1102/1105: RU/EN F2/double-click, pending captions, stable numeric refresh, removable invalid choices and supported Natural FV parity');
   console.log('Chromium ally source owner1106/1107/1108/1109: seven external effects, invalid source, native numeric commit and recovery keep owner drafts and calculated summaries separate');
+  console.log('Chromium priest owner1110: all eight sources recover without replacing pending captions or numeric inputs; invalid raw types remain explicitly correctable');
  }finally{await context.close()}
 }
