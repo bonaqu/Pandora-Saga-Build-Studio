@@ -116,6 +116,36 @@ function currentSharedFixture(){
  return {sanitize,hero,window,catalog,prepare,preview};
 }
 
+test('saved and shared external priest profiles preserve raw values and apply only valid Encouragement',()=>{
+ const {sanitize,hero,prepare,preview}=currentSharedFixture();
+ const original={...hero(),race:4,attributeBuffs:{priestEnabled:true,priestSpi:134,
+  priestBlessing:90,priestHymn:30,priestEncouragement:true,
+  priestGratia:true,priestLapisMedio:true,remakedSkillIds:[320011001]}};
+ for(const [path,restore] of [['saved',prepare],['shared',sanitize]]){
+  const valid=preview(restore(original));
+  assert.deepEqual(valid.stats,{vit:10,str:18,agi:12,dex:5,spi:5,int:11},path+' valid90 baseline');
+  assert.equal(valid.combat.attack.known,10);
+  assert.equal(valid.hp,934);assert.equal(valid.mp,141);
+  assert.equal(valid.priestApplied.gratiaPreview,22);
+  assert.deepEqual(valid.priestApplied.priestEnchantment,{
+   rate:54,flat:20,magicRate:28,verified:false,
+   model:'Remaked aura stages with current OS effect coefficients'});
+  assert.equal(valid.attributeBuffs.trace.filter(row=>row.source.includes('Ободрение')).length,1);
+  for(const invalid of [{priestBlessing:91},{priestBlessing:500},{priestHymn:66}]){
+   const raw={...original,attributeBuffs:{...original.attributeBuffs,...invalid}};
+   const before=structuredClone(raw),restored=restore(raw),result=preview(restored);
+   assert.deepEqual(result.stats,{vit:10,str:9,agi:3,dex:5,spi:5,int:2},path+' invalid profile');
+   assert.equal(result.combat.attack.known,5);
+   assert.equal(result.hp,934);assert.equal(result.mp,141);
+   assert.equal(result.priestApplied.gratiaPreview,null);
+   assert.equal(result.priestApplied.priestEnchantment,null);
+   for(const [key,value] of Object.entries(invalid))assert.equal(restored.attributeBuffs[key],value,
+    'Reading an old profile does not silently rewrite '+key);
+   assert.deepEqual(raw,before,'The source snapshot stays untouched');
+  }
+ }
+});
+
 test('all eighteen current racial choices retain identity and calculated results through legacy shared IDs',()=>{
  const {sanitize,hero,window,catalog,prepare,preview}=currentSharedFixture();
  for(const [race,key] of window.PandoraGameNavigation.raceKeys.entries()){

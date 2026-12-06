@@ -933,22 +933,28 @@ function refreshBuffProfile(current,fresh){
    before.some(node=>!next.has(key(node))))return null;
   return before.map(node=>[node,next.get(key(node))]);
  };
- const fields=pairs('data-book-profile-number'),summaries=pairs('data-book-buff-summary');
+ const fields=pairs('data-book-profile-number'),summaries=pairs('data-book-buff-summary'),
+  ranges=pairs('data-book-profile-range'),unapplied=pairs('data-book-priest-unapplied');
  const count=current.querySelector('.stage-buff-overview>strong');
  const nextCount=fresh.querySelector('.stage-buff-overview>strong');
  // Profile-only edits cannot change the selected buffs or their source IDs.
  // If a future caller changes structure too, use the normal complete render.
- if(!fields||!summaries||!count||!nextCount)return false;
+ if(!fields||!summaries||!ranges||!unapplied||!count||!nextCount)return false;
  for(const [input,next] of fields){
   if(input.value!==next.value){input.value=next.value;root.PandoraNonCredentialGuard?.sync(input)}
   if(input.defaultValue!==next.value)input.defaultValue=next.value;
-  for(const name of ['min','max','step']){
+  for(const name of ['min','max','step','aria-invalid','aria-describedby']){
    const value=next.getAttribute(name);
    if(input.getAttribute(name)!==value){
     if(value===null)input.removeAttribute(name);else input.setAttribute(name,value);
    }
   }
   if(input.disabled!==next.disabled)input.disabled=next.disabled;
+ }
+ for(const [range,next] of [...ranges,...unapplied]){
+  const editor='.wiki-inline-input,[data-owner-text-field],[contenteditable]';
+  if(range.matches(editor)||range.querySelector(editor))continue;
+  if(range.hidden!==next.hidden)range.hidden=next.hidden;
  }
  for(const [summary,next] of [...summaries,[count,nextCount]]){
   if(summary.querySelector('.wiki-inline-input,[data-owner-text-field]'))continue;
@@ -1077,8 +1083,8 @@ function buffsPage(body,options){
   const rich=skill?.id!=null&&root.PandoraSkillPreview?.attach(info,skill.id);
   if(!rich&&typeof description==='string'&&description.trim())
    root.PandoraGuideTooltip?.attach(info,description,{hoverDelay:650});
-  // An external-priest checkbox is grey while not enabled, but its benefit
-  // stays readable. It is NOT a profession restriction of the recipient.
+  // External-priest eligibility is a caster condition, not a profession
+  // restriction of the recipient. Preserve the user's selected checkbox.
   if(skill&&!allowed&&!skill.externalPriest){
    const source=buffStatusCopyRows.find(row=>row[0]===skill.reasonCopyKey);
    if(source){
@@ -1092,8 +1098,24 @@ function buffsPage(body,options){
     info.append(make('small',{text:(english?skill.reasonEn:skill.reason)||
      (english?'Unavailable to this hero':'Недоступно для героя')}));
   }
-  if(skill)info.append(make('small',{'data-book-buff-summary':key,
-   text:skill.summary||'',hidden:!skill.summary}));
+  if(skill){
+   const priestUnapplied=skill.externalPriest===true&&
+    modifiers?.priestAvailability?.skills?.[skill.id]===false;
+   info.append(make('small',{'data-book-buff-summary':key,
+    text:priestUnapplied?'':skill.summary||'',hidden:priestUnapplied||!skill.summary}));
+   if(skill.externalPriest){
+    // Keep authorial copy separate from the calculated summary. After a
+    // profile correction, numeric values must never inherit owner bindings.
+    const reason=make('small',{'data-book-priest-unapplied':key,hidden:!priestUnapplied});
+    guideLabel(reason,'buffs.reason.priestProfileUnavailable',
+     'Не применяется','Not applied',options);
+    if(options.editable){
+     reason.tabIndex=0;
+     reason.addEventListener('click',event=>{event.preventDefault();event.stopPropagation()});
+    }
+    info.append(reason);
+   }
+  }
   node.append(info);
   parent.append(node);
  };
@@ -1382,14 +1404,25 @@ function buffsPage(body,options){
   // caps automatically; it does not enter the aura magnitude formula.
   const min=branch?priestRequired(branch):0;
   const max=branch?Number(priestCaps[branch]||0):500;
+  // Match the calculator's missing-value fallback, without clamping a rank
+  // restored from an old save. Only the user's commit may correct that rank.
+  const raw=buffs[key]||0;
+  const invalid=!Number.isSafeInteger(raw)||raw<min||raw>max;
+  const rangeId='stageBookProfileRange_'+key;
   const label=make('label',{class:'stage-book-field'},[
    make('span',{text:english?en:ru})]);
   const input=profileNumber({type:'number',min,max,step:1,
-   value:String(Math.max(Math.min(min,max),Math.min(Number(buffs[key])||0,max))),
+   value:String(raw),'aria-invalid':invalid?'true':null,'aria-describedby':rangeId,
    'data-book-setting':key,'aria-label':english?en:ru,
    disabled:buffs.priestEnabled!==true||max<min},
    event=>onBuff(key,event.target.value));
-  label.append(input);priestFields.append(label);
+  const rangeCaption=make('span');
+  guideLabel(rangeCaption,'buffs.priestProfileRange',
+   'Допустимое значение:','Allowed value:',options);
+  const range=make('small',{id:rangeId,'data-book-profile-range':key,hidden:!invalid},[
+   rangeCaption,' ',make('span',{'data-book-buff-summary':'profileRange:'+key,
+    text:min+'–'+max})]);
+  label.append(input,range);priestFields.append(label);
  }
  priest.append(priestFields);
  const skills=section('Личные умения','Self buffs','self');

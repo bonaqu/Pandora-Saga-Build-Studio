@@ -2892,25 +2892,68 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
   excluded:['active combat skills','class offensive passives','other conditional Souls and sets',
    'mounted penalties','current OS percent-bonus rounding']};
 }
+// Every external priest effect uses this profile/caster gate, including the
+// attribute bonus needed before the recipient's derived stats are assembled.
+function externalPriestAvailability(priest,skills){
+ const hasCaps=priest!=null&&Object.hasOwn(priest,'classCaps');
+ const caps=priest?.classCaps;
+ const validCap=branch=>caps&&typeof caps==='object'&&!Array.isArray(caps)&&
+  Object.hasOwn(caps,branch)&&Number.isSafeInteger(caps[branch])&&caps[branch]>=0;
+ const valid=priest?.enabled===true&&[priest.spi,priest.blessing,priest.hymn]
+  .every(n=>Number.isSafeInteger(n)&&n>=0&&n<=500)&&
+  (!hasCaps||['blessing','hymn'].every(branch=>
+   validCap(branch)&&priest[branch]<=caps[branch]));
+ const canCast=id=>{
+  if(!valid)return false;
+  const skill=skills?.[String(id)];
+  // Only an omitted argument keeps the legacy direct calculator contract.
+  // The app supplies actual class caps; a damaged supplied source fails closed.
+  if(skill?.id!==id||(hasCaps&&skill.classes?.[priest.jobKey]!==1)||
+   !Array.isArray(skill.reqs))return false;
+  const branchValues={blessing:priest.blessing,hymn:priest.hymn,
+   benevolence:priest.benevolence,exorcism:priest.exorcism??26};
+  return skill.reqs.every(req=>req&&Number.isSafeInteger(req.amount)&&req.amount>=0&&
+   Object.hasOwn(branchValues,req.branch)&&
+   Number.isSafeInteger(branchValues[req.branch])&&branchValues[req.branch]>=req.amount&&
+   (!hasCaps||(validCap(req.branch)&&caps[req.branch]>=req.amount&&
+    branchValues[req.branch]<=caps[req.branch])));
+ };
+ return {valid,canCast};
+}
+function encouragementSourceMagnitude(blessing,skills){
+ if(!Number.isSafeInteger(blessing)||blessing<0||blessing>500)return null;
+ // Equal STR/AGI/INT values use the same supported OS FV1 contract for the
+ // cast preview and active effect. The historical floor stage is unchanged.
+ const encourage=skills?.['320012001'];
+ const encourageEps=['EP_STRENGTH_CONST','EP_AGILITY_CONST','EP_INTELIGENCE_CONST'];
+ if(encourage?.id!==320012001||encourage.skillType!=='ALLY'||
+  encourage.learnable!==true||encourage.prereq!==null||
+  encourage.charLevel!==0||encourage.branch!=='blessing'||
+  encourage.classes?.CLERIC!==1||
+  JSON.stringify(encourage.reqs)!=='[{"branch":"blessing","amount":61}]'||
+  !Array.isArray(encourage.funcs)||encourage.funcs.length!==3)return null;
+ let common=null;
+ for(const ep of encourageEps){
+  const matches=encourage.funcs.filter(f=>f?.ep===ep&&f.dir==='TARGET');
+  if(matches.length!==1)return null;
+  const f=matches[0],v=f.fv1;
+  if(Object.keys(f).sort().join(',')!=='dir,ep,fv1,fv2'||
+   !Array.isArray(v)||v.length!==4||
+   !v.every(Number.isSafeInteger)||v[0]!==0||v[1]!==0||
+   v[2]<0||v[2]>500||v[3]<0||v[3]>5000||
+   !Array.isArray(f.fv2)||f.fv2.length!==4||
+   f.fv2.some(n=>n!==0))return null;
+  if(common&&JSON.stringify(common)!==JSON.stringify(v))return null;
+  common=v;
+ }
+ return common[3]+Math.floor(blessing*common[2]/100);
+}
 // Remaked Skill[0][14][9] = Ободрение / Battle Prayer, NOT a potion.
 function encouragementBonus(options={},context={}){
- const priest=context.externalPriest,skill=context.skillCatalog?.['320012001'];
+ const priest=context.externalPriest,skills=context.skillCatalog;
  if(options.priestEnabled!==true||options.priestEncouragement!==true||
-  priest?.enabled!==true||![priest.spi,priest.blessing,priest.hymn].every(n=>
-   Number.isSafeInteger(n)&&n>=0&&n<=500)||priest.blessing<61||
-  skill?.id!==320012001||
-  skill.skillType!=='ALLY'||skill.learnable!==true||
-  !Array.isArray(skill.reqs)||skill.reqs.length!==1||
-  skill.reqs[0].branch!=='blessing'||skill.reqs[0].amount!==61||
-  !Array.isArray(skill.funcs)||skill.funcs.length!==3)return 0;
- const expected=['EP_STRENGTH_CONST','EP_AGILITY_CONST','EP_INTELIGENCE_CONST'];
- if(!expected.every(ep=>skill.funcs.filter(f=>f?.ep===ep).length===1&&
-  skill.funcs.some(f=>f.ep===ep&&f.dir==='TARGET'&&
-   Object.keys(f).sort().join(',')==='dir,ep,fv1,fv2'&&
-   JSON.stringify(f.fv1)==='[0,0,10,0]'&&
-   JSON.stringify(f.fv2)==='[0,0,0,0]')))return 0;
- // The historical Remaked formula uses priest Blessing, not the hero's stat.
- return Math.floor(priest.blessing/10);
+  !externalPriestAvailability(priest,skills).canCast(320012001))return 0;
+ return encouragementSourceMagnitude(priest.blessing,skills)??0;
 }
 function attributeBuffBonus(options={},context={}){
  const out=Object.fromEntries(keys.map(k=>[k,0])),trace=[];
@@ -4528,34 +4571,7 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
  const lapisFv=modelFv(320008001,'EP_ARMORCLASS_CONST',{
   type:'PARTY_ALL',branch:'blessing',required:12});
  if(lapisFv)result.lapisMedio=staged(lapisFv,spi,blessing);
- // Encouragement grants equal STR/AGI/INT values. Replay the current
- // official OS mastery FV1; never infer equality if one effect changes shape.
- const encourage=skills['320012001'];
- const encourageEps=['EP_STRENGTH_CONST','EP_AGILITY_CONST','EP_INTELIGENCE_CONST'];
- const encourageFv=(()=>{
-  if(encourage?.id!==320012001||encourage.skillType!=='ALLY'||
-   encourage.learnable!==true||encourage.prereq!==null||
-   encourage.charLevel!==0||encourage.branch!=='blessing'||
-   encourage.classes?.CLERIC!==1||
-   JSON.stringify(encourage.reqs)!=='[{"branch":"blessing","amount":61}]'||
-   !Array.isArray(encourage.funcs)||encourage.funcs.length!==3)return null;
-  let common=null;
-  for(const ep of encourageEps){
-   const matches=encourage.funcs.filter(f=>f?.ep===ep&&f.dir==='TARGET');
-   if(matches.length!==1)return null;
-   const f=matches[0],v=f.fv1;
-   if(!Array.isArray(v)||v.length!==4||
-    !v.every(Number.isSafeInteger)||v[0]!==0||v[1]!==0||
-    v[2]<0||v[2]>500||v[3]<0||v[3]>5000||
-    !Array.isArray(f.fv2)||f.fv2.length!==4||
-    f.fv2.some(n=>n!==0))return null;
-   if(common&&JSON.stringify(common)!==JSON.stringify(v))return null;
-   common=v;
-  }
-  return common;
- })();
- if(encourageFv)result.encouragement=encourageFv[3]+
-  Math.floor(blessing*encourageFv[2]/100);
+ result.encouragement=encouragementSourceMagnitude(blessing,skills);
  const barrierFv=modelFv(320003001,'EP_ONDAMAGE_FIN_DAMAGE_SCALE',{
   type:'PARTY_ALL',branch:'blessing',required:26,kind:'barrier'});
  if(barrierFv)
@@ -5045,35 +5061,21 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
   ridingMastery:combatContext.ridingMastery??0,honorTitle:extra.honor.id});
  const priest=combatContext.externalPriest;
  const priestActive=priest?.enabled===true;
- // External priest stats can come from an older or corrupted local build.
- // Only valid nonnegative integers may supply combat buffs.
- const priestValid=priestActive&&[priest.spi,priest.blessing,priest.hymn]
-  .every(n=>Number.isSafeInteger(n)&&n>=0&&n<=500)&&
-  (!priest.classCaps||(['blessing','hymn'].every((branch,i)=>
-   Number.isSafeInteger(priest.classCaps[branch])&&
-   [priest.blessing,priest.hymn][i]<=priest.classCaps[branch])));
- // Validate the source caster's profession and each skill's prerequisite.
- // Missing classCaps keeps legacy direct calculator API behavior for older
- // integrations; live Build Studio always supplies actual OS class caps.
- const priestCanCast=id=>{
-  if(!priestValid)return false;
-  const skill=combatContext.skillCatalog?.[String(id)];
-  if(skill?.id!==id||(priest.classCaps&&
-   skill.classes?.[priest.jobKey]!==1))return false;
-  const branchValues={blessing:priest.blessing,hymn:priest.hymn,
-   benevolence:priest.benevolence,exorcism:priest.exorcism??26};
-  return (skill.reqs||[]).every(req=>
-   Number.isSafeInteger(branchValues[req.branch])&&
-   branchValues[req.branch]>=req.amount&&
-   (!priest.classCaps||
-    (Number.isSafeInteger(priest.classCaps[req.branch])&&
-     priest.classCaps[req.branch]>=req.amount&&
-     branchValues[req.branch]<=priest.classCaps[req.branch])));
- };
+ const {valid:priestValid,canCast:priestCanCast}=
+  externalPriestAvailability(priest,combatContext.skillCatalog);
  const priestCast=priestCastPreviews({
   spi:priest?.spi,blessing:priest?.blessing,hymn:priest?.hymn,
   exorcism:priest?.exorcism??26,skills:combatContext.skillCatalog
  });
+ // The Book consumes this serializable gate, not a second caps validator.
+ // Availability is independent of the user's saved per-skill selection.
+ const priestAvailability={valid:priestValid,skills:Object.fromEntries([
+  [320012001,['encouragement']],[320007001,['gratia']],[320008001,['lapisMedio']],
+  [320003001,['groupBarrier']],[330051001,['holyWeapon']],
+  [320011001,['enchantAuraRate','enchantAuraFlat','enchantElementRate']],
+  [340001001,['minstrel']],[340004001,['sage','sageCooldownDelta']]
+ ].map(([id,fields])=>[id,priestCanCast(id)&&
+  fields.every(field=>Number.isFinite(priestCast[field]))]))};
  const legacyBuffs=legacyBuffPreview({
   spi:priestValid?priest.spi:stats.spi,
   blessing:priestValid?priest.blessing:combatContext.legacyBuffMasteries?.blessing??0,
@@ -5212,7 +5214,7 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
   vitalFormulas:{hp:hpFormula,mp:mpFormula},resistanceSkills,
   hpRaw:rawHp.base+level*rawHp.lv+stats.vit*rawHp.vit,
   mpRaw:rawMp.base+level*rawMp.lv+stats.spi*rawMp.spi,
-  stats,basic,effects,honor:extra.honor,potion,resistances,targetResistance,procPreview,experienceBonus,battleMapCloaks,specialEquipment,regeneration,legacyBuffs,priestApplied,priestCast,songSkills,otherEquipment,
+  stats,basic,effects,honor:extra.honor,potion,resistances,targetResistance,procPreview,experienceBonus,battleMapCloaks,specialEquipment,regeneration,legacyBuffs,priestApplied,priestCast,priestAvailability,songSkills,otherEquipment,
   recoveryAmount,healingSkill,healingSpells,periodicRecovery,allyNaturalRecovery,allyHealing,consumableRecovery,consumableSkills,statusCures,harmfulConsumables,combat,gemstones,auraDamage,attackRange,skillAttackRange,racialEffects,elementalMagic,elementalRefinement,mountedRelease,unison,coverage,
   attributeBuffs:{flat:extra.flat,trace:extra.trace},supplementalFlat,supplementalSource,
   rounding:'floor-class-cents',source:'current game server / Modern current-vitals class formula',
