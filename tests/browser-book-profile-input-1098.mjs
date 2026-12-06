@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 
 // Real numeric editing must show the profile actually used by the calculator.
 // All external traffic is blocked; this exercises only a local fixture hero.
@@ -195,5 +196,259 @@ export async function runBookProfileInput1098Smoke(browser,base){
   for(const key of keys)assert.equal(await field(key).inputValue(),String(final.attributeBuffs[key]));
   assert.deepEqual(errors,[]);
   console.log('Chromium Book profiles1098: six canonical numeric inputs, current effects, Tab/Shift+Tab, single pointer action, RU/EN and reload');
+ }finally{await context.close()}
+ await runRestoredPriestProfile1102(browser,base);
+ await runPriestOwnerCaption1102(browser);
+}
+
+// Reproduce a reachable old cloud/shared snapshot through the real app. An
+// invalid saved rank stays visible until the user deliberately corrects it.
+async function runRestoredPriestProfile1102(browser,base){
+ const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
+ const user={username:'priest_profile_1102',token:'p'.repeat(43)};
+ const valid={race:4,gender:0,job:0,level:45,stats:{},name:'Restored priest profile',
+  attributeBuffs:{priestEnabled:true,priestClass:'ENCHANTER',priestSpi:134,
+   priestBlessing:90,priestHymn:30,priestEncouragement:true,
+   priestGratia:true,priestLapisMedio:true,remakedSkillIds:[320011001]}};
+ const invalid={...valid,attributeBuffs:{...valid.attributeBuffs,priestBlessing:500}};
+ const saved={id:'c'.repeat(32),name:valid.name,at:1102,data:invalid};
+ const beforeSaved=JSON.stringify(saved),writes=[];
+ const shares=new Map([
+  ['P1102bless1',invalid],
+  ['P1102hymn01',{...valid,attributeBuffs:{...valid.attributeBuffs,priestHymn:66}}]
+ ]);
+ const context=await browser.newContext({viewport:{width:1366,height:900}});
+ await context.addInitScript(({user})=>{
+  localStorage.setItem('ps-account-session.v1',JSON.stringify({
+   ...user,expires:Number.MAX_SAFE_INTEGER}));
+  if(!localStorage.getItem('priest-profile-1102-seeded')){
+   localStorage.setItem('priest-profile-1102-seeded','1');
+   localStorage.setItem('ps-build-owner-scope.v1','account:'+user.username);
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
+    race:0,job:0,level:45,name:'Unsaved receiver',attributeBuffs:{priestEnabled:false}}));
+   localStorage.setItem('ps-build-library.v1','[]');
+  }
+  let calculator;
+  Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,
+   get:()=>calculator,set:value=>{
+    calculator={...value,base:(...args)=>{
+     const result=value.base(...args);
+     if(result)window.__priest1102Result={stats:result.stats,hp:result.hp,mp:result.mp,
+      attack:result.combat.attack.known,gratia:result.priestApplied.gratiaPreview,
+      enchantment:result.priestApplied.priestEnchantment,
+      encouragement:result.attributeBuffs.trace.find(row=>row.source.includes('Ободрение'))?.amount??0};
+     return result;
+    }};
+   }});
+ },{user});
+ await context.route('**/*',async route=>{
+  const request=route.request(),url=request.url(),method=request.method();
+  if(url.startsWith(base+'/'))return route.continue();
+  if(!url.startsWith(api+'/'))return route.abort();
+  const path=new URL(url).pathname,headers={'access-control-allow-origin':'*',
+   'access-control-allow-headers':'authorization,content-type',
+   'access-control-allow-methods':'GET,POST,OPTIONS'};
+  const reply=(value,status=200)=>route.fulfill({status,headers,
+   contentType:'application/json',body:JSON.stringify(value)});
+  if(method==='OPTIONS')return route.fulfill({status:204,headers});
+  assert.equal(request.headers().authorization,'Bearer '+user.token);
+  if(method!=='GET'){writes.push({path,method});return reply({error:'Unexpected write'},403)}
+  if(path==='/api/account/me')return reply({account:{username:user.username}});
+  if(path==='/api/overrides')return reply({values:{}});
+  if(path==='/api/library')return reply({records:[{id:saved.id,entry:saved}]});
+  if(path.startsWith('/api/shared/')){
+   const data=shares.get(path.split('/').pop());
+   return data?reply({share:{schema:1,type:'build',data}}):reply({error:'Unknown share'},404);
+  }
+  return reply({error:'Unexpected fixture request'},403);
+ });
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ const field=key=>page.locator('#stageBookPanel [data-book-setting="'+key+'"]');
+ const hint=key=>page.locator('#stageBookPanel [data-book-profile-range="'+key+'"]');
+ const summary=key=>page.locator('#stageBookPanel [data-book-buff-summary="'+key+'"]');
+ const unapplied=key=>page.locator('#stageBookPanel [data-book-priest-unapplied="'+key+'"]');
+ const chosenPriestKeys=['priestEncouragement','priestGratia','priestLapisMedio','legacySkill:320011001'];
+ const current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+ const result=()=>page.evaluate(()=>window.__priest1102Result);
+ const book=async()=>{
+  if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+  await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+  const section=field('priestSpi').locator('xpath=ancestor::details[1]');
+  if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
+ };
+ const ready=async()=>{
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+ };
+ const invalidProfile=async(key,raw,max,english=false)=>{
+  assert.equal(await field(key).inputValue(),String(raw),'The Book shows the restored raw rank');
+  assert.equal(await field(key).getAttribute('max'),String(max));
+  assert.equal(await field(key).getAttribute('aria-invalid'),'true');
+  assert.equal(await field(key).evaluate(node=>node.validity.valid),false);
+  assert.equal(await hint(key).isVisible(),true);
+  assert.match(await hint(key).innerText(),english?/Allowed value/:/Допустимое значение/);
+  assert.match(await hint(key).innerText(),new RegExp((key==='priestBlessing'?'61':'0')+'–'+max));
+  assert.equal((await current()).attributeBuffs[key],raw,'Rendering cannot rewrite the saved rank');
+  for(const chosen of chosenPriestKeys){
+   assert.equal(await summary(chosen).isVisible(),false,'An invalid priest cannot advertise an active numeric bonus');
+   assert.equal(await summary(chosen).textContent(),'');
+   assert.equal(await unapplied(chosen).innerText(),english?'Not applied':'Не применяется');
+   assert.equal(await unapplied(chosen).getAttribute('data-guide-key'),'buffs.reason.priestProfileUnavailable');
+   assert.equal(await field(chosen).isChecked(),true,'The user selection is retained');
+   assert.equal(await field(chosen).isDisabled(),false,'The user can still remove the selected buff');
+  }
+  assert.equal((await current()).attributeBuffs.priestEncouragement,true);
+  const actual=await result();
+  assert.deepEqual(actual.stats,{vit:10,str:9,agi:3,dex:5,spi:5,int:2});
+  assert.equal(actual.encouragement,0);assert.equal(actual.attack,5);
+  assert.equal(actual.hp,934);assert.equal(actual.mp,141);
+  assert.equal(actual.gratia,null);assert.equal(actual.enchantment,null);
+ };
+ const correct=async(key,value)=>{
+  await field(key).evaluate(node=>{window.__priest1102Field=node});
+  await field(key).fill(String(value));await field(key).press('Tab');
+  assert.equal(await field(key).evaluate(node=>node===window.__priest1102Field),true,
+   'Explicit correction patches the same mounted field');
+  assert.equal(await field(key).getAttribute('aria-invalid'),null);
+  assert.equal(await field(key).evaluate(node=>node.validity.valid),true);
+  assert.equal(await hint(key).isVisible(),false);
+  assert.equal((await current()).attributeBuffs[key],value);
+  for(const chosen of chosenPriestKeys){
+   assert.equal(await unapplied(chosen).isVisible(),false);
+   assert.equal(await summary(chosen).isVisible(),true);
+   assert.equal(await summary(chosen).getAttribute('data-guide-key'),null,
+    'Calculated values never inherit the owner-editable unavailable caption');
+   assert.equal(await field(chosen).isChecked(),true);
+  }
+  assert.match(await summary('priestEncouragement').innerText(),/(?:СИЛ|STR) \+9/);
+  const actual=await result();
+  assert.deepEqual(actual.stats,{vit:10,str:18,agi:12,dex:5,spi:5,int:11});
+  assert.equal(actual.encouragement,9);assert.equal(actual.attack,10);
+  assert.equal(actual.hp,934);assert.equal(actual.mp,141);assert.equal(actual.gratia,22);
+  assert.deepEqual(actual.enchantment,{rate:54,flat:20,magicRate:28,verified:false,
+   model:'Remaked aura stages with current OS effect coefficients'});
+ };
+ try{
+  await page.goto(base+'/',{waitUntil:'domcontentloaded'});await ready();
+  await page.locator('#snapshot').click();
+  const card=page.locator('.build-card').filter({
+   has:page.locator('.build-card-title',{hasText:saved.name})});
+  await card.getByRole('button',{name:'Открыть',exact:true}).click();
+  const discard=card.locator('[data-owner-copy-key="libraryOpenWithoutSave"]');
+  if(await discard.isVisible())await discard.click();
+  await book();
+  console.log('Chromium restored priest1102 observed:',JSON.stringify({
+   raw:(await current()).attributeBuffs.priestBlessing,
+   field:await field('priestBlessing').inputValue(),result:await result()}));
+  await invalidProfile('priestBlessing',500,90);
+  await page.reload({waitUntil:'domcontentloaded'});await ready();await book();
+  await invalidProfile('priestBlessing',500,90);
+  await page.locator('#locale [data-locale="en"]').click();await ready();
+  await page.waitForFunction(()=>document.documentElement.lang==='en');await book();
+  await invalidProfile('priestBlessing',500,90,true);
+  await correct('priestBlessing',90);
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.bookSetting),'priestHymn');
+  await page.locator('#locale [data-locale="ru"]').click();await ready();
+  await page.waitForFunction(()=>document.documentElement.lang==='ru');
+  for(const [share,key,raw,max,corrected] of [
+   ['P1102bless1','priestBlessing',500,90,90],
+   ['P1102hymn01','priestHymn',66,65,30]
+  ]){
+   if(await page.locator('#stageAttributes').isVisible())await page.locator('.stage-book-close').click();
+   const before=JSON.stringify(await current());
+   await page.evaluate(id=>{location.hash='#b/'+id},share);
+   const dialog=page.getByRole('dialog',{name:'Открыть билд по ссылке?'});
+   await dialog.waitFor({state:'visible'});
+   assert.equal(JSON.stringify(await current()),before,'Shared preview leaves the current hero untouched');
+   await dialog.getByRole('button',{name:'Открыть без сохранения',exact:true}).click();
+   await book();await invalidProfile(key,raw,max);await correct(key,corrected);
+  }
+  await page.reload({waitUntil:'domcontentloaded'});await ready();await book();
+  assert.equal(await field('priestBlessing').inputValue(),'90');
+  assert.equal(await field('priestHymn').inputValue(),'30');
+  assert.equal(await field('priestBlessing').getAttribute('aria-invalid'),null);
+  assert.equal((await result()).encouragement,9,'The corrected profile survives reload without double application');
+  assert.equal(JSON.stringify(saved),beforeSaved,'The stored cloud record is never rewritten');
+  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+  console.log('Chromium priest1102: saved/shared invalid caps stay visible, no active bonus, explicit correction, stable focus, RU/EN and reload');
+ }finally{await context.close()}
+}
+
+// The production renderer and calculator run with an isolated pending-editor
+// callback. No owner account, network CAS or production data is used here.
+async function runPriestOwnerCaption1102(browser){
+ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const classes=JSON.parse(read('data/os/classes.json')),skills=JSON.parse(read('data/os/skills.json'));
+ const context=await browser.newContext({viewport:{width:1366,height:900}});
+ await context.route('**/*',route=>route.abort());
+ try{
+  for(const [mode,activation] of [['descendant','dblclick'],['self','F2'],['guest','click']]){
+   const page=await context.newPage();
+   await page.setContent('<html lang="ru"><body><div id="stageAttributes"></div></body></html>');
+   await page.addStyleTag({content:read('pandora-studio-hero-book-additions.css')});
+   for(const file of ['pandora-os-character-calculator.js','pandora-studio-honor-guide.js','pandora-studio-hero-book.js'])
+    await page.addScriptTag({content:read(file)});
+   await page.evaluate(({classes,skills,mode})=>{
+    const buffs={priestEnabled:true,priestSpi:134,priestBlessing:500,
+     priestHymn:30,priestEncouragement:true};
+    const z={vit:0,str:0,agi:0,dex:0,spi:0,int:0};
+    window.__ownerPriestToggles=[];
+    const render=()=>{
+     const modifiers=window.PandoraOSCalculator.base({classData:classes.WARRIOR,
+      raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:z,allocation:z,level:45,
+      attributeBuffs:buffs,combatContext:{jobKey:'WARRIOR',skillCatalog:skills,
+       externalPriest:{enabled:true,spi:buffs.priestSpi,blessing:buffs.priestBlessing,
+        hymn:buffs.priestHymn,jobKey:'ENCHANTER',classCaps:classes.ENCHANTER.branchCaps}}});
+     window.PandoraStageAttributes.render(document.querySelector('#stageAttributes'),{
+      page:'buffs',buffs,modifiers,gameTerms:{classes,skills},canEdit:mode!=='guest',
+      onBuff:(key,value)=>{
+       if(key==='priestEncouragement')window.__ownerPriestToggles.push(value);
+       buffs[key]=typeof value==='boolean'?value:Number(value);render();
+      },
+      onTextEdit:(node,key)=>{
+       if(key!=='buffs.reason.priestProfileUnavailable')throw Error('Unexpected edited key '+key);
+       const editor=mode==='self'?node:document.createElement('span');
+       editor.classList.add('wiki-inline-input');editor.dataset.ownerTextField='true';
+       editor.setAttribute('contenteditable','false');editor.textContent='Pending owner caption';
+       if(mode==='descendant')node.replaceChildren(editor);
+       window.__pendingPriestOwner=editor;window.__pendingPriestReason=node;
+      }});
+    };
+    render();document.querySelectorAll('details').forEach(node=>{node.open=true});
+   },{classes,skills,mode});
+   const checkbox=page.locator('[data-book-setting="priestEncouragement"]');
+   const reason=page.locator('[data-book-priest-unapplied="priestEncouragement"]');
+   if(mode==='guest'){
+    await reason.click();
+    assert.equal(await checkbox.isChecked(),false,'The guest label still toggles the chosen buff');
+    assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[false]);
+    await page.close();continue;
+   }
+   await checkbox.click();assert.equal(await checkbox.isChecked(),false);
+   await checkbox.click();assert.equal(await checkbox.isChecked(),true);
+   if(activation==='dblclick')await reason.dblclick();
+   else{
+    await reason.focus();
+    assert.equal(await reason.evaluate(node=>document.activeElement===node),true);
+    await page.keyboard.press('F2');
+   }
+   assert.equal(await page.evaluate(()=>Boolean(window.__pendingPriestOwner)),true,
+    activation+' opens the owner caption without toggling or rerendering it');
+   assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[false,true],
+    'Only explicit owner checkbox clicks change the saved selection');
+   const field=page.locator('[data-book-setting="priestBlessing"]');
+   await field.fill('90');await field.press('Tab');
+   assert.equal(await field.getAttribute('aria-invalid'),null);
+   assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.isConnected),true);
+   assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.textContent),'Pending owner caption');
+   assert.equal(await page.evaluate(()=>window.__pendingPriestReason.hidden),false);
+   const numeric=page.locator('[data-book-buff-summary="priestEncouragement"]');
+   assert.equal(await numeric.getAttribute('data-guide-key'),null);
+   assert.match(await numeric.innerText(),/СИЛ \+9/);
+   assert.equal(await checkbox.isChecked(),true);
+   await page.close();
+  }
+  console.log('Chromium priest owner1102: actual double-click/F2, pending self/descendant preserved, guest and owner checkbox clicks unchanged');
  }finally{await context.close()}
 }

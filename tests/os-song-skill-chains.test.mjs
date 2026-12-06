@@ -97,7 +97,7 @@ test('OS song source is preview-only; Book keeps recipient buffs separate from s
  const stage=read('pandora-studio-hero-book.js'),
   calc=read('pandora-os-character-calculator.js');
  assert.match(calc,/const songSkills=songSkillPreview/);
- assert.match(calc,/regeneration,legacyBuffs,priestApplied,priestCast,songSkills,otherEquipment/);
+ assert.match(calc,/regeneration,legacyBuffs,priestApplied,priestCast,priestAvailability,songSkills,otherEquipment/);
  assert.match(stage,/const party=section\('Усиления от союзников','Ally buffs','party'\)/);
  assert.match(stage,/selectedPriestIds\.has\(340003001\)/,
   'Peace Song is an ally-origin skill, not a recipient-trained song');
