@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 
 // Account and share endpoints are isolated in memory. Catalog requests use
 // this checkout's localhost fixtures; no production API request is forwarded.
 export async function runSharedStateFidelity1095Smoke(browser,base){
+ await checkResistanceSourceRecovery(browser,base);
  const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
  const shareId='F1095abc123';
  const users=[{username:'fidelity_sender',token:'s'.repeat(43)},
@@ -191,4 +193,226 @@ export async function runSharedStateFidelity1095Smoke(browser,base){
   assert.deepEqual([...sender.errors,...receiver.errors],[]);
   console.log('Chromium shared-state fidelity passed: save/readback/share/receive/reload, AGI/DEX, mounted, priest, resistance, inactive Souls and account isolation');
  }finally{for(const context of contexts)await context.close()}
+}
+
+// Rejected source arithmetic must not erase the user's known selections.
+// Exercise the real loader, Book setter and shared receiver; only HTTP is fake.
+async function checkResistanceSourceRecovery(browser,base){
+ const original=JSON.parse(readFileSync(new URL('../data/os/skills.json',import.meta.url),'utf8'));
+ const changed=structuredClone(original);changed[410003001].funcs[0].fv2[3]=1;
+ const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
+ const user={username:'resistance_receiver',token:'r'.repeat(43)},
+  buildShare='R1116bld001',libraryShare='R1116lib001';
+ for(const locale of ['ru','en']){
+  const context=await browser.newContext({viewport:{width:1440,height:1000}});
+  let invalid=false,sharedData=null;
+  const uploads=[],ownerWrites=[],errors=[];
+  await context.addInitScript(({user,locale})=>{
+   localStorage.setItem('ps-build-lang',locale);
+   localStorage.setItem('ps-account-session.v1',JSON.stringify({...user,expires:Number.MAX_SAFE_INTEGER}));
+   if(!localStorage.getItem('resistance-fixture-seeded')){
+    localStorage.setItem('resistance-fixture-seeded','1');
+    localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:1,gender:0,job:9,
+     level:45,name:'Element resistance recovery',stats:{'Сноровка':3},
+     points:{warding:41},masteryAuto:false,masteryFormat:2,mastery:{warding:41},
+     equipment:{0:{id:2401}},souls:{},refinements:{},gems:{},
+     attributeBuffs:{honorTitle:null,priestEnabled:false,priestClass:'ENCHANTER',
+      priestSpi:134,priestBlessing:500,priestHymn:66,allyPeaceSpi:'134',
+      allyPeaceHymn:46,allyNaturalLevel:56,remakedSkillIds:[320002001],
+      resistanceSkillIds:[330004001,410003001,410015001]}}));
+   }
+   window.__resistanceCalls=0;window.__resistanceWrites=0;
+   const persist=Storage.prototype.setItem;
+   Storage.prototype.setItem=function(key,value){
+    if(key==='ps-build-studio.v1')window.__resistanceWrites++;
+    return persist.call(this,key,value);
+   };
+   let calculator,book;
+   Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,
+    get:()=>calculator,set:value=>{calculator={...value,base(options){
+     window.__resistanceBaseOptions=options;window.__resistanceCalls++;
+     const result=value.base(options);
+     if(result)window.__resistanceResult={resistances:result.resistances,
+      skills:result.resistanceSkills};
+     return result;
+    }}}});
+   Object.defineProperty(window,'PandoraStageAttributes',{configurable:true,
+    get:()=>book,set:value=>{book={...value,render(target,options){
+     window.__resistanceBook={target,options};return value.render(target,options);
+    }}}});
+  },{user,locale});
+  await context.route('**/*',route=>{
+   const req=route.request(),url=req.url(),path=new URL(url).pathname;
+   if(url.startsWith(base+'/')){
+    if(path==='/data/os/skills.json')return route.fulfill({contentType:'application/json',
+     body:JSON.stringify(invalid?changed:original)});
+    return route.continue();
+   }
+   if(!url.startsWith(api+'/'))return route.abort();
+   const headers={'access-control-allow-origin':'*',
+    'access-control-allow-headers':'Authorization,Content-Type',
+    'access-control-allow-methods':'GET,POST,OPTIONS'};
+   const json=(body,status=200)=>route.fulfill({status,headers,
+    contentType:'application/json',body:JSON.stringify(body)});
+   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+   if(path==='/api/overrides')return json({values:{}});
+   if(path==='/api/admin/login')return json({token:'a'.repeat(43),expires:Date.now()+600000});
+   if(path==='/api/admin/override'){
+    const data=req.postDataJSON();ownerWrites.push(data);
+    return json({ok:true,key:data.key,value:data.value,conditional:true});
+   }
+   if(!['/api/account/me','/api/library','/api/shared/'+buildShare,
+    '/api/shared/'+libraryShare].includes(path))return route.abort();
+   assert.equal(req.headers().authorization,'Bearer '+user.token);
+   if(path==='/api/account/me')return json({account:{username:user.username}});
+   if(path==='/api/library'){
+    if(req.method()==='GET')return json({records:uploads.map(entry=>({id:entry.id,entry}))});
+    const data=req.postDataJSON();assert.equal(data.action,'put');
+    uploads.push(structuredClone(data.entry));return json({ok:true,revision:data.entry.at});
+   }
+   if(path==='/api/shared/'+buildShare)return json({share:{schema:1,type:'build',data:sharedData}});
+   if(path==='/api/shared/'+libraryShare)return json({share:{schema:1,type:'library',
+    data:[{name:'Imported resistance recovery',data:sharedData}]}});
+   return route.abort();
+  });
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  const result=()=>page.evaluate(()=>window.__resistanceResult);
+  const field=id=>page.locator('#stageBookPanel [data-book-setting="resistSkill:'+id+'"]');
+  const reason=page.locator('[data-book-resistance-unapplied="resistSkill:410003001"]');
+  const summary=page.locator('[data-book-buff-summary="resistSkill:410003001"]');
+  const ready=async()=>{
+   await page.waitForFunction(()=>document.querySelector('#startupOverlay')?.hidden===true,
+    null,{timeout:30000});
+   await page.waitForFunction(()=>document.querySelector('#profileTrigger')?.dataset.accountBootstrap==='verified');
+  };
+  const openBook=async()=>{
+   if(await page.locator('#detailPanel.is-open').isVisible())await page.locator('#dockClose').click();
+   if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+   await page.locator('#stageBookTab_buffs').click();
+   const group=page.locator('#stageBookPanel [data-guide-key="buffs.section.elemental"]')
+    .locator('xpath=ancestor::details[1]');
+   if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+  };
+  const expectRetained=async()=>{
+   assert.equal(await field(410003001).count(),1,locale+' rejected Fire source stays visible for removal');
+   assert.equal(await field(410003001).isChecked(),true);
+   assert.equal(await field(410003001).isEnabled(),true);
+   assert.equal(await reason.innerText(),locale==='en'?'Not applied':'Не применяется');
+   assert.equal(await summary.isVisible(),false);assert.equal(await summary.textContent(),'');
+   assert.equal((await result()).skills.rows.some(row=>row.id===410003001),false,
+    'A retained rejected ID contributes no Fire spell arithmetic');
+  };
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});await ready();await openBook();
+   const baseline=await result();
+   assert.deepEqual(baseline.skills.bonuses,{fire:50,ice:-25,lightning:-25});
+   sharedData=await snapshot();sharedData.attributeBuffs.resistanceSkillIds=[330004001,410003001];
+   invalid=true;await page.reload({waitUntil:'domcontentloaded'});await ready();await openBook();
+   await expectRetained();
+   assert.equal(await field(410015001).isChecked(),true,'Every stored elemental choice remains checked');
+   assert.equal(await page.locator('#stageBookPanel .stage-buff-overview>strong').textContent(),'4');
+   assert.deepEqual((await result()).skills.bonuses,{fire:-25,ice:50,lightning:-25},
+    'The existing exclusive reader applies the other valid stored source');
+   const before=(await snapshot()).attributeBuffs;
+   await field(410003001).focus();await page.keyboard.press('Space');
+   assert.deepEqual((await snapshot()).attributeBuffs,{...before,resistanceSkillIds:[330004001,410015001]},
+    'Removing an unavailable inactive choice preserves the active choice, Divine alias and raw profiles');
+   assert.equal(await field(410003001).count(),0,'An unavailable unselected source is not offered anew');
+   const blocked=await page.evaluate(()=>{
+    const read=()=>({state:localStorage.getItem('ps-build-studio.v1'),
+     calls:window.__resistanceCalls,writes:window.__resistanceWrites});
+    const before=read();window.__resistanceBook.options.onBuff('resistSkill:410003001',true);
+    return {before,after:read()};
+   });
+   assert.deepEqual(blocked.after,blocked.before,'The real setter refuses a new invalid source without saving or recalculating');
+   await field(410025001).check();
+   assert.deepEqual((await snapshot()).attributeBuffs,{...before,resistanceSkillIds:[330004001,410025001]},
+    'Choosing a valid alternate remains exclusive and preserves the unrelated Divine alias');
+   assert.deepEqual((await result()).skills.bonuses,{fire:-25,ice:-25,lightning:50});
+
+   await page.locator('.stage-book-close').click();
+   await page.evaluate(id=>{location.hash='#b/'+id},buildShare);
+   const prompt=page.getByRole('dialog',{name:locale==='en'?'Open build from link?':'Открыть билд по ссылке?'});
+   await prompt.waitFor({state:'visible'});
+   await prompt.getByRole('button',{name:locale==='en'?'Open without saving':'Открыть без сохранения',exact:true}).click();
+   assert.deepEqual((await snapshot()).attributeBuffs.resistanceSkillIds,[330004001,410003001],
+    'The actual shared receiver retains known IDs while their source is temporarily rejected');
+   assert.equal(uploads.length,0,'Opening the link does not save to the recipient account');
+   await openBook();await expectRetained();
+   assert.deepEqual((await result()).skills.bonuses,{},'The rejected sole elemental selection applies zero bonus');
+   const received=await snapshot();
+   await page.locator('.stage-book-close').click();
+   await page.evaluate(id=>{location.hash='#b/'+id},libraryShare);
+   const importPrompt=page.getByRole('dialog',{name:locale==='en'?'Add builds from link?':'Добавить билды по ссылке?'});
+   await importPrompt.waitFor({state:'visible'});
+   const uploaded=page.waitForResponse(response=>response.url()===api+'/api/library'&&
+    response.request().method()==='POST'&&response.status()===200);
+   await importPrompt.getByRole('button',{name:locale==='en'?'Add to My Builds':'Добавить в мои билды',exact:true}).click();
+   await uploaded;
+   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ps-build-library.v1')||'[]').length===1);
+   assert.equal(uploads.length,1);
+   assert.deepEqual(uploads[0].data.attributeBuffs.resistanceSkillIds,[330004001,410003001]);
+   const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-library.v1'))[0]);
+   assert.deepEqual(stored.data.attributeBuffs.resistanceSkillIds,[330004001,410003001]);
+   assert.deepEqual(await snapshot(),received,'Import keeps the current draft unchanged');
+
+   // The newly introduced unavailable status must use the existing owner
+   // draft-preserving live patch when this same source becomes valid again.
+   await openBook();await page.keyboard.press('Control+Alt+Shift+P');
+   await page.locator('input[placeholder="Пароль администратора"]').fill('Correct admin password!');
+   await page.locator('#modalRoot .modal').getByRole('button',{name:'Войти',exact:true}).click();
+   await page.locator('#ownerDock').waitFor({state:'visible'});await openBook();
+   assert.equal(await reason.getAttribute('data-guide-key'),'buffs.reason.resistanceUnavailable');
+   for(const finish of ['Escape','Enter']){
+    if(finish==='Enter')await page.evaluate(skill=>{
+     const {target,options}=window.__resistanceBook;
+     options.gameTerms.skills['410003001']=skill;
+     const modifiers=window.PandoraOSCalculator.base(window.__resistanceBaseOptions);
+     window.PandoraStageAttributes.render(target,{...options,modifiers,liveRefresh:true});
+    },changed[410003001]);
+    assert.equal(await reason.isVisible(),true);
+    const draft=finish==='Escape'?'Pending resistance '+locale:await reason.textContent();
+    await reason.focus();await page.keyboard.press('F2');
+    const editor=reason.locator('[data-owner-text-field]');
+    // Enter keeps the original text: this completes the editor without CAS.
+    if(finish==='Escape')await editor.fill(draft);
+    await editor.evaluate(node=>{
+     window.__resistanceOwnerDraft=node;getSelection().setBaseAndExtent(node.firstChild,4,node.firstChild,4);
+    });
+    const refresh=await page.evaluate(skill=>{
+     const {target,options}=window.__resistanceBook,
+      before=localStorage.getItem('ps-build-studio.v1'),writes=window.__resistanceWrites;
+     options.gameTerms.skills['410003001']=skill;
+     const modifiers=window.PandoraOSCalculator.base(window.__resistanceBaseOptions);
+     window.PandoraStageAttributes.render(target,{...options,modifiers,liveRefresh:true});
+     const node=window.__resistanceOwnerDraft,selection=getSelection();
+     return {connected:node.isConnected,focused:document.activeElement===node,text:node.textContent,
+      anchor:selection.anchorOffset,focus:selection.focusOffset,
+      unchanged:localStorage.getItem('ps-build-studio.v1')===before,writes:window.__resistanceWrites-writes};
+    },original[410003001]);
+    assert.deepEqual(refresh,{connected:true,focused:true,text:draft,anchor:4,focus:4,unchanged:true,writes:0});
+    assert.equal(await reason.isVisible(),true,'Recovery keeps an unfinished owner status accessible');
+    assert.equal(await summary.isVisible(),true);assert.match(await summary.innerText(),/\+50/);
+    assert.deepEqual((await result()).skills.bonuses,baseline.skills.bonuses);
+    await page.keyboard.press(finish);
+    assert.equal(await editor.count(),0);assert.equal(ownerWrites.length,0);
+    assert.equal(await reason.isVisible(),false,locale+' '+finish+' immediately clears the recovered unavailable status');
+    assert.equal(await summary.isVisible(),true);assert.match(await summary.innerText(),/\+50/);
+    assert.deepEqual((await snapshot()).attributeBuffs.resistanceSkillIds,[330004001,410003001],
+     'Completing the owner editor preserves the selected IDs before any reload');
+   }
+
+   // A fresh normal loader now sees the restored JSON, with no imported ID
+   // lost during the preceding rejected-source open/import cycle.
+   invalid=false;await page.reload({waitUntil:'domcontentloaded'});await ready();await openBook();
+   assert.deepEqual((await snapshot()).attributeBuffs.resistanceSkillIds,[330004001,410003001]);
+   assert.equal(await field(410003001).isChecked(),true);assert.equal(await reason.isVisible(),false);
+   assert.deepEqual((await result()).skills.bonuses,baseline.skills.bonuses);
+   assert.deepEqual((await result()).resistances.elements,baseline.resistances.elements,
+    'The restored source calculates the original signed elemental totals again');
+   assert.equal(uploads.length,1);assert.equal(ownerWrites.length,0);assert.deepEqual(errors,[]);
+   console.log('Chromium resistance recovery '+locale+': retained selections, native removal, exclusive alternate, shared open/import and owner draft passed');
+  }finally{await context.close()}
+ }
 }

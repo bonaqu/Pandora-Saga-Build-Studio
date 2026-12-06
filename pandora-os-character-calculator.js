@@ -707,6 +707,36 @@ function resistanceSkillChoices(catalog=null){
  }
  return choices.sort((a,b)=>a.id-b.id);
 }
+// Saved identity is independent of whether today's source can be applied.
+// Keep the six historical choices removable during a source change, while
+// preserving every additional choice accepted by the existing live reader.
+const canonicalResistanceSkills=Object.freeze({
+ 330004001:['Божественное благословление','Providence'],
+ 410003001:['Сопротивляемость огню','Resist Fire'],
+ 410015001:['Сопротивляемость льду','Resist Ice'],
+ 410025001:['Сопротивляемость молниям','Resist Lightning'],
+ 430054001:['Сопротивляемость магии тьмы','Resist Malice'],
+ 440005501:['Сопротивляемость чарам','Resist Charm']
+});
+function resistanceSkillSelection({skillCatalog=null,selected=[]}={}){
+ const choices=resistanceSkillChoices(skillCatalog),available=new Set(choices.map(row=>row.id));
+ const allowed=new Set([...Object.keys(canonicalResistanceSkills).map(Number),...available]);
+ const ids=[...new Set(Array.isArray(selected)?selected.filter(id=>
+  Number.isSafeInteger(id)&&allowed.has(id)):[])],chosen=new Set(ids);
+ // Match the unchanged preview's first applicable elemental choice. Older
+ // saves may retain more checkboxes, but they never create a second effect.
+ const activeId=choices.find(row=>row.id!==330004001&&chosen.has(row.id))?.id??null;
+ const rows=choices.map(row=>({...row,available:true,selected:chosen.has(row.id),
+  applied:chosen.has(row.id)&&(row.id===330004001||row.id===activeId)}));
+ for(const id of ids){
+  if(available.has(id))continue;
+  const [name,nameEn]=canonicalResistanceSkills[id],record=skillCatalog?.[String(id)];
+  rows.push({id,name:record?.id===id&&typeof record.name==='string'&&record.name.trim()?
+   record.name:name,nameEn,skillType:id===330004001?'PARTY_ALL':'ENEMY',
+   incoming:id!==330004001,effects:{},available:false,selected:true,applied:false});
+ }
+ return {ids,rows:rows.sort((a,b)=>a.id-b.id),activeId};
+}
 function resistanceSkillPreview({skillCatalog=null,selected=[]}={}){
  const all=resistanceSkillChoices(skillCatalog),chosen=new Set(
   Array.isArray(selected)?selected.filter(Number.isSafeInteger):[]);
@@ -6739,7 +6769,7 @@ function supportEffectPreview({skillCatalog=null,jobKey=null,level=1,
   }
   return out;
  }
-root.PandoraOSCalculator=Object.freeze({selfBuffSource,nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedBuffSource,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,priestSourceAvailability,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
+root.PandoraOSCalculator=Object.freeze({selfBuffSource,nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedBuffSource,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,priestSourceAvailability,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillSelection,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
  base,statAllocationValue,characterSheetPhysicalAttackRange,classBase,classBaseComponents,bonusFor,halfToEven,effectiveAbility,gatherEffects,refinementEffects,attributeBuffBonus,guildRates,honorTitles,selectedHonor,potionRecovery,potionPreview,resistancePreview,regenerationPreview,combatPreview,racialWeaponPreview,incredibleStrengthPreview,weaponAttackPreview,defensePreview,equippedCombatModifiers,magicAttackPreview,sourceEffects,activeCombatSkills,combatSkillIds,combatSkillSource,supportSkillIds,supportSkillSource,supportSkillAvailability,
  recoveryAmountPreview,healingSkillPreview,healingSpellsPreview,healingActionPreview,periodicRecoveryPreview,consumableRecoveryPreview,consumableSkillPreview,statusCurePreview,harmfulConsumablePreview,gemstonePreview,legacyBuffPreview,songSkillPreview,secondaryEffectsPreview,auraDamagePreview,attackRangePreview,skillAttackRangePreview,racialUtilityPreview,elementalMagicPreview,elementalRefinementPreview,mountedReleasePreview,unisonPreview,effectCoverage,targetResistancePreview,conditionalProcPreview,experienceBonusPreview,battleMapCloakPreview,specialEquipmentPreview,deduplicateProcDescriptions,wardingStatusPassive,dynamicSkillContracts,dynamicSkillSourceMatches
 });

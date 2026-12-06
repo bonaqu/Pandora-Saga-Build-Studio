@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8');
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+const app=read('pandora-studio-app.js');
 const a=app.indexOf('function sanitizeSharedState(original){');
 const b=app.indexOf('\nasync function createShared(',a);
 assert.ok(a>0&&b>a,'shared sanitizer must exist');
@@ -81,7 +82,6 @@ test('invalid honor title is rejected, never activated from outside',()=>{
 // snapshots. The small historic fixtures above deliberately retain their old
 // sparse shape; neither fixture replaces the actual recipient sanitizer.
 function currentSharedFixture(){
- const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
  const extract=(from,to)=>{
   const start=app.indexOf(from),end=app.indexOf(to,start+from.length);
   assert.ok(start>=0&&end>start,'Use the actual app function: '+from);
@@ -90,7 +90,8 @@ function currentSharedFixture(){
  const window={};
  for(const path of ['pandora-studio-navigation.js','pandora-studio-skill-progression.js','pandora-os-character-calculator.js',
   'pandora-studio-equipment-plan.js','pandora-studio-enchantment.js',
-  'pandora-studio-remaked-buffs.js'])Function('window',read(path))(window);
+  'pandora-studio-remaked-buffs.js','pandora-studio-encyclopedia-catalog.js',
+  'pandora-studio-build-library-merge.js'])Function('window',read(path))(window);
  const branches=window.PandoraGameNavigation.groups.flatMap(group=>
   group.branches.map(id=>({id})));
  const STATS=['Выносливость','Сила','Ловкость','Сноровка','Дух','Интеллект'];
@@ -113,7 +114,10 @@ function currentSharedFixture(){
   extract('function branchCapacities(','\n// Compose screen-reader text')+
   '\nreturn previewBaseStats;')(window,catalog,gameTables,null,null,Array(6),jobKeys,STATS,branches);
  const hero=()=>({...fresh(),race:0,job:0,level:45});
- return {sanitize,hero,window,catalog,prepare,preview};
+ const validate=()=>window.PandoraWikiCatalog.validateCharacterCatalog({
+  skills:catalog.skills,items:catalog.equipment,souls:catalog.souls,
+  racialPassives:catalog.racialPassives,meta:JSON.parse(read('data/os/meta.json'))});
+ return {sanitize,hero,window,catalog,prepare,preview,validate,fresh,extract};
 }
 
 test('saved and shared external priest profiles preserve raw values and apply only valid Encouragement',()=>{
@@ -349,7 +353,7 @@ test('shared current hero retains all active buff controls and asymmetric AGI/DE
 });
 
 test('shared buff booleans and selected resistance IDs reject forged values',()=>{
- const {sanitize,hero,catalog}=currentSharedFixture();
+ const {sanitize,hero}=currentSharedFixture();
  for(const invalid of ['true',1,[true],{},null]){
   const original=hero();
   Object.assign(original.attributeBuffs,{mounted:invalid,priestEncouragement:invalid,
@@ -358,13 +362,169 @@ test('shared buff booleans and selected resistance IDs reject forged values',()=
   assert.equal(received.attributeBuffs.mounted,false);
   assert.equal(received.attributeBuffs.priestEncouragement,false);
   assert.deepEqual(received.attributeBuffs.resistanceSkillIds,[410003001],
-   'Only unique integer IDs available in the verified resistance catalog survive');
+   'Only unique integer resistance identities survive; numeric strings and containers cannot select effects');
  }
- const changed=hero();
- changed.attributeBuffs.resistanceSkillIds=[330004001,410003001];
- catalog.skills['410003001'].funcs[0].fv2[0]=1;
- assert.deepEqual(sanitize(changed).attributeBuffs.resistanceSkillIds,[330004001],
-  'An unsupported current source vector cannot become an active resistance from a link');
+});
+
+const resistanceCases=[
+ [330004001,{magic:25}],
+ [410003001,{fire:50,ice:-25,lightning:-25}],
+ [410015001,{fire:-25,ice:50,lightning:-25}],
+ [410025001,{fire:-25,ice:-25,lightning:50}],
+ [430054001,{charm:-50,poison:25,dark:25}],
+ [440005501,{charm:50,poison:-25,dark:-25}]
+];
+const canonicalResistanceIds=resistanceCases.map(([id])=>id);
+function changedResistanceCatalog(original,id,mode){
+ const skills=structuredClone(original);
+ if(mode==='missing')delete skills[id];
+ else skills[id].funcs[0].fv2[0]=1;
+ return JSON.parse(JSON.stringify(skills));
+}
+
+for(const mode of ['unknown FV2','missing'])
+test('1116 sharing retains all six canonical resistance identities with '+mode+' source',()=>{
+ const f=currentSharedFixture(),originalSource=structuredClone(f.catalog.skills);
+ for(const [id,effects] of resistanceCases){
+  f.catalog.skills=changedResistanceCatalog(originalSource,id,mode);
+  assert.equal(f.validate(),true,'This ordinary JSON catalog passes the actual character validator');
+  const raw=f.hero();raw.attributeBuffs.resistanceSkillIds=[id];
+  raw.attributeBuffs.allyPeaceSpi=131;raw.attributeBuffs.allyPeaceHymn=39;
+  raw.attributeBuffs.priestSpi=137;raw.attributeBuffs.priestBlessing=81;
+  const before=structuredClone(raw),sourceBefore=structuredClone(f.catalog.skills);
+  const neutral=f.sanitize({...raw,attributeBuffs:{...raw.attributeBuffs,resistanceSkillIds:[]}});
+  const received=f.sanitize(raw);
+  assert.deepEqual(received,{...neutral,attributeBuffs:{...neutral.attributeBuffs,resistanceSkillIds:[id]}},
+   id+' keeps the saved selection independently of source applicability');
+  assert.deepEqual(f.sanitize(JSON.parse(JSON.stringify(received))),received,'Re-sharing is idempotent');
+  assert.deepEqual(f.prepare(received).attributeBuffs.resistanceSkillIds,[id],'Reopening keeps the choice');
+  assert.deepEqual(f.window.PandoraOSCalculator.resistanceSkillPreview({
+   skillCatalog:f.catalog.skills,selected:received.attributeBuffs.resistanceSkillIds}).bonuses,{});
+  assert.deepEqual(f.preview(received).resistances,f.preview(neutral).resistances,
+   'Retaining an unavailable ID cannot add any actual resistance');
+  assert.deepEqual(f.catalog.skills,sourceBefore,'Reading the selection cannot repair or mutate game data');
+  f.catalog.skills=originalSource;
+  assert.deepEqual(f.window.PandoraOSCalculator.resistanceSkillPreview({
+   skillCatalog:f.catalog.skills,selected:received.attributeBuffs.resistanceSkillIds}).bonuses,effects,
+   'The original selected effect returns when its supported source returns');
+  assert.deepEqual(raw,before,'The sender snapshot stays immutable');
+ }
+});
+
+test('1116 canonical retention still rejects forged scalars, containers, unknown IDs and duplicates',()=>{
+ const f=currentSharedFixture();
+ for(const id of canonicalResistanceIds)f.catalog.skills[id].funcs[0].fv2[0]=1;
+ assert.equal(f.validate(),true);
+ const raw=f.hero();
+ raw.attributeBuffs.resistanceSkillIds=[...canonicalResistanceIds,'410003001',true,
+  [410015001],{id:410025001},999999999,0,-1,410003001.5,NaN,Infinity,...canonicalResistanceIds];
+ const before=structuredClone(raw),received=f.sanitize(raw);
+ assert.deepEqual(received.attributeBuffs.resistanceSkillIds,canonicalResistanceIds);
+ assert.deepEqual(f.window.PandoraOSCalculator.resistanceSkillPreview({
+  skillCatalog:f.catalog.skills,selected:received.attributeBuffs.resistanceSkillIds}).bonuses,{});
+ assert.deepEqual(raw,before);
+ for(const invalid of ['410003001',410003001,true,null,{0:410003001,length:1}]){
+  const malformed=f.hero();malformed.attributeBuffs.resistanceSkillIds=invalid;
+  assert.deepEqual(f.sanitize(malformed).attributeBuffs.resistanceSkillIds,[],
+   'A malformed selection container cannot acquire a canonical choice');
+ }
+});
+
+test('1116 sharing continues to accept additional current reader-approved resistance IDs only while supported',()=>{
+ const f=currentSharedFixture(),extra=445555555;
+ assert.equal(f.catalog.skills[extra],undefined);
+ f.catalog.skills[extra]={...structuredClone(f.catalog.skills[410003001]),id:extra,name:'Additional source resistance'};
+ assert.equal(f.validate(),true);
+ const raw=f.hero();raw.attributeBuffs.resistanceSkillIds=[extra,String(extra),extra,999999999];
+ const before=structuredClone(raw),received=f.sanitize(raw);
+ assert.deepEqual(received.attributeBuffs.resistanceSkillIds,[extra]);
+ assert.deepEqual(f.window.PandoraOSCalculator.resistanceSkillPreview({
+  skillCatalog:f.catalog.skills,selected:received.attributeBuffs.resistanceSkillIds}).bonuses,
+  {fire:50,ice:-25,lightning:-25});
+ f.catalog.skills[extra].funcs[0].fv2[0]=1;
+ assert.deepEqual(f.sanitize(raw).attributeBuffs.resistanceSkillIds,[],
+  'An unrecognized ID never gains permanent canonical retention merely by resembling a skill');
+ assert.deepEqual(raw,before);
+});
+
+// Real create/open/import/reopen app functions; only network and local-storage
+// boundaries are isolated. No external API or production write is performed.
+function sharedResistanceFlow(f){
+ const {window,fresh,extract,sanitize}=f;
+ window.PandoraAccountUI={token:()=> 'isolated-owner-token'};
+ window.PandoraUILocale={localize(){},ui:value=>value};
+ window.PandoraUIPlanner={normalizeGender:(_r,_race,gender)=>gender};
+ const h=(tag,attrs={},children=[])=>({tag,attrs,isConnected:true,
+  children:Array.isArray(children)?children:[children],
+  append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+  focus(){},select(){}});
+ const requests=[],drafts=[],stored=[],uploads=[],modalRoot=h('div');let modalView;
+ window.PandoraBuildScope={setOwned:(_store,_owner,_key,value)=>stored.push(JSON.parse(value))};
+ const receiver=Function('window','fresh','races','sanitizeSharedState','h','modal','modalRoot','drafts','uploads',
+  'let state=fresh(),builds=[],activeBuildId=null,libraryChangeId=0;'+
+  'const lang="ru",adminEditing=false,adminToken="",localStorage={};'+
+  'const libraryScopeId=()=>"account:test",requireBuildAccount=()=>true;'+
+  'const sharedText=(ru,en)=>ru,showStudioToast=()=>{},reportCloudStatus=()=>{};'+
+  'const selectActiveBuild=id=>{activeBuildId=id},persist=()=>{drafts.push(structuredClone(state));return true};'+
+  'const restoreLoadedBuildUI=()=>{},render=()=>{},changeTab=()=>{},$=()=>modalRoot;'+
+  'const location={hash:"#b/A1234567890",pathname:"/",search:""},history={state:{},replaceState(){}};'+
+  'const newId=()=>"c".repeat(32),uploadSharedBuildBatch=async rows=>uploads.push(structuredClone(rows));'+
+  'const saveBuild=()=>{throw Error("Unexpected overwrite branch")};'+
+  extract('function prepareSavedBuildSnapshot(raw){','\nfunction unsavedBuild(){')+'\n'+
+  extract('function openSharedSnapshot(share){','\nlet studioToastTimer=')+
+  '\nreturn {open:openSharedSnapshot,reopen:openSavedBuild,state:()=>state,builds:()=>builds};')(
+  window,fresh,Array(6),sanitize,h,(_title,node)=>{modalView=node},modalRoot,drafts,uploads);
+ const walk=node=>[node,...(node.children||[]).filter(n=>n&&typeof n==='object').flatMap(walk)];
+ const click=text=>{
+  const button=walk(modalView).find(node=>node.tag==='button'&&node.attrs.text===text);
+  assert.ok(button,'The actual shared dialog exposes '+text);button.attrs.onclick();
+ };
+ const publish=async entry=>{
+  const share={schema:1,type:'build',data:JSON.parse(JSON.stringify(entry.data))},host=h('div');
+  const create=Function('window','libraryScopeId','requireBuildAccount','h','sanitizeSharedState','apiRequest',
+   'location','navigator','const lang="ru",adminEditing=false,adminToken="";'+
+   extract('function isVerifiedSharedBuild(','\nfunction openSharedSnapshot(share){')+
+   '\nreturn createShared;')(window,()=> 'account:test',()=>true,h,sanitize,
+   async(path,body)=>{requests.push({path,body:structuredClone(body)});return body?{id:'A1234567890'}:{share}},
+   {origin:'https://example.invalid',pathname:'/'},{clipboard:{writeText:async()=>{}}});
+  await create(entry,host);
+  assert.equal(host.children[0]?.attrs.class,'share-result','Sender completes the immutable snapshot readback');
+  return share;
+ };
+ return {...receiver,publish,click,requests,drafts,stored,uploads};
+}
+
+for(const mode of ['unknown FV2','missing'])
+test('1116 actual sender, recipient and library reopen retain resistance choices with '+mode+' source',async()=>{
+ const f=currentSharedFixture(),source=structuredClone(f.catalog.skills),raw=f.hero();
+ raw.name='Resistance share';raw.attributeBuffs.resistanceSkillIds=[330004001,410003001];
+ raw.attributeBuffs.allyPeaceSpi=131;raw.attributeBuffs.allyPeaceHymn=39;
+ raw.attributeBuffs.priestSpi=137;raw.attributeBuffs.priestBlessing=81;
+ for(const id of [330004001,410003001])f.catalog.skills=changedResistanceCatalog(f.catalog.skills,id,mode);
+ assert.equal(f.validate(),true);
+ const before=structuredClone(raw),expected=f.sanitize({...raw,
+  attributeBuffs:{...raw.attributeBuffs,resistanceSkillIds:[]}});
+ expected.attributeBuffs.resistanceSkillIds=[330004001,410003001];
+ const entry={id:'a'.repeat(32),name:raw.name,at:1,data:raw};
+ const flow=sharedResistanceFlow(f),share=await flow.publish(entry);
+ assert.deepEqual(share.data,before,'The sender publishes the unmodified saved snapshot');
+ flow.open(share);flow.click('Открыть без сохранения');
+ assert.deepEqual(flow.state(),expected,'Opening the link retains the unavailable selections');
+ assert.deepEqual(flow.drafts[0],expected,'The committed recipient draft retains the same choice');
+ flow.open({schema:1,type:'library',data:[{name:raw.name,data:share.data}]});
+ flow.click('Добавить в мои билды');
+ assert.deepEqual(flow.builds()[0].data,expected);
+ assert.deepEqual(flow.stored[0][0].data,expected,'The imported local library preserves it');
+ assert.deepEqual(flow.uploads[0][0].data,expected,'The pending isolated cloud payload preserves it');
+ assert.equal(flow.reopen(flow.builds()[0]),true);
+ assert.deepEqual(flow.state().attributeBuffs.resistanceSkillIds,[330004001,410003001]);
+ assert.deepEqual(f.window.PandoraOSCalculator.resistanceSkillPreview({
+  skillCatalog:f.catalog.skills,selected:flow.state().attributeBuffs.resistanceSkillIds}).bonuses,{});
+ f.catalog.skills=source;
+ assert.deepEqual(f.window.PandoraOSCalculator.resistanceSkillPreview({
+  skillCatalog:f.catalog.skills,selected:flow.state().attributeBuffs.resistanceSkillIds}).bonuses,
+  {magic:25,fire:50,ice:-25,lightning:-25});
+ assert.deepEqual(raw,before,'No sharing or reopening path mutates the sender');
 });
 
 test('shared legacy canonical stat decimals preserve allocations without permissive coercion',()=>{
