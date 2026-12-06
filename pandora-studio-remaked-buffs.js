@@ -45,15 +45,12 @@ const raw=[
 const definitions=Object.freeze(raw.map(([flag,id,scope,existing])=>
  Object.freeze({flag,id,scope,existing:existing||null})));
 const byId=new Map(definitions.map(row=>[row.id,row]));
-// The same six current-OS recipient roots are cast by another character.
+// These three current-OS recipient roots are cast by another character.
 // Source quantities may change while this access shape stays supported.
 // Class, level, prerequisite or root-identity drift must fail closed instead
 // of allowing the recipient to apply a free/invalid buff.
 const osPartySourceAccess=Object.freeze({
- 320001001:{branch:'martial',level:28,classes:['DRAGOON','GLADIATOR','JUGGERNAUT']},
  100055001:{branch:'archery',level:28,classes:['AGENT','ASSASSIN','DISTURBANCE']},
- 260006001:{branch:'exorcism',level:28,classes:['ASCETIC','EXORCIST','MONK']},
- 320004001:{branch:'archery',level:28,classes:['ARCHER','PREDATOR','SNIPER']},
  330004001:{branch:'martial',level:28,classes:['GENERAL','KNIGHT','PALADIN']},
  320002001:{branch:'blessing',level:20,classes:['CLERIC','ENCHANTER','PRIEST']}
 });
@@ -91,9 +88,9 @@ function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries=
  // Recipient eligibility MUST NOT be tested against caster class, level,
  // trained mastery, or weapon. Only self-cast skills need those checks.
  if(row.scope==='party'){
-  // These two independent ally models share their exact source/FV/caster
+  // These ally models share their exact source/FV/caster
   // gate with the calculator. Profile input validity is checked separately.
-  const sharedSource=row.id===330005001||row.id===320006001;
+  const sharedSource=[330005001,320006001,320001001,260006001,320004001].includes(row.id);
   const sourceAccess=sharedSource?Boolean(root.PandoraOSCalculator?.alliedBuffSource?.({
    id:row.id,skillCatalog:skills,classCatalog})):
    source.learnable===true&&source.prereq===null&&

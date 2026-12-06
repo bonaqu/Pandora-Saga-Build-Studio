@@ -54,8 +54,8 @@ test('book controls are built from both actual skill records and saved choices',
  assert.match(app,/combatWindAssist/);
  assert.match(app,/combatWindBlessing/);
  assert.match(app,/rawAttributes\[key\]===true/);
- assert.match(book,/\['combatWindAssist','Помощь ветра','windAssist'\]/);
- assert.match(book,/\['combatWindBlessing','Благословение ветра','windBlessing'\]/);
+ assert.match(book,/\['combatWindAssist',260006001,'windAssist'\]/);
+ assert.match(book,/\['combatWindBlessing',320004001,'windBlessing'\]/);
  assert.match(book,/row\('Уклонение','Evasion',c.dodge\?\.known,'',null,/);
  assert.match(book,/c.dodge\?\.confidence==='legacy-model'\?'legacy-model':null/);
  assert.match(book,/c.movementSpeed\?\.known/);
@@ -63,13 +63,16 @@ test('book controls are built from both actual skill records and saved choices',
 
 test('Wind skill source fails closed for unseen prerequisites and non-learnable skills',()=>{
  const chosen={combatWindAssist:true},modified=JSON.parse(JSON.stringify(skills));
+ assert.equal(preview('WARRIOR',chosen,skills,1).supportSkills.windAssist,true,
+  'The supported external spell has no recipient class, level or mastery gate');
  modified[260006001].reqs=[{branch:'exorcism',amount:26}];
- assert.equal(preview('ASCETIC',chosen,modified).supportSkills.windAssist,true,
-  'Receiving an ally spell never requires the caster mastery');
+ assert.equal(preview('ASCETIC',chosen,modified).supportSkills.windAssist,false,
+  'A new source requirement is unsupported even for its original caster class');
  const stats={vit:40,str:50,agi:70,dex:35,spi:30,int:50};
- const allowed=C.combatPreview({stats,level:45,jobKey:'ASCETIC',
+ const altered=C.combatPreview({stats,level:45,jobKey:'ASCETIC',
   combatBuffs:chosen,skillCatalog:modified,branchMasteries:{exorcism:26}});
- assert.equal(allowed.supportSkills.windAssist,true);
+ assert.equal(altered.supportSkills.windAssist,false);
+ modified[260006001].reqs=[];
  modified[260006001].prereq=42;
  assert.equal(C.combatPreview({stats,level:45,jobKey:'ASCETIC',combatBuffs:chosen,
   skillCatalog:modified,branchMasteries:{exorcism:99}}).supportSkills.windAssist,false);

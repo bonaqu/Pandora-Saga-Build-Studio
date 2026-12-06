@@ -1103,23 +1103,25 @@ function ownedAllyCasterClasses(skill,id){
  return keys.length===contract.classes.length&&
   keys.every((key,i)=>key===contract.classes[i]&&classes[key]===1);
 }
-function combatSkillSource(skillCatalog,kind){
+function combatSkillSource(skillCatalog,kind,classCatalog){
  const id=combatSkillIds[kind],required=combatSkillRequirements[kind];
  if(!Number.isSafeInteger(id)||!Array.isArray(required))return null;
+ if(kind==='warCry'&&(skillCatalog||classCatalog!==undefined)){
+  const source=alliedBuffSource({id,skillCatalog,classCatalog});
+  return source?{effects:source.effects,fromCatalog:true,record:source.record}:null;
+ }
  if(!skillCatalog)return {effects:combatSkillDefaults[kind],fromCatalog:false};
  const skill=skillCatalog[String(id)];
  // Every source needs its exact numeric ID and permitted action channels.
  // Known 'lost on...' actions are not independent stat bonuses.
  const contract={
   lunge:{type:'MYSELF',branch:'martial',extra:'EP_LOST_CHANGE_WEAPON'},
-  warCry:{type:'PARTY_ALL',branch:'martial',extra:null},
   raging:{type:'TOGGLE',branch:'martial',extra:null},
   defender:{type:'MYSELF',branch:'martial',extra:null},
   concentration:{type:'MYSELF',branch:'slash',extra:'EP_LOST_ATK_END'}
  }[kind];
  if(!contract||skill?.id!==id||skill.skillType!==contract.type||
   skill.branch!==contract.branch||skill.learnable!==true||
-  (kind==='warCry'&&!ownedAllyCasterClasses(skill,id))||
   skill.prereq!==null||!Array.isArray(skill.funcs)||
   skill.funcs.length!==required.length+(contract.extra?1:0))return null;
  const effects={},seen=new Set();
@@ -1152,43 +1154,20 @@ const supportRequirements=Object.freeze({
  windAssist:['EP_AVOIDANCE_CONST','EP_AVOIDANCE_SCALE'],
  windBlessing:['EP_MOVESPEED_SCALE']
 });
-function supportSkillSource(skillCatalog,kind){
- const record=skillCatalog?.[String(supportSkillIds[kind])];
- const required=supportRequirements[kind];
- if(!record||!Array.isArray(record.funcs)||!required||
-  record.id!==supportSkillIds[kind]||
-  !ownedAllyCasterClasses(record,supportSkillIds[kind])||
-  record.skillType!==(kind==='windAssist'?'PARTY_ALL':'ALLY')||
-  record.funcs.length!==required.length)return null;
- const values={};
- for(const ep of required){
-  const found=record.funcs.filter(x=>x?.ep===ep&&x.dir==='TARGET');
-  if(found.length!==1||!Array.isArray(found[0].fv1)||
-   found[0].fv1.length!==4||
-   !found[0].fv1.slice(0,3).every(x=>x===0)||
-   !Number.isFinite(found[0].fv1[3])||
-   Math.abs(found[0].fv1[3])>100||
-   JSON.stringify(found[0].fv2)!=='[0,0,0,0]')return null;
-  values[ep]=found[0].fv1[3];
- }
- return {record,values};
+function supportSkillSource(skillCatalog,kind,classCatalog){
+ const source=alliedBuffSource({id:supportSkillIds[kind],skillCatalog,classCatalog});
+ return source?{record:source.record,values:source.effects}:null;
 }
 function supportSkillAvailability({selected={},skillCatalog=null,jobKey=null,level=1,
- branchMasteries={}}={}){
+ branchMasteries={},classCatalog}={}){
  const result={windAssist:false,windBlessing:false};
  if(!Number.isInteger(level)||level<1||level>plannerMaxLevel())return result;
  for(const [kind,setting] of [['windAssist','combatWindAssist'],
   ['windBlessing','combatWindBlessing']]){
-  const source=supportSkillSource(skillCatalog,kind);
-  const skill=source?.record;
+  const source=supportSkillSource(skillCatalog,kind,classCatalog);
   // Both wind skills can be cast by an ally. Requirements gate the caster,
   // not the hero receiving the chosen party effect.
-  result[kind]=Boolean(selected?.[setting]===true&&source&&
-   skill?.id===supportSkillIds[kind]&&skill.learnable===true&&
-   skill.prereq===null&&Number.isInteger(skill.charLevel)&&
-   skill.charLevel>=0&&skill.charLevel<=plannerMaxLevel()&&
-   Array.isArray(skill.reqs)&&skill.reqs.every(req=>
-    typeof req?.branch==='string'&&Number.isInteger(req.amount)&&req.amount>=0));
+  result[kind]=Boolean(selected?.[setting]===true&&source);
  }
  return result;
 }
@@ -1222,10 +1201,10 @@ function magicAttackPreview({int,jobKey=null,magicMastery=0,weapon=null,guildAro
   base:100,intelligence:step,passive,staff,guild,refinement,
   beforeRefinement:baseExact,verified:false};
 }
-// Strictly opt-in skill effects. Gate every buff by current OS class and
-// character level, not by the presence of an unchecked saved toggle.
+// Strictly opt-in skill effects. Own skills require the current hero's class,
+// level and training; an external War Cry requires a valid caster source.
 function activeCombatSkills({selected={},jobKey=null,level=1,hasShield=false,
- weapon=null,skillCatalog=null,branchMasteries={}}={}){
+ weapon=null,skillCatalog=null,branchMasteries={},classCatalog}={}){
  const validLevel=Number.isInteger(level)&&level>=1&&level<=plannerMaxLevel();
  const trained=branch=>branchMasteries?.[branch]===undefined?0:branchMasteries[branch];
  const permitted=(key,selectedKey,legacyClasses,minLevel)=>{
@@ -1250,17 +1229,12 @@ function activeCombatSkills({selected={},jobKey=null,level=1,hasShield=false,
   }
   return legacyClasses.has(jobKey)&&level>=minLevel;
  };
- // An ally's War Cry affects any party member. Retain fallback only
- // for calculator fixtures without a current OS skill catalog.
+ // An ally's War Cry affects any party member. Retain the old direct-call
+ // fallback only when no skill or caster-class source context is provided.
  const warCry=validLevel&&selected?.combatWarCry===true&&
-  (skillCatalog?(()=>{
-   const rec=combatSkillSource(skillCatalog,'warCry')?.record;
-   return Boolean(rec?.id===combatSkillIds.warCry&&rec.learnable===true&&
-    rec.prereq===null&&Number.isInteger(rec.charLevel)&&
-    rec.charLevel>=0&&rec.charLevel<=plannerMaxLevel()&&Array.isArray(rec.reqs)&&
-    rec.reqs.every(req=>typeof req?.branch==='string'&&
-     Number.isInteger(req.amount)&&req.amount>=0));
-  })():meleeLineage.has(jobKey)&&level>=28);
+  (skillCatalog||classCatalog!==undefined?
+   Boolean(combatSkillSource(skillCatalog,'warCry',classCatalog)):
+   meleeLineage.has(jobKey)&&level>=28);
  const raging=permitted('raging','combatRage',meleeLineage,35);
  const defender=permitted('defender','combatDefender',knightLineage,35)&&hasShield&&!raging;
  const lunge=permitted('lunge','combatLunge',warriorBuffClasses,18);
@@ -2663,13 +2637,13 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
  const secondary=secondaryEffectsPreview({records,itemForth});
  if(!defense||!equipped||!secondary)return null;
  const actives=activeCombatSkills({selected:combatBuffs,jobKey,level,skillCatalog,weapon,branchMasteries,
-  hasShield:hasEquippedShield(records)});
+  classCatalog:allyClasses,hasShield:hasEquippedShield(records)});
  const supportSkills=supportSkillAvailability({selected:combatBuffs,skillCatalog,jobKey,level,
-  branchMasteries});
+  branchMasteries,classCatalog:allyClasses});
  const supportSkillValues=Object.fromEntries(Object.keys(supportSkillIds).map(kind=>
-  [kind,supportSkillSource(skillCatalog,kind)?.values||{}]));
+  [kind,supportSkillSource(skillCatalog,kind,allyClasses)?.values||{}]));
  const activeValues=Object.fromEntries(Object.keys(combatSkillIds).map(kind=>[
-  kind,combatSkillSource(skillCatalog,kind)?.effects||{}]));
+  kind,combatSkillSource(skillCatalog,kind,allyClasses)?.effects||{}]));
  const effect=(kind,ep)=>activeValues[kind][ep]??0;
  const walkingBaseAtk=attack?.raw??attack?.known??null;
  const baseAtk=walkingBaseAtk===null?null:
@@ -4297,27 +4271,30 @@ function guildPassiveAtLevel(level=0){
  return Object.freeze({level,guildHp:hp,guildMp:hp,guildLifeRecovery:regen,
   guildManaRecovery:regen,physicalReduction:reduction,magicReduction:reduction,experience:exp});
 }
-// One source-only contract for independent allied Natural Recovery and
-// Inspiration. Choice availability and numerical models share every access
+// One source-only contract for Natural Recovery, Inspiration, War Cry and
+// both wind buffs. Choice availability and numerical models share every access
 // and action guard; the recipient's class, level and masteries are irrelevant.
 // Undefined classCatalog preserves legacy direct helper calls. Any supplied
 // catalog, including null or an empty object, must prove a feasible caster.
 function alliedBuffSource({id,skillCatalog=null,classCatalog}={}){
- if(id!==330005001&&id!==320006001)return null;
+ const flatEffects=id===320001001?combatSkillRequirements.warCry:
+  id===260006001?supportRequirements.windAssist:
+  id===320004001?supportRequirements.windBlessing:null;
+ if(id!==330005001&&id!==320006001&&!flatEffects)return null;
  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
  if(!object(skillCatalog)||!Object.hasOwn(skillCatalog,String(id)))return null;
- const skill=skillCatalog[String(id)],natural=id===330005001,
+ const skill=skillCatalog[String(id)],natural=id===330005001,inspiration=id===320006001,
   access=osAllyRecipientAccess[id];
- const identity={id,skillType:'ALLY',learnable:true,prereq:null,
-  branch:access.branch,branchRaw:natural?'PRAYER_EXORCISM':'PRAYER_BLESS',
-  charLevel:access.level,reqLevel:natural?0:54,isLevelBased:natural,
-  powerStat:'SPI',weaponUse:null,damage:null};
+ const identity={id,skillType:access.type,learnable:true,prereq:null,
+  branch:access.branch,branchRaw:access.raw,
+  charLevel:access.level,reqLevel:inspiration?54:0,isLevelBased:!inspiration,
+  powerStat:access.powerStat,weaponUse:null,damage:null};
  if(!object(skill)||!Object.entries(identity).every(([key,value])=>
    Object.hasOwn(skill,key)&&skill[key]===value)||
   !['classes','reqs','funcs'].every(key=>Object.hasOwn(skill,key))||
   !ownedAllyCasterClasses(skill,id)||
-  !Array.isArray(skill.reqs)||skill.reqs.length!==(natural?0:1))return null;
- if(!natural){
+  !Array.isArray(skill.reqs)||skill.reqs.length!==(inspiration?1:0))return null;
+ if(inspiration){
   const req=skill.reqs[0];
   if(!object(req)||Object.keys(req).sort().join(',')!=='amount,branch'||
    req.branch!=='blessing'||req.amount!==54)return null;
@@ -4333,13 +4310,28 @@ function alliedBuffSource({id,skillCatalog=null,classCatalog}={}){
   }))return null;
  }
  if(!Array.isArray(skill.funcs)||
-  (natural?skill.funcs.length!==1:![1,2].includes(skill.funcs.length)))return null;
- const vector=value=>Array.isArray(value)&&value.length===4&&
+  (flatEffects?skill.funcs.length!==flatEffects.length:
+   natural?skill.funcs.length!==1:![1,2].includes(skill.funcs.length)))return null;
+ const vector=(value,number=Number.isSafeInteger)=>Array.isArray(value)&&value.length===4&&
   [0,1,2,3].every(index=>Object.hasOwn(value,index)&&
-   Number.isSafeInteger(value[index]));
+   number(value[index]));
  for(const effect of skill.funcs){
   if(!object(effect)||Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
-   effect.dir!=='TARGET'||!vector(effect.fv1)||!vector(effect.fv2))return null;
+   effect.dir!=='TARGET'||!vector(effect.fv1,flatEffects?Number.isFinite:Number.isSafeInteger)||
+   !vector(effect.fv2))return null;
+ }
+ if(flatEffects){
+  const effects={};
+  for(const effect of skill.funcs){
+   const fv=effect.fv1;
+   if(!flatEffects.includes(effect.ep)||Object.hasOwn(effects,effect.ep)||
+    fv.slice(0,3).some(value=>value!==0)||Math.abs(fv[3])>100||
+    effect.fv2.some(value=>value!==0))return null;
+   // Preserve the existing finite signed/fractional source values. Their
+   // recipient floor stages and aggregate integer guards remain unchanged.
+   effects[effect.ep]=fv[3];
+  }
+  return {id,record:skill,effects};
  }
  if(natural){
   const effect=skill.funcs[0],fv=effect.fv1;
@@ -4410,18 +4402,25 @@ const allAllyCasterClasses=Object.freeze([
  'PALADIN','PREDATOR','PRIEST','SCOUT','SNIPER','WARLOCK','WARRIOR','WIZARD'
 ]);
 const osAllyRecipientAccess=Object.freeze({
- 320006001:{branch:'blessing',level:0,classes:allAllyCasterClasses},
- 330005001:{branch:'exorcism',level:20,classes:['ASCETIC','EXORCIST','MONK']},
- 320001001:{branch:'martial',level:28,classes:['DRAGOON','GLADIATOR','JUGGERNAUT']},
+ 320006001:{branch:'blessing',raw:'PRAYER_BLESS',type:'ALLY',powerStat:'SPI',
+  level:0,classes:allAllyCasterClasses},
+ 330005001:{branch:'exorcism',raw:'PRAYER_EXORCISM',type:'ALLY',powerStat:'SPI',
+  level:20,classes:['ASCETIC','EXORCIST','MONK']},
+ 320001001:{branch:'martial',raw:'MELEE',type:'PARTY_ALL',powerStat:'STR',
+  level:28,classes:['DRAGOON','GLADIATOR','JUGGERNAUT']},
  100055001:{branch:'archery',level:28,classes:['AGENT','ASSASSIN','DISTURBANCE']},
- 260006001:{branch:'exorcism',level:28,classes:['ASCETIC','EXORCIST','MONK']},
- 320004001:{branch:'archery',level:28,classes:['ARCHER','PREDATOR','SNIPER']},
+ 260006001:{branch:'exorcism',raw:'PRAYER_EXORCISM',type:'PARTY_ALL',powerStat:'SPI',
+  level:28,classes:['ASCETIC','EXORCIST','MONK']},
+ 320004001:{branch:'archery',raw:'TECHNIQUE',type:'ALLY',powerStat:'SPI',
+  level:28,classes:['ARCHER','PREDATOR','SNIPER']},
  260010001:{branch:'warding',level:0,classes:allAllyCasterClasses},
  330004001:{branch:'martial',level:28,classes:['GENERAL','KNIGHT','PALADIN']},
  320002001:{branch:'blessing',level:20,classes:['CLERIC','ENCHANTER','PRIEST']}
 });
-function alliedRecipientPreviews({skillCatalog=null,combat=null,includeSource=false}={}){
+function alliedRecipientPreviews({skillCatalog=null,combat=null,includeSource=false,classCatalog}={}){
  const source=(id,type,expected)=>{
+  if(id===320001001||id===260006001||id===320004001)
+   return alliedBuffSource({id,skillCatalog,classCatalog})?.effects??null;
   const skill=skillCatalog?.[String(id)],access=osAllyRecipientAccess[id];
   const actualClasses=Object.keys(skill?.classes||{}).sort();
   if(!access||skill?.id!==id||skill.skillType!==type||

@@ -1056,6 +1056,10 @@ function setAttributeBuff(key,value){
     priestEncouragement:320012001}[key];
    if(id&&!priestEligible(id))return;
   }
+  const alliedSourceId={combatWarCry:320001001,combatWindAssist:260006001,
+   combatWindBlessing:320004001}[key];
+  if(value===true&&alliedSourceId&&!window.PandoraOSCalculator?.alliedBuffSource?.({
+   id:alliedSourceId,skillCatalog:catalog.skills,classCatalog:catalog.classes||{}}))return;
   if(key==='combatFreeWind'&&value===true&&
    !window.PandoraOSCalculator?.alliedFreeWindPreview?.({
     skillCatalog:catalog.skills,classCatalog:catalog.classes}))return;
@@ -2765,69 +2769,72 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
  };
  const availableSkills=combatSkillCatalog.activeCombatSkills({
   selected:selectedCombat,jobKey:cls,level:state.level,weapon:equippedWeapon,branchMasteries,
-  hasShield:equippedShield?.slot==='shield',skillCatalog:skillMap
+  hasShield:equippedShield?.slot==='shield',skillCatalog:skillMap,classCatalog:catalog.classes||{}
  });
  const availability={},combatSkillCards={};
+ const signedBuffNumber=n=>n>0?'+'+n:String(n);
  for(const [setting,name] of Object.entries(keys)){
   const id=combatSkillCatalog.combatSkillIds[name];
   const ability=skillMap[String(id)];
   availability[setting]=availableSkills[name]===true;
-  const eff=combatSkillCatalog.combatSkillSource(skillMap,name)?.effects||{};
-  const number=n=>n>0?'+'+n:String(n);
-  const summary=name==='concentration'?number(eff.EP_TOHIT_CONST??0)+
+  const source=combatSkillCatalog.combatSkillSource(skillMap,name,catalog.classes||{});
+  const eff=source?.effects||{};
+  const summary=name==='concentration'?signedBuffNumber(eff.EP_TOHIT_CONST??0)+
     (bookEn?' accuracy':' к точности'):
-   name==='lunge'?number(eff.EP_ATTACKINTERVAL_SCALE??0)+
+   name==='lunge'?signedBuffNumber(eff.EP_ATTACKINTERVAL_SCALE??0)+
     (bookEn?' attack speed':' к скорости атаки'):
-   name==='warCry'?number(eff.EP_DAMAGERATE_CONST??0)+
+   name==='warCry'?signedBuffNumber(eff.EP_DAMAGERATE_CONST??0)+
     (bookEn?' attack · ':' атаки · ')+
-    number(eff.EP_DAMAGERATE_SCALE??0)+'% '+(bookEn?'attack':'атаки'):
-   number(eff.EP_DAMAGERATE_SCALE??0)+'% '+(bookEn?'attack':'атаки')+' · '+
-    number(eff.EP_ARMORCLASS_SCALE??0)+'% '+(bookEn?'defense':'защиты');
-  const reason=unavailableReason(ability)||
+    signedBuffNumber(eff.EP_DAMAGERATE_SCALE??0)+'% '+(bookEn?'attack':'атаки'):
+   signedBuffNumber(eff.EP_DAMAGERATE_SCALE??0)+'% '+(bookEn?'attack':'атаки')+' · '+
+    signedBuffNumber(eff.EP_ARMORCLASS_SCALE??0)+'% '+(bookEn?'defense':'защиты');
+  // The receiving hero does not need to learn the external War Cry.
+  const reason=name==='warCry'?(availability[setting]?null:
+   (bookEn?'This skill is unavailable':'Умение недоступно')):unavailableReason(ability)||
    (name==='defender'&&equippedShield?.slot!=='shield'?
     (bookEn?'Equip a shield':'Необходимо экипировать щит'):
    name==='lunge'&&Array.isArray(ability?.weaponUse)&&ability.weaponUse.length&&
     !ability.weaponUse.includes(equippedWeapon?.kind??'BARE_HAND')?
     (bookEn?'Unavailable with current weapon':'Недоступно с выбранным оружием'):null);
-  combatSkillCards[setting]=ability?{
-   id,name:ability.name,
-   nameEn:officialEnglish?.skills?.[String(id)]?.n||ability.name,
-   desc:ability.desc,
-   descEn:officialEnglish?.skills?.[String(id)]?.d||ability.desc,
-   level:ability.charLevel,summary,reason,
+  combatSkillCards[setting]=ability||name==='warCry'?{
+   id,name:ability?.name||'#'+id,
+   nameEn:officialEnglish?.skills?.[String(id)]?.n||ability?.name||'#'+id,
+   desc:ability?.desc,
+   descEn:officialEnglish?.skills?.[String(id)]?.d||ability?.desc,
+   level:ability?.charLevel,summary:name==='warCry'&&!source?null:summary,reason,
    reasonCopyKey:buffReasonCopyKey(reason),
-   reasonParts:buffRequirementParts(ability,reason),
-   icon:skillIcon(ability.branch,0,ability)
+   reasonParts:name==='warCry'?null:buffRequirementParts(ability,reason),
+   icon:ability?skillIcon(ability.branch,0,ability):null
   }:null;
  }
  const supportKeys={combatWindAssist:'windAssist',combatWindBlessing:'windBlessing'};
  const supportAvailable=combatSkillCatalog.supportSkillAvailability({
   selected:Object.fromEntries(Object.keys(supportKeys).map(k=>[k,true])),
-  skillCatalog:skillMap,jobKey:cls,level:state.level,branchMasteries
+  skillCatalog:skillMap,classCatalog:catalog.classes||{},jobKey:cls,level:state.level,branchMasteries
  });
  for(const [setting,kind] of Object.entries(supportKeys)){
-  const ability=skillMap[String(combatSkillCatalog.supportSkillIds[kind])];
-  const source=combatSkillCatalog.supportSkillSource(skillMap,kind);
+  const id=combatSkillCatalog.supportSkillIds[kind],ability=skillMap[String(id)];
+  const source=combatSkillCatalog.supportSkillSource(skillMap,kind,catalog.classes||{});
   const effects=source?.values||{};
   availability[setting]=supportAvailable[kind]===true;
-  const summary=kind==='windAssist'?
-   '+'+(effects.EP_AVOIDANCE_CONST??0)+(bookEn?' evasion and ':' уклонения и ')+
-    '+'+(effects.EP_AVOIDANCE_SCALE??0)+'% '+(bookEn?'of base evasion':'от базы'):
-   '+'+(effects.EP_MOVESPEED_SCALE??0)+
+  const summary=!source?null:kind==='windAssist'?
+   signedBuffNumber(effects.EP_AVOIDANCE_CONST??0)+(bookEn?' evasion and ':' уклонения и ')+
+    signedBuffNumber(effects.EP_AVOIDANCE_SCALE??0)+'% '+(bookEn?'of base evasion':'от базы'):
+   signedBuffNumber(effects.EP_MOVESPEED_SCALE??0)+
     (bookEn?' movement speed':' к скорости передвижения');
   // Party buffs are externally cast; never show the caster's class or
   // level requirements as a restriction on this receiving hero.
   const reason=availability[setting]?null:
    (bookEn?'This skill is unavailable':'Умение недоступно');
-  combatSkillCards[setting]=ability?{
-   id:combatSkillCatalog.supportSkillIds[kind],name:ability.name,
-   nameEn:officialEnglish?.skills?.[String(combatSkillCatalog.supportSkillIds[kind])]?.n||ability.name,
-   desc:ability.desc,
-   descEn:officialEnglish?.skills?.[String(combatSkillCatalog.supportSkillIds[kind])]?.d||ability.desc,
-   level:ability.charLevel,summary,reason,
+  combatSkillCards[setting]={
+   id,name:ability?.name||'#'+id,
+   nameEn:officialEnglish?.skills?.[String(id)]?.n||ability?.name||'#'+id,
+   desc:ability?.desc,
+   descEn:officialEnglish?.skills?.[String(id)]?.d||ability?.desc,
+   level:ability?.charLevel,summary,reason,
    reasonCopyKey:buffReasonCopyKey(reason),
-   icon:skillIcon(ability.branch,0,ability)
-  }:null;
+   icon:ability?skillIcon(ability.branch,0,ability):null
+  };
  }
  const nextMagicConcentrationPreview=
   window.PandoraOSCalculator?.nextMagicConcentrationPreview({

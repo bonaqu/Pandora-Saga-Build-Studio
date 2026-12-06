@@ -6,6 +6,7 @@ const root={};
 Function('window',read('pandora-os-character-calculator.js'))(root);
 const calc=root.PandoraOSCalculator;
 const skills=JSON.parse(read('data/os/skills.json'));
+const classes=JSON.parse(read('data/os/classes.json'));
 const stats={vit:40,str:50,agi:70,dex:35,spi:30,int:50};
 const shield=[['item:shield',{id:21,slot:'shield',name:'Shield',AC:40},0]];
 const preview=(jobKey,combatBuffs={},extra={})=>calc.combatPreview({
@@ -62,16 +63,17 @@ test('missing or corrupted published skill data fails closed without invented bo
  const locked=JSON.parse(JSON.stringify(skills));
  locked[calc.combatSkillIds.warCry].charLevel=55;
  assert.equal(preview('GLADIATOR',{combatWarCry:true},{skillCatalog:locked})
-  .activeSkills.warCry,true,'Only the caster needs level 55');
- assert.equal(preview('KNIGHT',{combatWarCry:true}).activeSkills.warCry,true,
-  'Any party recipient can receive an allied War Cry');
+  .activeSkills.warCry,false,'A changed source level needs an updated supported contract');
+ assert.equal(preview('KNIGHT',{combatWarCry:true},{level:1}).activeSkills.warCry,true,
+  'Any valid party recipient can receive the exact supported allied War Cry source');
 });
 test('book controller forwards source catalog to calculator and exposes same skill access',()=>{
  const app=read('pandora-studio-app.js');
  assert.match(app,/skillCatalog:catalog\.skills/);
  assert.match(app,/combatSkillCatalog\.activeCombatSkills\(/);
- assert.match(app,/combatSkillCatalog\.combatSkillSource\(skillMap,name\)/);
- assert.match(app,/combatSkillCards\[setting\]=ability/);
+ assert.match(app,/combatSkillCatalog\.combatSkillSource\(skillMap,name,catalog\.classes\|\|\{\}\)/);
+ assert.match(app,/skillCatalog:skillMap,classCatalog:catalog\.classes\|\|\{\}/);
+ assert.match(app,/combatSkillCards\[setting\]=ability\|\|name==='warCry'\?/);
  assert.match(app,/availability,combatSkillCards/);
 });
 class Element{
@@ -85,12 +87,15 @@ class Element{
 }
 const document={createElement:t=>new Element(t),
  createTextNode:t=>Object.assign(new Element('#text'),{textContent:t})};
-const stage={};
+const stage={PandoraOSCalculator:calc};
 Function('window','document',read('pandora-studio-hero-book.js'))(stage,document);
 const walk=x=>[x,...(x.children||[]).flatMap(walk)];
-test('book uses real skill art, tooltip, bonus summary and disallows stale saved buffs',()=>{
+test('book uses real skill art, the current recipient magnitude and own-skill gates',()=>{
  const target=new Element('root'),updates=[];
+ const combat=preview('GLADIATOR',{combatWarCry:true});
+ const magnitude=calc.alliedRecipientPreviews({skillCatalog:skills,classCatalog:classes,combat}).warCry;
  stage.PandoraStageAttributes.render(target,{page:'buffs',
+  gameTerms:{skills,classes},modifiers:{combat},
   buffs:{combatWarCry:true,combatDefender:true},
   availability:{combatWarCry:true,combatDefender:false},
   combatSkillCards:{
@@ -113,7 +118,10 @@ test('book uses real skill art, tooltip, bonus summary and disallows stale saved
    ['combatWarCry','combatDefender'].includes(child.attributes['data-book-setting'])));
  assert.equal(cards.length,2);
  assert.ok(cards.every(x=>x.children.some(n=>n.tag==='img')));
- assert.ok(walk(target).some(x=>x.textContent==='+10 атаки · +20% атаки'));
+ assert.ok(walk(target).some(x=>x.textContent===
+  '+'+magnitude.bonus+' атаки (база '+magnitude.base+')'));
+ assert.ok(!walk(target).some(x=>x.textContent==='+10 атаки · +20% атаки'),
+  'an unvalidated precomputed summary cannot replace the actual recipient magnitude');
  findInput('combatWarCry').listeners.change({target:{checked:false}});
  assert.deepEqual(updates,[['combatWarCry',false]]);
 });

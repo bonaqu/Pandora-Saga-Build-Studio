@@ -24,12 +24,13 @@ test('frontend passes every known green mastery branch instead of Slash only',()
   id,progress.PandoraSkillProgression.groupAdeptness(state,[id],innate)
  ]));
  assert.deepEqual(branchMasteries,{slash:26,exorcism:29});
+ for(const job of ['ASCETIC','WARRIOR'])for(const masteries of [{},branchMasteries])
+  assert.equal(combat(job,{combatWindAssist:true},skills,masteries).supportSkills.windAssist,true,
+   'The current external Wind Assist source never requires recipient mastery');
  const changed=structuredClone(skills);
  changed[260006001].reqs=[{branch:'exorcism',amount:29}];
- assert.equal(combat('ASCETIC',{combatWindAssist:true},changed,branchMasteries).supportSkills.windAssist,true);
- changed[260006001].reqs=[{branch:'exorcism',amount:30}];
- assert.equal(combat('ASCETIC',{combatWindAssist:true},changed,branchMasteries).supportSkills.windAssist,true,
-  'Wind Assist is received from an ally; the ally owns casting mastery');
+ assert.equal(combat('ASCETIC',{combatWindAssist:true},changed,branchMasteries)
+  .supportSkills.windAssist,false,'Recipient mastery cannot authorize an unknown source requirement');
  // Self-only concentration still requires green Slash mastery.
  assert.equal(combat('WARRIOR',{combatConcentration:true},skills,
   {slash:25}).activeSkills.concentration,false);

@@ -71,7 +71,8 @@ test('Path rich tooltip has one reusable source for Buffs, Effects and triggered
  assert.match(book,/root\.PandoraSkillPreview\?\.attach\(badge,skill\.id\)/);
  assert.match(book,/root\.PandoraSkillPreview\?\.attach\(sourceName,skill\.id\)/);
  assert.match(book,/sourceText\('label',displayName,\{for:checkbox\.id\}\):info/);
- assert.match(app,/id:combatSkillCatalog\.supportSkillIds\[kind\]/);
+ assert.match(app,/const id=combatSkillCatalog\.supportSkillIds\[kind\],ability=skillMap\[String\(id\)\]/,
+  'Both wind cards keep the canonical source ID even when the record is missing');
  assert.match(app,/if\(type==='skill'&&typeof window!=='undefined'\)/);
  assert.match(app,/window\.PandoraSkillPreview\?\.attach\(link,displayId\)/);
 });

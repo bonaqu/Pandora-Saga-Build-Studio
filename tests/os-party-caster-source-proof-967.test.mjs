@@ -106,3 +106,221 @@ test('other external Remaked roots reject no longer learnable source without rec
   assert.equal(row.available,false,'invalid source no longer selectable');
  }
 });
+
+const runtimeAllies=[
+ {id:320001001,key:'warCry',setting:'combatWarCry',
+  lane:result=>result.combat.attack.activeBonus,expected:35},
+ {id:260006001,key:'windAssist',setting:'combatWindAssist',
+  lane:result=>result.combat.dodge.windAssist,expected:27},
+ {id:320004001,key:'windBlessing',setting:'combatWindBlessing',
+  lane:result=>result.combat.movementSpeed.active,expected:40}
+];
+const allSelected={combatWarCry:true,combatWindAssist:true,combatWindBlessing:true,
+ remakedSkillIds:[330005001,320006001,320002001],allyNaturalLevel:45};
+const zero={vit:0,str:0,agi:0,dex:0,spi:0,int:0};
+const runtimeHero=({catalog=skills,classCatalog=classes,job='MAGE',level=45,
+ buffs=allSelected}={})=>C.base({classData:classes[job],level,
+ raceData:{vit:40,str:50,agi:30,dex:20,spi:70,int:15},jobData:zero,allocation:zero,
+ attributeBuffs:buffs,combatContext:{jobKey:job,skillCatalog:catalog,
+  allyClasses:classCatalog,branchMasteries:{},weapon:{id:1001,kind:'1H_SWORD',W:90},
+  weaponGrade:0}});
+const runtimeGate=(entry,catalog=skills,classCatalog=classes)=>{
+ const args={selected:{[entry.setting]:true},skillCatalog:catalog,classCatalog,
+  jobKey:'MAGE',level:45,branchMasteries:{}};
+ return (entry.key==='warCry'?C.activeCombatSkills(args):C.supportSkillAvailability(args))[entry.key];
+};
+const runtimeSource=(entry,catalog=skills,classCatalog=classes)=>
+ entry.key==='warCry'?C.combatSkillSource(catalog,entry.key,classCatalog):
+  C.supportSkillSource(catalog,entry.key,classCatalog);
+const rejectRuntimeSource=(entry,catalog,label)=>{
+ let result,choices,preview;
+ assert.doesNotThrow(()=>{
+  result=runtimeHero({catalog});
+  choices=B.choices({skills:catalog,classCatalog:classes,jobKey:'MAGE',level:45});
+  preview=C.alliedRecipientPreviews({skillCatalog:catalog,classCatalog:classes,
+   combat:result.combat});
+ },label);
+ assert.equal(entry.lane(result),0,label+' actual applied lane');
+ assert.equal(runtimeGate(entry,catalog),false,label+' actual app availability');
+ assert.equal(runtimeSource(entry,catalog),null,label+' source magnitude');
+ assert.equal(choices.find(row=>row.id===entry.id).available,false,label+' choice');
+ assert.equal(preview[entry.key],null,label+' Book magnitude');
+ assert.equal(C.alliedBuffSource({id:entry.id,skillCatalog:catalog,classCatalog:classes}),null);
+ for(const other of runtimeAllies.filter(row=>row.id!==entry.id)){
+  assert.equal(other.lane(result),other.expected,label+' preserves '+other.key);
+  assert.equal(runtimeGate(other,catalog),true);
+ }
+ assert.equal(result.allyNaturalRecovery.mpPerPulse,4,'independent MP pulse survives');
+ assert.equal(result.combat.castTime.known,50,'independent Inspiration survives');
+ assert.equal(result.regeneration.mp.allyBuff,90,'independent Repose survives');
+};
+
+test('all three selected runtime ally effects retain current and archived source baselines',()=>{
+ const snapshot=JSON.stringify(skills);
+ for(const catalog of [skills,
+  JSON.parse(read('data/catalog-history/pre-2026-11-15/skills.json'))]){
+  const result=runtimeHero({catalog});
+  const choices=B.choices({skills:catalog,classCatalog:classes,jobKey:'MAGE',level:45});
+  const previews=C.alliedRecipientPreviews({skillCatalog:catalog,classCatalog:classes,
+   combat:result.combat});
+  for(const entry of runtimeAllies){
+   assert.equal(entry.lane(result),entry.expected);
+   assert.equal(runtimeGate(entry,catalog),true);
+   assert.equal(choices.find(row=>row.id===entry.id).available,true);
+   assert.equal(C.alliedBuffSource({id:entry.id,skillCatalog:catalog,
+    classCatalog:classes})?.id,entry.id);
+   assert.equal(previews[entry.key].bonus,entry.expected);
+  }
+ }
+ assert.equal(JSON.stringify(skills),snapshot);
+});
+
+test('changed level and impossible external requirements cannot survive in the actual selected hero',()=>{
+ for(const entry of runtimeAllies)for(const [label,mutate] of [
+  ['source level29',row=>{row.charLevel=29}],
+  ['source level55',row=>{row.charLevel=55}],
+  ['impossible Blessing999',row=>{row.reqs=[{branch:'blessing',amount:999}]}],
+  ['new source requirement',row=>{row.reqs=[{branch:row.branch,amount:1}]}]
+ ]){
+  const catalog=structuredClone(skills);mutate(catalog[entry.id]);
+  rejectRuntimeSource(entry,catalog,entry.key+' '+label);
+ }
+});
+
+test('damaged shared ally access and action shapes suppress only the affected actual bonus',()=>{
+ const mutations=[
+  row=>{row.classes={}},row=>{row.classes=[1]},
+  row=>{row.classes={WARRIOR:1}},row=>{row.classes=Object.create(row.classes)},
+  row=>{row.branch='unknown'},row=>{row.branchRaw='unknown'},
+  row=>{row.reqLevel=1},row=>{row.isLevelBased=false},
+  row=>{row.powerStat='unknown'},row=>{row.weaponUse=['CROSSBOW']},
+  row=>{row.damage={kernel:'physical'}},row=>{delete row.learnable},
+  row=>{row.reqs=null},row=>{row.reqs=[null]},row=>{row.prereq=99},
+  row=>{row.funcs=null},row=>{row.funcs='bad'},row=>{row.funcs=[null]},
+  row=>{row.funcs=Array(row.funcs.length)},
+  row=>{row.funcs[0]=Object.create(row.funcs[0])},
+  row=>{row.funcs[0].extra=1},row=>{row.funcs[0].dir='CASTER'},
+  row=>{row.funcs[0].fv1[0]=1},row=>{row.funcs[0].fv1[3]=101},
+  row=>{row.funcs[0].fv1[3]=NaN},row=>{row.funcs[0].fv1[3]='15'},
+  row=>{delete row.funcs[0].fv1[0]},row=>{delete row.funcs[0].fv1[3]},
+  row=>{row.funcs[0].fv2[0]=1},row=>{delete row.funcs[0].fv2[0]},
+  row=>{row.funcs.push(structuredClone(row.funcs[0]))}
+ ];
+ for(const entry of runtimeAllies)for(const [index,mutate] of mutations.entries()){
+  const catalog=structuredClone(skills);mutate(catalog[entry.id]);
+  rejectRuntimeSource(entry,catalog,entry.key+' mutation'+index);
+ }
+ for(const entry of runtimeAllies){
+  const catalog=structuredClone(skills);delete catalog[entry.id];
+  rejectRuntimeSource(entry,catalog,entry.key+' missing source');
+ }
+});
+
+test('a supplied catalog must prove at least one real caster without inventing level-skill mastery',()=>{
+ for(const classCatalog of [null,{},[],false,'classes',Object.create(classes)]){
+  const result=runtimeHero({classCatalog});
+  const preview=C.alliedRecipientPreviews({skillCatalog:skills,classCatalog,combat:result.combat});
+  const choices=B.choices({skills,classCatalog});
+  for(const entry of runtimeAllies){
+   assert.equal(entry.lane(result),0);
+   assert.equal(runtimeGate(entry,skills,classCatalog),false);
+   assert.equal(runtimeSource(entry,skills,classCatalog),null);
+   assert.equal(preview[entry.key],null);
+   assert.equal(choices.find(row=>row.id===entry.id).available,false);
+  }
+  assert.equal(result.regeneration.mp.allyBuff,90,
+   'the other three source contracts are outside this change');
+ }
+ for(const entry of runtimeAllies){
+  const casterKey=Object.keys(skills[entry.id].classes)[0];
+  const minimal={[casterKey]:{id:casterKey,branchCaps:{}}};
+  assert.equal(runtimeGate(entry,skills,minimal),true,
+   'a genuine permitted caster suffices; exact source has no mastery requirement');
+  for(const wrong of [
+   {id:'UNKNOWN',branchCaps:{}},
+   {branchCaps:{}},
+   {id:casterKey,branchCaps:null},
+   Object.create(minimal[casterKey])
+  ])assert.equal(runtimeGate(entry,skills,{[casterKey]:wrong}),false);
+  assert.equal(runtimeGate(entry,skills,{UNKNOWN:{id:'UNKNOWN',branchCaps:{}}}),false);
+ }
+});
+
+test('legacy omitted source contexts remain explicit while supplied invalid contexts cannot use them',()=>{
+ const args={jobKey:'GLADIATOR',level:45,selected:{combatWarCry:true}};
+ assert.equal(C.activeCombatSkills(args).warCry,true,'old no-catalog direct fixture');
+ assert.equal(C.activeCombatSkills({...args,classCatalog:{}}).warCry,false);
+ for(const entry of runtimeAllies){
+  assert.ok(entry.key==='warCry'?C.combatSkillSource(skills,entry.key):
+   C.supportSkillSource(skills,entry.key));
+  assert.ok(C.alliedBuffSource({id:entry.id,skillCatalog:skills}));
+  assert.ok(C.alliedBuffSource({id:entry.id,skillCatalog:skills,classCatalog:undefined}));
+  assert.equal(C.alliedBuffSource({id:entry.id,skillCatalog:skills,classCatalog:null}),null);
+ }
+ const standalone={};Function('window',read('pandora-studio-remaked-buffs.js'))(standalone);
+ const rows=standalone.PandoraRemakedBuffs.choices({skills,classCatalog:classes});
+ for(const entry of runtimeAllies)assert.equal(rows.find(row=>row.id===entry.id).available,false);
+ assert.equal(rows.find(row=>row.id===320002001).available,true);
+});
+
+test('signed fractional live FV values keep the same existing runtime floors and recipient previews',()=>{
+ for(const sign of [-1,1]){
+  const catalog=structuredClone(skills);
+  for(const entry of runtimeAllies)for(const effect of catalog[entry.id].funcs){
+   const fractional=entry.key==='windAssist'||effect.ep==='EP_DAMAGERATE_SCALE';
+   effect.fv1[3]=sign*(effect.fv1[3]+(fractional?0.5:0));
+  }
+  const result=runtimeHero({catalog});
+  const preview=C.alliedRecipientPreviews({skillCatalog:catalog,classCatalog:classes,
+   combat:result.combat});
+  const attack=result.combat.attack.walkingBase,dodge=result.combat.dodge.base;
+  const expected={warCry:sign*10+Math.floor(attack*sign*20.5/100),
+   windAssist:Math.floor(sign*15.5+dodge*sign*15.5/100),windBlessing:sign*40};
+  for(const entry of runtimeAllies){
+   assert.equal(entry.lane(result),expected[entry.key]);
+   assert.equal(preview[entry.key].bonus,expected[entry.key]);
+   assert.equal(runtimeGate(entry,catalog),true);
+   assert.equal(B.choices({skills:catalog,classCatalog:classes})
+    .find(row=>row.id===entry.id).available,true);
+  }
+  const unselected=runtimeHero({catalog,buffs:{}});
+  assert.equal(result.combat.attack.known,Math.ceil(
+   unselected.combat.attack.known+expected.warCry));
+  assert.equal(result.combat.dodge.known-unselected.combat.dodge.known,expected.windAssist);
+  assert.equal(result.combat.movementSpeed.known-unselected.combat.movementSpeed.known,
+   expected.windBlessing);
+ }
+ // A fractional flat attack or movement coefficient was already accepted by
+ // source helpers, while the aggregate model requires integer totals. Keep
+ // both boundaries; this source-access fix must not silently round the result.
+ for(const key of ['warCry','windBlessing']){
+  const entry=runtimeAllies.find(row=>row.key===key),catalog=structuredClone(skills);
+  catalog[entry.id].funcs[0].fv1[3]+=.5;
+  assert.ok(runtimeSource(entry,catalog));
+  assert.equal(runtimeGate(entry,catalog),true);
+  const baseline=runtimeHero({buffs:{}});
+  const preview=C.alliedRecipientPreviews({skillCatalog:catalog,classCatalog:classes,
+   combat:baseline.combat});
+  assert.equal(preview[key].bonus,entry.expected+.5);
+  assert.equal(runtimeHero({catalog,buffs:{[entry.setting]:true}}).combat,null);
+ }
+});
+
+test('all 28 recipient jobs at representative levels receive exact supported ally sources without mastery',()=>{
+ const snapshot=JSON.stringify(skills);let checked=0;
+ for(const job of Object.keys(classes))for(const level of [1,20,45,55]){
+  const result=runtimeHero({job,level});
+  const preview=C.alliedRecipientPreviews({skillCatalog:skills,classCatalog:classes,
+   combat:result.combat});
+  for(const entry of runtimeAllies){
+   assert.equal(entry.lane(result),preview[entry.key].bonus,job+' L'+level+' '+entry.key);
+   const args={selected:{[entry.setting]:true},skillCatalog:skills,classCatalog:classes,
+    jobKey:job,level,branchMasteries:{}};
+   assert.equal((entry.key==='warCry'?C.activeCombatSkills(args):
+    C.supportSkillAvailability(args))[entry.key],true);
+  }
+  checked++;
+ }
+ assert.equal(checked,112);
+ assert.equal(JSON.stringify(skills),snapshot);
+});
