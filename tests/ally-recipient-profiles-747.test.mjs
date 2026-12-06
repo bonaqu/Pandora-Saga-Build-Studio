@@ -131,7 +131,8 @@ test('Book counts selected buff checkboxes, not stored allied caster fields',()=
   [{id:330005001,selected:true,existing:false,available:true}]),1);
  assert.equal(count({...profile,remakedSkillIds:[330005001],allyNaturalLevel:55}, {},
   [{id:330005001,selected:true,existing:false,available:true}]),1);
- assert.match(book,/data-book-setting':'allyNaturalLevel'/);
+ assert.match(book,/allyProfileField\(party,'allyNaturalLevel'/);
+ assert.match(book,/'data-book-setting':key/);
  assert.match(book,/alliedRecipientPreviews\?\.\(/);
  assert.match(book,/allyNaturalRecovery/);
 });

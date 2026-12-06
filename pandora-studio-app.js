@@ -1069,7 +1069,9 @@ function setAttributeBuff(key,value){
   const minimum=branch?minimumFor(branch):0;
   current[key]=Math.max(Math.min(minimum,maximum),Math.min(n,maximum));
  }else if(key==='allyNaturalLevel'){
-  const n=Number(value);if(!Number.isSafeInteger(n))return;
+  const n=typeof value==='number'?value:
+   typeof value==='string'&&value.trim()?Number(value):NaN;
+  if(!Number.isSafeInteger(n))return;
   current.allyNaturalLevel=Math.min(55,Math.max(20,n));
  }else if(['allyHealingLevel','allyHealingSpi','allyHealingMastery'].includes(key)){
   const n=Number(value);if(!Number.isSafeInteger(n)||n<0||n>500)return;
@@ -1078,7 +1080,9 @@ function setAttributeBuff(key,value){
   current[key]=key==='allyHealingLevel'?Math.min(55,Math.max(1,n)):
    key==='allyHealingMastery'?Math.min(cap,Math.max(min,n)):n;
  }else if(['allyPeaceSpi','allyPeaceHymn'].includes(key)){
-  const n=Number(value);if(!Number.isInteger(n)||n<0||n>500)return;
+  const n=typeof value==='number'?value:
+   typeof value==='string'&&value.trim()?Number(value):NaN;
+  if(!Number.isSafeInteger(n)||n<0||n>500)return;
   const active=window.PandoraRemakedBuffs.selectedIds(
    current.remakedSkillIds).includes(340003001);
   const cap=Number(catalog.classes?.CLERIC?.branchCaps?.hymn||45);
@@ -10499,13 +10503,19 @@ function sanitizeSharedState(original){
   if(Number.isInteger(potency)&&potency>=0&&potency<=100)safe.attributeBuffs.proeliumPotency=potency;
   if(['ENCHANTER','CLERIC'].includes(rawAttributes.priestClass))
    safe.attributeBuffs.priestClass=rawAttributes.priestClass;
-  for(const [key,limit] of [['guildLevel',12],['priestSpi',500],['priestBlessing',500],['priestHymn',500],['priestBenevolence',500],['priestExorcism',500],['allyPeaceSpi',500],['allyPeaceHymn',45],['allyNaturalLevel',55],
+  // Missing legacy profiles keep their genuine defaults. An explicitly bad
+  // ally profile must not become a valid caster merely by opening a link.
+  // Preserve numeric input for correction; never carry foreign containers.
+  for(const key of ['allyNaturalLevel','allyPeaceSpi','allyPeaceHymn']){
+   if(!Object.hasOwn(rawAttributes,key)||rawAttributes[key]===undefined)continue;
+   safe.attributeBuffs[key]=Number.isFinite(rawAttributes[key])?rawAttributes[key]:null;
+  }
+  for(const [key,limit] of [['guildLevel',12],['priestSpi',500],['priestBlessing',500],['priestHymn',500],['priestBenevolence',500],['priestExorcism',500],
    ['allyHealingLevel',55],['allyHealingSpi',500],['allyHealingMastery',90],
    ['guildLifeRecovery',4],['guildManaRecovery',4],['guildHealing',5],['guildArouse',5],
    ['guildPhysicalReduction',3],['guildMagicReduction',3],['guildExperience',8]]){
    const level=rawAttributes[key];
    if(Number.isInteger(level)&&level>=0&&level<=limit&&
-    (key!=='allyNaturalLevel'||level>=20)&&
     (key!=='allyHealingLevel'||level>=1))safe.attributeBuffs[key]=level;
   }
   if(Number.isInteger(rawAttributes.honorTitle)&&rawAttributes.honorTitle>=0&&
