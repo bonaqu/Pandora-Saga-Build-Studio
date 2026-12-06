@@ -79,8 +79,22 @@ export async function runSharedLibraryImportSmoke(browser,base){
   await prompt.getByRole('button',{name:'Добавить в мои билды'}).click();
   await page.waitForFunction(()=>{
    const message=document.querySelector('.cloud-library-status')?.textContent||'';
-   return message.includes('1 из 2')&&message.includes('только в браузере');
+   return message.includes('Сохранено в облаке: 1 из 2.')&&
+    message.includes('Сохранено только в этом браузере · облако недоступно.');
   },null,{timeout:25000});
+  assert.ok((await page.locator('.cloud-library-status').innerText()).includes(
+   'Обнови библиотеку после восстановления соединения.'),
+   'Partial import keeps the specific failed PUT explanation and recovery action');
+  await page.locator('#dockClose').click();
+  await page.locator('#locale [data-locale="en"]').click();
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  await page.locator('#nav [data-tab="builds"]').click();
+  const englishStatus=await page.locator('.cloud-library-status').innerText();
+  assert.ok(englishStatus.includes('Saved to cloud: 1 of 2.'));
+  assert.ok(englishStatus.includes('Saved only in this browser · cloud unavailable.'));
+  assert.ok(englishStatus.includes('Refresh the library after reconnecting.'));
+  assert.doesNotMatch(englishStatus,/[А-Яа-яЁё]/,
+   'Changing locale translates the retained batch reason instead of losing it');
   const stored=await page.evaluate(()=>JSON.parse(
    localStorage.getItem('ps-build-library.v1')||'[]'));
   assert.deepEqual(stored.map(row=>[row.name,row.createdAt]),[
