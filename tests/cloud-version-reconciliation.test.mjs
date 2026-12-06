@@ -19,8 +19,8 @@ test('D1 remains authoritative and a conflicting offline edit becomes a browser-
  assert.equal(result.activeId,B);
  const app=read('pandora-studio-app.js');
  assert.match(app,/const reconciled=window\.PandoraBuildLibraryMerge\.reconcile/);
- assert.match(app,/if\(!cloudOperationsAllowed\(\)\|\|libraryChangeId!==generation\)break/);
- assert.match(app,/await putCloudBuild\(entry\)/);
+ assert.match(app,/collectCloudBuildBatch\(outgoing,\(\)=>\s*libraryChangeId===generation&&latest\(\)/);
+ assert.match(app,/await putCloudBuild\(entry,message=>/);
 });
 test('monotonic timestamps and atomic SQLite compare prevent late or same-timestamp clobbers',()=>{
  const app=read('pandora-studio-app.js'),worker=read('worker/index.js');
@@ -42,6 +42,6 @@ test('parallel cloud refreshes must not replay an older response over the newest
  assert.match(app,/let libraryChangeId=0,cloudLoadRequestId=0/);
  assert.match(loader,/const generation=libraryChangeId,requestId=\+\+cloudLoadRequestId/);
  assert.match(loader,/if\(!latest\(\)\)return;/);
- assert.match(loader,/if\(libraryChangeId===generation&&latest\(\)\)/);
+ assert.match(loader,/if\(cloudOperationsAllowed\(\)&&libraryChangeId===generation&&latest\(\)\)/);
  assert.match(app,/AbortSignal\.timeout\(payload\?25000:20000\)/);
 });

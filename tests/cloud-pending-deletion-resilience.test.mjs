@@ -6,7 +6,8 @@ const app=read('pandora-studio-app.js');
 const start=app.indexOf('async function loadCloudBuilds(){');
 const end=app.indexOf('\nfunction h(tag,attrs={}',start);
 assert.ok(start>=0&&end>start,'Test the real cloud-loader function');
-const loader=app.slice(start,end);
+const loader=app.slice(app.indexOf('async function collectCloudBuildBatch('),
+ app.indexOf('async function uploadSharedBuildBatch('))+app.slice(start,end);
 const world={};
 Function('window',read('pandora-studio-build-library-merge.js'))(world);
 world.PandoraAccountUI={isLoggedIn:()=>true};
@@ -18,7 +19,7 @@ function scenario({pending=[A,B],fail=[A],remote=[]}={}){
  const run=Function('queuedDeletes','cloudLibraryRequest','acknowledgeDelete','window',
   'persistBuilds','refreshBuildsAfterCloudLoad','reportCloudStatus','putCloudBuild','showStudioToast',
   'newId','console',
-  'let libraryChangeId=0,cloudLoadRequestId=0,builds=[],activeBuildId=null,activeTab="builds",lang="ru";const cloudOperationsAllowed=()=>true;'+
+  'let libraryChangeId=0,cloudLoadRequestId=0,builds=[],activeBuildId=null,activeTab="builds",lang="ru";const cloudOperationsAllowed=()=>true,libraryScopeId=()=>"account:test";'+
   loader+'\nreturn {load:loadCloudBuilds,builds:()=>builds,active:()=>activeBuildId};')(
   ()=>queue.slice(),
   async payload=>{

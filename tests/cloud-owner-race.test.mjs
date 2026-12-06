@@ -8,7 +8,7 @@ function extract(start,end){
  return app.slice(a,b);
 }
 const deletion=extract('async function deleteCloudBuild(id){','async function loadCloudBuilds(){');
-const put=extract('async function putCloudBuild(entry){','async function deleteCloudBuild(id){');
+const put=extract('async function putCloudBuild(','async function deleteCloudBuild(id){');
 function deferred(){
  let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j});
  return {promise,resolve,reject};
@@ -65,7 +65,7 @@ test('retired guest importer cannot race a different account or upload stale bui
  assert.doesNotMatch(app,/function buildLegacyImport\(\)/);
  assert.doesNotMatch(app,/\/api\/library\/legacy-preview/);
  assert.match(extract('async function loadCloudBuilds(){','function h(tag,attrs={}'),
-  /if\(libraryChangeId===generation&&latest\(\)\)/);
+  /if\(cloudOperationsAllowed\(\)&&libraryChangeId===generation&&latest\(\)\)/);
  assert.match(app,/const expectedOwner=tabOwnerScope/);
  assert.match(app,/tabOwnerScope!==expectedOwner/);
 });

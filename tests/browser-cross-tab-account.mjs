@@ -77,6 +77,22 @@ export async function runCrossTabAccountIsolationSmoke(browser,base){
   }
   }finally{page.off('response',onMeResponse)}
  }
+ async function chooseCompleteHero(page){
+  // Account isolation is exercised with a valid hero. A blank origin is
+  // deliberately rejected by Save and must never produce a cloud POST.
+  if(await page.locator('#detailPanel').evaluate(node=>node.classList.contains('is-open')))
+   await page.locator('#dockClose').click();
+  await page.locator('[data-origin-tab="race"]').click();
+  await page.locator('#raceGrid .race-slide-select').click();
+  await page.locator('[data-origin-tab="class"]').click();
+  await page.locator('#classGrid .class-wizard-step').first().click();
+  await page.locator('#classGrid .class-wizard-choice').first().click();
+  await page.locator('#classGrid .class-current-select').click();
+  await page.waitForFunction(()=>{
+   const hero=JSON.parse(localStorage.getItem('ps-build-studio.v1')||'{}');
+   return hero.race===0&&hero.job===0&&hero.level===1;
+  });
+ }
  async function save(page,name,expectedToken){
   if(!await page.locator('.build-name-input').isVisible())
    await page.locator('#nav [data-tab="builds"]').click();
@@ -92,6 +108,7 @@ export async function runCrossTabAccountIsolationSmoke(browser,base){
     response.request().postDataJSON()?.entry?.name===name}
    catch{return false}
   },{timeout:20000});
+  void persisted.catch(()=>{});
   await page.getByRole('button',{name:'Сохранить новый билд'}).click();
   await page.locator('.build-card h3').filter({hasText:name}).waitFor({state:'visible'});
   await persisted;
@@ -99,6 +116,7 @@ export async function runCrossTabAccountIsolationSmoke(browser,base){
  try{
   await tabA.goto(base+'/',{waitUntil:'domcontentloaded'});
   await login(tabA,tokenA,'alice_01');
+  await chooseCompleteHero(tabA);
   await save(tabA,'Alice first',tokenA);
   assert.equal(await tabA.locator('.build-transfer').count(),0,
    'Even a signed-in account must not offer legacy guest-build imports');
@@ -106,6 +124,7 @@ export async function runCrossTabAccountIsolationSmoke(browser,base){
    'Old guest recovery keys must not appear in any library input');
   await tabB.goto(base+'/',{waitUntil:'domcontentloaded'});
   await login(tabB,tokenB,'bob_222');
+  await chooseCompleteHero(tabB);
   await save(tabB,'Bob only',tokenB);
   // Alice is still running in tab A with its original in-memory session.
   await save(tabA,'Alice second',tokenA);

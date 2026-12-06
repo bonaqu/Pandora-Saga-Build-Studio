@@ -29,7 +29,8 @@ const locale=readFileSync(new URL('../pandora-studio-ui-locale.js',import.meta.u
 test('cloud loading reports quarantined rows without autosaving their old IDs',()=>{
  assert.match(app,/const \{outgoing,copies,unavailable\}=reconciled/);
  assert.match(app,/if\(unavailable&&libraryChangeId===generation&&latest\(\)\)/);
- assert.match(app,/original records are preserved/);
+ assert.match(app,/label:'Некоторые облачные билды недоступны · исходные записи сохранены',count:unavailable/);
+ assert.match(locale,/original records are preserved/);
  assert.match(locale,/Некоторые облачные билды недоступны/);
  assert.match(worker,/unavailable:true/);
 });
@@ -211,7 +212,8 @@ test('only the cloud request acknowledgement can claim saved in cloud',()=>{
  const end=app.indexOf('async function deleteCloudBuild(',start);
  const part=app.slice(start,end);
  assert.match(part,/await cloudLibraryRequest\(\{action:'put',entry\}\)/);
- assert.match(part,/reportCloudStatus\('Сохранено в облаке'\)/);
+ assert.match(part,/notify\?\?=reportCloudStatus/);
+ assert.match(part,/notify\('Сохранено в облаке'\)/);
  assert.match(part,/catch\(error\)/);
 });
 }

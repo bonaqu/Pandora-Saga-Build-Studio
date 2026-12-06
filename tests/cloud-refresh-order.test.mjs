@@ -5,7 +5,8 @@ const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8
 const start=app.indexOf('async function loadCloudBuilds(){');
 const end=app.indexOf('\nfunction h(tag,attrs={}',start);
 assert.ok(start>=0&&end>start);
-const loader=app.slice(start,end);
+const loader=app.slice(app.indexOf('async function collectCloudBuildBatch('),
+ app.indexOf('async function uploadSharedBuildBatch('))+app.slice(start,end);
 const A='a'.repeat(32);
 const build=(name,at)=>({id:A,name,at,data:{race:1,job:16,level:45}});
 const defer=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {resolve,reject,promise}};
@@ -14,7 +15,7 @@ function scenario(){
  let serial=0;
  const run=Function('request','status','persisted',
   'let libraryChangeId=0,cloudLoadRequestId=0,builds=[],activeBuildId=null,activeTab="wiki",lang="ru";'+
-  'const cloudOperationsAllowed=()=>true,queuedDeletes=()=>[];'+
+  'const cloudOperationsAllowed=()=>true,queuedDeletes=()=>[],libraryScopeId=()=>"account:test";'+
   'const cloudLibraryRequest=()=>request();'+
   'const acknowledgeDelete=()=>{};'+
   'const window={PandoraAccountUI:{isLoggedIn:()=>true},PandoraBuildLibraryMerge:{reconcile:({remote})=>({merged:remote.map(x=>x.entry),activeId:null,outgoing:[],copies:0,unavailable:0})}};'+

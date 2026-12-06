@@ -20,7 +20,7 @@ test('all saved-build entry points require account login',()=>{
   ['async function restoreSharedHash(){','function modal('],
   ['async function loadCloudBuilds(){','function h(tag,attrs={}'],
   ['async function deleteCloudBuild(id){','async function loadCloudBuilds(){'],
-  ['async function putCloudBuild(entry){','async function deleteCloudBuild(id){']
+  ['async function putCloudBuild(','async function deleteCloudBuild(id){']
  ]){
   assert.match(segment(start,end),/PandoraAccountUI\?\.isLoggedIn|requireBuildAccount/,
    'Missing login guard on '+start);

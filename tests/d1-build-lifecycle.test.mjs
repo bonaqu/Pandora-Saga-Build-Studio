@@ -70,10 +70,11 @@ function request(method,body,token=key){
 function sqliteDatabase(){
  const sql=new DatabaseSync(':memory:');
  sql.exec(readFileSync(new URL('../worker/migrations/0004_private_builds.sql',import.meta.url),'utf8'));
- let beforePut=null;
+ let beforePut=null,afterLookup=null;
  return {
   close:()=>sql.close(),
   beforePut:callback=>{beforePut=callback},
+  afterLookup:callback=>{afterLookup=callback},
   seed(owner,id,payload,deletedAt=null){
    let at=0;try{at=JSON.parse(payload)?.at||0}catch{}
    sql.prepare('INSERT OR REPLACE INTO private_builds(owner_hash,build_id,payload,updated_at,deleted_at) VALUES(?,?,?,?,?)')
@@ -84,7 +85,13 @@ function sqliteDatabase(){
     return {bind(tokenHash){return {first:async()=>({owner_hash:tokenHash})}}};
    const statement=sql.prepare(query);
    const bind=(...args)=>({
-    first:async()=>statement.get(...args)||null,
+    first:async()=>{
+     const row=statement.get(...args)||null;
+     if(afterLookup&&query.startsWith('SELECT build_id,deleted_at FROM')){
+      const callback=afterLookup;afterLookup=null;callback();
+     }
+     return row;
+    },
     all:async()=>({results:statement.all(...args)}),
     run:async()=>{
      if(beforePut&&query.startsWith('INSERT INTO private_builds')&&
@@ -248,9 +255,147 @@ test('SQLite: preserving server creation metadata still enforces the final UTF-1
    const rejected=await worker.fetch(request('POST',{action:'put',entry:{...candidate,at:201,
     data:{...candidate.data,padding:candidate.data.padding+'x'}}}),{DB});
    assert.equal(rejected.status,413,'The retained metadata must not push storage above 42000');
+   assert.equal((await rejected.json()).reason,'build_too_large');
    assert.deepEqual(await list(),full,'A rejected oversized update leaves the full prior record intact');
   }
  }finally{DB.close()}
+});
+
+const capacityEntry=index=>({id:index.toString(16).padStart(32,'0'),name:'Saved '+index,
+ at:1000+index,createdAt:index,data:{race:1,job:0,level:45}});
+async function seedCapacity(DB,count,{owner,start=1}={}){
+ owner??=await accountHash();
+ const entries=Array.from({length:count},(_,index)=>capacityEntry(start+index));
+ for(const entry of entries)DB.seed(owner,entry.id,JSON.stringify(entry));
+ return entries;
+}
+const sqliteRecords=async DB=>(await(await worker.fetch(request('GET'),{DB})).json()).records;
+
+test('SQLite: permanent library rejections distinguish character, capacity and payload boundaries',async()=>{
+ const DB=sqliteDatabase(),base=capacityEntry(1);
+ try{
+  for(const data of [{race:null,job:null,level:1},{race:0,job:28,level:1},
+   {race:0,job:0,level:121},{race:'0',job:0,level:1}]){
+   const result=await worker.fetch(request('POST',{action:'put',entry:{...base,data}}),{DB});
+   assert.equal(result.status,400);assert.equal((await result.json()).reason,'invalid_character');
+   assert.deepEqual(await sqliteRecords(DB),[]);
+  }
+  for(const length of [42001,46000]){
+   const entry={...base,data:{...base.data,padding:'x'.repeat(length)}};
+   const result=await worker.fetch(request('POST',{action:'put',entry}),{DB});
+   assert.equal(result.status,413);assert.equal((await result.json()).reason,'build_too_large');
+   assert.deepEqual(await sqliteRecords(DB),[]);
+  }
+  const valid={...base,data:{race:5,job:27,level:120}};
+  const result=await worker.fetch(request('POST',{action:'put',entry:valid}),{DB});
+  assert.equal(result.status,200);assert.deepEqual((await sqliteRecords(DB))[0].entry,valid);
+ }finally{DB.close()}
+});
+
+test('SQLite: a full library refuses a new build while legitimate overwrite and retry remain valid',async()=>{
+ const DB=sqliteDatabase();
+ try{
+  const rows=await seedCapacity(DB,200),before=await sqliteRecords(DB),newEntry=capacityEntry(201);
+  const rejected=await worker.fetch(request('POST',{action:'put',entry:newEntry}),{DB});
+  assert.equal(rejected.status,413);assert.equal((await rejected.json()).reason,'library_limit');
+  assert.deepEqual(await sqliteRecords(DB),before);
+  const updated={...rows[0],name:'Updated',at:5000};
+  for(const entry of [updated,{...updated,createdAt:99999}]){
+   const saved=await worker.fetch(request('POST',{action:'put',entry}),{DB});
+   assert.equal(saved.status,200,await saved.text());
+   const after=await sqliteRecords(DB);
+   assert.equal(after.length,200);assert.deepEqual(after.find(row=>row.id===updated.id).entry,updated);
+  }
+  for(const [entry,reason] of [[{...updated,at:4999},'stale'],
+   [{...updated,name:'Concurrent version'},'conflict']]){
+   const rejected=await worker.fetch(request('POST',{action:'put',entry}),{DB});
+   assert.equal(rejected.status,409);assert.equal((await rejected.json()).reason,reason);
+  }
+ }finally{DB.close()}
+});
+
+test('SQLite: a concurrent insert before the UPSERT cannot admit a 201st live build',async()=>{
+ const DB=sqliteDatabase(),owner=await accountHash();
+ try{
+  const before=await seedCapacity(DB,199,{owner}),incoming=capacityEntry(200),rival=capacityEntry(201);
+  DB.beforePut(()=>DB.seed(owner,rival.id,JSON.stringify(rival)));
+  const result=await worker.fetch(request('POST',{action:'put',entry:incoming}),{DB});
+  assert.equal(result.status,413,'The INSERT must enforce capacity itself');
+  assert.equal((await result.json()).reason,'library_limit');
+  const after=await sqliteRecords(DB);
+  assert.equal(after.length,200);assert.equal(after.some(row=>row.id===incoming.id),false);
+  for(const original of [...before,rival])assert.deepEqual(after.find(row=>row.id===original.id).entry,original);
+ }finally{DB.close()}
+});
+
+test('SQLite: tombstones release capacity, but their reserved IDs cannot be resurrected',async()=>{
+ const DB=sqliteDatabase();
+ try{
+  const rows=await seedCapacity(DB,200),removed=rows[0],incoming=capacityEntry(201);
+  assert.equal((await worker.fetch(request('POST',{action:'delete',id:removed.id}),{DB})).status,200);
+  const saved=await worker.fetch(request('POST',{action:'put',entry:incoming}),{DB});
+  assert.equal(saved.status,200,await saved.text());
+  const restored=await worker.fetch(request('POST',{action:'put',entry:{...removed,at:6000}}),{DB});
+  assert.equal(restored.status,409);assert.equal((await restored.json()).reason,'deleted');
+  const after=await sqliteRecords(DB);
+  assert.equal(after.filter(row=>!row.deleted).length,200);
+  assert.deepEqual(after.find(row=>row.id===removed.id),{id:removed.id,deleted:true,entry:null});
+ }finally{DB.close()}
+});
+
+test('SQLite: account capacity is isolated and malformed live rows still occupy a slot',async()=>{
+ const DB=sqliteDatabase(),owner=await accountHash(),foreignOwner=await accountHash(other);
+ try{
+  await seedCapacity(DB,200,{owner:foreignOwner});
+  await seedCapacity(DB,198,{owner});
+  const broken=capacityEntry(199),incoming=capacityEntry(200),foreignRival=capacityEntry(201);
+  DB.seed(owner,broken.id,'{broken JSON');
+  DB.beforePut(()=>DB.seed(foreignOwner,foreignRival.id,JSON.stringify(foreignRival)));
+  const saved=await worker.fetch(request('POST',{action:'put',entry:incoming}),{DB});
+  assert.equal(saved.status,200,await saved.text());
+  const rejected=await worker.fetch(request('POST',{action:'put',entry:capacityEntry(202)}),{DB});
+  assert.equal(rejected.status,413);assert.equal((await rejected.json()).reason,'library_limit');
+  const after=await sqliteRecords(DB);
+  assert.equal(after.length,200);
+  assert.deepEqual(after.find(row=>row.id===broken.id),{id:broken.id,deleted:false,entry:null,unavailable:true});
+  assert.equal(after.some(row=>row.id===foreignRival.id),false);
+ }finally{DB.close()}
+});
+
+test('SQLite: a concurrent existing ID still passes through revision and creation-date guards at capacity',async()=>{
+ const DB=sqliteDatabase(),owner=await accountHash();
+ try{
+  await seedCapacity(DB,199,{owner});
+  const incoming=capacityEntry(200),concurrent={...incoming,at:100,createdAt:20};
+  DB.beforePut(()=>DB.seed(owner,incoming.id,JSON.stringify(concurrent)));
+  const saved=await worker.fetch(request('POST',{action:'put',entry:incoming}),{DB});
+  assert.equal(saved.status,200,await saved.text());
+  const after=await sqliteRecords(DB);
+  assert.equal(after.length,200);
+  assert.deepEqual(after.find(row=>row.id===incoming.id).entry,{...incoming,createdAt:20});
+ }finally{DB.close()}
+});
+
+test('SQLite: a same-ID insert after the initial lookup must use revision rules instead of a stale capacity precheck',async()=>{
+ const owner=await accountHash();
+ for(const conflicting of [false,true]){
+  const DB=sqliteDatabase();
+  try{
+   await seedCapacity(DB,199,{owner});
+   const incoming=capacityEntry(200),concurrent={...incoming,
+    ...(conflicting?{name:'Concurrent other version'}:{})};
+   let interleaved=false;
+   DB.afterLookup(()=>{interleaved=true;DB.seed(owner,concurrent.id,JSON.stringify(concurrent))});
+   const response=await worker.fetch(request('POST',{action:'put',entry:incoming}),{DB});
+   assert.equal(interleaved,true);
+   assert.equal(response.status,conflicting?409:200,
+    'An ID created after the lookup is an overwrite or retry, not a 201st record');
+   if(conflicting)assert.equal((await response.json()).reason,'conflict');
+   const after=await sqliteRecords(DB);
+   assert.equal(after.length,200);
+   assert.deepEqual(after.find(row=>row.id===concurrent.id).entry,concurrent);
+  }finally{DB.close()}
+ }
 });
 
 test('SQLite: existing integral JSON numbers retain the same safe date as the browser',async()=>{

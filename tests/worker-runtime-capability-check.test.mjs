@@ -49,13 +49,14 @@ test('readiness version predicate accepts current and future compatible releases
  assert.equal(predicate('garbled'),false);
 });
 
-test('read-only Worker acceptance waits for creation metadata without account or D1 writes',async()=>{
+test('read-only Worker acceptance waits for creation metadata and atomic capacity without account or D1 writes',async()=>{
  const response=await workerAPI.fetch(new Request(
   'https://ps-build-studio-cloud.bonaqu.workers.dev/api/runtime-capabilities'),
   {DB:{prepare(){throw Error('Capability marker must not query D1')}}});
  assert.equal(response.status,200);
  const caps=await response.json();
  assert.equal(caps.buildLibraryCreatedAt,true);
+ assert.equal(caps.buildLibraryAtomicCapacity,true);
  const source=read('scripts/check-build-account-only-live.mjs');
  const run=async(values,strict=true)=>{
   const calls=[],messages=[];
@@ -66,7 +67,8 @@ test('read-only Worker acceptance waits for creation metadata without account or
    return new URL(url).pathname==='/api/runtime-capabilities'?
     new Response(JSON.stringify(values),{status:200}):new Response('{}',{status:401});
   },callback=>{callback();return 0},{log:message=>messages.push(message)},
-  {argv:['node','check-build-account-only-live.mjs',...(strict?['--require-created-at']:[])]});
+  {argv:['node','check-build-account-only-live.mjs',...(strict?[
+   '--require-created-at','--require-atomic-capacity']:[])]});
   return {promise,calls,messages};
  };
  const ready=await run(caps);await ready.promise;
@@ -80,4 +82,12 @@ test('read-only Worker acceptance waits for creation metadata without account or
  assert.ok(pages.calls.includes('/api/library'));
  assert.ok(pages.messages.some(message=>message.startsWith('WARN ')&&message.includes('creation-date')),
   'Pages can publish before Worker: retain guest-denial checks and report the missing optional capability');
+ const {buildLibraryAtomicCapacity:oldCapacity,...nonAtomic}=caps;
+ const pendingCapacity=await run(nonAtomic);
+ await assert.rejects(pendingCapacity.promise,/Worker|capabilit/i);
+ assert.equal(pendingCapacity.calls.every(path=>path==='/api/runtime-capabilities'),true);
+ const earlierPages=await run(nonAtomic,false);await earlierPages.promise;
+ assert.ok(earlierPages.calls.includes('/api/library'));
+ assert.ok(earlierPages.messages.some(message=>message.startsWith('WARN ')&&message.includes('atomic capacity')),
+  'An independently published client remains compatible with a Worker lacking atomic capacity');
 });
