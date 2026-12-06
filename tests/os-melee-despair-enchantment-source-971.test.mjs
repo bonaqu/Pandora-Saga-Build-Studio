@@ -30,6 +30,7 @@ test('Despair uses exact OS three-effect root and total five-lane trained MELEE,
  assert.equal(row.available,true);
  const zero=find('JUGGERNAUT',100058001,skills,{
   branchMasteries:{slash:0,thrust:0,brush:0,blow:0,defense:0}});
+ assert.equal(zero?.available,true);
  assert.equal(zero?.coefficientModels[0].amount,40);
  const mixed=find('JUGGERNAUT',100058001,skills,{
   branchMasteries:{slash:40,thrust:11,brush:20,blow:5,defense:10}});
@@ -40,6 +41,30 @@ test('Despair uses exact OS three-effect root and total five-lane trained MELEE,
  assert.equal(updated?.amount,127);
  assert.equal(JSON.stringify(skills),sourceBefore);
  assert.equal(JSON.stringify(combat),combatBefore);
+});
+
+test('Despair preview retains exact level-only acquisition metadata independently of its coefficient model',()=>{
+ const low=find('JUGGERNAUT',100058001,skills,{level:44});
+ assert.ok(low);assert.equal(low.available,false);
+ assert.match(low.reasonEn,/Requires level 45/);
+ assert.equal(find('JUGGERNAUT',100058001,skills,{level:45})?.available,true);
+ for(const mutate of [
+  s=>{s.isLevelBased=false},s=>{s.isLevelBased='true'},s=>{delete s.isLevelBased},
+  s=>{s.reqLevel=1},s=>{s.reqLevel='0'},s=>{s.reqLevel=null},
+  s=>{s.reqs=[{branch:'martial',amount:0}]},s=>{s.charLevel=44},
+  s=>{s.learnable=false},s=>{s.prereq=100051001}
+ ]){
+  const altered=structuredClone(skills);mutate(altered[100058001]);
+  assert.equal(find('JUGGERNAUT',100058001,altered),undefined,String(mutate));
+ }
+ assert.equal(find('JUGGERNAUT',100058001,Object.create(skills)),undefined,
+  'Inherited catalog rows cannot retain a valid source preview');
+ for(const field of ['id','skillType','classes','funcs','branch','branchRaw','isLevelBased','reqLevel',
+  'reqs','charLevel','learnable','prereq']){
+  const altered=structuredClone(skills),record=altered[100058001],inherited={[field]:record[field]};
+  delete record[field];Object.setPrototypeOf(record,inherited);
+  assert.equal(find('JUGGERNAUT',100058001,altered),undefined,'Inherited acquisition '+field);
+ }
 });
 
 test('Despair must reject changed side-effects, any FV2 or fake classes',()=>{
@@ -64,6 +89,35 @@ test('Despair must reject changed side-effects, any FV2 or fake classes',()=>{
  assert.equal(find('JUGGERNAUT',100058001,expanded),undefined);
  const bad={...mastery,slash:999};
  assert.equal(find('JUGGERNAUT',100058001,skills,{branchMasteries:bad}),undefined);
+});
+
+test('Despair requires three own effect rows with complete own vectors, including its ending condition',()=>{
+ for(const effectIndex of [0,1,2]){
+  for(const vectorKey of ['fv1','fv2'])for(const position of [0,1,2,3]){
+   for(const inherited of [false,true]){
+    const altered=structuredClone(skills),vector=altered[100058001].funcs[effectIndex][vectorKey],
+     value=vector[position];
+    delete vector[position];
+    if(inherited)Object.setPrototypeOf(vector,Object.assign(Object.create(Array.prototype),{[position]:value}));
+    assert.equal(find('JUGGERNAUT',100058001,altered),undefined,
+     (inherited?'Inherited':'Missing')+' effect '+effectIndex+' '+vectorKey+' position '+position);
+   }
+  }
+  for(const inherited of [false,true]){
+   const altered=structuredClone(skills),effects=altered[100058001].funcs,entry=effects[effectIndex];
+   delete effects[effectIndex];
+   if(inherited)Object.setPrototypeOf(effects,Object.assign(Object.create(Array.prototype),{[effectIndex]:entry}));
+   assert.equal(find('JUGGERNAUT',100058001,altered),undefined,
+    (inherited?'Inherited':'Missing')+' effect row '+effectIndex);
+  }
+  for(const key of ['ep','dir','fv1','fv2']){
+   const altered=structuredClone(skills),effect=altered[100058001].funcs[effectIndex],value=effect[key];
+   delete effect[key];Object.setPrototypeOf(effect,{[key]:value});
+   assert.equal(find('JUGGERNAUT',100058001,altered),undefined,'Inherited effect '+effectIndex+' '+key);
+  }
+ }
+ assert.equal(find('JUGGERNAUT',100058001)?.coefficientModels[0].amount,69,
+  'Complete current source keeps the same supported numeric domain');
 });
 
 test('all three Enchantment target FV1 channels replay from current OS and never apply to hero',()=>{

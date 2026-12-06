@@ -54,8 +54,14 @@ export async function runOwnerEquipmentInlineSmoke(browser,base){
  const recordKey='guideedit.book.equipment.field.slots';
  try{
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
-  // Wait until the mandatory D1 modal actually releases native inert.
-  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  // The fade hides the overlay with CSS before its 420-ms input lock ends.
+  // Keyboard shortcuts have no locator actionability wait: observe the real
+  // modal release, including native inert, before sending the owner chord.
+  await page.waitForFunction(()=>{
+   const slot=document.querySelector('.equipment-slot[data-slot-index="5"]');
+   return document.querySelector('#startupOverlay')?.hidden===true&&
+    slot&&!slot.closest('[inert]');
+  },null,{timeout:30000});
   await page.waitForFunction(()=>
    document.querySelector('.equipment-slot[data-slot-index="5"].equipped')&&
    document.querySelector('#catalogStatus')?.textContent?.includes('предметов'),

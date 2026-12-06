@@ -83,6 +83,88 @@ const applied=(options={})=>B.applied({...valid,selected:[id,externalId],...opti
   }
  });
 
+ test('current level-based MELEE self skills use their class and level with a genuine zero classification cap',()=>{
+  let checked=0;
+  for(const skillId of [100052001,100053001,100058001]){
+   const definition=B.definitions.find(entry=>entry.id===skillId),source=skills[skillId];
+   assert.equal(source.isLevelBased,true);
+   assert.equal(source.reqLevel,0);
+   assert.deepEqual(source.reqs,[]);
+   for(const [job,klass] of Object.entries(jobs))
+    for(const level of [source.charLevel-1,source.charLevel,55]){
+     const options={skills,jobKey:job,level,branchCaps:klass.branchCaps,
+      branchMasteries:{},selected:[skillId]};
+     const expected=source.classes?.[job]===1&&level>=source.charLevel;
+     assert.equal(B.enabled(definition,options).allowed,expected,skillId+' '+job+' L'+level);
+     const choice=B.choices(options).find(entry=>entry.id===skillId);
+     assert.equal(choice.available,expected);
+     assert.equal(choice.counted,false,'Acquisition does not introduce an applied numeric model');
+     if(skillId===100058001){
+      assert.equal(choice.selected,true,'The saved personal choice remains separate from availability');
+      assert.deepEqual(B.applied(options),{});
+     }
+     checked++;
+    }
+  }
+  assert.equal(checked,252);
+  const despair=B.definitions.find(entry=>entry.id===100058001);
+  for(const ranks of [{},{slash:40,thrust:10,brush:20,blow:5,defense:10}]){
+   assert.equal(B.enabled(despair,{...valid,branchMasteries:ranks}).allowed,true,
+    'Acquisition needs neither an allocated martial branch nor a fabricated combined mastery threshold');
+  }
+  assert.equal(JSON.stringify(skills),original);
+ });
+
+ test('the zero-cap MELEE exception rejects incomplete acquisition metadata and malformed cap or rank inputs',()=>{
+  const skillId=100058001,definition=B.definitions.find(entry=>entry.id===skillId);
+  const allow=(options={})=>B.enabled(definition,{...valid,branchMasteries:{},...options}).allowed;
+  assert.equal(allow(),true);
+  for(const mutate of [
+   s=>{s.isLevelBased=false},s=>{s.isLevelBased='true'},s=>{delete s.isLevelBased},
+   s=>{s.reqLevel=1},s=>{s.reqLevel='0'},s=>{s.reqLevel=null},
+   s=>{s.reqs=null},s=>{s.reqs={length:0}},
+   s=>{s.reqs=[{branch:'martial',amount:0}]},
+   s=>{s.charLevel=0},s=>{s.charLevel='45'},s=>{s.charLevel=56},
+   s=>{s.branchRaw='MELEE_SLASH'},s=>{s.learnable=false},s=>{s.prereq=100051001},
+   s=>{s.classes.JUGGERNAUT=true}
+  ]){
+   const altered=structuredClone(skills);mutate(altered[skillId]);
+   assert.equal(allow({skills:altered}),false,String(mutate));
+  }
+  for(const type of [undefined,null,'ALLY','ENEMY','PASSIVE','UNVERIFIED']){
+   const altered=structuredClone(skills);altered[skillId].skillType=type;
+   assert.equal(allow({skills:altered}),false,'Unsupported self source type '+String(type));
+  }
+  assert.equal(allow({skills:Object.create(skills)}),false,'The source record must belong to this catalog');
+  for(const field of ['id','skillType','classes','funcs','branch','branchRaw','isLevelBased','reqLevel',
+   'reqs','charLevel','learnable','prereq']){
+   const altered=structuredClone(skills),source=altered[skillId],inherited={[field]:source[field]};
+   delete source[field];Object.setPrototypeOf(source,inherited);
+   assert.equal(allow({skills:altered}),false,'Inherited source '+field+' cannot authorize zero-cap acquisition');
+  }
+  for(const cap of [undefined,null,'0',true,[],{},-1,0.5,NaN,Infinity])
+   assert.equal(allow({branchCaps:{...jobs.JUGGERNAUT.branchCaps,martial:cap}}),false,
+    'Invalid classification cap '+String(cap));
+  assert.equal(allow({branchCaps:Object.create(jobs.JUGGERNAUT.branchCaps)}),false);
+  assert.equal(allow({branchCaps:Object.assign([],{martial:0})}),false);
+  for(const rank of [1,-1,0.5,'0',true,[0],{},NaN,Infinity])
+   assert.equal(allow({branchMasteries:{martial:rank}}),false,'Invalid classification rank '+String(rank));
+  // Ordinary level-acquired skills retain their existing branch validation.
+  for(const [id,job,branch,weapon] of [
+   [213702001,'SNIPER','archery','CROSSBOW'],
+   [213605001,'SNIPER','archery','BOW'],
+   [260002001,'SCOUT','warding','BARE_HAND']
+  ]){
+   const entry=B.definitions.find(row=>row.id===id),caps=jobs[job].branchCaps,
+    options={skills,jobKey:job,level:45,branchCaps:caps,weapon:{kind:weapon}};
+   assert.equal(B.enabled(entry,options).allowed,true,id+' current control');
+   for(const rank of [caps[branch]+1,'0',true,[0],-1,0.5,NaN])
+    assert.equal(B.enabled(entry,{...options,branchMasteries:{[branch]:rank}}).allowed,false,
+     id+' invalid ordinary rank '+String(rank));
+   assert.equal(B.enabled(entry,{...options,branchCaps:{...caps,[branch]:0}}).allowed,false);
+  }
+ });
+
  test('existing actual source buff inputs and 28-class recipient semantics remain unchanged',()=>{
   assert.equal(Object.keys(jobs).length,28);
   let count=0;
@@ -187,6 +269,8 @@ function actualSelfSetter({job='JUGGERNAUT',level=45,mastery={},items={},buffs={
  return{state,calls,setter,catalog};
 }
 const selfCases=[
+ {id:100058001,job:'JUGGERNAUT',level:45,
+  lose:state=>{state.level=44}},
  {id:142051001,job:'JUGGERNAUT',mastery:{brush:21},items:{0:601},
   lose:state=>{state.mastery.brush=20}},
  {id:168052001,job:'GENERAL',mastery:{defense:21},
@@ -256,19 +340,50 @@ test('real personal-buff setter follows ordinary mastery, weapon, class and leve
   assert.deepEqual(calls,{persist:3,preview:3});
  }
  assert.deepEqual(B.definitions.filter(row=>row.scope==='self'&&!row.existing)
-  .map(row=>row.id).sort((a,b)=>a-b),[...selfCases.map(row=>row.id),100058001].sort((a,b)=>a-b),
-  'Every current legacy self choice is covered, including the unavailable unmodeled choice below');
+  .map(row=>row.id).sort((a,b)=>a-b),selfCases.map(row=>row.id).sort((a,b)=>a-b),
+  'Every current legacy self choice is covered, including the level-acquired unmodeled choice');
 });
-test('an unavailable unmodeled self choice can be removed without inventing new class access',()=>{
- const spec={id:100058001},key='legacySkill:'+spec.id,
-  fixture=actualSelfSetter({job:'JUGGERNAUT',buffs:{remakedSkillIds:[spec.id,320006001,330005001,340003001]}}),
-  before=structuredClone(fixture.state);
- fixture.setter(key,true);
- assert.deepEqual(fixture.state,before);
- assert.deepEqual(fixture.calls,{persist:0,preview:0});
- changeSelection(before,spec,false);fixture.setter(key,false);
- assert.deepEqual(fixture.state,before);
- assert.deepEqual(fixture.calls,{persist:1,preview:1});
+test('a saved level-acquired self choice remains removable after a class or acquisition-source change',()=>{
+ const spec={id:100058001},key='legacySkill:'+spec.id;
+ for(const change of [
+  fixture=>{fixture.state.job=jobKeys.indexOf('GLADIATOR')},
+  fixture=>{fixture.catalog.skills[spec.id].isLevelBased=false},
+  fixture=>{fixture.catalog.skills[spec.id].reqLevel=10},
+  fixture=>{fixture.catalog.skills[spec.id].reqs=[{branch:'martial',amount:1}]}
+ ]){
+  const fixture=actualSelfSetter({source:structuredClone(skills)});
+  fixture.setter(key,true);
+  assert.equal(selectedIn(fixture.state,spec),true,'Current JUGGERNAUT45 can select Despair');
+  assert.deepEqual(fixture.calls,{persist:1,preview:1});
+  change(fixture);const before=structuredClone(fixture.state);
+  fixture.setter(key,true);
+  assert.deepEqual(fixture.state,before);
+  assert.deepEqual(fixture.calls,{persist:1,preview:1});
+  changeSelection(before,spec,false);fixture.setter(key,false);
+  assert.deepEqual(fixture.state,before);
+  assert.deepEqual(fixture.calls,{persist:2,preview:2});
+ }
+});
+test('the five selectable personal choices without an applied model leave every hero total unchanged',()=>{
+ const C=setterHost.PandoraOSCalculator,stats={vit:50,str:70,agi:60,dex:55,spi:80,int:45},
+  zero={vit:0,str:0,agi:0,dex:0,spi:0,int:0},unmodeled=[100058001,168052001,213605001,220001001,430051001];
+ for(const id of unmodeled){
+  const spec=selfCases.find(row=>row.id===id),job=spec.job,caps=jobs[job].branchCaps,
+   source=skills[id],masteries=spec.mastery||{},level=spec.level||45,
+   options={skills,jobKey:job,level,branchCaps:caps,branchMasteries:masteries,
+    weapon:{kind:source.weaponUse?.[0]||'BARE_HAND'},selected:[id]};
+  const choice=B.choices(options).find(row=>row.id===id);
+  assert.equal(choice.available,true,id+' eligibility control');
+  assert.equal(choice.counted,false,id+' remains outside the applied model');
+  assert.deepEqual(B.applied(options),{});
+  const hero={classData:jobs[job],raceData:stats,jobData:zero,allocation:zero,level,
+   combatContext:{jobKey:job,skillCatalog:skills,branchCaps:caps,branchMasteries:masteries}};
+  const baseline=C.base({...hero,attributeBuffs:{priestEnabled:false,remakedSkillIds:[]}}),
+   selected=C.base({...hero,attributeBuffs:{priestEnabled:false,remakedSkillIds:[id]}});
+  assert.ok(baseline?.combat);
+  assert.deepEqual(selected,baseline,id+' selection does not invent a numeric effect');
+ }
+ assert.equal(JSON.stringify(skills),original);
 });
 test('new self buffs require usable equipped items, and defender respects the real offhand occupation',()=>{
  const arrow='legacySkill:213702001';
@@ -309,7 +424,7 @@ test('new self buffs require usable equipped items, and defender respects the re
  }
 });
 test('personal switches remove saved choices with missing sources or identity, preserving unrelated raw values',()=>{
- for(const spec of [...selfCases,...booleanCases,{id:100058001,job:'JUGGERNAUT'}]){
+ for(const spec of [...selfCases,...booleanCases]){
   const source=structuredClone(skills),sourceId=spec.id||{
    combatLunge:100051001,combatRage:100052001,combatDefender:100053001,
    combatConcentration:100054001,nextMagicConcentration:410000101}[spec.key];

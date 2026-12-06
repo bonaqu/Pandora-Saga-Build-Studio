@@ -55,7 +55,8 @@ test('Book lists all supported ally numeric summaries and distinct priest stat b
  assert.match(book,/Модель изменения времени применения умений/);
  assert.match(book,/naturalRecovery\.mpPerPulse/);
  assert.match(book,/Уровень союзника/);
- assert.match(book,/Атака усиливается в зависимости от мастерства/);
+ // Despair now uses its complete model proof. Its live summary and source
+ // drift are covered by browser-hero-book-live-recalc and the 971 model suite.
  assert.doesNotMatch(book,/базовый коэффициент \+40%/);
  assert.doesNotMatch(book,/с Чарами усиления, модель/);
  assert.doesNotMatch(book,/text:'≈ '\+entry\.amount/);
