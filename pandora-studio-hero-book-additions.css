@@ -365,7 +365,7 @@
 #stageAttributes .stage-guild-passive-row{
  min-height:36px;gap:7px;padding:4px 7px
 }
-#stageAttributes .stage-combat-buff-copy{min-width:0}
+#stageAttributes .stage-combat-buff-copy{min-width:0;overflow-wrap:anywhere}
 #stageAttributes .stage-combat-buff-copy>small{
  display:block;margin-top:3px;line-height:1.35;
  font-size:10px;color:#d4ba94;overflow-wrap:anywhere

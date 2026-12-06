@@ -1023,11 +1023,14 @@ function buffsPage(body,options){
  // Count selected effects, never mastery input numbers or a disabled priest.
  const guildSelected=Number(buffs.guildLevel)>0;
  const retainedAllyIds=new Set([320006001,330005001,320001001,260006001,
-  320004001,340003001,260010001]);
+  320004001,340003001,260010001,100055001,330004001,320002001]);
+ const fixedPartyIds=new Set([100055001,330004001,320002001]);
+ const selectedLegacy=id=>Array.isArray(buffs.remakedSkillIds)&&buffs.remakedSkillIds.includes(id)||
+  id===330004001&&Array.isArray(buffs.resistanceSkillIds)&&buffs.resistanceSkillIds.includes(id);
  const retainedPriestIds=new Set([320012001,320007001,320008001,320003001,
   320011001,330051001,340001001,340004001]);
- const retainedPeaceWithoutRow=Array.isArray(buffs.remakedSkillIds)&&
-  buffs.remakedSkillIds.includes(340003001)&&!remakedBuffRows.some(row=>row.id===340003001);
+ const retainedAllyWithoutRows=[340003001,...fixedPartyIds].filter(id=>
+  selectedLegacy(id)&&!remakedBuffRows.some(row=>row.id===id)).length;
  const retainedPriestWithoutRows=buffs.priestEnabled===true&&Array.isArray(buffs.remakedSkillIds)?
   buffs.remakedSkillIds.filter(id=>retainedPriestIds.has(id)&&
    ![320012001,320007001,320008001].includes(id)&&
@@ -1064,7 +1067,7 @@ function buffsPage(body,options){
     buffs.resistanceSkillIds?.includes(330004001)))&&
    (row.available||retainedAllyIds.has(row.id)||retainedPriestIds.has(row.id))&&
    (!retainedPriestIds.has(row.id)||buffs.priestEnabled===true)).length+
-  Number(retainedPeaceWithoutRow)+retainedPriestWithoutRows;
+  retainedAllyWithoutRows+retainedPriestWithoutRows;
  const status=make('div',{class:'stage-buff-overview'},[
   make('span',{text:english?'Configured enhancements':'Выбранные усиления'}),
   make('strong',{text:String(configured)}),
@@ -1439,6 +1442,9 @@ function buffsPage(body,options){
   inspiration.castTimePercent>=1&&inspiration.castTimePercent<=100;
  const allyPreviews=root.PandoraOSCalculator?.alliedRecipientPreviews?.({
   skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{},combat:modifiers?.combat})||{};
+ const fixedPartySources=new Map([...fixedPartyIds].map(id=>[id,
+  root.PandoraOSCalculator?.alliedBuffSource?.({id,
+   skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{}})]));
  // Match the strict model: only an absent field has a legacy default.
  // Null, strings and containers never become a valid hypothetical caster.
  const allyValue=(key,fallback)=>buffs[key]===undefined?fallback:buffs[key];
@@ -1727,27 +1733,28 @@ function buffsPage(body,options){
   return readableBuffEffects[id]?.[english?1:0]||'';
  };
  // A direct Hero Book render may not receive the higher-level Remaked
- // choices array (e.g. previews, editor tests). Recover the six external
- // priest skills by their official OS IDs instead of silently omitting them.
+ // choices array (e.g. previews, editor tests). Recover external priest
+ // skills and saved fixed party choices by their official OS IDs.
  const ownIds=new Set(remakedBuffRows.map(row=>row.id));
  const additionalPriestRows=[
-  320003001,320011001,330051001,340001001,340003001,340004001
+  320003001,320011001,330051001,340001001,340003001,340004001,
+  ...[...fixedPartyIds].filter(selectedLegacy)
  ].filter(id=>!ownIds.has(id)).map(id=>{
   const source=gameTerms.skills?.[String(id)];
   if(!source||source.id!==id||source.learnable!==true){
-   if((id!==340003001&&!retainedPriestIds.has(id))||
-    !Array.isArray(buffs.remakedSkillIds)||!buffs.remakedSkillIds.includes(id))return null;
+   if((!retainedAllyIds.has(id)&&!retainedPriestIds.has(id))||!selectedLegacy(id))return null;
    return {id,name:'',nameEn:gameTerms.englishSkills?.[String(id)]?.n,
     available:false,existing:false,counted:false,scope:'party'};
   }
   return {id,name:source.name,
    nameEn:gameTerms.englishSkills?.[String(id)]?.n||source.name,
-   description:source.desc||'',available:true,existing:false,counted:false,
+   description:source.desc||'',available:true,existing:false,
+   counted:fixedPartyIds.has(id)&&Boolean(fixedPartySources.get(id)),
    scope:'party',reason:'',reasonEn:''};
  }).filter(Boolean);
  for(const row of [...remakedBuffRows,...additionalPriestRows]){
   const retainedExternal=(retainedAllyIds.has(row.id)||retainedPriestIds.has(row.id))&&
-   Array.isArray(buffs.remakedSkillIds)&&buffs.remakedSkillIds.includes(row.id);
+   selectedLegacy(row.id);
   if(row.existing||!row.name&&!retainedExternal)continue;
   // A removed source record must not trap a saved selection. Its identifier
   // remains honest when no official name is available in this snapshot.
@@ -1760,15 +1767,18 @@ function buffsPage(body,options){
   const description=english?gameTerms.englishSkills?.[String(row.id)]?.d:row.description;
   const priestReady=!externalPriestSkill||(
    buffs.priestEnabled===true&&priestCanLearn(row.id));
+  const fixedPartyReady=!fixedPartyIds.has(row.id)||Boolean(fixedPartySources.get(row.id));
   toggle(target,english?nameEn:name,'legacySkill:'+row.id,false,
-   row.available&&priestReady&&(row.id!==340003001||Boolean(peaceSource)),{
+   row.available&&priestReady&&fixedPartyReady&&(row.id!==340003001||Boolean(peaceSource)),{
     name,
     id:row.id,nameEn,icon:skillIconForId(row.id),
     desc:row.description,descEn:description||row.description,
     reason:row.reason,reasonEn:row.reasonEn,
-    ...(row.id===340003001&&!peaceSource?{reasonCopyKey:'supportUnavailable'}:{}),
+    ...(row.id===340003001&&!peaceSource||!fixedPartyReady?
+     {reasonCopyKey:'supportUnavailable'}:{}),
     externalPriest:externalPriestSkill,
-    allyProfileValid:row.id===330005001?row.available&&Boolean(naturalRecovery):
+    allyProfileValid:fixedPartyIds.has(row.id)?row.available&&fixedPartyReady:
+     row.id===330005001?row.available&&Boolean(naturalRecovery):
      row.id===320006001?row.available&&inspirationKnown:
      row.id===340003001?row.available&&Boolean(peaceSource)&&Boolean(peaceful):undefined,
     pending:!row.counted,

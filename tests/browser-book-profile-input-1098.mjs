@@ -204,7 +204,132 @@ export async function runBookProfileInput1098Smoke(browser,base){
  await runRestoredPriestProfile1102(browser,base);
  await runPriestRemoval1110(browser,base);
  await runPriestSourceApp1110(browser,base);
+ await runFixedPartySourceApp1111(browser,base);
  await runPriestOwnerCaption1102(browser);
+}
+
+async function runFixedPartySourceApp1111(browser,base){
+ const original=JSON.parse(readFileSync(new URL('../data/os/skills.json',import.meta.url),'utf8')),
+  originalClasses=JSON.parse(readFileSync(new URL('../data/os/classes.json',import.meta.url),'utf8')),
+  originalMeta=JSON.parse(readFileSync(new URL('../data/os/meta.json',import.meta.url),'utf8')),
+  ids=[100055001,330004001,320002001];
+ for(const mode of ['source-level','source-fv2','missing','caster-missing','caster-inherited-record']){
+  const skills=structuredClone(original),classes=structuredClone(originalClasses),meta=structuredClone(originalMeta),
+   unavailable=mode==='caster-missing'?ids.filter(id=>id!==320002001):ids;
+  for(const id of ids){
+   if(mode==='source-level')skills[id].charLevel++;
+   if(mode==='source-fv2')skills[id].funcs[0].fv2[3]=1;
+   if(mode==='missing')delete skills[id];
+  }
+  if(mode==='missing')meta.counts.skills=Object.keys(skills).length;
+  if(mode==='caster-missing'){
+   // Missing Mass/Divine casters pass the ordinary boot contract. The
+   // priest roster remains intact: do not weaken that separate loader gate.
+   for(const id of unavailable)for(const key of Object.keys(skills[id].classes))delete classes[key];
+   if(Object.hasOwn(meta.counts,'classes'))meta.counts.classes=Object.keys(classes).length;
+  }
+  for(const language of ['ru','en']){
+   const context=await browser.newContext({viewport:{width:1366,height:900}}),errors=[],alias=language==='en';
+   await context.addInitScript(({mode,ids,alias,casters})=>{
+    localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:4,gender:0,job:0,level:45,
+     name:'Fixed party source regression',attributeBuffs:{honorTitle:null,priestEnabled:false,
+      priestClass:'ENCHANTER',priestSpi:134,priestBlessing:500,priestHymn:66,
+      allyNaturalLevel:56,allyPeaceSpi:'134',allyPeaceHymn:46,
+      remakedSkillIds:ids.filter(id=>!alias||id!==330004001).sort((a,b)=>a-b),
+      resistanceSkillIds:alias?[330004001,410003001]:[410003001]}}));
+    const changed=new WeakSet(),mutate=classes=>{
+     if(mode!=='caster-inherited-record'||!classes||changed.has(classes))return;
+     changed.add(classes);
+     const inherited=Object.fromEntries(casters.map(key=>[key,classes[key]]));
+     for(const key of casters)delete classes[key];
+     Object.setPrototypeOf(classes,inherited);
+    };
+    window.__fixedParty1111Calls=0;window.__fixedParty1111Writes=0;
+    const setItem=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+     if(key==='ps-build-studio.v1')window.__fixedParty1111Writes++;
+     return setItem.call(this,key,value);
+    };
+    let calculator;
+    Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,
+     get:()=>calculator,set:value=>{
+      calculator={...value,alliedBuffSource:options=>{
+       mutate(options.classCatalog);return value.alliedBuffSource(options);
+      },base:options=>{
+       mutate(options.combatContext?.allyClasses);
+       const result=value.base(options);window.__fixedParty1111Calls++;
+       if(result)window.__fixedParty1111Result={stats:result.stats,hp:result.hp,mp:result.mp,
+        accuracy:result.combat.accuracy.known,resistances:result.resistances,
+        regeneration:result.regeneration};
+       return result;
+      }};
+     }});
+   },{mode,ids,alias,casters:[...new Set(ids.flatMap(id=>Object.keys(original[id].classes)))]});
+   await context.route('**/*',route=>{
+    const url=route.request().url();if(!url.startsWith(base+'/'))return route.abort();
+    const pathname=new URL(url).pathname;
+    if(pathname==='/data/os/skills.json')return route.fulfill({contentType:'application/json',body:JSON.stringify(skills)});
+    if(pathname==='/data/os/classes.json')return route.fulfill({contentType:'application/json',body:JSON.stringify(classes)});
+    if(pathname==='/data/os/meta.json')return route.fulfill({contentType:'application/json',body:JSON.stringify(meta)});
+    return route.continue();
+   });
+   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+   const field=id=>page.locator('#stageBookPanel [data-book-setting="legacySkill:'+id+'"]'),
+    current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')).attributeBuffs),
+    result=()=>page.evaluate(()=>window.__fixedParty1111Result);
+   try{
+    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+    await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+    await page.locator('#locale [data-locale="'+language+'"]').click();
+    await page.waitForFunction(language=>document.documentElement.lang===language,language);
+    if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+    await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+    const section=field(ids[0]).locator('xpath=ancestor::details[1]');
+    if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
+    const expected=await current(),beforeResult=await result();
+    assert.equal(expected.priestBlessing,500);assert.equal(expected.priestHymn,66);
+    assert.equal(expected.allyPeaceSpi,'134');
+    assert.equal(await page.locator('#stageBookPanel .stage-buff-overview>strong').textContent(),'4');
+    for(const id of ids){
+     assert.equal(await field(id).isChecked(),true,mode+' '+id+' retained selection');
+     assert.equal(await field(id).isEnabled(),true,mode+' '+id+' removable');
+     const summary=page.locator('#stageBookPanel [data-book-buff-summary="legacySkill:'+id+'"]'),
+      reason=page.locator('#stageBookPanel [data-book-ally-unapplied="legacySkill:'+id+'"]');
+     if(unavailable.includes(id)){
+      assert.equal(await summary.isVisible(),false);assert.equal(await summary.textContent(),'');
+      assert.equal(await reason.innerText(),language==='en'?'Not applied':'Не применяется');
+     }else{
+      assert.equal(await summary.isVisible(),true);assert.match(await summary.innerText(),/\+90/);
+      assert.equal(await reason.isVisible(),false);
+     }
+    }
+    for(const [index,id] of unavailable.entries()){
+     await field(id).evaluate(node=>{window.__fixedParty1111Toggle=node});
+     await field(id).scrollIntoViewIfNeeded();const box=await field(id).boundingBox();assert.ok(box);
+     assert.equal(await field(id).evaluate(node=>{
+      const rect=node.getBoundingClientRect();return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===node;
+     }),true,'The checkbox receives the single physical click');
+     await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+     expected.remakedSkillIds=expected.remakedSkillIds.filter(selected=>selected!==id);
+     if(id===330004001)expected.resistanceSkillIds=expected.resistanceSkillIds.filter(selected=>selected!==id);
+     assert.deepEqual(await current(),expected,'Removal changes only this source selection, keeping raw profiles and elemental choice');
+     assert.equal(await page.locator('#stageBookPanel .stage-buff-overview>strong').textContent(),String(3-index));
+     assert.deepEqual(await result(),beforeResult,'Removing an unavailable source leaves the actual recipient result unchanged');
+     const rejected=await page.evaluate(()=>{
+      const snapshot=()=>({state:localStorage.getItem('ps-build-studio.v1'),
+       calls:window.__fixedParty1111Calls,writes:window.__fixedParty1111Writes}),before=snapshot(),
+       input=window.__fixedParty1111Toggle;
+      input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
+      return {before,after:snapshot()};
+     });
+     assert.deepEqual(rejected.after,rejected.before,'Actual setter rejects re-enable without writing or recalculating');
+    }
+    assert.deepEqual(errors,[]);
+   }finally{await context.close()}
+  }
+ }
+ console.log('Chromium fixed party1111 app: ten RU/EN bootstraps, source and caster drift, legacy Divine alias, one-click removal and rejected re-enable');
 }
 
 // Only localhost catalog responses change. Saved selection, the actual app
@@ -1339,7 +1464,8 @@ async function runPriestOwnerCaption1102(browser){
    if(sourceUnavailable){
     buffs.allyNaturalLevel=45;
     if(profile.kind==='priest'){buffs.priestBlessing=90;buffs.priestHymn=65}
-    if(profile.id)buffs[profile.toggle]=true;
+    if(profile.legacyAlias)buffs.resistanceSkillIds=[330004001,410003001];
+    else if(profile.id)buffs[profile.toggle]=true;
     else if(!buffs.remakedSkillIds.includes(sourceId))buffs.remakedSkillIds.push(sourceId);
     if(profile.casterUnavailable){
      classes.ENCHANTER.id='CLERIC';buffs.priestBlessing=450;buffs.priestHymn=450;
@@ -1354,6 +1480,7 @@ async function runPriestOwnerCaption1102(browser){
       externalPriest:{enabled:true,spi:buffs.priestSpi,blessing:buffs.priestBlessing,
        hymn:buffs.priestHymn,jobKey:'ENCHANTER',classCaps:classes.ENCHANTER.branchCaps}}});
     window.__ownerAllyModel=modifiers.allyNaturalRecovery;
+    window.__ownerRawProfile1111=structuredClone(buffs);
     window.__ownerPriestValues1110=modifiers.priestCast;
     window.__ownerPriestState1110={blessing:buffs.priestBlessing,hymn:buffs.priestHymn,
      availability:modifiers.priestAvailability,
@@ -1372,12 +1499,15 @@ async function runPriestOwnerCaption1102(browser){
       combatWindBlessing:support.windBlessing},
      remakedBuffRows:window.PandoraRemakedBuffs.choices({skills,classCatalog:classes,selected:buffs.remakedSkillIds,
       jobKey:'WARRIOR',level:45,branchMasteries:{},branchCaps:classes.WARRIOR.branchCaps}),
+     resistanceSkillChoices:window.PandoraOSCalculator.resistanceSkillChoices(skills),
      onBuff:(key,value)=>{
       if(key===profile.toggle)window.__ownerPriestToggles.push(value);
       if(key.startsWith('legacySkill:')){
        const id=Number(key.slice(12)),selected=new Set(buffs.remakedSkillIds);
        if(value)selected.add(id);else selected.delete(id);
        buffs.remakedSkillIds=[...selected];
+       if(id===330004001&&Array.isArray(buffs.resistanceSkillIds))
+        buffs.resistanceSkillIds=buffs.resistanceSkillIds.filter(selected=>selected!==id);
       }else buffs[key]=typeof value==='boolean'?value:Number(value);
       render();
      },
@@ -1460,6 +1590,10 @@ async function runPriestOwnerCaption1102(browser){
    ...[['combatWarCry',320001001,'warCry'],['combatWindAssist',260006001,'windAssist'],
     ['combatWindBlessing',320004001,'windBlessing']].map(([toggle,id,kind])=>({
      toggle,id,kind,field:'allyNaturalLevel',good:55})),
+   ...[[100055001,'massConcentration'],[330004001,'divineBlessing'],[320002001,'blessedRepose']]
+    .map(([id,kind])=>({toggle:'legacySkill:'+id,kind,fixedParty:true,field:'allyNaturalLevel',good:55})),
+   {toggle:'legacySkill:330004001',kind:'divineBlessing',fixedParty:true,legacyAlias:true,
+    field:'allyNaturalLevel',good:55},
    ...[[320012001,'priestEncouragement','encouragement'],[320007001,'priestGratia','gratia'],
     [320008001,'priestLapisMedio','lapisMedio'],[320003001,null,'groupBarrier'],
     [320011001,null,'enchantAuraRate'],[330051001,null,'holyWeapon'],
@@ -1509,11 +1643,21 @@ async function runPriestOwnerCaption1102(browser){
    }else{
     const amount=profile.kind==='priest'?
      await page.evaluate(key=>window.__ownerPriestValues1110[key],profile.amountKey):
-     profile.id?await page.evaluate(()=>window.__ownerRuntimeAmount1107):profile.number;
+     profile.id||profile.fixedParty?await page.evaluate(()=>window.__ownerRuntimeAmount1107):profile.number;
     assert.equal(Number.isFinite(amount),true,'Recovered source has a numeric recipient effect');
     assert.match(await summary.innerText(),new RegExp(String(amount)));
    }
    assert.equal(await checkbox.isChecked(),true);
+   if(profile.fixedParty){
+    const saved=await page.evaluate(()=>window.__ownerRawProfile1111);
+    assert.equal(saved.priestBlessing,500);assert.equal(saved.priestHymn,30);
+    assert.equal(saved.allyPeaceSpi,134);assert.equal(saved.allyPeaceHymn,46);
+    assert.equal(saved.allyNaturalLevel,55);
+    if(profile.legacyAlias){
+     assert.deepEqual(saved.resistanceSkillIds,[330004001,410003001]);
+     assert.equal(saved.remakedSkillIds.includes(330004001),false);
+    }else assert.ok(saved.remakedSkillIds.includes(Number(profile.toggle.slice(12))));
+   }
    assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[],
     'Owner editing and numeric/source refresh never toggle the saved external effect');
    await page.close();
@@ -1521,5 +1665,6 @@ async function runPriestOwnerCaption1102(browser){
   console.log('Chromium profile owner1102/1105: RU/EN F2/double-click, pending captions, stable numeric refresh, removable invalid choices and supported Natural FV parity');
   console.log('Chromium ally source owner1106/1107/1108/1109: seven external effects, invalid source, native numeric commit and recovery keep owner drafts and calculated summaries separate');
   console.log('Chromium priest owner1110: all eight sources recover without replacing pending captions or numeric inputs; invalid raw types remain explicitly correctable');
+  console.log('Chromium fixed party owner1111: three sources and legacy Divine alias recover while pending owner captions, native focus and raw neighbour profiles remain intact');
  }finally{await context.close()}
 }

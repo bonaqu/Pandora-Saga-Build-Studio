@@ -50,20 +50,57 @@ const byId=new Map(definitions.map(row=>[row.id,row]));
 // Class, level, prerequisite or root-identity drift must fail closed instead
 // of allowing the recipient to apply a free/invalid buff.
 const osPartySourceAccess=Object.freeze({
- 100055001:{branch:'archery',level:28,classes:['AGENT','ASSASSIN','DISTURBANCE']},
- 330004001:{branch:'martial',level:28,classes:['GENERAL','KNIGHT','PALADIN']},
- 320002001:{branch:'blessing',level:20,classes:['CLERIC','ENCHANTER','PRIEST']}
+ 100055001:{branch:'archery',raw:'TECHNIQUE',powerStat:'STR',level:28,
+  classes:['AGENT','ASSASSIN','DISTURBANCE'],effects:['EP_TOHIT_CONST','EP_TOHIT_SCALE']},
+ 330004001:{branch:'martial',raw:'MELEE',powerStat:'INT',level:28,
+  classes:['GENERAL','KNIGHT','PALADIN'],effects:['EP_MAGIC_RESISTANCE_CONST']},
+ 320002001:{branch:'blessing',raw:'PRAYER_BLESS',powerStat:'INT',level:20,
+  classes:['CLERIC','ENCHANTER','PRIEST'],effects:['EP_HEAL_TIME_SCALE']}
 });
-function currentOsPartyAccess(record,id){
+const sourceObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+function currentOsPartyAccess(record,id,classCatalog){
  const access=osPartySourceAccess[id];
  if(!access)return true;
- const assigned=Object.keys(record?.classes||{}).sort();
- return record?.id===id&&record.learnable===true&&
-  record.prereq===null&&record.charLevel===access.level&&
-  record.branch===access.branch&&
-  Array.isArray(record.reqs)&&record.reqs.length===0&&
-  assigned.length===access.classes.length&&assigned.every((key,index)=>
-   key===access.classes[index]&&record.classes[key]===1);
+ const identity={id,skillType:'PARTY_ALL',learnable:true,prereq:null,
+  branch:access.branch,branchRaw:access.raw,charLevel:access.level,
+  reqLevel:0,isLevelBased:true,powerStat:access.powerStat,weaponUse:null,damage:null};
+ if(!sourceObject(record)||!Object.entries(identity).every(([key,value])=>
+  Object.hasOwn(record,key)&&record[key]===value)||
+  !['classes','reqs','funcs'].every(key=>Object.hasOwn(record,key))||
+  !sourceObject(record.classes)||!Array.isArray(record.reqs)||record.reqs.length!==0)
+  return false;
+ const assigned=Object.keys(record.classes).sort();
+ if(assigned.length!==access.classes.length||assigned.some((key,index)=>
+  key!==access.classes[index]||record.classes[key]!==1))return false;
+ // These roots are acquired by level, including Divine casters whose
+ // martial cap is zero. No recipient mastery or invented caster rank applies.
+ return classCatalog===undefined||(sourceObject(classCatalog)&&access.classes.some(key=>{
+  if(!Object.hasOwn(classCatalog,key))return false;
+  const caster=classCatalog[key];
+  return sourceObject(caster)&&Object.hasOwn(caster,'id')&&caster.id===key&&
+   Object.hasOwn(caster,'branchCaps')&&sourceObject(caster.branchCaps);
+ }));
+}
+function fixedPartySource(id,skills,classCatalog){
+ const access=osPartySourceAccess[id];if(!access)return null;
+ // The application delegates to its authoritative calculator. This small
+ // compatibility path preserves the existing standalone Remaked-buffs API;
+ // its exact source/caster/numeric parity is covered with both load modes.
+ const shared=root.PandoraOSCalculator?.alliedBuffSource;
+ if(typeof shared==='function')return shared({id,skillCatalog:skills,classCatalog});
+ if(!sourceObject(skills)||!Object.hasOwn(skills,String(id)))return null;
+ const record=skills[String(id)];
+ if(!currentOsPartyAccess(record,id,classCatalog)||!Array.isArray(record.funcs)||
+  record.funcs.length!==access.effects.length)return null;
+ for(let index=0;index<record.funcs.length;index++)
+  if(!Object.hasOwn(record.funcs,index))return null;
+ const effects={};
+ for(const ep of access.effects){
+  const amount=sourceConstant(record,ep);
+  if(amount===null)return null;
+  effects[ep]=amount;
+ }
+ return {id,record,effects};
 }
 
 const readableWeapon=record=>{
@@ -92,7 +129,9 @@ function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries=
   // gate with the calculator. Profile input validity is checked separately.
   const sharedSource=[330005001,320006001,320001001,260006001,320004001,
    340003001].includes(row.id);
-  const sourceAccess=sharedSource?Boolean(root.PandoraOSCalculator?.alliedBuffSource?.({
+  const sourceAccess=osPartySourceAccess[row.id]?
+   Boolean(fixedPartySource(row.id,skills,classCatalog)):
+   sharedSource?Boolean(root.PandoraOSCalculator?.alliedBuffSource?.({
    id:row.id,skillCatalog:skills,classCatalog})):
    source.learnable===true&&source.prereq===null&&
    Number.isSafeInteger(source.charLevel)&&source.charLevel>=0&&
@@ -219,7 +258,7 @@ function choices({skills={},englishSkills={},jobKey=null,level=1,weapon=null,
    record?.name||'',description:record?.desc||'',
    selected:active.has(row.id),available:gate.allowed,
    reason:gate.ru,reasonEn:gate.en,
-   counted:numericIds.has(row.id)&&numericSourceAvailable(record,row.id)};
+   counted:numericIds.has(row.id)&&numericSourceAvailable(record,row.id,{skills,classCatalog})};
  });
 }
 function selectedIds(value){
@@ -233,59 +272,48 @@ function effect(record,ep){
  if(rows.length!==1||!Number.isFinite(rows[0].fv1?.[3]))return null;
  return rows[0].fv1[3];
 }
-// Same signed, flat TARGET FV1 form as the independent Hero Book inspector.
+// Same nonnegative integer TARGET FV1 form as the shared source proof.
 // A changed official number may flow through; any new unknown channel fails.
 function sourceConstant(record,ep){
- const rows=(record?.funcs||[]).filter(f=>f?.ep===ep&&f.dir==='TARGET');
+ if(!Array.isArray(record?.funcs))return null;
+ const rows=record.funcs.filter(f=>f?.ep===ep&&f.dir==='TARGET');
  if(rows.length!==1)return null;
  const f=rows[0],v=f.fv1;
- if(!Array.isArray(v)||v.length!==4||!v.every(Number.isSafeInteger)||
+ const vector=value=>Array.isArray(value)&&value.length===4&&
+  [0,1,2,3].every(index=>Object.hasOwn(value,index)&&Number.isSafeInteger(value[index]));
+ if(!sourceObject(f)||Object.keys(f).sort().join(',')!=='dir,ep,fv1,fv2'||!vector(v)||
   v.slice(0,3).some(n=>n!==0)||v[3]<0||v[3]>100||
-  !Array.isArray(f.fv2)||f.fv2.length!==4||
+  !vector(f.fv2)||
   f.fv2.some(n=>n!==0))return null;
  return v[3];
 }
 // Book's modeled/pending status must agree with the actual applied-source
 // guard; a corrupted current-OS FV cannot be advertised as an active number.
-function numericSourceAvailable(record,id){
- if(!currentOsPartyAccess(record,id))return false;
+function numericSourceAvailable(record,id,{skills,classCatalog}={}){
+ if(osPartySourceAccess[id])return Boolean(fixedPartySource(id,skills,classCatalog));
  if(selfSourceSpecs[id])return selfSourceFV(record,id)!==null;
- if(id===100055001)return record?.skillType==='PARTY_ALL'&&
-  record.funcs?.length===2&&
-  sourceConstant(record,'EP_TOHIT_CONST')!==null&&
-  sourceConstant(record,'EP_TOHIT_SCALE')!==null;
- if(id===330004001)return record?.skillType==='PARTY_ALL'&&
-  record.funcs?.length===1&&
-  sourceConstant(record,'EP_MAGIC_RESISTANCE_CONST')!==null;
- if(id===320002001)return record?.skillType==='PARTY_ALL'&&
-  record.funcs?.length===1&&
-  sourceConstant(record,'EP_HEAL_TIME_SCALE')!==null;
  return true;
 }
 // Current OS adds caster-mastery/recipient-attribute coefficient terms
 // to two legacy toggles marked "not implemented" in archived Remaked.
 // These are source-coefficient MODELS, not observed server action results.
 function applied({selected=[],skills={},jobKey=null,level=1,weapon=null,
- branchMasteries={},branchCaps=null,stats={}}={}){
+ branchMasteries={},branchCaps=null,stats={},classCatalog}={}){
  const chosen=new Set(selectedIds(selected)),result={};
  for(const row of definitions){
   if(!chosen.has(row.id)||!numericIds.has(row.id))continue;
-  const gate=enabled(row,{skills,jobKey,level,weapon,branchMasteries,branchCaps});
+  const gate=enabled(row,{skills,jobKey,level,weapon,branchMasteries,branchCaps,classCatalog});
   if(!gate.allowed)continue;
   const record=skills[String(row.id)];
+  const partyEffects=osPartySourceAccess[row.id]?
+   fixedPartySource(row.id,skills,classCatalog)?.effects:null;
   if(row.id===100055001){
    // Both independent target effects and their FV2 vectors must match.
    // A corrupted or expanded source must not silently alter hero accuracy.
-   if(record.skillType==='PARTY_ALL'&&record.funcs.length===2){
-    const flat=sourceConstant(record,'EP_TOHIT_CONST');
-    const percent=sourceConstant(record,'EP_TOHIT_SCALE');
-    if(flat!==null&&percent!==null)result.thirdEye={flat,percent};
-   }
+   if(partyEffects)result.thirdEye={flat:partyEffects.EP_TOHIT_CONST,
+    percent:partyEffects.EP_TOHIT_SCALE};
   }else if(row.id===330004001){
-   if(record.skillType==='PARTY_ALL'&&record.funcs.length===1){
-    const magic=sourceConstant(record,'EP_MAGIC_RESISTANCE_CONST');
-    if(magic!==null)result.providence={magic};
-   }
+   if(partyEffects)result.providence={magic:partyEffects.EP_MAGIC_RESISTANCE_CONST};
   }else if(row.id===142051001){
    const rank=branchMasteries?.brush;
    const vector=selfSourceFV(record,row.id);
@@ -313,10 +341,7 @@ function applied({selected=[],skills={},jobKey=null,level=1,weapon=null,
   }else if(row.id===320002001){
    // An allied buff, never gated by the receiving hero's priest class.
    // This is a recovery-speed index, NOT +90 MP per tick.
-   if(record.skillType==='PARTY_ALL'&&record.funcs.length===1){
-    const manaRecoverySpeed=sourceConstant(record,'EP_HEAL_TIME_SCALE');
-    if(manaRecoverySpeed!==null)result.blessedRepose={manaRecoverySpeed};
-   }
+   if(partyEffects)result.blessedRepose={manaRecoverySpeed:partyEffects.EP_HEAL_TIME_SCALE};
   }
  }
  return result;

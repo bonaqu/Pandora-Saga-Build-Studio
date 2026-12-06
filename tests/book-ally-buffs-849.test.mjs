@@ -157,3 +157,54 @@ test('selected received allies apply only to current character and Book keeps si
  assert.doesNotMatch(app,/ensureOgreSource|selectedDamageTargetId|targetSkillDamages/);
  assert.match(effects,/scalingSkillPreview\?\.\(/);
 });
+
+test('real fixed-party setter rejects unsupported new sources and removes either saved Divine alias without changing neighbours',()=>{
+ const app=read('pandora-studio-app.js'),from=app.indexOf('function setAttributeBuff(key,value){'),
+  to=app.indexOf('\nfunction budgetSummary(){',from);
+ assert.ok(from>=0&&to>from);
+ const ids=[100055001,320002001,330004001];
+ const create=(id,mode,selected=false,alias=false)=>{
+  const catalog={skills:structuredClone(skills),classes:structuredClone(classes)};
+  if(mode==='level')catalog.skills[id].charLevel++;
+  if(mode==='fv2')catalog.skills[id].funcs[0].fv2[3]=1;
+  if(mode==='power')catalog.skills[id].powerStat='VIT';
+  if(mode==='missing')delete catalog.skills[id];
+  if(mode==='caster')for(const key of Object.keys(catalog.skills[id].classes))
+   delete catalog.classes[key];
+  if(mode==='classes')catalog.classes={};
+  const attributeBuffs={guildAll:0,honorCuriosity:false,honorTitle:null,proelium:false,
+   proeliumPotency:0,potionEffectsEnabled:false,guildLifeRecovery:0,guildManaRecovery:0,guildHealing:0,
+   priestEnabled:true,priestClass:'ENCHANTER',priestSpi:134,priestBlessing:500,priestHymn:66,
+   priestGratia:true,priestLapisMedio:true,priestEncouragement:true,
+   allyNaturalLevel:56,allyPeaceSpi:'134',allyPeaceHymn:46,
+   remakedSkillIds:[320006001,330005001,340003001,...(selected&&!alias?[id]:[])].sort((a,b)=>a-b),
+   resistanceSkillIds:alias?[330004001,410003001]:[410003001]};
+  const state={attributeBuffs},calls={persist:0,preview:0};
+  const setter=Function('state','window','catalog','persist','previewBaseStats',
+   'renderOriginStats','renderOriginVitals',app.slice(from,to)+';return setAttributeBuff;')(
+    state,scope,catalog,()=>calls.persist++,()=>{calls.preview++;return{}},()=>{},()=>{});
+  return{state,calls,setter};
+ };
+ for(const id of ids)for(const mode of ['level','fv2','power','missing','caster','classes']){
+  const {state,calls,setter}=create(id,mode),before=structuredClone(state);
+  setter('legacySkill:'+id,true);
+  assert.deepEqual(state,before,id+' '+mode+' cannot select an unavailable source');
+  assert.deepEqual(calls,{persist:0,preview:0},'Rejected enable performs no write or recalculation');
+  for(const alias of id===330004001?[false,true]:[false]){
+   const fixture=create(id,mode,true,alias),expected=structuredClone(fixture.state);
+   expected.attributeBuffs.remakedSkillIds=expected.attributeBuffs.remakedSkillIds.filter(x=>x!==id);
+   if(id===330004001)expected.attributeBuffs.resistanceSkillIds=
+    expected.attributeBuffs.resistanceSkillIds.filter(x=>x!==id);
+   fixture.setter('legacySkill:'+id,false);
+   assert.deepEqual(fixture.state,expected,id+' '+mode+' removes only the requested saved selection');
+   assert.deepEqual(fixture.calls,{persist:1,preview:1});
+  }
+ }
+ for(const id of ids){
+  const {state,calls,setter}=create(id,'current'),before=structuredClone(state);
+  setter('legacySkill:'+id,true);
+  before.attributeBuffs.remakedSkillIds.push(id);before.attributeBuffs.remakedSkillIds.sort((a,b)=>a-b);
+  assert.deepEqual(state,before,'A current source enables without changing caster profiles or neighbours');
+  assert.deepEqual(calls,{persist:1,preview:1});
+ }
+});

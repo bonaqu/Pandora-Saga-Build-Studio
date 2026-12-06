@@ -137,14 +137,173 @@ export async function runRemakedBuffParity669Smoke(browser,base){
    assert.ok((language==='RU'?/\(модель\)/:/\(model\)/).test(text),
     language+' explicit model confidence '+id);
   }
+  await runFixedPartySourceParity1111(page);
   await runAllySourceParity1106(page);
   await runPeaceSourceParity1108(page);
   await runFreeWindSourceParity1109(page);
   await runPriestSourceParity1110(page);
+  await runFixedPartyNameBounds1111(page);
   assert.deepEqual(errors,[]);
   console.log('Chromium 975: 3 OS-sourced self-buff amounts and RU/EN copy follow edited FV1 test records');
   console.log('Chromium 669: 36 verified Remaked buff slots, 21 additional choices, any party recipient, self 21-mastery gate and RU/EN');
  }finally{await context.close()}
+}
+
+async function runFixedPartyNameBounds1111(page){
+ // Exercise the real responsive Book, including its icons and narrow inner
+ // column. A wide detached QA host cannot reveal clipped source-skill names.
+ await page.evaluate(()=>document.querySelector('#buff-parity-qa')?.remove());
+ await page.locator('#locale [data-locale="en"]').click();
+ const records=[];
+ for(const width of [390,768])for(const language of ['ru','en']){
+  await page.setViewportSize({width,height:900});
+  await page.locator('#locale [data-locale="'+language+'"]').click();
+  await page.waitForFunction(language=>document.documentElement.lang===language,language);
+  if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+  await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+  const first=page.locator('#stageAttributes [data-book-setting="legacySkill:100055001"]'),
+   group=first.locator('xpath=ancestor::details[1]');
+  if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+  await first.scrollIntoViewIfNeeded();
+  await page.evaluate(()=>document.fonts.ready);
+  const names=await page.evaluate(()=>[100055001,330004001,320002001].map(id=>{
+   const input=document.querySelector('#stageAttributes [data-book-setting="legacySkill:'+id+'"]'),
+    row=input.closest('.stage-book-check'),copy=row.querySelector('.stage-combat-buff-copy'),
+    copyBox=copy.getBoundingClientRect(),rowBox=row.getBoundingClientRect(),
+    walker=document.createTreeWalker(copy,NodeFilter.SHOW_TEXT,{
+     acceptNode:node=>node.parentElement.closest('small')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}),
+    rects=[],parts=[];
+   while(walker.nextNode()){
+    const node=walker.currentNode;if(!node.textContent.trim())continue;
+    parts.push(node.textContent);const range=document.createRange();range.selectNodeContents(node);
+    for(const rect of range.getClientRects())if(rect.width&&rect.height)
+     rects.push({left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom});
+   }
+   return {id,name:parts.join(''),rects,clientWidth:copy.clientWidth,scrollWidth:copy.scrollWidth,
+    copy:{left:copyBox.left,right:copyBox.right,top:copyBox.top,bottom:copyBox.bottom},
+    row:{left:rowBox.left,right:rowBox.right,top:rowBox.top,bottom:rowBox.bottom}};
+  }));
+  for(const name of names){
+   const label=width+' '+language+' '+name.id+' '+name.name;
+   assert.ok(name.name.length>0&&name.rects.length>0,label+' has rendered source text');
+   assert.ok(name.scrollWidth<=name.clientWidth+1,label+' source copy does not overflow: '+
+    name.scrollWidth+'/'+name.clientWidth);
+   for(const rect of name.rects){
+    assert.ok(rect.left>=name.copy.left-1&&rect.right<=name.copy.right+1,
+     label+' every source-name line fits the copy column');
+    assert.ok(rect.left>=name.row.left-1&&rect.right<=name.row.right+1&&
+     rect.top>=name.row.top-1&&rect.bottom<=name.row.bottom+1,
+     label+' every source-name line fits the skill row');
+   }
+  }
+  records.push({width,language,names});
+ }
+ console.log('Chromium fixed party1111 names: '+records.length*3+
+  ' actual source-name Range bounds, 390/768 RU/EN, no clipped text inside responsive Book rows');
+}
+
+async function runFixedPartySourceParity1111(page){
+ const records=await page.evaluate(()=>{
+  const C=window.PandoraOSCalculator,B=window.PandoraRemakedBuffs,
+   original=window.__buffQATerms,host=document.querySelector('#buff-parity-qa'),
+   entries=[[100055001,'massConcentration'],[330004001,'divineBlessing'],
+    [320002001,'blessedRepose']],ids=entries.map(([id])=>id),
+   zero={vit:0,str:0,agi:0,dex:0,spi:0,int:0},out=[];
+  const cases=['current','zero','hundred','source-level','source-fv2','source-negative',
+   'source-overflow','source-power','source-weapon','source-damage','source-action',
+   'missing-all','caster-missing','caster-id','caster-inherited-record','classes-empty']
+   .map(name=>({name}));
+  cases.push(...ids.map(id=>({name:'missing-one',id})));
+  for(const entry of cases)for(const language of ['ru','en'])for(const alias of [false,true]){
+   const skills=structuredClone(original.skills);
+   let classes=structuredClone(original.classes);
+   const casters=[...new Set(ids.flatMap(id=>Object.keys(skills[id].classes)))];
+   for(const id of ids){
+    const skill=skills[id];
+    if(entry.name==='zero'||entry.name==='hundred')
+     for(const effect of skill.funcs)effect.fv1[3]=entry.name==='zero'?0:100;
+    if(entry.name==='source-level')skill.charLevel++;
+    if(entry.name==='source-fv2')skill.funcs[0].fv2[3]=1;
+    if(entry.name==='source-negative')skill.funcs[0].fv1[3]=-1;
+    if(entry.name==='source-overflow')skill.funcs[0].fv1[3]=101;
+    if(entry.name==='source-power')skill.powerStat='VIT';
+    if(entry.name==='source-weapon')skill.weaponUse=['1H_AXE'];
+    if(entry.name==='source-damage')skill.damage={type:'MAGIC'};
+    if(entry.name==='source-action')skill.funcs.push(structuredClone(skill.funcs[0]));
+    if(entry.name==='missing-all'||entry.name==='missing-one'&&entry.id===id)delete skills[id];
+   }
+   if(entry.name==='caster-missing')for(const key of casters)delete classes[key];
+   if(entry.name==='caster-id')for(const key of casters)classes[key].id='WARRIOR';
+   if(entry.name==='caster-inherited-record'){
+    const inherited=Object.fromEntries(casters.map(key=>[key,classes[key]]));
+    for(const key of casters)delete classes[key];
+    Object.setPrototypeOf(classes,inherited);
+   }
+   if(entry.name==='classes-empty')classes={};
+   const buffs={priestEnabled:false,priestSpi:134,priestBlessing:500,priestHymn:66,
+    allyNaturalLevel:56,allyPeaceSpi:'134',allyPeaceHymn:46,
+    remakedSkillIds:ids.filter(id=>!alias||id!==330004001),
+    resistanceSkillIds:alias?[330004001,410003001]:[410003001]},before=JSON.stringify(buffs);
+   const modifiers=C.base({classData:original.classes.WARRIOR,
+    raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:zero,allocation:zero,level:45,
+    attributeBuffs:buffs,combatContext:{jobKey:'WARRIOR',skillCatalog:skills,allyClasses:classes}}),
+    rows=B.choices({skills,classCatalog:classes,selected:buffs.remakedSkillIds,
+     englishSkills:original.englishSkills,jobKey:'WARRIOR',level:45,branchMasteries:{},
+     branchCaps:original.classes.WARRIOR.branchCaps}),
+    previews=C.alliedRecipientPreviews({skillCatalog:skills,classCatalog:classes,combat:modifiers.combat});
+   const render=(direct=false)=>{
+    document.documentElement.lang=language;
+    window.PandoraStageAttributes.render(host,{page:'buffs',buffs,modifiers,
+     remakedBuffRows:direct?[]:rows,gameTerms:{...original,skills,classes},
+     resistanceSkillChoices:C.resistanceSkillChoices(skills),skillIconForId:()=>null});
+    out.push({entry,language,alias,direct,unchanged:JSON.stringify(buffs)===before,
+     configured:Number(host.querySelector('.stage-buff-overview>strong').textContent),
+     rows:entries.map(([id,kind])=>{
+      const key='legacySkill:'+id,input=host.querySelector('[data-book-setting="'+key+'"]'),
+       summary=host.querySelector('[data-book-buff-summary="'+key+'"]'),
+       reason=host.querySelector('[data-book-ally-unapplied="'+key+'"]'),row=rows.find(row=>row.id===id);
+      return {id,exists:Boolean(input),checked:input?.checked,disabled:input?.disabled,
+       source:Boolean(C.alliedBuffSource({id,skillCatalog:skills,classCatalog:classes})),
+       available:row.available,counted:row.counted,bonus:previews[kind]?.bonus??null,
+       base:previews[kind]?.base??null,summary:summary?.textContent,summaryHidden:summary?.hidden,
+       reason:reason?.textContent,reasonHidden:reason?.hidden};
+     })});
+   };
+   render();
+   if(entry.name==='current'||entry.name==='missing-all')render(true);
+  }
+  return out;
+ });
+ for(const record of records){
+  const label=JSON.stringify({entry:record.entry,language:record.language,alias:record.alias,direct:record.direct});
+  assert.equal(record.unchanged,true,label+' rendering preserves the raw saved profile');
+  assert.equal(record.configured,4,label+' counts all three saved party choices and one elemental choice');
+  for(const row of record.rows){
+   const valid=['current','zero','hundred'].includes(record.entry.name)||
+    record.entry.name==='missing-one'&&record.entry.id!==row.id;
+   assert.equal(row.exists,true,label+' visible '+row.id);
+   assert.equal(row.checked,true,label+' selected '+row.id);
+   assert.equal(row.disabled,false,label+' removable '+row.id);
+   assert.equal(row.source,valid,label+' shared source '+row.id);
+   assert.equal(row.available,valid,label+' choice availability '+row.id);
+   assert.equal(row.counted,valid,label+' modeled status '+row.id);
+   assert.equal(row.reasonHidden,valid,label+' source status '+row.id);
+   if(valid){
+    const value=record.entry.name==='zero'?0:record.entry.name==='hundred'?100:null,
+     expected=row.id===100055001?(value??20)+Math.floor(row.base*(value??15)/100):
+      value??(row.id===330004001?25:90);
+    assert.equal(row.bonus,expected,label+' supported magnitude '+row.id);
+    assert.equal(row.summaryHidden,false,label+' numerical summary '+row.id);
+    assert.ok(row.summary.includes('+'+expected),label+' summary magnitude '+row.id+': '+row.summary);
+   }else{
+    assert.equal(row.bonus,null,label+' unsupported preview '+row.id);
+    assert.equal(row.summaryHidden,true,label+' hidden summary '+row.id);
+    assert.equal(row.summary,'',label+' no stale magnitude '+row.id);
+    assert.equal(row.reason,record.language==='en'?'Not applied':'Не применяется',label+' reason '+row.id);
+   }
+  }
+ }
+ console.log('Chromium fixed party1111: '+records.length+' RU/EN comparisons, source/caster drift, 0/100 bounds, saved Divine alias and missing-row recovery');
 }
 
 async function runPriestSourceParity1110(page){
