@@ -22,6 +22,7 @@ const help=`Usage: node scripts/benchmark-startup-revisions.mjs --baseline PATH 
   --baseline-port N        Loopback HTTP port (default: 4191)
   --candidate-port N       Loopback HTTP port (default: 4192)
   --api-delay-ms N          Constant delay per fixture GET, not RTT (default: 0)
+  --revisit 0|1            Also measure a fresh context with the first visit's guest storage (default: 0)
   --cpu-throttle N          Chromium CPU slowdown factor (default: 1)
   --timeout-ms N            Functional readiness timeout (default: 45000)
   --executable-path PATH    Optional compatible Chromium executable
@@ -31,6 +32,9 @@ const help=`Usage: node scripts/benchmark-startup-revisions.mjs --baseline PATH 
 Run without competing CPU-heavy tasks. Each trial uses a new browser context
 with empty storage, disabled HTTP cache and blocked service workers. Warmups
 warm the browser process/OS filesystem; this is not a cold-device benchmark.
+With --revisit 1, each first visit is followed by a new isolated context seeded
+with its local storage/cookies. No sessionStorage or HTTP cache is transferred.
+Only timing/resource/API metadata is reported, never the stored values.
 All browser requests outside the two local origins are intercepted. The known
 Worker API is answered from fixtures; all other external traffic is aborted.
 No production requests or writes are sent. Local HTTP is uncompressed; source
@@ -42,7 +46,7 @@ the run; invalid startup, missing Book, JS exceptions or attempted writes do.
 function parseArgs(args){
  const defaults={candidate:fileURLToPath(new URL('../',import.meta.url)),
   trials:9,warmups:1,'baseline-port':4191,'candidate-port':4192,
-  'api-delay-ms':0,'cpu-throttle':1,'timeout-ms':45000};
+  'api-delay-ms':0,revisit:0,'cpu-throttle':1,'timeout-ms':45000};
  const allowed=new Set([...Object.keys(defaults),'baseline','fixtures','executable-path','output']);
  const options={...defaults};
  for(let i=0;i<args.length;i++){
@@ -56,14 +60,15 @@ function parseArgs(args){
  }
  if(!options.baseline)throw Error('--baseline is required\n'+help);
  for(const name of ['trials','warmups','baseline-port','candidate-port',
-  'api-delay-ms','cpu-throttle','timeout-ms']){
+  'api-delay-ms','revisit','cpu-throttle','timeout-ms']){
   const value=Number(options[name]);
-  const minimum=name==='warmups'||name==='api-delay-ms'?0:1;
+  const minimum=['warmups','api-delay-ms','revisit'].includes(name)?0:1;
   if(!Number.isFinite(value)||value<minimum||
    (name!=='cpu-throttle'&&!Number.isSafeInteger(value)))
    throw Error('Invalid --'+name+': '+options[name]);
   options[name]=value;
  }
+ if(options.revisit>1)throw Error('--revisit must be 0 or 1');
  for(const name of ['baseline-port','candidate-port'])
   if(options[name]>65535)throw Error('Invalid TCP port: '+options[name]);
  if(options['baseline-port']===options['candidate-port'])throw Error('Use two distinct ports');
@@ -196,12 +201,14 @@ function instrumentPage(){
  },{capture:true});
 }
 
-async function runTrial(browser,checkout,fixtures,options){
+async function runTrial(browser,checkout,fixtures,options,{storageState=null,captureStorage=false}={}){
  const context=await browser.newContext({viewport:{width:1366,height:850},
-  locale:'ru-RU',timezoneId:'UTC',serviceWorkers:'block'});
+  locale:'ru-RU',timezoneId:'UTC',serviceWorkers:'block',
+  ...(storageState?{storageState}:{})});
  const errors=[],writes=[],externalBlocked=[],apiReads={};
- const requests=[],statuses=new Map(),requestFailures=new Map();
- let closing=false;
+ const requests=[],statuses=new Map(),requestFailures=new Map(),apiEvents=[];
+ let closing=false,traceStart=null;
+ const elapsed=()=>traceStart===null?null:round(performance.now()-traceStart);
  const cors={'access-control-allow-origin':'*',
   'access-control-allow-headers':'Content-Type,Authorization',
   'access-control-allow-methods':'GET,OPTIONS',
@@ -221,10 +228,16 @@ async function runTrial(browser,checkout,fixtures,options){
    if(url.origin!==API){externalBlocked.push(req.url());return route.abort('blockedbyclient')}
    if(method==='OPTIONS')return route.fulfill({status:204,headers:cors});
    apiReads[url.pathname]=(apiReads[url.pathname]||0)+1;
+   const event={path:url.pathname,startMs:elapsed(),status:null,fulfilledMs:null};
+   apiEvents.push(event);
    if(options['api-delay-ms'])await pause(options['api-delay-ms']);
-   const reply=(value,status=200,extra={})=>route.fulfill({status,
-    headers:{...cors,...extra},contentType:'application/json',
-    body:Buffer.isBuffer(value)?value:JSON.stringify(value)});
+   const reply=async(value,status=200,extra={})=>{
+    event.status=status;
+    await route.fulfill({status,
+     headers:{...cors,...extra},contentType:'application/json',
+     body:Buffer.isBuffer(value)?value:JSON.stringify(value)});
+    event.fulfilledMs=elapsed();
+   };
    if(url.pathname==='/api/editorial-defaults')return reply({error:'not available'},404);
    if(url.pathname==='/api/overrides')return reply({values:{}});
    if(url.pathname==='/api/account/me')return reply({error:'Sign in required'},401);
@@ -255,6 +268,7 @@ async function runTrial(browser,checkout,fixtures,options){
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled',{cacheDisabled:true});
   await cdp.send('Emulation.setCPUThrottlingRate',{rate:options['cpu-throttle']});
+  traceStart=performance.now();
   await page.goto(checkout.origin+'/',{waitUntil:'commit',timeout:options['timeout-ms']});
   await page.waitForFunction(()=>window.__psStartupBenchmark?.unlockedMs!==null&&
    window.__psStartupBenchmark?.unlockedMs!==undefined,null,{timeout:options['timeout-ms']});
@@ -315,7 +329,7 @@ async function runTrial(browser,checkout,fixtures,options){
    return {js:summarize('js'),css:summarize('css')};
   };
   const marks=observed.marks;
-  return {timingsMs:{verified:round(marks.verifiedMs),unlocked:round(marks.unlockedMs),
+  const sample={timingsMs:{verified:round(marks.verifiedMs),unlocked:round(marks.unlockedMs),
    domContentLoaded:round(observed.navigation.domContentLoadedEventEnd),
    clickAfterUnlock:round(marks.bookClickMs-marks.unlockedMs),
    firstBookDom:round(marks.bookDomMs-marks.bookClickMs),
@@ -325,8 +339,12 @@ async function runTrial(browser,checkout,fixtures,options){
    startup:stage(-Infinity,marks.unlockedMs),
    afterUnlockThroughBook:stage(marks.unlockedMs,marks.bookFrameMs),
    throughFirstBook:stage(-Infinity,marks.bookFrameMs),
-   assets,apiReads,externalBlocked:[...new Set(externalBlocked)].sort(),
+   assets,apiReads:{...apiReads},apiEvents:apiEvents.map(event=>({...event})),
+   externalBlocked:[...new Set(externalBlocked)].sort(),
    pageErrors:errors,writeAttempts:writes};
+  // In-memory fixture state only. It must not be included in samples or logs.
+  const saved=captureStorage?await context.storageState():null;
+  return {sample,storageState:saved};
  }finally{closing=true;await context.close()}
 }
 
@@ -356,7 +374,7 @@ async function main(){
  const baseline=await prepareCheckout('baseline',options.baseline,options['baseline-port']);
  const candidate=await prepareCheckout('candidate',options.candidate,options['candidate-port']);
  const fixtures=await loadFixtures(options.fixtures);
- const servers=[],trials={baseline:[],candidate:[]},executionOrder=[];
+ const servers=[],trials={baseline:[],candidate:[]},revisits={baseline:[],candidate:[]},executionOrder=[];
  let browser;
  try{
   for(const checkout of [baseline,candidate])servers.push(await startServer(checkout));
@@ -368,14 +386,23 @@ async function main(){
    const measuredPair=pair-options.warmups;
    const order=(warmup?pair:measuredPair)%2?[candidate,baseline]:[baseline,candidate];
    for(const checkout of order){
-    const sample=await runTrial(browser,checkout,fixtures,options);
+    const {sample,storageState}=await runTrial(browser,checkout,fixtures,options,{captureStorage:Boolean(options.revisit)});
     const sequence={kind:warmup?'warmup':'measured',pair:warmup?pair+1:measuredPair+1,
-     checkout:checkout.label};
+     checkout:checkout.label,phase:'fresh-storage'};
     executionOrder.push(sequence);
     if(!warmup)trials[checkout.label].push({...sequence,...sample});
     console.error(`${sequence.kind} ${sequence.pair} ${checkout.label}: `+
      `unlock ${sample.timingsMs.unlocked} ms; first Book ${sample.timingsMs.firstBookFrame} ms; `+
      `startup JS ${sample.startup.js.sourceBytes} B / ${sample.startup.js.requests} requests`);
+    if(options.revisit){
+     assert.ok(storageState,'First visit must provide a fixture storage state');
+     const {sample:repeat}=await runTrial(browser,checkout,fixtures,options,{storageState});
+     const repeatSequence={...sequence,phase:'persisted-storage'};
+     executionOrder.push(repeatSequence);
+     if(!warmup)revisits[checkout.label].push({...repeatSequence,...repeat});
+     console.error(`${sequence.kind} ${sequence.pair} ${checkout.label} revisit: `+
+      `unlock ${repeat.timingsMs.unlocked} ms; first Book ${repeat.timingsMs.firstBookFrame} ms`);
+    }
    }
   }
   const summary={baseline:summarize(trials.baseline),candidate:summarize(trials.candidate)};
@@ -383,7 +410,14 @@ async function main(){
   for(const key of Object.keys(trials.baseline[0].timingsMs))
    pairedDifferenceMs[key]=stats(trials.candidate.map((sample,index)=>
     round(sample.timingsMs[key]-trials.baseline[index].timingsMs[key])));
-  const report={formatVersion:1,startedAt,finishedAt:new Date().toISOString(),options,
+  const revisitSummary=options.revisit?{
+   baseline:summarize(revisits.baseline),candidate:summarize(revisits.candidate),
+   repeatMinusFreshUnlockMs:Object.fromEntries(['baseline','candidate'].map(label=>[label,
+    stats(revisits[label].map((row,i)=>round(row.timingsMs.unlocked-trials[label][i].timingsMs.unlocked)))])),
+   candidateMinusBaselineUnlockMs:stats(revisits.candidate.map((row,i)=>
+    round(row.timingsMs.unlocked-revisits.baseline[i].timingsMs.unlocked)))
+  }:null;
+  const report={formatVersion:2,startedAt,finishedAt:new Date().toISOString(),options,
    benchmarkSha256:sha256(await readFile(fileURLToPath(import.meta.url))),
    environment:{node:process.version,playwright:playwrightVersion,
     chromium:browser.version(),platform:platform(),
@@ -391,7 +425,9 @@ async function main(){
     totalMemoryBytes:totalmem(),freeMemoryBytesAtEnd:freemem(),viewport:{width:1366,height:850}},
    methodology:{page:'guest, RU, level 1, empty browser storage',
     code:'unchanged app files frozen in memory before all trials; public .test URLs continued over local uncompressed HTTP without changing the browser origin',
-    cache:'fresh isolated context per trial; HTTP cache disabled; service workers blocked',
+    cache:'fresh isolated context per navigation; HTTP cache disabled; service workers blocked',
+    revisit:'optional new context seeded with first visit storageState; sessionStorage and HTTP cache not carried over; state never reported',
+    apiTrace:'fixture GET route receipt and fulfill completion; Node monotonic elapsed from page.goto call; not a browser Resource Timing clock; pending calls may have null completion',
     process:'one fresh headless Chromium process for the full run; OS/browser process warm after warmups',
     order:'sequential, alternating A/B and B/A measured pairs',
     fixtures:'same in-memory catalog, empty overrides and guest API responses for both checkouts',
@@ -404,7 +440,8 @@ async function main(){
     pairedDifference:'candidate minus baseline within each measured pair; negative is lower',
     limits:'local fixture/API scheduling, no production CDN/Worker/RTT/compression or real user device; no timing pass/fail threshold'},
    checkouts:{baseline:baseline.metadata,candidate:candidate.metadata},fixtures:fixtures.metadata,
-   executionOrder,summary,pairedDifferenceMs,trials};
+   executionOrder,summary,pairedDifferenceMs,trials,
+   ...(revisitSummary?{revisit:{summary:revisitSummary,trials:revisits}}:{})};
   const json=JSON.stringify(report,null,2)+'\n';
   if(options.output){await mkdir(dirname(options.output),{recursive:true});await writeFile(options.output,json)}
   else process.stdout.write(json);
@@ -415,6 +452,11 @@ async function main(){
     `startup JS ${row.startup.js.sourceBytes.median} B; CSS ${row.startup.css.sourceBytes.median} B`);
   }
   console.error('Paired candidate-minus-baseline unlock median: '+pairedDifferenceMs.unlocked.median+' ms');
+  if(revisitSummary)console.error('REVISIT_SUMMARY '+JSON.stringify({
+   baselineUnlockMs:revisitSummary.baseline.timingsMs.unlocked,
+   candidateUnlockMs:revisitSummary.candidate.timingsMs.unlocked,
+   candidateMinusBaselineUnlockMs:revisitSummary.candidateMinusBaselineUnlockMs,
+   repeatMinusFreshUnlockMs:revisitSummary.repeatMinusFreshUnlockMs}));
   console.error('Complete JSON report: '+(options.output||'stdout'));
  }finally{
   if(browser)await browser.close();
