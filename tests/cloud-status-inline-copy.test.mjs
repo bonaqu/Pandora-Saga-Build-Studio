@@ -12,7 +12,7 @@ const locale=context.PandoraUILocale,guide=context.PandoraHonorGuide;
 
 test('all authored cloud-library lifecycle notices have bilingual CAS-safe D1 keys',()=>{
  const keys=locale.keys().filter(key=>key.startsWith('statusCloud'));
- assert.equal(keys.length,21,'keep the complete cloud lifecycle message family');
+ assert.equal(keys.length,24,'keep the complete cloud lifecycle message family');
  for(const key of keys){
   const ru=locale.baseText(key,'ru'),en=locale.baseText(key,'en');
   assert.ok(ru.length&&en.length,key);
@@ -31,6 +31,19 @@ test('all authored cloud-library lifecycle notices have bilingual CAS-safe D1 ke
  assert.equal(locale.literalKey('Сохранено в облаке: 2 из 4. Остальные пока только в браузере.'),null);
  assert.equal(locale.literalKey('ERROR: Worker D1 query failed'),null);
  assert.equal(locale.literalKey('Мой секретный билд'),null);
+});
+
+test('pre-save validation notices reuse the existing bilingual owner-editable status pattern',()=>{
+ for(const key of ['statusBuildIncomplete','statusSharedLimit']){
+  const field=locale.fieldKey(key),ru=locale.baseText(key,'ru'),en=locale.baseText(key,'en');
+  assert.equal(locale.literalKey(ru),key);assert.equal(locale.literalKey(en),key);
+  assert.equal(/[А-Яа-яЁё]/.test(en),false);
+  const override={ru:'Проверка сохранения',en:'Save validation'};
+  assert.equal(guide.validOverride('book.'+field,JSON.stringify(override)),true);
+  locale.setOverrides({['guideedit.book.'+field]:JSON.stringify(override)});
+  assert.equal(locale.text(key,'ru'),override.ru);assert.equal(locale.text(key,'en'),override.en);
+ }
+ locale.setOverrides({});
 });
 
 test('cloud status editor is owner-only and safely follows live state changes',()=>{

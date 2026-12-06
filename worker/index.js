@@ -502,7 +502,7 @@ async function libraryApi(request,env){
  }
  if(request.method!=='POST')return no('Method not allowed',405);
  const raw=await boundedTextBody(request,256*1024,45000);
- if(raw.tooLarge)return no('Library entry too large',413);
+ if(raw.tooLarge)return json({error:'Library entry too large',reason:'build_too_large'},413);
  if(typeof raw.raw!=='string')return no('Invalid JSON',400);
  let data;try{data=JSON.parse(raw.raw)}catch{return no('Invalid JSON',400)}
  const id=data?.action==='put'?data?.entry?.id:data?.id;
@@ -527,20 +527,16 @@ async function libraryApi(request,env){
   !Number.isInteger(item.data.race)||item.data.race<0||item.data.race>5||
   !Number.isInteger(item.data.job)||item.data.job<0||item.data.job>=28||
   !Number.isInteger(item.data.level)||item.data.level<1||item.data.level>PLANNER_MAX_LEVEL)
-  return no('Invalid character',400);
+  return json({error:'Invalid character',reason:'invalid_character'},400);
  // Creation order is optional metadata, separate from the revision. An old
  // or malformed optional value must not reject an otherwise valid hero.
  const entry={id,name:item.name,at:item.at,data:item.data};
  const baseLength=JSON.stringify(entry).length;
  if(Number.isSafeInteger(item.createdAt)&&item.createdAt>=0)entry.createdAt=item.createdAt;
  const payload=JSON.stringify(entry);
- if(payload.length>42000)return no('Build too large',413);
+ if(payload.length>42000)return json({error:'Build too large',reason:'build_too_large'},413);
  const old=await env.DB.prepare('SELECT build_id,deleted_at FROM private_builds WHERE owner_hash=? AND build_id=?').bind(owner,id).first();
  if(old?.deleted_at!=null)return json({error:'Удалённый билд нельзя восстановить под прежним идентификатором',reason:'deleted'},409);
- if(!old){
-  const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM private_builds WHERE owner_hash=? AND deleted_at IS NULL').bind(owner).first();
-  if((count?.total||0)>=200)return no('Library limit reached',413);
- }
  // Atomic revision/tombstone condition: a delayed request cannot replace a newer
  // character or restore an original deleted after the preliminary SELECT.
  // A stored malformed JSON row must remain quarantined. Guard every
@@ -550,8 +546,14 @@ async function libraryApi(request,env){
  // retries. Only top-level metadata is excluded from equal-revision equality.
  // SQL length counts code points, so bind the JS UTF-16 core length instead;
  // 13 is the ASCII ,"createdAt": prefix, followed by at most 16 digits.
+ // Capacity must be checked in the same statement as insertion: another
+ // request can consume the last slot after the preliminary lookup. Existing
+ // IDs still reach the unchanged revision, tombstone and malformed-row guards.
  const result=await env.DB.prepare(`INSERT INTO private_builds
- (owner_hash,build_id,payload,updated_at,deleted_at) VALUES(?,?,?,?,NULL)
+ (owner_hash,build_id,payload,updated_at,deleted_at)
+ SELECT ?,?,?,?,NULL
+ WHERE EXISTS(SELECT 1 FROM private_builds WHERE owner_hash=? AND build_id=?)
+  OR (SELECT COUNT(*) FROM private_builds WHERE owner_hash=? AND deleted_at IS NULL)<200
  ON CONFLICT(owner_hash,build_id) DO UPDATE SET
   payload=CASE WHEN json_valid(private_builds.payload) THEN
    CASE WHEN json_type(private_builds.payload,'$.createdAt') IN ('integer','real')
@@ -584,9 +586,10 @@ async function libraryApi(request,env){
       AND (private_builds.payload=excluded.payload OR
        json_remove(private_builds.payload,'$.createdAt')=json_remove(excluded.payload,'$.createdAt'))))
   ) ELSE 0 END`)
-  .bind(owner,id,payload,item.at,baseLength).run();
+  .bind(owner,id,payload,item.at,owner,id,owner,baseLength).run();
  if(!result.meta?.changes){
   const row=await env.DB.prepare('SELECT payload,deleted_at FROM private_builds WHERE owner_hash=? AND build_id=?').bind(owner,id).first();
+  if(!row)return json({error:'Library limit reached',reason:'library_limit'},413);
   let sameRevision=false,unavailable=false;
   try{
    const stored=JSON.parse(row?.payload||'{}');
@@ -595,7 +598,7 @@ async function libraryApi(request,env){
    if(row?.deleted_at==null&&!unavailable&&
     Number.isSafeInteger(stored.createdAt)&&stored.createdAt>=0&&
     JSON.stringify({...entry,createdAt:stored.createdAt}).length>42000)
-    return no('Build too large',413);
+    return json({error:'Build too large',reason:'build_too_large'},413);
   }catch{unavailable=true}
   return json(row?.deleted_at!=null?
    {error:'Билд уже удалён',reason:'deleted'}:
@@ -795,7 +798,7 @@ if(path==='/api/runtime-capabilities'&&method==='GET')
   'itemedit','tradeedit','acquireedit','wikiedit','dropedit','chestedit','spawnedit',
    'virtual-town-wiki','bilingual-item-text','historical-map-wiki','owner-map-create','owner-map-sections','owner-monster-create','future-map-roster','owner-npc-create','admin-save-feedback','owner-record-delete','bilingual-wiki','guideedit','honor-lists','honor-extended-edit','wiki-label-edit'],
   githubOwnerExport:true,honorExtendedEditing:true,wikiLabelEditing:true,ownerProgressionD1:true,ownerOverrideCAS:true,ownerOverrideCASRequired:true,catalogPublishCASRequired:true,catalogProvenanceCors:true,catalogSnapshotCache:true,catalogCacheSingleFlight:true,catalogSnapshotCacheTTLSeconds:86400,corsQuotaRetryAfter:true,adminD1WriteCheck:'catalog-and-overrides',catalogSourceFailover:true,sourceEgressProbe:true,sourceProbeDetail:true,sourceInstancesArray:true,sourceFullProbe:true,
-  buildLibraryRequiresAccount:true,buildLibraryCreatedAt:true,sharedPreviewRequiresAccount:true,
+  buildLibraryRequiresAccount:true,buildLibraryCreatedAt:true,buildLibraryAtomicCapacity:true,sharedPreviewRequiresAccount:true,
   legacyAccountImportPreview:true});
 if(path==='/api/health'&&method==='GET'){
  const tables=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('admins','sessions','overrides','login_attempts','shared_builds','shared_build_limits','shared_build_sources','private_builds','user_accounts','user_sessions','user_registration_limits')").all();

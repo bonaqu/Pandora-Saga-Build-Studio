@@ -54,7 +54,7 @@ jobs:
             const code=readFileSync("index.js","utf8");
             for(const marker of ["codeRelease:\x270.361.0\x27",
               "\x27bilingual-item-text\x27", "adminD1WriteCheck:\x27catalog-and-overrides\x27", "catalogSourceFailover:true", "sourceEgressProbe:true", "sourceInstancesArray:true", "sourceFullProbe:true",
-              "buildLibraryRequiresAccount:true", "buildLibraryCreatedAt:true", "sharedPreviewRequiresAccount:true", "legacyAccountImportPreview:true", "catalogPublishCASRequired:true", "catalogProvenanceCors:true", "catalogSnapshotCache:true", "catalogCacheSingleFlight:true", "catalogSnapshotCacheTTLSeconds:86400", "corsQuotaRetryAfter:true", "key===\x27nameEn\x27", "key===\x27descEn\x27", "honorExtendedEditing:true", "wikiLabelEditing:true"])
+              "buildLibraryRequiresAccount:true", "buildLibraryCreatedAt:true", "buildLibraryAtomicCapacity:true", "sharedPreviewRequiresAccount:true", "legacyAccountImportPreview:true", "catalogPublishCASRequired:true", "catalogProvenanceCors:true", "catalogSnapshotCache:true", "catalogCacheSingleFlight:true", "catalogSnapshotCacheTTLSeconds:86400", "corsQuotaRetryAfter:true", "key===\x27nameEn\x27", "key===\x27descEn\x27", "honorExtendedEditing:true", "wikiLabelEditing:true"])
               if(!code.includes(marker))throw Error("Missing expected reviewed Worker code: "+marker);
           '
       - name: Generate exact existing D1 config without secrets
@@ -117,6 +117,7 @@ jobs:
                 caps?.catalogSnapshotCacheTTLSeconds===86400&&caps?.corsQuotaRetryAfter===true&&
                 caps?.buildLibraryRequiresAccount===true&&
                 caps?.buildLibraryCreatedAt===true&&
+                caps?.buildLibraryAtomicCapacity===true&&
                 caps?.sharedPreviewRequiresAccount===true&&
                 caps?.legacyAccountImportPreview===true&&
                 healthy.ok&&health?.storage==="d1"&&health?.features?.catalog===true){
@@ -129,7 +130,7 @@ jobs:
           '
 
       - name: Verify account-only cloud build access on deployed Worker (read-only)
-        run: node ../scripts/check-build-account-only-live.mjs --require-created-at
+        run: node ../scripts/check-build-account-only-live.mjs --require-created-at --require-atomic-capacity
 
       - name: Probe Worker egress to public game metadata (read-only, no auth, no D1 writes)
         run: |

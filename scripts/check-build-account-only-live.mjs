@@ -5,8 +5,10 @@ const key='f'.repeat(64);
 // Pages and Worker publish independently. The deploy job requires the new
 // marker after upload; an earlier Pages readiness run only reports its state.
 const requireCreatedAt=process.argv.includes('--require-created-at');
+const requireAtomicCapacity=process.argv.includes('--require-atomic-capacity');
 const required=['buildLibraryRequiresAccount','sharedPreviewRequiresAccount',
- 'legacyAccountImportPreview',...(requireCreatedAt?['buildLibraryCreatedAt']:[])];
+ 'legacyAccountImportPreview',...(requireCreatedAt?['buildLibraryCreatedAt']:[]),
+ ...(requireAtomicCapacity?['buildLibraryAtomicCapacity']:[])];
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function get(path,token=null){
  // A transient 15s read timeout is not proof that the Worker allows guests.
@@ -41,6 +43,9 @@ console.log('OK live account-only Worker capability markers');
 console.log((capabilities?.buildLibraryCreatedAt===true?'OK ':'WARN ')+
  'Worker creation-date preservation '+(capabilities?.buildLibraryCreatedAt===true?
   'confirmed':'not yet deployed; the compatible client retains known local dates'));
+console.log((capabilities?.buildLibraryAtomicCapacity===true?'OK ':'WARN ')+
+ 'Worker atomic capacity '+(capabilities?.buildLibraryAtomicCapacity===true?
+  'confirmed':'not yet deployed; the compatible client checks local library capacity'));
 const attempts=[
  {path:'/api/library',type:'anonymous library'},
  {path:'/api/library',token:key,type:'legacy guest-key library'},

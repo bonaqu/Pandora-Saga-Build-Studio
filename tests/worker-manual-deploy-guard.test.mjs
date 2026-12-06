@@ -16,7 +16,9 @@ test('production Worker deployment requires explicit branch and target confirmat
  assert.match(workflow,/sourceEgressProbe:true/);
  assert.match(workflow,/buildLibraryCreatedAt:true/);
  assert.match(workflow,/caps\?\.buildLibraryCreatedAt===true/);
- assert.match(workflow,/node \.\.\/scripts\/check-build-account-only-live\.mjs --require-created-at/);
+ assert.match(workflow,/buildLibraryAtomicCapacity:true/);
+ assert.match(workflow,/caps\?\.buildLibraryAtomicCapacity===true/);
+ assert.match(workflow,/node \.\.\/scripts\/check-build-account-only-live\.mjs --require-created-at --require-atomic-capacity/);
  assert.match(workflow,/github\.ref == 'refs\/heads\/bonaqu_projects'/);
  assert.match(workflow,/DEPLOY-0\.361-TO-ps-build-studio-cloud/);
  assert.match(workflow,/test "\$CONFIRM" = 'DEPLOY-0\.361-TO-ps-build-studio-cloud'/);

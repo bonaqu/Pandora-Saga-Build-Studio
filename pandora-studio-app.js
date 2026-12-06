@@ -445,6 +445,16 @@ function cloudStatusCopyKey(message){
  return key==='statusLibrarySignIn'||key?.startsWith('statusCloud')?key:null;
 }
 function cloudStatusText(message){
+ // Keep batch outcomes as data so a locale change can translate every
+ // retained reason without exposing generated counts as editable copy.
+ if(message?.kind==='build-batch'){
+  const count=lang==='en'?'Saved to cloud: '+message.confirmed+' of '+message.total+'.':
+   'Сохранено в облаке: '+message.confirmed+' из '+message.total+'.';
+  return [count,...new Set(message.failures),...message.notices]
+   .map(cloudStatusText).join(' ');
+ }
+ if(message?.kind==='cloud-count')
+  return cloudStatusText(message.label)+' ('+message.count+')';
  const label=cloudStatusSource(message);
  return window.PandoraUILocale?.ui(label,lang)||label;
 }
@@ -470,19 +480,32 @@ function cloudOperationsAllowed(){
  // the account's live library or dispatching a new write.
  return localCatalogHost||studioLiveReady&&!liveGateReason;
 }
-async function putCloudBuild(entry){
+async function putCloudBuild(entry,notify){
  if(!cloudOperationsAllowed()||!window.PandoraAccountUI?.isLoggedIn())return false;
  // This guard also protects accidental call sites added in future changes.
  if(entry?.localOnly===true)return false;
+ notify??=reportCloudStatus;
  const owner=libraryScopeId(),generation=libraryChangeId;
  try{
   await cloudLibraryRequest({action:'put',entry});
-  if(libraryScopeId()===owner&&libraryChangeId===generation)
-   reportCloudStatus('Сохранено в облаке');
+  if(cloudOperationsAllowed()&&libraryScopeId()===owner&&libraryChangeId===generation)
+   notify('Сохранено в облаке');
   return true;
  }catch(error){
   console.warn('Build cloud save failed',error);
-  if(libraryScopeId()===owner&&libraryChangeId===generation)reportCloudStatus(
+  // Pages may reach a compatible older Worker before its deployment completes.
+  // Only recognize its exact permanent errors with the matching HTTP status.
+  const reason=error.reason||(
+   error.httpStatus===400&&error.message==='Invalid character'?'invalid_character':
+   error.httpStatus===413&&error.message==='Library limit reached'?'library_limit':
+   error.httpStatus===413&&['Build too large','Library entry too large'].includes(error.message)?'build_too_large':null);
+  if(cloudOperationsAllowed()&&libraryScopeId()===owner&&libraryChangeId===generation)notify(
+   error.httpStatus===400&&reason==='invalid_character'?
+    'Сохранено в браузере · проверь параметры героя и сохрани билд снова.':
+   error.httpStatus===413&&reason==='library_limit'?
+    'Сохранено в браузере · облачная библиотека заполнена. Удали ненужный билд и обнови библиотеку.':
+   error.httpStatus===413&&reason==='build_too_large'?
+    'Сохранено в браузере · этот билд слишком большой для облака.':
    error.reason==='stale'||error.reason==='conflict'?
     'В облаке другая редакция · обновите библиотеку для сохранения обеих версий':
     error.reason==='unavailable'?
@@ -495,22 +518,30 @@ async function putCloudBuild(entry){
   return false;
  }
 }
-// A batch must report the result of ALL records. An earlier failed PUT
-// cannot be hidden by a later successful response from the same import.
-async function uploadSharedBuildBatch(entries,owner,generation){
- let confirmed=0;
+// A batch must report the result of ALL records. Collect the same authored
+// PUT feedback without letting an individual success replace another failure.
+// The caller owns its account/generation and, for refresh, its GET request.
+async function collectCloudBuildBatch(entries,isCurrent,eligible=()=>true){
+ const result={kind:'build-batch',confirmed:0,total:0,failures:[],notices:[]};
+ const current=()=>cloudOperationsAllowed()&&isCurrent();
  for(const entry of entries){
-  if(!cloudOperationsAllowed()||libraryScopeId()!==owner||libraryChangeId!==generation)return;
-  if(await putCloudBuild(entry))confirmed++;
+  if(!current())return null;
+  if(!eligible(entry))continue;
+  result.total++;
+  let notice=null;
+  const saved=await putCloudBuild(entry,message=>{notice=message});
+  if(!current())return null;
+  if(saved)result.confirmed++;
+  else result.failures.push(notice||'Облако подключено · локальные копии ещё не сохранены');
  }
- if(!cloudOperationsAllowed()||libraryScopeId()!==owner||libraryChangeId!==generation)return;
- reportCloudStatus(confirmed===entries.length?
-  (lang==='en'?'All imported builds saved to cloud':'Все добавленные билды сохранены в облаке'):
-  (lang==='en'?
-   'Saved to cloud: '+confirmed+' of '+entries.length+
-    '. Other builds remain in this browser. Refresh your library to retry.':
-   'Сохранено в облаке: '+confirmed+' из '+entries.length+
-    '. Остальные пока только в браузере. Обнови библиотеку для повторной попытки.'));
+ return current()?result:null;
+}
+async function uploadSharedBuildBatch(entries,owner,generation){
+ const result=await collectCloudBuildBatch(entries,()=>
+  libraryScopeId()===owner&&libraryChangeId===generation);
+ if(!result||!cloudOperationsAllowed()||libraryScopeId()!==owner||libraryChangeId!==generation)return;
+ reportCloudStatus(result.failures.length?result:
+  (lang==='en'?'All imported builds saved to cloud':'Все добавленные билды сохранены в облаке'));
 }
 async function deleteCloudBuild(id){
  if(!cloudOperationsAllowed()||!window.PandoraAccountUI?.isLoggedIn())return false;
@@ -543,7 +574,8 @@ async function deleteCloudBuild(id){
 async function loadCloudBuilds(){
  if(!cloudOperationsAllowed()||!window.PandoraAccountUI?.isLoggedIn())return;
  const generation=libraryChangeId,requestId=++cloudLoadRequestId;
- const latest=()=>requestId===cloudLoadRequestId;
+ const owner=libraryScopeId();
+ const latest=()=>requestId===cloudLoadRequestId&&libraryScopeId()===owner;
  let pendingDeleteFailures=0;
  try{
   for(const id of queuedDeletes()){
@@ -590,27 +622,29 @@ async function loadCloudBuilds(){
    builds.some(entry=>entry.localOnly===true)?
     'Облако подключено · локальные копии ещё не сохранены':
     'Облачная библиотека подключена');
-  for(const entry of outgoing){
-   if(!cloudOperationsAllowed()||libraryChangeId!==generation)break;
-   if(!latest())break;
+  const batch=await collectCloudBuildBatch(outgoing,()=>
+   libraryChangeId===generation&&latest(),entry=>{
    const current=builds.find(x=>x.id===entry.id);
-   if(!current||current.at!==entry.at||queuedDeletes().includes(entry.id))continue;
-   await putCloudBuild(entry);
-  }
+   return current&&current.at===entry.at&&!queuedDeletes().includes(entry.id);
+  });
+  if(!batch||!cloudOperationsAllowed()||libraryChangeId!==generation||!latest())return;
   if(copies&&libraryChangeId===generation&&latest()){
-   reportCloudStatus('Облачная версия основная · локальные отличия сохранены отдельной копией');
+   batch.notices.push('Облачная версия основная · локальные отличия сохранены отдельной копией');
    showStudioToast('Обнаружены разные версии билда. Обе сохранены отдельно в библиотеке.','warning');
   }
   if(unavailable&&libraryChangeId===generation&&latest())
-   reportCloudStatus((lang==='en'?
-    'Some cloud builds are unavailable · original records are preserved':
-    'Некоторые облачные билды недоступны · исходные записи сохранены')+
-    ' ('+unavailable+')');
+   batch.notices.push({kind:'cloud-count',
+    label:'Некоторые облачные билды недоступны · исходные записи сохранены',count:unavailable});
   if(pendingDeleteFailures&&libraryChangeId===generation&&latest())
-   reportCloudStatus('Библиотека загружена · удаление некоторых ссылок ещё не подтверждено');
+   batch.notices.push('Библиотека загружена · удаление некоторых ссылок ещё не подтверждено');
+  if(batch.failures.length)reportCloudStatus(batch);
+  else{
+   if(batch.total)reportCloudStatus('Сохранено в облаке');
+   for(const notice of batch.notices)reportCloudStatus(notice);
+  }
  }catch(error){
   console.warn('Cloud library unavailable',error);
-  if(libraryChangeId===generation&&latest())
+  if(cloudOperationsAllowed()&&libraryChangeId===generation&&latest())
    reportCloudStatus('Не удалось загрузить облачные билды. Локальные копии не удалены. Проверь соединение и нажми «Обновить библиотеку».');
  }
 }
@@ -9898,10 +9932,7 @@ function renderBuilds(root){
    'data-owner-copy-key':'librarySaveNew','data-library-action-copy':'librarySaveNew',text:libraryText('librarySaveNew'),
    onclick:()=>saveBuild(name.value)}),
   ...(activeBuildId&&builds.some(b=>b.id===activeBuildId)?[
-   h('button',{type:'button',class:'button-action','data-library-action-copy':'librarySaveCopy',text:libraryText('librarySaveCopy'),onclick:()=>{
-    const previous=activeBuildId;selectActiveBuild(null);
-    if(!saveBuild(name.value))selectActiveBuild(previous);
-   }})
+   h('button',{type:'button',class:'button-action','data-library-action-copy':'librarySaveCopy',text:libraryText('librarySaveCopy'),onclick:()=>saveBuild(name.value)})
   ]:[]),
   h('button',{type:'button',id:'newBuildButton',class:'button-action','data-library-action-copy':'libraryNewBuild',text:libraryText('libraryNewBuild'),onclick:()=>{
    if(!unsavedBuild()){newBuildPromptOpen=false;newBlankBuild();return}
@@ -10291,10 +10322,22 @@ function newId(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),x=
 function saveBuild(name=state.name||'Новый герой',overwriteId=null){
  if(!requireBuildAccount())return false;
  if(typeof name!=='string'||!name.trim())return false;
+ // Match the stored-hero schema, not the current editable progression limit:
+ // a valid historical hero may be above today's configured UI maximum.
+ if(!Number.isInteger(state.race)||state.race<0||state.race>=races.length||
+  !Number.isInteger(state.job)||state.job<0||state.job>=jobKeys.length||
+  !Number.isInteger(state.level)||state.level<1||state.level>window.PandoraLevelProgression.CEILING){
+  showStudioToast('Билд не сохранён. Проверь расу, профессию и уровень героя.','warning');
+  return false;
+ }
  const cleanName=name.trim().slice(0,70),previousName=state.name;
  const previousBuilds=builds.slice(),previousActive=activeBuildId;
  const existingIndex=overwriteId?builds.findIndex(b=>b.id===overwriteId):-1;
  const existing=existingIndex>=0?builds[existingIndex]:null;
+ if(!existing&&builds.length>=200){
+  showStudioToast('В библиотеке может быть до 200 билдов. Удали ненужные и повтори.','warning');
+  return false;
+ }
  const id=existing?existing.id:newId();
  // Keep unknown legacy dates unknown; only a newly created copy gets a date.
  const createdAt=existing?window.PandoraBuildLibraryMerge.knownCreationStamp(existing):

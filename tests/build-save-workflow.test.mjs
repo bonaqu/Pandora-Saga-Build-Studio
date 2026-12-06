@@ -47,10 +47,12 @@ test('actual saveBuild preserves known dates and leaves legacy creation dates un
  assert.ok(from>=0&&to>from);
  const host={PandoraBuildScope:{setOwned(){}}};
  Function('window',read('pandora-studio-build-library-merge.js'))(host);
+ Function('window',read('pandora-studio-level-progression.js'))(host);
  const run=Function('window','initial','createNew',`
   let builds=structuredClone(initial),state={race:1,job:0,level:45,name:'Editor'},
    activeBuildId=builds[0]?.id||null,libraryChangeId=0;
   const activeTab='',localStorage={},requireBuildAccount=()=>true,
+   races=Array(6),jobKeys=Array(28),
    libraryScopeId=()=> 'account:test',newId=()=> 'f'.repeat(32),
    selectActiveBuild=id=>{activeBuildId=id},persist=()=>{},
    showStudioToast=()=>{},renderDetails=()=>{};
@@ -88,5 +90,97 @@ test('actual saveBuild preserves known dates and leaves legacy creation dates un
  assert.equal(fresh.builds[0].id,'f'.repeat(32));
  assert.ok(fresh.builds[0].createdAt>=before&&fresh.builds[0].createdAt<=after);
  assert.deepEqual(fresh.writes,fresh.builds);
+});
+
+function saveFixture({hero={race:0,job:0,level:1,name:'Draft'},rows=[],active=null,
+ storageError=false}={}){
+ const app=read('pandora-studio-app.js'),from=app.indexOf('function saveBuild('),
+  to=app.indexOf('\nfunction sanitizeSharedState(',from);
+ const writes=[],cloud=[],toasts=[],selected=[];
+ const host={PandoraBuildScope:{setOwned(...args){
+  if(storageError)throw Error('Storage unavailable');writes.push(args);
+ }}};
+ Function('window',read('pandora-studio-build-library-merge.js'))(host);
+ Function('window',read('pandora-studio-level-progression.js'))(host);
+ const api=Function('window','initial','rows','active','writes','cloud','toasts','selected',`
+  let state=structuredClone(initial),builds=structuredClone(rows),activeBuildId=active,
+   libraryChangeId=0,ids=0,persists=0;
+  const activeTab='',localStorage={},requireBuildAccount=()=>true,
+   races=Array(6),jobKeys=Array(28),libraryScopeId=()=> 'account:test',
+   newId=()=>{ids++;return 'f'.repeat(32)},
+   selectActiveBuild=id=>{activeBuildId=id;selected.push(id)},persist=()=>{persists++},
+   showStudioToast=(...args)=>toasts.push(args),renderDetails=()=>{},
+   putCloudBuild=entry=>cloud.push(structuredClone(entry));
+  ${app.slice(from,to)}
+  return {saveBuild,snapshot:()=>structuredClone({state,builds,activeBuildId,
+   libraryChangeId,ids,persists})};
+ `)(host,hero,rows,active,writes,cloud,toasts,selected);
+ return {...api,writes,cloud,toasts,selected};
+}
+const rowAt=index=>({id:index.toString(16).padStart(32,'0'),name:'Saved '+index,
+ createdAt:index,at:1000+index,data:{race:1,job:16,level:45}});
+
+test('actual saveBuild rejects incomplete or invalid hero identities before every mutation',()=>{
+ const valid={race:0,job:0,level:1,name:'Unchanged draft',equipment:{weapon:18},
+  souls:{weapon:[12]},attributeBuffs:{rage:true}};
+ const invalid=[{race:null,job:null},...['race','job','level'].flatMap(field=>
+  [null,undefined,'1',false,-1,0.5].map(value=>({[field]:value}))),
+  {race:6},{job:28},{level:0},{level:121}];
+ for(const patch of invalid){
+  const prior=rowAt(1),h=saveFixture({hero:{...valid,...patch},rows:[prior],active:prior.id});
+  const before=h.snapshot();
+  for(const overwriteId of [null,prior.id]){
+   assert.equal(h.saveBuild('Renamed',overwriteId),false,JSON.stringify(patch));
+   assert.deepEqual(h.snapshot(),before,'Rejecting a save must preserve the draft and library');
+  }
+  assert.deepEqual(h.writes,[]);assert.deepEqual(h.cloud,[]);assert.deepEqual(h.selected,[]);
+  assert.equal(h.toasts.length,2);
+  assert.match(h.toasts[0][0],/Проверь расу, профессию и уровень/);
+ }
+});
+
+test('actual saveBuild uses the schema ceiling so valid historical hero identities remain saveable',()=>{
+ for(const hero of [{race:0,job:0,level:1},{race:5,job:27,level:120}]){
+  const h=saveFixture({hero:{...hero,name:'Old draft',mastery:{slash:'025'}}});
+  assert.equal(h.saveBuild('Saved'),true);
+  const after=h.snapshot();
+  assert.equal(after.builds.length,1);assert.equal(after.libraryChangeId,1);
+  assert.deepEqual(after.builds[0].data,{...hero,name:'Saved',mastery:{slash:'025'}});
+  assert.deepEqual(h.cloud,after.builds);assert.equal(h.writes.length,1);
+ }
+});
+
+test('actual saveBuild admits the 200th build and refuses another save or copy without changing the draft',()=>{
+ const rows=Array.from({length:199},(_,i)=>rowAt(i+1)),h=saveFixture({rows,active:rows[0].id});
+ assert.equal(h.saveBuild('Last slot'),true);
+ assert.equal(h.snapshot().builds.length,200);
+ const before=h.snapshot(),writes=h.writes.length,cloud=h.cloud.length,selected=h.selected.length;
+ for(const overwriteId of [null,'e'.repeat(32)]){
+  assert.equal(h.saveBuild('Overflow copy',overwriteId),false);
+  assert.deepEqual(h.snapshot(),before);
+ }
+ assert.equal(h.writes.length,writes);assert.equal(h.cloud.length,cloud);
+ assert.equal(h.selected.length,selected);
+ assert.match(h.toasts[0][0],/до 200 билдов/);
+});
+
+test('actual saveBuild can overwrite an existing build at capacity and preserves its creation date and position',()=>{
+ const rows=Array.from({length:200},(_,i)=>rowAt(i+1)),original=rows[80];
+ const h=saveFixture({rows,active:original.id});
+ assert.equal(h.saveBuild('Updated',original.id),true);
+ const after=h.snapshot();
+ assert.equal(after.builds.length,200);assert.equal(after.ids,0);
+ assert.deepEqual(after.builds.map(row=>row.id),rows.map(row=>row.id));
+ assert.equal(after.builds[80].createdAt,original.createdAt);
+ assert.equal(after.builds[80].name,'Updated');assert.ok(after.builds[80].at>original.at);
+ assert.deepEqual(h.cloud,[after.builds[80]]);
+});
+
+test('actual saveBuild still rolls back storage rejection after validation',()=>{
+ const prior=rowAt(1),h=saveFixture({rows:[prior],active:prior.id,storageError:true});
+ const before=h.snapshot();
+ assert.equal(h.saveBuild('Failed update',prior.id),false);
+ assert.deepEqual(h.snapshot(),before);assert.deepEqual(h.cloud,[]);
+ assert.match(h.toasts[0][0],/браузер не смог записать/);
 });
 
