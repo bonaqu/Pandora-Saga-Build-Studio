@@ -14128,19 +14128,32 @@ function applyPlannerOverride(raw){
  if(cap)cap.textContent=String(model.maxLevel());
  return applied;
 }
-async function loadOverrides({strict=false,commit=true,signal=null}={}){try{
- const response=await apiRequest('/api/overrides',null,'');
- if(signal?.aborted)throw signal.reason||Error('Загрузка переводов отменена');
- override=response.values||{};
+// Reading the initial public copy is independent of the game catalog and
+// pinned editorial defaults. Do not install it or render before they settle.
+// Bound the complete response, including JSON, and propagate startup cancellation.
+async function readStartupOverrides(signal){
+ const deadline=AbortSignal.any([signal,AbortSignal.timeout(22000)]);
+ const until=window.PandoraStudioOnlineGate.untilAbort;
+ const response=await until(()=>window.PandoraStudioLiveRead.get(API+'/api/overrides',{
+  cache:'no-store',signal:deadline
+ }),deadline);
+ if(!response?.ok)throw Error('Owner copy HTTP '+response?.status);
+ const copy=await until(()=>response.json(),deadline);
+ if(!copy?.values||typeof copy.values!=='object'||Array.isArray(copy.values))
+  throw Error('Incomplete owner copy');
+ if(deadline.aborted)throw deadline.reason;
+ return copy.values;
+}
+function installStartupOverrides(values){
+ // The independent read cannot publish UI state. Installation stays in
+ // the serialized startup after the catalog and pinned defaults are ready.
+ override=values;
  applyPlannerOverride(override[window.PandoraLevelProgression.KEY]??null);
- window.PandoraUILocale.setOverrides(override);
- window.PandoraUILocale.apply(lang);
- refreshVisibleWikiLabels();
- await refreshOwnerCatalog({persistReconciled:commit});
-}catch(error){
- if(strict)throw Error('Правки каталога D1 недоступны: '+error.message);
- console.warn('Owner overrides unavailable in local test fixture',error);
-}}
+ invalidateWikiCatalog();
+ // The final checkpoint compares this exact copy. Only its accepted
+ // generation may render/persist the complete hero through applyGameLocale.
+}
+
 $('originTabs').onclick=event=>{
  const button=event.target.closest('[data-origin-tab]');
  if(!button)return;
@@ -14744,6 +14757,8 @@ async function startStudio({archive=false}={}){
  // Protect the entire sequential startup from a hung source, JSON adapter,
  // optional copy load or Wiki bootstrap. The fail-closed error exposes Retry.
  const bootSignal=AbortSignal.timeout(105000);
+ const overridesController=new AbortController();
+ const overridesSignal=AbortSignal.any([bootSignal,overridesController.signal]);
  const untilStartup=work=>window.PandoraStudioOnlineGate.untilAbort(work,bootSignal);
  const draftOwner=libraryScopeId(),originalDraft=structuredClone(state);
  startupMessage(
@@ -14768,6 +14783,10 @@ async function startStudio({archive=false}={}){
   // catalog is still downloading; it remains a hard startup requirement.
   const skillLabelsPending=untilStartup(()=>ensureSkillLabelsReady())
    .then(()=>({ok:true}),error=>({ok:false,error}));
+  // Start the read now but keep its result private to this attempt. Even
+  // a fast rejection is handled immediately while the catalog is in flight.
+  const overridesPending=archive?null:readStartupOverrides(overridesSignal)
+   .then(values=>({ok:true,values}),error=>({ok:false,error}));
   const loaded=await untilStartup(()=>loadCatalog({archive,commit:false,signal:bootSignal}));
   if(attempt!==startupAttempt||!loaded)return;
   startupMessage('Проверяем игровые данные и переводы…','Validating game data and translations…');
@@ -14776,7 +14795,11 @@ async function startStudio({archive=false}={}){
   // Install only a completely SHA-verified, explicitly pinned snapshot BEFORE
   // applying owner overrides or the final locale/render pass.
   await untilStartup(()=>editorialReady);
-  if(!archive)await untilStartup(()=>loadOverrides({strict:true,commit:false,signal:bootSignal}));
+  if(!archive){
+   const outcome=await untilStartup(()=>overridesPending);
+   if(!outcome.ok)throw outcome.error;
+   installStartupOverrides(outcome.values);
+  }
   if(attempt!==startupAttempt)return;
   if(activeTab==='wiki')await untilStartup(()=>loadWiki());
   if(attempt!==startupAttempt)return;
@@ -14795,6 +14818,7 @@ async function startStudio({archive=false}={}){
   // Only a fully verified boot may commit catalog migrations to local storage.
   // A healthy D1 response is not enough to unlock an unsaved local character.
   applyGameLocale({persistReconciled:false});
+  refreshVisibleWikiLabels();
   const draftSaved=persist(),librarySaved=persistBuilds();
   studioLiveReady=!archive;
   clearOnlineRetry();
@@ -14826,6 +14850,9 @@ async function startStudio({archive=false}={}){
    startupError(error);
   }
  }finally{
+  // Stop the independent read when this attempt ends, including early
+  // catalog/skill-label failure. A queued retry owns a fresh controller.
+  overridesController.abort();
   startupRunning=false;
   // A retry requested while local fixture or an earlier live request was
   // loading must not be lost. Run exactly one deferred request, serialized.

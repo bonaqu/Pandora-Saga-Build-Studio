@@ -18,7 +18,8 @@ export async function runBootCriticalPath1084Smoke(browser,base){
  const datasets=new Set(['meta','classes','skills','items','souls',
   'racialPassives','unison','tables','itemForth']);
  let labelStartedAt=null,lastBaseDatasetAt=null,datasetResponses=0,
-  ownerReads=0,writes=0,appInstrumented=false;
+  ownerReads=0,firstOwnerAt=null,secondOwnerAt=null,writes=0,appInstrumented=false;
+ const ownerCopy={'guideedit.book.ui.label.workbench-title-character':JSON.stringify({ru:'Проверенный заголовок',en:'Verified heading'})};
  const errors=[];
  const ctx=await browser.newContext({viewport:{width:1366,height:850}});
  await ctx.addInitScript(()=>localStorage.setItem('ps-build-lang','ru'));
@@ -37,10 +38,12 @@ export async function runBootCriticalPath1084Smoke(browser,base){
     const source=await response.text();
     const beforeRender='function render(){state.gender=';
     const catalogApply='applyGameLocale({redraw:commit||archive,persistReconciled:commit});';
-    const beforeOwner='await refreshOwnerCatalog({persistReconciled:commit});';
+    const beforeOwner='installStartupOverrides(outcome.values);';
+    const finalApply='applyGameLocale({persistReconciled:false});\n  refreshVisibleWikiLabels();';
     assert.equal(source.split(beforeRender).length,2);
     assert.equal(source.split(catalogApply).length,2);
     assert.equal(source.split(beforeOwner).length,2);
+    assert.equal(source.split(finalApply).length,2);
     // The global app paints its inert skeleton once before network startup
     // and may repaint independently when icons arrive. Only count the
     // precise synchronous catalog-apply stage, not those unrelated renders.
@@ -50,7 +53,11 @@ export async function runBootCriticalPath1084Smoke(browser,base){
       'const beforeCatalogRender=window.__psBootRenderCalls||0;'+catalogApply+
       'window.__psBootCatalogPassRenders=(window.__psBootRenderCalls||0)-beforeCatalogRender;')
      .replace(beforeOwner,
-      'window.__psBootOwnerPass=true;'+beforeOwner);
+      'const beforeOwnerRender=window.__psBootRenderCalls||0;'+beforeOwner+
+      'window.__psBootOwnerPass=true;window.__psBootOwnerPassRenders=(window.__psBootRenderCalls||0)-beforeOwnerRender;')
+     .replace(finalApply,
+      'const beforeFinalRender=window.__psBootRenderCalls||0;'+finalApply+
+      'window.__psBootFinalPassRenders=(window.__psBootRenderCalls||0)-beforeFinalRender;');
     appInstrumented=true;
     return route.fulfill({response,body:instrumented,
      contentType:'text/javascript; charset=utf-8'});
@@ -70,7 +77,13 @@ export async function runBootCriticalPath1084Smoke(browser,base){
    body:JSON.stringify(value)});
   if(path==='/api/editorial-defaults')return reply({error:'not available'},404);
   if(path==='/api/overrides'){
-   ownerReads++;return reply({values:{}});
+   ownerReads++;
+   if(ownerReads===1)firstOwnerAt=performance.now();
+   if(ownerReads===2)secondOwnerAt=performance.now();
+   // Hold both reads long enough to make sequencing observable, without
+   // comparing wall-clock thresholds across heterogeneous CI runners.
+   await new Promise(resolve=>setTimeout(resolve,200));
+   return reply({values:ownerCopy});
   }
   if(path.startsWith('/api/catalog/')&&path.endsWith('.json')){
    const name=path.slice('/api/catalog/'.length,-5);
@@ -100,6 +113,9 @@ export async function runBootCriticalPath1084Smoke(browser,base){
    renderCalls:window.__psBootRenderCalls||0,
    catalogPassRenders:window.__psBootCatalogPassRenders,
    ownerPass:window.__psBootOwnerPass===true,
+   ownerPassRenders:window.__psBootOwnerPassRenders,
+   finalPassRenders:window.__psBootFinalPassRenders,
+   copy:window.PandoraUILocale.text('workbenchTitleCharacter','ru'),
    level:document.querySelector('#levelOut')?.textContent?.trim(),
    races:document.querySelector('#raceGrid')?.children.length||0,
    gate:typeof window.PandoraStudioOnlineGate?.inspect==='function',
@@ -111,17 +127,24 @@ export async function runBootCriticalPath1084Smoke(browser,base){
   assert.ok(state.renderCalls>=2,
    'Inert shell plus final owner/catalog render should both occur');
   assert.equal(state.ownerPass,true,'D1 owner override stage was skipped');
+  assert.equal(state.ownerPassRenders,0,'Tentative override install must not render the hero');
+  assert.equal(state.finalPassRenders,1,'Final accepted pass must render exactly once');
+  assert.equal(state.copy,'Проверенный заголовок','Verified owner copy must reach the final UI');
   assert.equal(state.gate,true,'Mandatory online-only D1 gate missing');
   assert.equal(state.mainInert,false,'Verified editor did not unlock');
   assert.equal(state.level,'1');
   assert.ok(state.races>0);
   assert.ok(ownerReads>=2,'Owner overrides and final snapshot check both required');
+  assert.ok(firstOwnerAt!==null&&lastBaseDatasetAt!==null&&firstOwnerAt<lastBaseDatasetAt,
+   'Initial owner copy must overlap the mandatory catalog');
+  assert.ok(secondOwnerAt!==null&&secondOwnerAt>=lastBaseDatasetAt,
+   'The independent final copy read must follow the base catalog');
   assert.ok(datasetResponses>=datasets.size,'Mandatory nine D1 datasets not verified');
   assert.ok(labelStartedAt!==null&&lastBaseDatasetAt!==null&&
    labelStartedAt<lastBaseDatasetAt,
    'Skill identity should begin before the nine D1 catalog responses finish');
   assert.equal(writes,0,'Startup may never POST to D1');
   assert.deepEqual(errors,[]);
-  console.log('Chromium 1084: public D1 startup, concurrent skills, one final render and checkpoint passed');
+  console.log('Chromium 1084/1117: concurrent skills and owner copy, zero tentative full renders, one final pass and checkpoint passed');
  }finally{await ctx.close()}
 }
