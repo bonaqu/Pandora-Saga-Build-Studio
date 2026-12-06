@@ -1935,15 +1935,31 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
  // All three original FV2 vectors must remain zero and no new EP is allowed.
  const sourceDespairFV=()=>{
   const record=skill(100058001);
-  if(record?.id!==100058001||record.skillType!=='MYSELF'||
+  if(!Object.hasOwn(skillCatalog,'100058001')||
+   record?.id!==100058001||record.skillType!=='MYSELF'||
    record.learnable!==true||record.branch!=='martial'||
    record.branchRaw!=='MELEE'||record.charLevel!==45||
+   !['id','skillType','classes','funcs','branch','branchRaw','isLevelBased','reqLevel',
+    'reqs','charLevel','learnable','prereq']
+    .every(key=>Object.hasOwn(record,key))||
+   record.isLevelBased!==true||record.reqLevel!==0||
    record.prereq!==null||!Array.isArray(record.reqs)||
    record.reqs.length!==0||
    JSON.stringify(record.classes)!=='{"JUGGERNAUT":1}'||
    !Array.isArray(record.funcs)||record.funcs.length!==3)return null;
-  const [bonus,penalty,ending]=record.funcs;
-  const isZero=v=>Array.isArray(v)&&v.length===4&&v.every(n=>n===0);
+  // An array hole or inherited zero is not a complete source vector.
+  // Require all three own effect rows and both four-position channels.
+  const completeVector=v=>Array.isArray(v)&&v.length===4&&
+   [0,1,2,3].every(index=>Object.hasOwn(v,index));
+  if(![0,1,2].every(index=>{
+   if(!Object.hasOwn(record.funcs,index))return false;
+   const effect=record.funcs[index];
+   return effect&&typeof effect==='object'&&!Array.isArray(effect)&&
+    ['ep','dir','fv1','fv2'].every(key=>Object.hasOwn(effect,key))&&
+    completeVector(effect.fv1)&&completeVector(effect.fv2);
+  }))return null;
+  const bonus=record.funcs[0],penalty=record.funcs[1],ending=record.funcs[2];
+  const isZero=v=>completeVector(v)&&[0,1,2,3].every(index=>v[index]===0);
   if(bonus?.ep!=='EP_DAMAGERATE_SCALE'||bonus.dir!=='TARGET'||
    !Array.isArray(bonus.fv1)||bonus.fv1.length!==4||
    bonus.fv1[0]!==0||bonus.fv1[1]!==0||

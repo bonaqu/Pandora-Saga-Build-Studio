@@ -953,14 +953,15 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
  };
  const fields=pairs('data-book-profile-number'),summaries=pairs('data-book-buff-summary'),
   ranges=pairs('data-book-profile-range'),unapplied=pairs('data-book-priest-unapplied'),
-  allyUnapplied=pairs('data-book-ally-unapplied'),selfUnapplied=pairs('data-book-self-unapplied');
+  allyUnapplied=pairs('data-book-ally-unapplied'),selfUnapplied=pairs('data-book-self-unapplied'),
+  selfNotIncluded=pairs('data-book-self-not-included');
  const controls=allControls?pairs('data-book-setting'):[],
   reasons=allControls?pairs('data-book-buff-reason'):[];
  const count=current.querySelector('.stage-buff-overview>strong');
  const nextCount=fresh.querySelector('.stage-buff-overview>strong');
  // Validate every affected key before any patch. Ordinary mastery changes
  // alter availability and effects, not the current source-controlled row set.
- if(!fields||!summaries||!ranges||!unapplied||!allyUnapplied||!selfUnapplied||!controls||!reasons||!count||!nextCount)return false;
+ if(!fields||!summaries||!ranges||!unapplied||!allyUnapplied||!selfUnapplied||!selfNotIncluded||!controls||!reasons||!count||!nextCount)return false;
  if(controls.some(([input,next])=>input.tagName!==next.tagName||input.type!==next.type||
   (input.tagName==='SELECT'&&(input.options.length!==next.options.length||
    [...input.options].some((option,i)=>option.value!==next.options[i].value||
@@ -1006,7 +1007,7 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
    patchBookAttribute(reason,name,next.getAttribute(name));
   if(reason.hidden!==next.hidden)reason.hidden=next.hidden;
  }
- for(const [range,next] of [...ranges,...unapplied,...allyUnapplied,...selfUnapplied]){
+ for(const [range,next] of [...ranges,...unapplied,...allyUnapplied,...selfUnapplied,...selfNotIncluded]){
   if(bookHasPendingEditor(range))continue;
   if(range.hidden!==next.hidden)range.hidden=next.hidden;
  }
@@ -1203,6 +1204,22 @@ function buffsPage(body,options){
      reason.addEventListener('click',event=>{event.preventDefault();event.stopPropagation()});
     }
     info.append(reason);
+   }
+   // A selected legacy self skill may have a read-only source preview but
+   // no contribution to character totals. Keep this distinction beside its
+   // summary; external party effects have their own application contracts.
+   // Mount the node for every legacy self row so context changes preserve
+   // checkbox identity and any unfinished owner caption.
+   if(skill.selfBuff&&typeof skill.pending==='boolean'){
+    const status=make('small',{'data-book-self-not-included':key,
+     hidden:!selected||!allowed||skill.pending!==true});
+    guideLabel(status,'buffs.reason.selfNotIncluded',
+     'Не учитывается в характеристиках','Not included in character stats',options);
+    if(options.editable){
+     status.tabIndex=0;
+     status.addEventListener('click',event=>{event.preventDefault();event.stopPropagation()});
+    }
+    info.append(status);
    }
   }
   node.append(info);
@@ -1434,15 +1451,6 @@ function buffsPage(body,options){
  }
  // Source-gated informational magnitudes. These never activate a buff.
  const priestValues=modifiers?.priestCast||{};
- const osVector=(id,ep,vector,secondary=[0,0,0,0])=>{
-  const record=gameTerms.skills?.[String(id)];
-  const effects=(record?.funcs||[]).filter(f=>f?.ep===ep&&f.dir==='TARGET');
-  return record?.id===id&&effects.length===1&&
-   Array.isArray(effects[0].fv1)&&effects[0].fv1.length===4&&
-   effects[0].fv1.every((n,i)=>n===vector[i])&&
-   Array.isArray(effects[0].fv2)&&effects[0].fv2.length===4&&
-   effects[0].fv2.every((n,i)=>n===secondary[i]);
- };
  const inspiration=root.PandoraOSCalculator?.alliedInspirationPreview?.({
   skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{}});
  const inspirationKnown=Number.isSafeInteger(inspiration?.castTimePercent)&&
@@ -1481,8 +1489,6 @@ function buffsPage(body,options){
   parent.append(label);
  };
  const restKnown=Number.isSafeInteger(allyPreviews.blessedRepose?.bonus);
- const despairKnown=osVector(100058001,'EP_DAMAGERATE_SCALE',[0,0,35,40])&&
-  osVector(100058001,'EP_ONDAMAGE_FIN_DAMAGE_SCALE',[0,0,0,100]);
  const priest=section('Усиления жреца','Priest buffs');
  if(priest.dataset)priest.dataset.bookSection='priest';
  else priest.setAttribute?.('data-book-section','priest');
@@ -1651,8 +1657,6 @@ function buffsPage(body,options){
  // already represented by Life Sign, priest and elemental resistance tools
  // deliberately stay in their original sections, without duplicate inputs.
  const readableBuffEffects={
-  100058001:['Атака усиливается в зависимости от мастерства. При этом персонаж получает на 100% больше урона.',
-    'Attack increases with mastery. Incoming damage also increases by 100%.'],
   213702001:['Модель изменения интервала выстрела из арбалета.','Models changes to crossbow firing interval.'],
   213605001:['Повышает атаку, точность и дальность стрельбы. Во время действия нельзя двигаться.',
     'Increases attack, accuracy and firing range; movement is disabled.'],
@@ -1711,6 +1715,20 @@ function buffsPage(body,options){
   })||null
  ]));
  const buffEffectText=id=>{
+  if(id===100058001){
+   // Reuse the complete three-effect proof used by Skill Effects. A valid
+   // revised coefficient may flow through; a changed penalty or ending
+   // must not fall back to an old numeric claim from a description.
+   const skill=selfModelRows.find(row=>row.id===id&&row.available);
+   const model=skill?.coefficientModels?.find(row=>row.ep==='EP_DAMAGERATE_SCALE');
+   if(model&&Number.isSafeInteger(model.amount))
+    return (english?model.labelEn:model.labelRu)+' '+
+     (model.amount>=0?'+':'')+model.amount+model.unit+
+     (english?' · incoming damage +100%; ends after an attack':
+      ' · получаемый урон +100%; прекращается после удара');
+   return english?'No effect amount calculated for this build.':
+    'Для этого билда величина эффекта не рассчитана.';
+  }
   if([260008001,260002001,213702001].includes(id)){
    const proof=selfSourceNotes.get(id),amount=proof?.amount;
    if(Number.isSafeInteger(amount)){
@@ -1744,7 +1762,6 @@ function buffsPage(body,options){
     naturalRecovery.casterLevel:
    (english?'No MP recovery amount calculated for this build.':
     'Восстановление ОМ для этого билда не рассчитано.');
-  if(id===100058001&&!despairKnown)return '';
   return readableBuffEffects[id]?.[english?1:0]||'';
  };
  // A direct Hero Book render may not receive the higher-level Remaked
@@ -3258,14 +3275,19 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   gameTerms,remakedBuffRows,skillIconForId,nextMagicConcentrationPreview,
   heroJobKey,heroLevel,heroMasteries,heroBranchCaps,heroWeaponKind,heroHasShield,
   ...copyOptions};
+ const pendingBuffEditor=page==='buffs'&&bookHasPendingEditor(stablePanel);
  if(sameSources&&page==='buffs'&&(!sameMount||liveRefresh||
+   pendingBuffEditor||
    (numericBuffCommit&&stablePanel.contains(numericBuffCommit)))){
   const fresh=make('div');
   buffsPage(fresh,buffOptions);
   // A changed hero context alters requirements and summaries, not the fixed
   // Buffs controls. Validate that whole shape before retaining owner drafts.
   if(refreshBuffProfile(stablePanel,fresh,{
-   allControls:!sameMount||liveRefresh,preserveDraft:(!sameMount||liveRefresh)&&!numericBuffCommit})){
+   // The app may render the same changed context more than once. Its later
+   // ordinary render must retain the draft preserved by the first patch.
+   allControls:!sameMount||liveRefresh||pendingBuffEditor,
+   preserveDraft:(!sameMount||liveRefresh||pendingBuffEditor)&&!numericBuffCommit})){
    mountedBooks.set(target,{...priorMount,identity,heroIdentity,copySnapshot});return;
   }
  }

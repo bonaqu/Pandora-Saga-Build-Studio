@@ -152,7 +152,23 @@ function enabled(row,{skills={},jobKey=null,level=1,weapon=null,branchMasteries=
  // A hypothetical 41 Warding on a Warrior (max 5) cannot activate a buff.
  if(branchCaps&&typeof branchCaps==='object'&&source.branch){
   const limit=branchCaps[source.branch],trained=branchMasteries?.[source.branch]??0;
-  if(!Number.isSafeInteger(limit)||limit<=0||
+  // MELEE/martial also classifies class-and-level skills; its zero-sized
+  // internal branch is not an acquisition requirement. Only the exact
+  // level-based source shape permits that zero cap. Keep ordinary caps,
+  // malformed ranks and any actual mastery requirements fail-closed.
+  const groupedLevelSource=Object.hasOwn(skills,String(row.id))&&
+   source.branch==='martial'&&source.branchRaw==='MELEE'&&
+   (source.skillType==='MYSELF'||source.skillType==='TOGGLE')&&
+   ['id','skillType','classes','funcs','branch','branchRaw','isLevelBased','reqLevel',
+    'reqs','charLevel','learnable','prereq']
+    .every(key=>Object.hasOwn(source,key))&&
+   source.isLevelBased===true&&source.reqLevel===0&&
+   Array.isArray(source.reqs)&&source.reqs.length===0&&
+   Number.isSafeInteger(source.charLevel)&&source.charLevel>0&&source.charLevel<=55&&
+   source.learnable===true&&source.prereq===null;
+  const zeroGroupCap=groupedLevelSource&&!Array.isArray(branchCaps)&&
+   Object.hasOwn(branchCaps,source.branch)&&limit===0;
+  if(!Number.isSafeInteger(limit)||limit<0||limit===0&&!zeroGroupCap||
    !Number.isSafeInteger(trained)||trained<0||trained>limit)
    return {allowed:false,ru:'Мастерство превышает предел профессии',
     en:'Skill mastery exceeds class cap'};

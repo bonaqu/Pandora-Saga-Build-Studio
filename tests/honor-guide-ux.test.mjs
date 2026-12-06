@@ -123,6 +123,7 @@ test('authenticated D1 Worker saves and resets Honor copy, lists and historical 
   ['guideedit.book.buffs.allyProfileRange',{ru:'Допустимое значение:',en:'Allowed value:'}],
   ['guideedit.book.buffs.reason.allyProfileUnavailable',{ru:'Не применяется',en:'Not applied'}],
   ['guideedit.book.buffs.reason.selfUnavailable',{ru:'Не применяется',en:'Not applied'}],
+  ['guideedit.book.buffs.reason.selfNotIncluded',{ru:'Не учитывается в характеристиках',en:'Not included in character stats'}],
   ['guideedit.book.buffs.honor',{hintRu:'Пассивное умение Министра.'}],
   ['guideedit.honor.rank.7',{nameRu:'Министр',benefitEn:'Honor passive.'}],
   ['guideedit.honor.overview',{currentRu:'Вся честь используется для рангов.'}],
