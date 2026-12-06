@@ -952,14 +952,15 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
   return before.map(node=>[node,next.get(key(node))]);
  };
  const fields=pairs('data-book-profile-number'),summaries=pairs('data-book-buff-summary'),
-  ranges=pairs('data-book-profile-range'),unapplied=pairs('data-book-priest-unapplied');
+  ranges=pairs('data-book-profile-range'),unapplied=pairs('data-book-priest-unapplied'),
+  allyUnapplied=pairs('data-book-ally-unapplied');
  const controls=allControls?pairs('data-book-setting'):[],
   reasons=allControls?pairs('data-book-buff-reason'):[];
  const count=current.querySelector('.stage-buff-overview>strong');
  const nextCount=fresh.querySelector('.stage-buff-overview>strong');
  // Validate every affected key before any patch. Ordinary mastery changes
  // alter availability and effects, not the current source-controlled row set.
- if(!fields||!summaries||!ranges||!unapplied||!controls||!reasons||!count||!nextCount)return false;
+ if(!fields||!summaries||!ranges||!unapplied||!allyUnapplied||!controls||!reasons||!count||!nextCount)return false;
  if(controls.some(([input,next])=>input.tagName!==next.tagName||input.type!==next.type||
   (input.tagName==='SELECT'&&(input.options.length!==next.options.length||
    [...input.options].some((option,i)=>option.value!==next.options[i].value||
@@ -1002,7 +1003,7 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
    patchBookAttribute(reason,name,next.getAttribute(name));
   if(reason.hidden!==next.hidden)reason.hidden=next.hidden;
  }
- for(const [range,next] of [...ranges,...unapplied]){
+ for(const [range,next] of [...ranges,...unapplied,...allyUnapplied]){
   if(bookHasPendingEditor(range))continue;
   if(range.hidden!==next.hidden)range.hidden=next.hidden;
  }
@@ -1163,13 +1164,19 @@ function buffsPage(body,options){
   if(skill){
    const priestUnapplied=skill.externalPriest===true&&
     modifiers?.priestAvailability?.skills?.[skill.id]===false;
+   const allyUnapplied=selected&&skill.allyProfileValid===false;
+   const profileUnapplied=priestUnapplied||allyUnapplied;
    info.append(make('small',{'data-book-buff-summary':key,
-    text:priestUnapplied?'':skill.summary||'',hidden:priestUnapplied||!skill.summary}));
-   if(skill.externalPriest){
+    text:profileUnapplied?'':skill.summary||'',hidden:profileUnapplied||!skill.summary}));
+   if(skill.externalPriest||skill.allyProfileValid!==undefined){
     // Keep authorial copy separate from the calculated summary. After a
     // profile correction, numeric values must never inherit owner bindings.
-    const reason=make('small',{'data-book-priest-unapplied':key,hidden:!priestUnapplied});
-    guideLabel(reason,'buffs.reason.priestProfileUnavailable',
+    const reason=make('small',{
+     [skill.externalPriest?'data-book-priest-unapplied':'data-book-ally-unapplied']:key,
+     hidden:!profileUnapplied});
+    if(skill.externalPriest)guideLabel(reason,'buffs.reason.priestProfileUnavailable',
+     'Не применяется','Not applied',options);
+    else guideLabel(reason,'buffs.reason.allyProfileUnavailable',
      'Не применяется','Not applied',options);
     if(options.editable){
      reason.tabIndex=0;
@@ -1421,9 +1428,31 @@ function buffsPage(body,options){
   inspiration.castTimePercent>=1&&inspiration.castTimePercent<=100;
  const allyPreviews=root.PandoraOSCalculator?.alliedRecipientPreviews?.({
   skillCatalog:gameTerms.skills,combat:modifiers?.combat})||{};
+ // Match the strict model: only an absent field has a legacy default.
+ // Null, strings and containers never become a valid hypothetical caster.
+ const allyValue=(key,fallback)=>buffs[key]===undefined?fallback:buffs[key];
  const naturalRecovery=root.PandoraOSCalculator?.alliedNaturalRecoveryPreview?.({
-  skillCatalog:gameTerms.skills,casterLevel:Number(buffs.allyNaturalLevel??45)});
- const naturalKnown=osVector(330005001,'EP_HEAL_MANA_REGENERATOR',[0,10,0,0],[0,0,0,2]);
+  skillCatalog:gameTerms.skills,casterLevel:allyValue('allyNaturalLevel',45)});
+ const peaceful=root.PandoraOSCalculator?.alliedPeaceSongPreview?.({
+  spi:allyValue('allyPeaceSpi',134),hymn:allyValue('allyPeaceHymn',30),
+  skills:gameTerms.skills,classes:gameTerms.classes});
+ const allyProfileField=(parent,key,ru,en,min,max,fallback,extraClass='')=>{
+  const raw=allyValue(key,fallback);
+  const invalid=!Number.isSafeInteger(raw)||raw<min||raw>max;
+  const rangeId='stageBookProfileRange_'+key;
+  const label=make('label',{class:'stage-book-field'+extraClass},[
+   make('span',{text:english?en:ru})]);
+  const input=profileNumber({type:'number',min,max,step:1,required:true,
+   value:Number.isFinite(raw)?String(raw):'',
+   'aria-invalid':invalid?'true':null,'aria-describedby':rangeId,
+   'aria-label':english?en:ru,'data-book-setting':key,disabled:max<min},
+   event=>onBuff(key,event.target.value));
+  const caption=make('span');
+  guideLabel(caption,'buffs.allyProfileRange','Допустимое значение:','Allowed value:',options);
+  label.append(input,make('small',{id:rangeId,'data-book-profile-range':key,hidden:!invalid},[
+   caption,' ',make('span',{'data-book-buff-summary':'profileRange:'+key,text:min+'–'+max})]));
+  parent.append(label);
+ };
  const restKnown=Number.isSafeInteger(allyPreviews.blessedRepose?.bonus);
  const despairKnown=osVector(100058001,'EP_DAMAGERATE_SCALE',[0,0,35,40])&&
   osVector(100058001,'EP_ONDAMAGE_FIN_DAMAGE_SCALE',[0,0,0,100]);
@@ -1671,7 +1700,7 @@ function buffsPage(body,options){
     (english?'% of normal (model)':'% обычного (модель)'):
    (english?'No cast speed calculated for this build.':
     'Скорость применения для этого билда не рассчитана.');
-  if(id===330005001)return naturalRecovery&&naturalKnown?
+  if(id===330005001)return naturalRecovery?
    (english?'MP +':'ОМ +')+naturalRecovery.mpPerPulse+
     (english?' every 2 sec · ally level ':' каждые 2 сек. · уровень союзника ')+
     naturalRecovery.casterLevel:
@@ -1711,6 +1740,8 @@ function buffsPage(body,options){
     desc:row.description,descEn:description||row.description,
     reason:row.reason,reasonEn:row.reasonEn,
     externalPriest:externalPriestSkill,
+    allyProfileValid:row.id===330005001?Boolean(naturalRecovery):
+     row.id===340003001?Boolean(peaceful):undefined,
     pending:!row.counted,
     summary:row.counted?({
      100055001:allyPreviews.massConcentration?
@@ -1740,12 +1771,7 @@ function buffsPage(body,options){
        row.id===320003001?priestValues.groupBarrier:
        row.id===330051001?priestValues.holyWeapon:
        row.id===340003001?
-        (selectedPriestIds.has(340003001)?root.PandoraOSCalculator
-         ?.alliedPeaceSongPreview?.({
-          spi:Number(buffs.allyPeaceSpi??134),
-          hymn:Number(buffs.allyPeaceHymn??30),
-          skills:gameTerms.skills,classes:gameTerms.classes
-         })?.value:null):null;
+        (selectedPriestIds.has(340003001)?peaceful?.value:null):null;
       if(Number.isFinite(value)){
        if(row.id===340001001)return (english?'Accuracy +':'Точность +')+value+
         (english?' · Evasion +':' · Уклонение +')+value;
@@ -1790,14 +1816,8 @@ function buffsPage(body,options){
   // the recipient's level/mastery and not by an invented skill-point budget.
   if(row.id===330005001&&Array.isArray(buffs.remakedSkillIds)&&
    buffs.remakedSkillIds.includes(330005001)){
-   const field=make('label',{class:'stage-book-field stage-ally-natural-level'},[
-    make('span',{text:english?'Ally level':'Уровень союзника'})]);
-   field.append(profileNumber({type:'number',min:20,max:55,step:1,
-    value:String(Math.max(20,Math.min(55,Number(buffs.allyNaturalLevel??45)||45))),
-    'aria-label':english?'Ally level':'Уровень союзника',
-    'data-book-setting':'allyNaturalLevel'},
-    event=>onBuff('allyNaturalLevel',event.target.value)));
-   party.append(field);
+   allyProfileField(party,'allyNaturalLevel','Уровень союзника','Ally level',20,55,45,
+    ' stage-ally-natural-level');
   }
   if(row.id===340003001&&selectedPriestIds.has(340003001)){
    const caster=make('div',{class:'stage-priest-fields stage-ally-peace-fields'});
@@ -1815,14 +1835,7 @@ function buffsPage(body,options){
     ['allyPeaceSpi','СД союзника','Ally SPR',0,500,134],
     ['allyPeaceHymn','Песнопения союзника','Ally Hymn',minHymn,maxHymn,30]
    ]){
-    const label=make('label',{class:'stage-book-field'},[
-     make('span',{text:english?en:ru})]);
-    const amount=Number(buffs[key]??defaultValue);
-    label.append(profileNumber({type:'number',min,max,step:1,
-     value:String(Math.max(min,Math.min(Number.isFinite(amount)?amount:defaultValue,max))),
-     'aria-label':english?en:ru,'data-book-setting':key,
-     disabled:max<min},event=>onBuff(key,event.target.value)));
-    caster.append(label);
+    allyProfileField(caster,key,ru,en,min,max,defaultValue);
    }
    party.append(caster);
   }

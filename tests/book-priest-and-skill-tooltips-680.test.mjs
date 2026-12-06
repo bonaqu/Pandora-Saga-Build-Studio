@@ -46,7 +46,9 @@ test('Book lists all supported ally numeric summaries and distinct priest stat b
  assert.match(engine,/skill\.skillType!=='ALLY'/);
  assert.match(engine,/const castTimePercent=fv\[3\]/);
  assert.match(book,/const inspirationKnown=Number\.isSafeInteger/);
- assert.match(book,/const naturalKnown=osVector\(330005001,'EP_HEAL_MANA_REGENERATOR'/);
+ assert.match(book,/alliedNaturalRecoveryPreview\?\.\(\{\s*skillCatalog:gameTerms\.skills,casterLevel:allyValue\('allyNaturalLevel',45\)/);
+ assert.doesNotMatch(book,/const naturalKnown=osVector\(330005001/,
+  'Natural summary reuses the strict supported-FV helper instead of a second literal coefficient gate');
  assert.match(book,/Модель изменения времени применения умений/);
  assert.match(book,/naturalRecovery\.mpPerPulse/);
  assert.match(book,/Уровень союзника/);

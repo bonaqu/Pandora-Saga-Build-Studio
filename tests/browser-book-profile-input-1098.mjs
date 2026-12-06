@@ -197,8 +197,191 @@ export async function runBookProfileInput1098Smoke(browser,base){
   assert.deepEqual(errors,[]);
   console.log('Chromium Book profiles1098: six canonical numeric inputs, current effects, Tab/Shift+Tab, single pointer action, RU/EN and reload');
  }finally{await context.close()}
+ await runRestoredAllyProfiles1105(browser,base);
  await runRestoredPriestProfile1102(browser,base);
  await runPriestOwnerCaption1102(browser);
+}
+
+// Current official sources; incoming profiles travel through the real saved
+// library and shared-link dialog. No remote writes or source substitutions.
+async function runRestoredAllyProfiles1105(browser,base){
+ const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
+ const user={username:'ally_profile_1105',token:'a'.repeat(43)};
+ const valid={race:4,gender:0,job:0,level:45,stats:{},name:'Ally profile',
+  attributeBuffs:{priestEnabled:false,allyNaturalLevel:45,allyPeaceSpi:134,
+   allyPeaceHymn:30,remakedSkillIds:[330005001,340003001]}};
+ const cases=[
+  {name:'Natural level56',key:'allyNaturalLevel',bad:56,good:55},
+  {name:'Natural string45',key:'allyNaturalLevel',bad:'45',good:45},
+  {name:'Peace Hymn46',key:'allyPeaceHymn',bad:46,good:45},
+  {name:'Peace SPR null',key:'allyPeaceSpi',bad:null,good:134},
+  {name:'Natural null',key:'allyNaturalLevel',bad:null,good:45},
+  {name:'Peace Hymn29',key:'allyPeaceHymn',bad:29,good:30},
+  {name:'Peace Hymn array',key:'allyPeaceHymn',bad:[30],good:30}
+ ];
+ const data=entry=>({...valid,name:entry.name,
+  attributeBuffs:{...valid.attributeBuffs,[entry.key]:entry.bad}});
+ const records=cases.map((entry,i)=>({id:i.toString(16).padStart(32,'b'),
+  name:entry.name,at:1105+i,data:data(entry)}));
+ const shares=new Map(cases.map((entry,i)=>['A1105test0'+i,data(entry)]));
+ shares.set('A1105empty0',{...valid,attributeBuffs:{priestEnabled:false,
+  remakedSkillIds:[330005001,340003001]}});
+ const beforeRecords=JSON.stringify(records),writes=[],errors=[];
+ const context=await browser.newContext({viewport:{width:1366,height:900}});
+ await context.addInitScript(({user})=>{
+  localStorage.setItem('ps-account-session.v1',JSON.stringify({...user,expires:Number.MAX_SAFE_INTEGER}));
+  if(!localStorage.getItem('ally-profile-1105-seeded')){
+   localStorage.setItem('ally-profile-1105-seeded','1');
+   localStorage.setItem('ps-build-owner-scope.v1','account:'+user.username);
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:0,job:0,level:45,
+    name:'Unsaved receiver',attributeBuffs:{priestEnabled:false}}));
+   localStorage.setItem('ps-build-library.v1','[]');
+  }
+  let calculator;
+  Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,get:()=>calculator,set:value=>{
+   calculator={...value,base:(...args)=>{
+    const result=value.base(...args);if(result)window.__ally1105Model=result.allyNaturalRecovery;
+    return result;
+   },alliedPeaceSongPreview:(...args)=>{
+    const result=value.alliedPeaceSongPreview(...args);window.__ally1105Peace=result;
+    return result;
+   }};
+  }});
+ },{user});
+ await context.route('**/*',async route=>{
+  const request=route.request(),url=request.url(),method=request.method();
+  if(url.startsWith(base+'/'))return route.continue();
+  if(!url.startsWith(api+'/'))return route.abort();
+  const path=new URL(url).pathname,headers={'access-control-allow-origin':'*',
+   'access-control-allow-headers':'authorization,content-type',
+   'access-control-allow-methods':'GET,POST,OPTIONS'};
+  const reply=(value,status=200)=>route.fulfill({status,headers,
+   contentType:'application/json',body:JSON.stringify(value)});
+  if(method==='OPTIONS')return route.fulfill({status:204,headers});
+  assert.equal(request.headers().authorization,'Bearer '+user.token);
+  if(method!=='GET'){writes.push({path,method});return reply({error:'Unexpected write'},403)}
+  if(path==='/api/account/me')return reply({account:{username:user.username}});
+  if(path==='/api/overrides')return reply({values:{}});
+  if(path==='/api/library')return reply({records:records.map(entry=>({id:entry.id,entry}))});
+  if(path.startsWith('/api/shared/')){
+   const entry=shares.get(path.split('/').pop());
+   return entry?reply({share:{schema:1,type:'build',data:entry}}):reply({error:'Unknown share'},404);
+  }
+  return reply({error:'Unexpected fixture request'},403);
+ });
+ const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+ const field=key=>page.locator('#stageBookPanel [data-book-setting="'+key+'"]');
+ const summary=id=>page.locator('#stageBookPanel [data-book-buff-summary="legacySkill:'+id+'"]');
+ const unapplied=id=>page.locator('#stageBookPanel [data-book-ally-unapplied="legacySkill:'+id+'"]');
+ const current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+ const ready=async()=>{
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+ };
+ const close=async()=>{
+  if(await page.locator('#stageAttributes').isVisible())await page.locator('.stage-book-close').click();
+ };
+ const book=async()=>{
+  if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+  await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+  const group=field('allyNaturalLevel').locator('xpath=ancestor::details[1]');
+  if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+ };
+ const openSaved=async(index,english)=>{
+  await close();await page.locator('#snapshot').click();
+  const card=page.locator('.build-card').filter({has:page.locator('.build-card-title',{
+   hasText:cases[index].name})});
+  await card.getByRole('button',{name:english?'Open':'Открыть',exact:true}).click();
+  const discard=card.locator('[data-owner-copy-key="libraryOpenWithoutSave"]');
+  if(await discard.isVisible())await discard.click();
+  await book();
+ };
+ const openShared=async(id,english)=>{
+  await close();const before=JSON.stringify(await current());
+  await page.evaluate(id=>{location.hash='#b/'+id},id);
+  const dialog=page.getByRole('dialog',{name:english?'Open build from link?':'Открыть билд по ссылке?'});
+  await dialog.waitFor({state:'visible'});
+  assert.equal(JSON.stringify(await current()),before,'Preview cannot change the active draft');
+  await dialog.getByRole('button',{name:english?'Open without saving':'Открыть без сохранения',exact:true}).click();
+  await book();
+ };
+ const inspectInvalid=async(entry,raw,english)=>{
+  const {key}=entry,id=key==='allyNaturalLevel'?330005001:340003001;
+  assert.deepEqual((await current()).attributeBuffs[key],raw,'Restored raw remains unchanged');
+  assert.equal(await field(key).inputValue(),Number.isFinite(raw)?String(raw):'');
+  assert.equal(await field(key).getAttribute('aria-invalid'),'true');
+  assert.equal(await field(key).evaluate(node=>node.validity.valid),false);
+  const range=page.locator('[data-book-profile-range="'+key+'"]');
+  assert.equal(await range.isVisible(),true);
+  assert.match(await range.innerText(),english?/Allowed value:/:/Допустимое значение:/);
+  assert.equal(await range.locator('[data-guide-key]').getAttribute('data-guide-key'),'buffs.allyProfileRange');
+  assert.equal(await field('legacySkill:'+id).isChecked(),true);
+  assert.equal(await field('legacySkill:'+id).isDisabled(),false,'Invalid selection remains removable');
+  assert.equal(await summary(id).textContent(),'');assert.equal(await summary(id).isVisible(),false);
+  assert.equal(await unapplied(id).innerText(),english?'Not applied':'Не применяется');
+  assert.equal(await unapplied(id).getAttribute('data-guide-key'),'buffs.reason.allyProfileUnavailable');
+  assert.equal(await page.evaluate(id=>id===330005001?window.__ally1105Model:
+   window.__ally1105Peace,id),null,'No modeled effect from the rejected profile');
+  if(id===330005001){
+   await page.locator('#stageAttributes [data-book-page="defense"]').click();
+   assert.equal(await page.locator('[data-chapter-stat="mpNaturalAlly"]').count(),0);
+   await book();
+  }
+  await field(key).fill('');await field(key).press('Tab');
+  assert.deepEqual((await current()).attributeBuffs[key],raw,'Empty text cannot silently repair a profile');
+  assert.equal(await field(key).inputValue(),Number.isFinite(raw)?String(raw):'');
+ };
+ const correct=async(entry)=>{
+  const {key,good}=entry,id=key==='allyNaturalLevel'?330005001:340003001;
+  await field(key).evaluate(node=>{window.__ally1105Input=node});
+  await field(key).fill(String(good));
+  await field(key).press(key==='allyPeaceHymn'?'Shift+Tab':'Tab');
+  assert.equal((await current()).attributeBuffs[key],good);
+  assert.equal(await field(key).evaluate(node=>node===window.__ally1105Input),true);
+  assert.equal(await field(key).getAttribute('aria-invalid'),null);
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.bookSetting),
+   key==='allyNaturalLevel'?'legacySkill:340003001':key==='allyPeaceSpi'?'allyPeaceHymn':'allyPeaceSpi');
+  assert.equal(await unapplied(id).isVisible(),false);
+  assert.equal(await summary(id).isVisible(),true);
+  assert.equal(await summary(id).getAttribute('data-guide-key'),null);
+  const attrs=(await current()).attributeBuffs;
+  if(id===330005001){
+   assert.equal(await page.evaluate(()=>window.__ally1105Model?.mpPerPulse),Math.floor(good/10));
+   assert.match(await summary(id).innerText(),new RegExp('\\+'+Math.floor(good/10)));
+  }else assert.equal(await page.evaluate(()=>window.__ally1105Peace?.value),
+   10+Math.floor(attrs.allyPeaceSpi*.6)+Math.floor(attrs.allyPeaceHymn*.3));
+ };
+ try{
+  await page.goto(base+'/',{waitUntil:'domcontentloaded'});await ready();
+  for(const english of [false,true]){
+   if(english){await page.locator('#locale [data-locale="en"]').click();await ready();
+    await page.waitForFunction(()=>document.documentElement.lang==='en')}
+   for(const index of [0,1,2,3]){
+    await openSaved(index,english);await inspectInvalid(cases[index],cases[index].bad,english);
+    if(index===0){await page.reload({waitUntil:'domcontentloaded'});await ready();await book();
+     await inspectInvalid(cases[index],cases[index].bad,english)}
+    await correct(cases[index]);
+   }
+   for(const index of [0,4,5,6]){
+    await openShared('A1105test0'+index,english);
+    const raw=Number.isFinite(cases[index].bad)?cases[index].bad:null;
+    await inspectInvalid(cases[index],raw,english);await correct(cases[index]);
+   }
+   await openShared('A1105empty0',english);
+   for(const [key,value] of [['allyNaturalLevel',45],['allyPeaceSpi',134],['allyPeaceHymn',30]]){
+    assert.equal(await field(key).inputValue(),String(value));
+    assert.equal(await field(key).getAttribute('aria-invalid'),null);
+   }
+   assert.equal(await page.evaluate(()=>window.__ally1105Model?.mpPerPulse),4);
+   assert.equal(await page.evaluate(()=>window.__ally1105Peace?.value),99);
+  }
+  await openSaved(0,true);await field('legacySkill:330005001').uncheck();
+  assert.equal((await current()).attributeBuffs.allyNaturalLevel,56);
+  assert.equal((await current()).attributeBuffs.remakedSkillIds.includes(330005001),false);
+  assert.equal(await field('allyNaturalLevel').count(),0);
+  assert.equal(JSON.stringify(records),beforeRecords);assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+  console.log('Chromium ally profiles1105: saved/shared invalid raw, missing defaults, strict effects, explicit correction, native RU/EN Tab, reload and removable selection');
+ }finally{await context.close()}
 }
 
 // Reproduce a reachable old cloud/shared snapshot through the real app. An
@@ -382,47 +565,71 @@ async function runPriestOwnerCaption1102(browser){
  const classes=JSON.parse(read('data/os/classes.json')),skills=JSON.parse(read('data/os/skills.json'));
  const context=await browser.newContext({viewport:{width:1366,height:900}});
  await context.route('**/*',route=>route.abort());
+ const profiles=[
+  {kind:'priest',toggle:'priestEncouragement',field:'priestBlessing',good:90,number:9},
+  {kind:'natural',toggle:'legacySkill:330005001',field:'allyNaturalLevel',good:55,number:5},
+  {kind:'peace',toggle:'legacySkill:340003001',field:'allyPeaceHymn',good:45,number:103}
+ ];
+ const mount=async(profile,mode,source=skills)=>{
+  const page=await context.newPage();
+  await page.setContent('<html lang="'+(mode==='self'?'en':'ru')+'"><body><div id="stageAttributes"></div></body></html>');
+  await page.addStyleTag({content:read('pandora-studio-hero-book-additions.css')});
+  for(const file of ['pandora-studio-remaked-buffs.js','pandora-os-character-calculator.js',
+   'pandora-studio-honor-guide.js','pandora-studio-hero-book.js'])
+   await page.addScriptTag({content:read(file)});
+  await page.evaluate(({classes,skills,mode,profile})=>{
+   const buffs={priestEnabled:true,priestSpi:134,priestBlessing:500,
+    priestHymn:30,priestEncouragement:true,allyNaturalLevel:56,
+    allyPeaceSpi:134,allyPeaceHymn:46,remakedSkillIds:[330005001,340003001]};
+   if(mode==='source')buffs.allyNaturalLevel=55;
+   const z={vit:0,str:0,agi:0,dex:0,spi:0,int:0};
+   window.__ownerPriestToggles=[];
+   const render=(liveRefresh=false)=>{
+    const modifiers=window.PandoraOSCalculator.base({classData:classes.WARRIOR,
+     raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:z,allocation:z,level:45,
+     attributeBuffs:buffs,combatContext:{jobKey:'WARRIOR',skillCatalog:skills,
+      externalPriest:{enabled:true,spi:buffs.priestSpi,blessing:buffs.priestBlessing,
+       hymn:buffs.priestHymn,jobKey:'ENCHANTER',classCaps:classes.ENCHANTER.branchCaps}}});
+    window.__ownerAllyModel=modifiers.allyNaturalRecovery;
+    window.PandoraStageAttributes.render(document.querySelector('#stageAttributes'),{
+     page:'buffs',buffs,modifiers,liveRefresh,gameTerms:{classes,skills},canEdit:mode!=='guest',
+     remakedBuffRows:window.PandoraRemakedBuffs.choices({skills,selected:buffs.remakedSkillIds,
+      jobKey:'WARRIOR',level:45,branchMasteries:{},branchCaps:classes.WARRIOR.branchCaps}),
+     onBuff:(key,value)=>{
+      if(key===profile.toggle)window.__ownerPriestToggles.push(value);
+      if(key.startsWith('legacySkill:')){
+       const id=Number(key.slice(12)),selected=new Set(buffs.remakedSkillIds);
+       if(value)selected.add(id);else selected.delete(id);
+       buffs.remakedSkillIds=[...selected];
+      }else buffs[key]=typeof value==='boolean'?value:Number(value);
+      render();
+     },
+     onTextEdit:(node,key)=>{
+      const expected=profile.kind==='priest'?'buffs.reason.priestProfileUnavailable':
+       'buffs.reason.allyProfileUnavailable';
+      if(key!==expected)throw Error('Unexpected edited key '+key);
+      const editor=mode==='self'?node:document.createElement('span');
+      editor.classList.add('wiki-inline-input');editor.dataset.ownerTextField='true';
+      editor.setAttribute('contenteditable','false');editor.textContent='Pending owner caption';
+      if(mode==='descendant')node.replaceChildren(editor);
+      window.__pendingPriestOwner=editor;window.__pendingPriestReason=node;
+     }});
+   };
+   window.__ownerExternalRefresh=()=>render(true);
+   render();document.querySelectorAll('details').forEach(node=>{node.open=true});
+  },{classes,skills:source,mode,profile});
+  return page;
+ };
  try{
-  for(const [mode,activation] of [['descendant','dblclick'],['self','F2'],['guest','click']]){
-   const page=await context.newPage();
-   await page.setContent('<html lang="ru"><body><div id="stageAttributes"></div></body></html>');
-   await page.addStyleTag({content:read('pandora-studio-hero-book-additions.css')});
-   for(const file of ['pandora-os-character-calculator.js','pandora-studio-honor-guide.js','pandora-studio-hero-book.js'])
-    await page.addScriptTag({content:read(file)});
-   await page.evaluate(({classes,skills,mode})=>{
-    const buffs={priestEnabled:true,priestSpi:134,priestBlessing:500,
-     priestHymn:30,priestEncouragement:true};
-    const z={vit:0,str:0,agi:0,dex:0,spi:0,int:0};
-    window.__ownerPriestToggles=[];
-    const render=(liveRefresh=false)=>{
-     const modifiers=window.PandoraOSCalculator.base({classData:classes.WARRIOR,
-      raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:z,allocation:z,level:45,
-      attributeBuffs:buffs,combatContext:{jobKey:'WARRIOR',skillCatalog:skills,
-       externalPriest:{enabled:true,spi:buffs.priestSpi,blessing:buffs.priestBlessing,
-        hymn:buffs.priestHymn,jobKey:'ENCHANTER',classCaps:classes.ENCHANTER.branchCaps}}});
-     window.PandoraStageAttributes.render(document.querySelector('#stageAttributes'),{
-      page:'buffs',buffs,modifiers,liveRefresh,gameTerms:{classes,skills},canEdit:mode!=='guest',
-      onBuff:(key,value)=>{
-       if(key==='priestEncouragement')window.__ownerPriestToggles.push(value);
-       buffs[key]=typeof value==='boolean'?value:Number(value);render();
-      },
-      onTextEdit:(node,key)=>{
-       if(key!=='buffs.reason.priestProfileUnavailable')throw Error('Unexpected edited key '+key);
-       const editor=mode==='self'?node:document.createElement('span');
-       editor.classList.add('wiki-inline-input');editor.dataset.ownerTextField='true';
-       editor.setAttribute('contenteditable','false');editor.textContent='Pending owner caption';
-       if(mode==='descendant')node.replaceChildren(editor);
-       window.__pendingPriestOwner=editor;window.__pendingPriestReason=node;
-      }});
-    };
-    window.__ownerExternalRefresh=()=>render(true);
-    render();document.querySelectorAll('details').forEach(node=>{node.open=true});
-   },{classes,skills,mode});
-   const checkbox=page.locator('[data-book-setting="priestEncouragement"]');
-   const reason=page.locator('[data-book-priest-unapplied="priestEncouragement"]');
+  for(const profile of profiles)for(const [mode,activation] of [
+   ['descendant','dblclick'],['self','F2'],['guest','click']]){
+   const page=await mount(profile,mode);
+   const checkbox=page.locator('[data-book-setting="'+profile.toggle+'"]');
+   const reason=page.locator('[data-book-'+(profile.kind==='priest'?'priest':'ally')+
+    '-unapplied="'+profile.toggle+'"]');
    if(mode==='guest'){
     await reason.click();
-    assert.equal(await checkbox.isChecked(),false,'The guest label still toggles the chosen buff');
+    assert.equal(await checkbox.isChecked(),false,'The guest label still removes the invalid selected buff');
     assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[false]);
     await page.close();continue;
    }
@@ -436,28 +643,35 @@ async function runPriestOwnerCaption1102(browser){
    }
    assert.equal(await page.evaluate(()=>Boolean(window.__pendingPriestOwner)),true,
     activation+' opens the owner caption without toggling or rerendering it');
-   assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[false,true],
-    'Only explicit owner checkbox clicks change the saved selection');
-   assert.equal(await page.evaluate(()=>{
+   assert.deepEqual(await page.evaluate(()=>window.__ownerPriestToggles),[false,true]);
+   assert.equal(await page.evaluate(toggle=>{
     const target=document.querySelector('#stageAttributes');
     const controls=['.stage-attribute-head','.stage-attribute-tabs',
-     '[data-book-setting="priestEncouragement"]'].map(selector=>target.querySelector(selector));
+     '[data-book-setting="'+toggle+'"]'].map(selector=>target.querySelector(selector));
     window.__ownerExternalRefresh();
     return controls.every(node=>node.isConnected)&&window.__pendingPriestOwner.isConnected;
-   }),true,'External numeric refresh keeps the pending caption and native navigation mounted');
+   },profile.toggle),true,'External numeric refresh keeps pending caption and native navigation mounted');
    assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.textContent),'Pending owner caption');
-   const field=page.locator('[data-book-setting="priestBlessing"]');
-   await field.fill('90');await field.press('Tab');
+   const field=page.locator('[data-book-setting="'+profile.field+'"]');
+   await field.fill(String(profile.good));await field.press('Tab');
    assert.equal(await field.getAttribute('aria-invalid'),null);
    assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.isConnected),true);
    assert.equal(await page.evaluate(()=>window.__pendingPriestOwner.textContent),'Pending owner caption');
    assert.equal(await page.evaluate(()=>window.__pendingPriestReason.hidden),false);
-   const numeric=page.locator('[data-book-buff-summary="priestEncouragement"]');
+   const numeric=page.locator('[data-book-buff-summary="'+profile.toggle+'"]');
    assert.equal(await numeric.getAttribute('data-guide-key'),null);
-   assert.match(await numeric.innerText(),/СИЛ \+9/);
+   assert.match(await numeric.innerText(),new RegExp(String(profile.number)));
    assert.equal(await checkbox.isChecked(),true);
    await page.close();
   }
-  console.log('Chromium priest owner1102: actual double-click/F2, pending self/descendant preserved, guest and owner checkbox clicks unchanged');
+  // The already-supported FV1 level coefficient must agree in Book and core.
+  // This changes only an isolated fixture, never the source catalog files.
+  const revised=structuredClone(skills);revised[330005001].funcs[0].fv1[1]=11;
+  const page=await mount(profiles[1],'source',revised);
+  assert.equal(await page.evaluate(()=>window.__ownerAllyModel?.mpPerPulse),6);
+  assert.match(await page.locator('[data-book-buff-summary="legacySkill:330005001"]').innerText(),/ОМ \+6/);
+  assert.equal(await page.locator('[data-book-ally-unapplied="legacySkill:330005001"]').isVisible(),false);
+  await page.close();
+  console.log('Chromium profile owner1102/1105: RU/EN F2/double-click, pending captions, stable numeric refresh, removable invalid choices and supported Natural FV parity');
  }finally{await context.close()}
 }

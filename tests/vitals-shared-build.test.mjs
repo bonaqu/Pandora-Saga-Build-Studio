@@ -146,6 +146,62 @@ test('saved and shared external priest profiles preserve raw values and apply on
  }
 });
 
+test('allied profiles distinguish missing defaults from explicit invalid values through saved/shared restore',()=>{
+ const {sanitize,prepare,preview,hero,window,catalog}=currentSharedFixture();
+ const selected={priestEnabled:false,remakedSkillIds:[330005001,340003001]};
+ const defaults={allyNaturalLevel:45,allyPeaceSpi:134,allyPeaceHymn:30};
+ const peace=attributes=>window.PandoraOSCalculator.alliedPeaceSongPreview({
+  spi:attributes.allyPeaceSpi===undefined?134:attributes.allyPeaceSpi,
+  hymn:attributes.allyPeaceHymn===undefined?30:attributes.allyPeaceHymn,
+  skills:catalog.skills,classes:catalog.classes});
+ for(const [path,restore] of [['saved',prepare],['shared',sanitize]]){
+  for(const [key,fallback] of Object.entries(defaults)){
+   for(const own of [false,true]){
+    const raw={...hero(),attributeBuffs:{...selected,...(own?{[key]:undefined}:{})}};
+    const result=restore(raw);
+    assert.equal(result.attributeBuffs[key]??fallback,fallback,path+' missing '+key);
+    assert.equal(preview(result).allyNaturalRecovery?.mpPerPulse,4);
+    assert.equal(peace(result.attributeBuffs)?.value,99);
+   }
+   for(const bad of [null,'45',true,false,[45],{},[],NaN,Infinity,-Infinity]){
+    const raw={...hero(),attributeBuffs:{...selected,[key]:bad}};
+    const before=structuredClone(raw),restored=restore(raw);
+    const expected=path==='shared'?null:bad;
+    assert.deepEqual(restored.attributeBuffs[key],expected,path+' explicit '+key);
+    if(key==='allyNaturalLevel')assert.equal(preview(restored).allyNaturalRecovery,null);
+    else assert.equal(peace(restored.attributeBuffs),null);
+    assert.deepEqual(raw,before,'Restoring a profile never changes its source');
+   }
+  }
+ }
+});
+
+test('shared allied numeric invalids remain invalid after JSON roundtrip and re-sharing',()=>{
+ const {sanitize,preview,hero,window,catalog}=currentSharedFixture();
+ const invalids={allyNaturalLevel:[19,56,45.5,Number.MAX_SAFE_INTEGER+1],
+  allyPeaceSpi:[-1,501,134.5,Number.MAX_SAFE_INTEGER+1],
+  allyPeaceHymn:[29,46,30.5,Number.MAX_SAFE_INTEGER+1]};
+ for(const [key,values] of Object.entries(invalids))for(const value of [...values,null,'45',{},[45]]){
+  const raw={...hero(),attributeBuffs:{priestEnabled:false,
+   remakedSkillIds:[330005001,340003001],[key]:value}};
+  const received=sanitize(raw),expected=typeof value==='number'?value:null;
+  assert.equal(received.attributeBuffs[key],expected,key);
+  const roundtrip=sanitize(JSON.parse(JSON.stringify(received)));
+  assert.deepEqual(roundtrip,received,'JSON/re-share preserves the invalid marker');
+  assert.deepEqual(sanitize(received),received,'Sanitizing twice is idempotent');
+  if(key==='allyNaturalLevel')assert.equal(preview(roundtrip).allyNaturalRecovery,null);
+  else assert.equal(window.PandoraOSCalculator.alliedPeaceSongPreview({
+   spi:roundtrip.attributeBuffs.allyPeaceSpi,hymn:roundtrip.attributeBuffs.allyPeaceHymn,
+   skills:catalog.skills,classes:catalog.classes}),null);
+ }
+ const attributes=Object.assign(Object.create({allyNaturalLevel:20,allyPeaceSpi:0,allyPeaceHymn:45}),{
+  remakedSkillIds:[330005001,340003001],priestEnabled:false});
+ const inherited=sanitize({...hero(),attributeBuffs:attributes});
+ assert.deepEqual([inherited.attributeBuffs.allyNaturalLevel,inherited.attributeBuffs.allyPeaceSpi,
+  inherited.attributeBuffs.allyPeaceHymn],[45,134,30],'Inherited fields cannot replace the genuine defaults');
+ assert.equal(preview(inherited).allyNaturalRecovery.mpPerPulse,4);
+});
+
 test('all eighteen current racial choices retain identity and calculated results through legacy shared IDs',()=>{
  const {sanitize,hero,window,catalog,prepare,preview}=currentSharedFixture();
  for(const [race,key] of window.PandoraGameNavigation.raceKeys.entries()){
