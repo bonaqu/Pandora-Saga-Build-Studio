@@ -999,7 +999,7 @@ function setAttributeBuff(key,value){
    .find(item=>item.id===id&&!item.existing);
   if(!definition||!Number.isSafeInteger(id))return;
   const selected=new Set(window.PandoraRemakedBuffs.selectedIds(current.remakedSkillIds));
-  const sharedAlly=[320006001,330005001,340003001].includes(id),
+  const sharedAlly=[320006001,330005001,340003001,100055001,330004001,320002001].includes(id),
    allySource=value===true&&sharedAlly?window.PandoraOSCalculator
     ?.alliedBuffSource?.({id,skillCatalog:catalog.skills,
      classCatalog:catalog.classes||{}}):null;

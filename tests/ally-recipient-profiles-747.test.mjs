@@ -116,6 +116,70 @@ test('unknown OS secondary vectors never silently alter allied recipient effects
   skillCatalog:cry,jobKey:'MAGE',level:45}).warCry,false);
 });
 
+const currentSkills=JSON.parse(read('data/os/skills.json'));
+const currentClasses=JSON.parse(read('data/os/classes.json'));
+const fixedIds=[100055001,330004001,320002001];
+const fixedHero=(catalog,classCatalog,attributeBuffs={remakedSkillIds:fixedIds},
+ job='MAGE',level=45)=>C.base({...source,classData:currentClasses[job],level,
+ attributeBuffs,combatContext:{jobKey:job,skillCatalog:catalog,
+  allyClasses:classCatalog,branchMasteries:{},weapon:null}});
+const fixedDeltas=(selected,base)=>({
+ accuracy:selected.combat.accuracy.known-base.combat.accuracy.known,
+ magic:selected.resistances.elements.magic-base.resistances.elements.magic,
+ mpSpeed:selected.regeneration.mp.total-base.regeneration.mp.total
+});
+
+test('real hero accuracy, magic resistance and MP speed use the same fixed-party source and caster proof',()=>{
+ const base=fixedHero(currentSkills,currentClasses,{});
+ const expected={accuracy:Math.floor(20+base.combat.accuracy.base*.15),magic:25,mpSpeed:90};
+ assert.deepEqual(fixedDeltas(fixedHero(currentSkills,currentClasses),base),expected);
+ assert.deepEqual(fixedDeltas(fixedHero(currentSkills,undefined),base),expected,
+  'legacy callers can still omit the optional external caster catalog');
+ for(const classCatalog of [null,{},[],Object.create(currentClasses)])
+  assert.deepEqual(fixedDeltas(fixedHero(currentSkills,classCatalog),base),
+   {accuracy:0,magic:0,mpSpeed:0},'both applied calls reject an explicit invalid caster catalog');
+ for(const [id,key] of [[100055001,'accuracy'],[330004001,'magic'],[320002001,'mpSpeed']]){
+  for(const mode of ['reqLevel','fv2','missing']){
+   const catalog=structuredClone(currentSkills);
+   if(mode==='reqLevel')catalog[id].reqLevel=999;
+   else if(mode==='fv2')catalog[id].funcs[0].fv2[0]=1;
+   else delete catalog[id];
+   const selected=fixedHero(catalog,currentClasses);
+   assert.deepEqual(fixedDeltas(selected,base),{...expected,[key]:0},id+' '+mode);
+   assert.equal(selected.mp,base.mp,'recovery-speed index never changes MP quantity');
+   assert.equal(selected.allyNaturalRecovery,null,'recovery speed is not an MP pulse');
+  }
+ }
+ const both={remakedSkillIds:[330004001],resistanceSkillIds:[330004001,410003001]};
+ const saved=JSON.stringify(both),elementOnly=fixedHero(currentSkills,currentClasses,
+  {resistanceSkillIds:[410003001]});
+ assert.equal(fixedDeltas(fixedHero(currentSkills,currentClasses,both),elementOnly).magic,25,
+  'legacy and current Divine selections produce one bonus');
+ const changed=structuredClone(currentSkills);changed[330004001].reqLevel=999;
+ assert.deepEqual(fixedHero(changed,currentClasses,both).resistances.elements,
+  elementOnly.resistances.elements,'rejecting Divine preserves the independent elemental choice');
+ assert.equal(JSON.stringify(both),saved,'reading the legacy alias never rewrites saved selections');
+});
+
+test('fixed party effects remain recipient-independent for every class and representative levels',()=>{
+ let compared=0;
+ for(const job of Object.keys(currentClasses))for(const level of [1,20,45,55]){
+  const base=fixedHero(currentSkills,currentClasses,{},job,level);
+  const selected=fixedHero(currentSkills,currentClasses,{remakedSkillIds:fixedIds},job,level);
+  assert.deepEqual(fixedDeltas(selected,base),{
+   accuracy:Math.floor(20+base.combat.accuracy.base*.15),magic:25,mpSpeed:90
+  },job+' L'+level);
+  const preview=C.alliedRecipientPreviews({skillCatalog:currentSkills,
+   classCatalog:currentClasses,combat:base.combat});
+  assert.equal(preview.massConcentration.bonus,
+   selected.combat.accuracy.known-base.combat.accuracy.known);
+  assert.equal(preview.divineBlessing.bonus,25);
+  assert.equal(preview.blessedRepose.bonus,90);
+  compared++;
+ }
+ assert.equal(compared,112);
+});
+
 test('Book counts selected buff checkboxes, not stored allied caster fields',()=>{
  const book=read('pandora-studio-hero-book.js');
  const from=book.indexOf(' const guildSelected=Number(buffs.guildLevel)>0;');

@@ -366,3 +366,134 @@ test('shared source checks preserve live FV revisions and every recipient class 
  assert.equal(allyChoices(catalog).find(row=>row.id===330005001).available,true,
   'source availability is independent of repairing an invalid saved caster profile');
 });
+
+const fixedPartySources=[
+ {id:100055001,key:'thirdEye',preview:'massConcentration',
+  effects:{EP_TOHIT_CONST:20,EP_TOHIT_SCALE:15},
+  applied:{flat:20,percent:15},casters:['AGENT','ASSASSIN','DISTURBANCE']},
+ {id:330004001,key:'providence',preview:'divineBlessing',
+  effects:{EP_MAGIC_RESISTANCE_CONST:25},applied:{magic:25},
+  casters:['GENERAL','KNIGHT','PALADIN']},
+ {id:320002001,key:'blessedRepose',preview:'blessedRepose',
+  effects:{EP_HEAL_TIME_SCALE:90},applied:{manaRecoverySpeed:90},
+  casters:['CLERIC','ENCHANTER','PRIEST']}
+];
+const fixedPartyIds=fixedPartySources.map(row=>row.id);
+const fixedPartyState=(catalog,classCatalog)=>({
+ skills:catalog,classCatalog,selected:fixedPartyIds,
+ jobKey:'MAGE',level:1,branchMasteries:{},branchCaps:{},weapon:null
+});
+const rejectFixedParty=(catalog,id,label,classCatalog=classes)=>{
+ const state=fixedPartyState(catalog,classCatalog);
+ const rows=B.choices(state),applied=B.applied(state);
+ const previews=C.alliedRecipientPreviews({skillCatalog:catalog,classCatalog,
+  combat:{accuracy:{base:65}}});
+ for(const spec of fixedPartySources){
+  const invalid=spec.id===id,row=rows.find(row=>row.id===spec.id);
+  assert.equal(row.available,!invalid,label+' availability '+spec.id);
+  assert.equal(row.counted,!invalid,label+' modeled status '+spec.id);
+  assert.equal(row.selected,true,label+' retained selection '+spec.id);
+  assert.deepEqual(applied[spec.key],invalid?undefined:spec.applied,
+   label+' applied '+spec.id);
+  if(invalid){
+   assert.equal(C.alliedBuffSource({id,skillCatalog:catalog,classCatalog}),null,
+    label+' shared source');
+   assert.equal(previews[spec.preview],null,label+' preview');
+  }else assert.ok(previews[spec.preview],label+' unrelated preview');
+ }
+};
+
+test('three fixed party sources share exact current and archived source values without recipient gates',()=>{
+ const calculatorOnly={};
+ Function('window',read('pandora-os-character-calculator.js'))(calculatorOnly);
+ for(const catalog of [skills,
+  JSON.parse(read('data/catalog-history/pre-2026-11-15/skills.json'))]){
+  for(const spec of fixedPartySources){
+   for(const calculator of [C,calculatorOnly.PandoraOSCalculator])
+    assert.deepEqual(calculator.alliedBuffSource({id:spec.id,skillCatalog:catalog,
+     classCatalog:classes})?.effects,spec.effects,'standalone calculator source '+spec.id);
+   assert.deepEqual(B.applied(fixedPartyState(catalog,classes))[spec.key],spec.applied);
+   assert.deepEqual(C.alliedBuffSource({id:spec.id,skillCatalog:catalog})?.effects,
+    spec.effects,'omitting the optional caster catalog preserves legacy callers');
+  }
+ }
+});
+
+test('fixed party metadata and owned dense actions reject only the affected source in every consumer',()=>{
+ const mutations=[
+  row=>{row.reqLevel=999},row=>{row.branchRaw='UNKNOWN'},
+  row=>{row.isLevelBased=false},row=>{row.powerStat='SPI'},
+  row=>{row.weaponUse=['2H_AXE']},row=>{row.damage={unmodeled:true}},
+  row=>{row.classes=Object.create(row.classes)},row=>{row.reqs=[null]},
+  row=>{row.funcs[0].newParameter=1},row=>{row.funcs[0].fv2[0]=1},
+  row=>{delete row.funcs[0].fv1[0]},row=>{delete row.funcs[0].fv2[0]},
+  row=>{row.funcs[0]=Object.create(row.funcs[0])},
+  row=>{delete row.funcs[0]},
+  row=>{const inherited=row.funcs[0];delete row.funcs[0];
+   Object.setPrototypeOf(row.funcs,Object.assign(Object.create(Array.prototype),{0:inherited}));},
+  row=>{const funcs=row.funcs;delete row.funcs;Object.setPrototypeOf(row,{funcs});}
+ ];
+ for(const spec of fixedPartySources){
+  for(const [index,mutate] of mutations.entries()){
+   const catalog=clone(skills);mutate(catalog[spec.id]);
+   rejectFixedParty(catalog,spec.id,spec.id+' source mutation '+index);
+  }
+  for(const replace of [row=>Object.create(row),()=>null]){
+   const catalog=clone(skills);catalog[spec.id]=replace(catalog[spec.id]);
+   rejectFixedParty(catalog,spec.id,spec.id+' source record');
+  }
+ }
+});
+
+test('fixed party sources require one owned caster and retain level-based zero-mastery access',()=>{
+ for(const classCatalog of [null,{},[],false,Object.create(classes)]){
+  const state=fixedPartyState(skills,classCatalog);
+  for(const spec of fixedPartySources){
+   assert.equal(C.alliedBuffSource({id:spec.id,skillCatalog:skills,classCatalog}),null);
+   assert.equal(B.choices(state).find(row=>row.id===spec.id).available,false);
+   assert.equal(B.applied(state)[spec.key],undefined);
+  }
+ }
+ for(const spec of fixedPartySources){
+  for(const mutate of [
+   row=>Object.create(row),row=>({...row,id:'MAGE'}),
+   row=>({...row,branchCaps:null}),row=>({...row,branchCaps:[]})
+  ]){
+   const classCatalog=clone(classes);
+   for(const key of spec.casters)classCatalog[key]=mutate(classCatalog[key]);
+   rejectFixedParty(skills,spec.id,spec.id+' malformed caster',classCatalog);
+  }
+  const missing=clone(classes);
+  for(const key of spec.casters)delete missing[key];
+  rejectFixedParty(skills,spec.id,spec.id+' absent caster',missing);
+  for(const key of spec.casters){
+   const oneCaster={[key]:{...classes[key],branchCaps:{}}};
+   assert.deepEqual(C.alliedBuffSource({id:spec.id,skillCatalog:skills,
+    classCatalog:oneCaster})?.effects,spec.effects,key+' level acquisition needs no mastery');
+   assert.deepEqual(B.applied(fixedPartyState(skills,oneCaster))[spec.key],spec.applied);
+  }
+ }
+ for(const key of ['GENERAL','KNIGHT','PALADIN']){
+  assert.equal(classes[key].branchCaps.martial,0);
+  assert.deepEqual(C.alliedBuffSource({id:330004001,skillCatalog:skills,
+   classCatalog:{[key]:classes[key]}})?.effects,{EP_MAGIC_RESISTANCE_CONST:25});
+ }
+});
+
+test('fixed party coefficients accept live integer endpoints and reject fractional or signed values',()=>{
+ for(const spec of fixedPartySources)for(const value of [0,100,-1,0.5,100.5,101,'20',NaN]){
+  const catalog=clone(skills);
+  for(const effect of catalog[spec.id].funcs)effect.fv1[3]=value;
+  const valid=value===0||value===100,state=fixedPartyState(catalog,classes);
+  const proof=C.alliedBuffSource({id:spec.id,skillCatalog:catalog,classCatalog:classes});
+  assert.equal(Boolean(proof),valid,spec.id+' coefficient '+String(value));
+  assert.equal(B.choices(state).find(row=>row.id===spec.id).available,valid);
+  assert.equal(B.choices(state).find(row=>row.id===spec.id).counted,valid);
+  assert.equal(Boolean(B.applied(state)[spec.key]),valid);
+  if(valid)assert.deepEqual(proof.effects,Object.fromEntries(
+   Object.keys(spec.effects).map(ep=>[ep,value])));
+ }
+ assert.deepEqual(B.applied(fixedPartyState(skills,undefined)),{
+  providence:{magic:25},thirdEye:{flat:20,percent:15},blessedRepose:{manaRecoverySpeed:90}
+ },'the optional caster catalog remains optional for legacy direct callers');
+});

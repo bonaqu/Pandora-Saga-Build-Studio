@@ -96,3 +96,54 @@ const applied=(options={})=>B.applied({...valid,selected:[id,externalId],...opti
   assert.equal(count,1540);
   assert.equal(JSON.stringify(skills),original);
  });
+
+ test('standalone fixed-party compatibility agrees with the shared calculator on source and caster validity',()=>{
+  const shared={};
+  Function('window',read('pandora-studio-remaked-buffs.js'))(shared);
+  Function('window',read('pandora-os-character-calculator.js'))(shared);
+  const runtimes=[B,shared.PandoraRemakedBuffs];
+  const specs=[
+   [100055001,'thirdEye',{flat:20,percent:15},['AGENT','ASSASSIN','DISTURBANCE']],
+   [330004001,'providence',{magic:25},['GENERAL','KNIGHT','PALADIN']],
+   [320002001,'blessedRepose',{manaRecoverySpeed:90},['CLERIC','ENCHANTER','PRIEST']]
+  ];
+  for(const [partyId,key,expected,casters] of specs){
+   const cases=[
+    {label:'current',catalog:skills,classCatalog:jobs,allowed:true},
+    {label:'omitted',catalog:skills,allowed:true},
+    ...[null,{},[],Object.create(jobs)].map((classCatalog,index)=>({
+     label:'invalid caster catalog '+index,catalog:skills,classCatalog,allowed:false})),
+    {label:'inherited catalog',catalog:Object.create(skills),classCatalog:jobs,allowed:false}
+   ];
+   for(const mutate of [
+    row=>{row.reqLevel=999},row=>{row.branchRaw='UNKNOWN'},
+    row=>{row.isLevelBased=false},row=>{row.powerStat='SPI'},
+    row=>{row.weaponUse=['2H_AXE']},row=>{row.damage={unmodeled:true}},
+    row=>{row.funcs[0].newParameter=1},row=>{row.funcs[0].fv2[0]=1},
+    row=>{delete row.funcs[0].fv1[0]},row=>{delete row.funcs[0]},
+    row=>{row.funcs[0]=Object.create(row.funcs[0])},
+    row=>{row.funcs[0].fv1[3]=-1},row=>{row.funcs[0].fv1[3]=0.5}
+   ]){
+    const catalog=structuredClone(skills);mutate(catalog[partyId]);
+    cases.push({label:String(mutate),catalog,classCatalog:jobs,allowed:false});
+   }
+   for(const caster of casters)cases.push({label:'only '+caster,catalog:skills,
+    classCatalog:{[caster]:jobs[caster]},allowed:true});
+   const missing=structuredClone(jobs);
+   for(const caster of casters)delete missing[caster];
+   cases.push({label:'all casters missing',catalog:skills,classCatalog:missing,allowed:false});
+   for(const entry of cases){
+    const options={skills:entry.catalog,classCatalog:entry.classCatalog,selected:[partyId],
+     jobKey:'MAGE',level:1,weapon:null,branchMasteries:{},branchCaps:{}};
+    for(const runtime of runtimes){
+     const row=runtime.choices(options).find(row=>row.id===partyId);
+     assert.equal(row.available,entry.allowed,partyId+' '+entry.label+' availability');
+     assert.equal(row.counted,entry.allowed,partyId+' '+entry.label+' modeled status');
+     assert.equal(row.selected,true,partyId+' retains the saved choice');
+     assert.deepEqual(runtime.applied(options)[key],entry.allowed?expected:undefined,
+      partyId+' '+entry.label+' actual effect');
+    }
+   }
+  }
+  assert.equal(JSON.stringify(skills),original,'both runtimes read the same unchanged source');
+ });

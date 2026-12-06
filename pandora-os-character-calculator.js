@@ -2618,7 +2618,7 @@ function combatPreview({stats={},level=null,bonuses={},honorTitle=0,racialPassiv
  const critBase=1+Math.floor(stats.dex/10);
  const otherBuffs=root.PandoraRemakedBuffs?.applied({
   selected:combatBuffs?.remakedSkillIds,skills:skillCatalog,jobKey,level,
-  weapon,branchMasteries,branchCaps,stats})||{};
+  weapon,branchMasteries,branchCaps,stats,classCatalog:allyClasses})||{};
  if(![techniqueInnate,techniqueTrained,meleeMastery,magicMastery]
   .every(v=>Number.isSafeInteger(v)&&v>=0))return null;
  // Executed Legacy ACC/Dodge: floor(innate + trained/10), not
@@ -4284,7 +4284,9 @@ function alliedBuffSource({id,skillCatalog=null,classCatalog}={}){
  const flatEffects=id===320001001?combatSkillRequirements.warCry:
   id===260006001?supportRequirements.windAssist:
   id===320004001?supportRequirements.windBlessing:null;
- if(id!==330005001&&id!==320006001&&!flatEffects)return null;
+ const fixedEffects=osAllyRecipientAccess[id]?.effects,
+  expectedEffects=flatEffects||fixedEffects;
+ if(id!==330005001&&id!==320006001&&!expectedEffects)return null;
  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
  if(!object(skillCatalog)||!Object.hasOwn(skillCatalog,String(id)))return null;
  const skill=skillCatalog[String(id)],natural=id===330005001,inspiration=id===320006001,
@@ -4314,25 +4316,28 @@ function alliedBuffSource({id,skillCatalog=null,classCatalog}={}){
   }))return null;
  }
  if(!Array.isArray(skill.funcs)||
-  (flatEffects?skill.funcs.length!==flatEffects.length:
+  (expectedEffects?skill.funcs.length!==expectedEffects.length:
    natural?skill.funcs.length!==1:![1,2].includes(skill.funcs.length)))return null;
  const vector=(value,number=Number.isSafeInteger)=>Array.isArray(value)&&value.length===4&&
   [0,1,2,3].every(index=>Object.hasOwn(value,index)&&
    number(value[index]));
- for(const effect of skill.funcs){
-  if(!object(effect)||Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
+ for(const [index,effect] of skill.funcs.entries()){
+  if(!Object.hasOwn(skill.funcs,index)||!object(effect)||
+   Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
    effect.dir!=='TARGET'||!vector(effect.fv1,flatEffects?Number.isFinite:Number.isSafeInteger)||
    !vector(effect.fv2))return null;
  }
- if(flatEffects){
+ if(expectedEffects){
   const effects={};
   for(const effect of skill.funcs){
    const fv=effect.fv1;
-   if(!flatEffects.includes(effect.ep)||Object.hasOwn(effects,effect.ep)||
+   if(!expectedEffects.includes(effect.ep)||Object.hasOwn(effects,effect.ep)||
     fv.slice(0,3).some(value=>value!==0)||Math.abs(fv[3])>100||
+    (fixedEffects&&fv[3]<0)||
     effect.fv2.some(value=>value!==0))return null;
-   // Preserve the existing finite signed/fractional source values. Their
-   // recipient floor stages and aggregate integer guards remain unchanged.
+   // War Cry and winds retain finite signed/fractional values. The three
+   // fixed party roots retain their integer 0..100 source domain instead.
+   // Recipient floor stages and aggregate integer guards remain unchanged.
    effects[effect.ep]=fv[3];
   }
   return {id,record:skill,effects};
@@ -4423,41 +4428,21 @@ const osAllyRecipientAccess=Object.freeze({
   level:20,classes:['ASCETIC','EXORCIST','MONK']},
  320001001:{branch:'martial',raw:'MELEE',type:'PARTY_ALL',powerStat:'STR',
   level:28,classes:['DRAGOON','GLADIATOR','JUGGERNAUT']},
- 100055001:{branch:'archery',level:28,classes:['AGENT','ASSASSIN','DISTURBANCE']},
+ 100055001:{branch:'archery',raw:'TECHNIQUE',type:'PARTY_ALL',powerStat:'STR',
+  level:28,classes:['AGENT','ASSASSIN','DISTURBANCE'],
+  effects:['EP_TOHIT_CONST','EP_TOHIT_SCALE']},
  260006001:{branch:'exorcism',raw:'PRAYER_EXORCISM',type:'PARTY_ALL',powerStat:'SPI',
   level:28,classes:['ASCETIC','EXORCIST','MONK']},
  320004001:{branch:'archery',raw:'TECHNIQUE',type:'ALLY',powerStat:'SPI',
   level:28,classes:['ARCHER','PREDATOR','SNIPER']},
  260010001:{branch:'warding',level:0,classes:allAllyCasterClasses},
- 330004001:{branch:'martial',level:28,classes:['GENERAL','KNIGHT','PALADIN']},
- 320002001:{branch:'blessing',level:20,classes:['CLERIC','ENCHANTER','PRIEST']}
+ 330004001:{branch:'martial',raw:'MELEE',type:'PARTY_ALL',powerStat:'INT',
+  level:28,classes:['GENERAL','KNIGHT','PALADIN'],effects:['EP_MAGIC_RESISTANCE_CONST']},
+ 320002001:{branch:'blessing',raw:'PRAYER_BLESS',type:'PARTY_ALL',powerStat:'INT',
+  level:20,classes:['CLERIC','ENCHANTER','PRIEST'],effects:['EP_HEAL_TIME_SCALE']}
 });
 function alliedRecipientPreviews({skillCatalog=null,combat=null,includeSource=false,classCatalog}={}){
- const source=(id,type,expected)=>{
-  if(id===320001001||id===260006001||id===320004001)
-   return alliedBuffSource({id,skillCatalog,classCatalog})?.effects??null;
-  const skill=skillCatalog?.[String(id)],access=osAllyRecipientAccess[id];
-  const actualClasses=Object.keys(skill?.classes||{}).sort();
-  if(!access||skill?.id!==id||skill.skillType!==type||
-   skill.learnable!==true||skill.prereq!==null||
-   skill.branch!==access.branch||skill.charLevel!==access.level||
-   !Array.isArray(skill.reqs)||skill.reqs.length!==0||
-   actualClasses.length!==access.classes.length||
-   actualClasses.some((key,i)=>key!==access.classes[i]||skill.classes[key]!==1)||
-   !Array.isArray(skill.funcs)||skill.funcs.length!==expected.length)return null;
-  const values={};
-  for(const ep of expected){
-   const rows=skill.funcs.filter(f=>f?.ep===ep&&f.dir==='TARGET');
-   if(rows.length!==1)return null;
-   const f=rows[0],v=f.fv1;
-   if(!Array.isArray(v)||v.length!==4||!v.every(Number.isSafeInteger)||
-    v.slice(0,3).some(n=>n!==0)||v[3]<0||v[3]>100||
-    !Array.isArray(f.fv2)||f.fv2.length!==4||
-    f.fv2.some(n=>n!==0))return null;
-   values[ep]=v[3];
-  }
-  return values;
- };
+ const source=id=>alliedBuffSource({id,skillCatalog,classCatalog})?.effects??null;
  const result={warCry:null,massConcentration:null,windAssist:null,
   windBlessing:null,divineBlessing:null,blessedRepose:null};
  // Default public shape is unchanged for existing Book/buff callers.
@@ -4470,28 +4455,26 @@ function alliedRecipientPreviews({skillCatalog=null,combat=null,includeSource=fa
  // accuracy or avoidance for another character's ally buff.
  const atk=combat?.attack?.mountedBase??combat?.attack?.walkingBase;
  const acc=combat?.accuracy?.base,ev=combat?.dodge?.base;
- const cry=source(320001001,'PARTY_ALL',
-  ['EP_DAMAGERATE_CONST','EP_DAMAGERATE_SCALE']);
+ const cry=source(320001001);
  if(cry&&Number.isFinite(atk)&&atk>=0)
   result.warCry=expose(atk,cry.EP_DAMAGERATE_CONST+
    Math.floor(atk*cry.EP_DAMAGERATE_SCALE/100),
    cry.EP_DAMAGERATE_CONST,cry.EP_DAMAGERATE_SCALE);
- const focus=source(100055001,'PARTY_ALL',['EP_TOHIT_CONST','EP_TOHIT_SCALE']);
+ const focus=source(100055001);
  if(focus&&Number.isFinite(acc)&&acc>=0)
   result.massConcentration=expose(acc,Math.floor(
    focus.EP_TOHIT_CONST+acc*focus.EP_TOHIT_SCALE/100),
    focus.EP_TOHIT_CONST,focus.EP_TOHIT_SCALE);
- const wind=source(260006001,'PARTY_ALL',
-  ['EP_AVOIDANCE_CONST','EP_AVOIDANCE_SCALE']);
+ const wind=source(260006001);
  if(wind&&Number.isFinite(ev)&&ev>=0)
   result.windAssist=expose(ev,Math.floor(
    wind.EP_AVOIDANCE_CONST+ev*wind.EP_AVOIDANCE_SCALE/100),
    wind.EP_AVOIDANCE_CONST,wind.EP_AVOIDANCE_SCALE);
- const blessing=source(320004001,'ALLY',['EP_MOVESPEED_SCALE']);
+ const blessing=source(320004001);
  if(blessing)result.windBlessing={bonus:blessing.EP_MOVESPEED_SCALE};
- const divine=source(330004001,'PARTY_ALL',['EP_MAGIC_RESISTANCE_CONST']);
+ const divine=source(330004001);
  if(divine)result.divineBlessing={bonus:divine.EP_MAGIC_RESISTANCE_CONST};
- const repose=source(320002001,'PARTY_ALL',['EP_HEAL_TIME_SCALE']);
+ const repose=source(320002001);
  if(repose)result.blessedRepose={bonus:repose.EP_HEAL_TIME_SCALE};
  return result;
 }
@@ -5092,7 +5075,8 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
  const groupBuffs=root.PandoraRemakedBuffs?.applied({
   selected:[...mergedBuffIds],skills:combatContext.skillCatalog,
   jobKey:combatContext.jobKey,level,weapon:combatContext.weapon,
-  branchMasteries:combatContext.branchMasteries})||{};
+  branchMasteries:combatContext.branchMasteries,
+  classCatalog:combatContext.allyClasses})||{};
  if(groupBuffs.providence)
   resistanceBonuses.magic=(Number(resistanceBonuses.magic)||0)+groupBuffs.providence.magic;
  for(const [key,value] of Object.entries(resistanceSkills.bonuses))

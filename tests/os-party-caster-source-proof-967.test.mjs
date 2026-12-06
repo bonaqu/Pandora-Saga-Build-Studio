@@ -228,8 +228,8 @@ test('a supplied catalog must prove at least one real caster without inventing l
    assert.equal(preview[entry.key],null);
    assert.equal(choices.find(row=>row.id===entry.id).available,false);
   }
-  assert.equal(result.regeneration.mp.allyBuff,90,
-   'the other three source contracts are outside this change');
+  assert.equal(result.regeneration.mp.allyBuff,undefined,
+   'Blessed Repose also requires a valid explicitly supplied external caster catalog');
  }
  for(const entry of runtimeAllies){
   const casterKey=Object.keys(skills[entry.id].classes)[0];
