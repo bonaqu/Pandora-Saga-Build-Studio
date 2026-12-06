@@ -293,3 +293,32 @@ Chromium 140.0.7339.186.
 Full mandatory GitHub PR Node/Chromium and postmerge publication verification
 remain separate release gates. This local audit makes no production
 publication, production D1-write or measured performance claim.
+
+## CI investigation: existing Honor editorial scenario
+
+The first PR Chromium run
+([47616401161](https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/47616401161))
+failed only in the existing `ui-content-inline` scenario: the PvP navigation
+caption did not expose a contenteditable after its native double-click.
+All new numeric and Book cases passed in that run. Node passed all 4,518
+tests, but the failed browser gate still blocked the release.
+
+An independent source comparison found the Honor renderer, its CSS, this
+test and the relevant owner action/editor/save handlers identical to accepted
+0.1103. The complete isolated editorial scenario then passed. Native event
+traces in RU and EN showed both clicks and `dblclick`, the same connected
+caption, no pending previous action, and a mounted editor after the gesture.
+This did not establish the cause of the one CI failure; no runtime change
+is justified by that evidence alone.
+
+The investigation did establish a weaker test-readiness condition immediately
+before the failed gesture: checking the new caption's `textContent` can
+accept the submitted draft while its editor and save are still active.
+Those two waits now use the existing stronger `expectHonorCaption` helper:
+the expected text, no contenteditable, and no saving/busy ancestor. The
+fixture deliberately delays both preceding save responses using its existing
+mock delay. The native PvP gesture is still attempted once, without retry,
+forced click, synthetic dispatch or a longer timeout. If it fails again,
+the test reports event order, caption identity, pending/save state and scroll
+position instead of only a generic `fill` timeout. The full required CI must
+pass on the updated PR head before merge.
