@@ -199,6 +199,7 @@ export async function runHeroBookLiveRecalcSmoke(browser,base){
  }finally{await context.close()}
  await checkSummaryShapeRefresh(browser);
  await checkBuffMasteryTransitions(browser,base);
+ await checkSelfSelectionTransitions(browser,base);
  await checkNumericCommitWorkflow(browser,base);
 }
 
@@ -299,9 +300,9 @@ async function checkBuffMasteryTransitions(browser,base){
    localStorage.setItem('ps-build-lang',locale);
    localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:1,gender:0,job:magic?23:8,
     level:45,name:'Book mastery transition',branch,stats:{'Сноровка':3},
-    points:magic?{element:0}:{slash:22},masteryAuto:false,masteryFormat:2,
-    mastery:magic?{element:4}:{slash:26},equipment:{},souls:{},refinements:{},gems:{},
-    attributeBuffs:{priestEnabled:false,combatConcentration:!magic,nextMagicConcentration:magic}}));
+    points:magic?{element:0,slash:26}:{slash:22},masteryAuto:false,masteryFormat:2,
+    mastery:magic?{element:4,slash:26}:{slash:26},equipment:{},souls:{},refinements:{},gems:{},
+    attributeBuffs:{priestEnabled:false,combatConcentration:true,nextMagicConcentration:magic}}));
    sessionStorage.setItem('ps-studio-navigation.v2',JSON.stringify({origin:'stats',
     skillGroup:magic?'magic':'melee',groupTouched:true,expandedBranch:branch}));
   },{locale,magic});
@@ -327,16 +328,30 @@ async function checkBuffMasteryTransitions(browser,base){
    const field=page.locator('[data-branch-control="'+branch+':mastery-number"]');
    await checkbox.evaluate(node=>window.__liveBuffOriginal=node);
    await page.locator('#stageBookTab_attack').evaluate(node=>window.__liveBuffTab=node);
+   const initialCount=Number(await page.locator('.stage-buff-overview>strong').innerText());
+   if(magic){
+    const physical=page.locator('[data-book-setting="combatConcentration"]');
+    assert.equal(await physical.isChecked(),true);
+    assert.equal(await physical.locator('xpath=..').evaluate(node=>node.hidden),false,
+     'An eligible saved physical Concentration remains visible beside the magic skill');
+    assert.match(await page.locator('[data-book-buff-summary="combatConcentration"]').textContent(),/100/);
+   }
    for(const amount of magic?[3,4]:[25,26]){
     await field.fill(String(amount));await field.press('Tab');
     const result=await page.evaluate(({key,branch})=>{
      const saved=JSON.parse(localStorage.getItem('ps-build-studio.v1'));
      const input=document.querySelector('[data-book-setting="'+key+'"]');
      const reason=document.querySelector('[data-book-buff-reason="'+key+'"]');
+     const unapplied=document.querySelector('[data-book-self-unapplied="'+key+'"]');
+     const summary=document.querySelector('[data-book-buff-summary="'+key+'"]');
+     const glyph=getComputedStyle(input,'::after');
      return {mastery:saved.mastery[branch],selected:saved.attributeBuffs[key],
       checked:input.checked,disabled:input.disabled,
       reason:reason.hidden?'':reason.textContent,
-      summary:document.querySelector('[data-book-buff-summary="'+key+'"]').textContent,
+      summary:summary.textContent,summaryHidden:summary.hidden,
+      unapplied:unapplied.hidden?'':unapplied.textContent,
+      count:Number(document.querySelector('.stage-buff-overview>strong').textContent),
+      glyph:{content:glyph.content,opacity:glyph.opacity},
       sameInput:input===window.__liveBuffOriginal,
       sameTab:document.querySelector('#stageBookTab_attack')===window.__liveBuffTab,
       accuracyBonus:window.__liveBuffOptions.modifiers.combat.accuracy.activeBonus,
@@ -344,21 +359,313 @@ async function checkBuffMasteryTransitions(browser,base){
     },{key,branch});
     assert.equal(result.mastery,amount);assert.equal(result.selected,true);
     assert.equal(result.sameInput,true);assert.equal(result.sameTab,true);
-    assert.equal(result.checked,magic||amount>=26);assert.equal(result.disabled,!magic&&amount<26);
+    assert.equal(result.checked,true);assert.equal(result.disabled,false);
+    assert.equal(result.count,initialCount,'A saved choice remains counted below its requirement');
+    assert.deepEqual(result.glyph,{content:'"✓"',opacity:'1'},'The selected Book checkbox has a visible tick');
     if(magic){
      const expected=amount===3?20:21;
      assert.equal(result.nextMagic.damageRate,expected);
      assert.ok(result.summary.includes('+'+expected+'%'));
     }else{
      assert.equal(result.accuracyBonus,amount>=26?100:0);
+     assert.equal(result.summaryHidden,amount<26,'An unapplied choice must not show an applied numeric summary');
+     assert.equal(result.unapplied,amount>=26?'':locale==='en'?'Not applied':'Не применяется');
      assert.equal(result.reason,amount>=26?'':locale==='en'?
       'Requires 26 Slash mastery':'Требуется мастерство «Секущий удар»: 26');
     }
    }
+   const section=checkbox.locator('xpath=ancestor::details[1]');
+   if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
+   // Keep the working native focus-restoration path: no refocus between Space presses.
+   await checkbox.focus();await page.keyboard.press('Space');
+   assert.equal(await checkbox.isChecked(),false);
+   assert.equal(await checkbox.evaluate(node=>getComputedStyle(node,'::after').opacity),'0');
+   await page.keyboard.press('Space');assert.equal(await checkbox.isChecked(),true);
+   assert.equal(await checkbox.evaluate(node=>document.activeElement===node&&node.matches(':focus-visible')),true);
+   if(magic){
+    // A selected next-spell enhancement stays removable when the hero loses its level requirement.
+    for(const level of [44,45]){
+     await page.locator('#level').evaluate((node,value)=>{
+      node.value=String(value);node.dispatchEvent(new Event('input',{bubbles:true}));
+     },level);
+     assert.equal(await checkbox.isChecked(),true);assert.equal(await checkbox.isDisabled(),false);
+     assert.equal(await page.locator('[data-book-self-unapplied="'+key+'"]').isHidden(),level===45);
+     assert.equal(Number(await page.locator('.stage-buff-overview>strong').innerText()),initialCount);
+    }
+    const physical=page.locator('[data-book-setting="combatConcentration"]');
+    await physical.focus();await page.keyboard.press('Space');
+    assert.equal(await physical.isChecked(),false);assert.equal(await checkbox.isChecked(),true,
+     'Removing physical Concentration leaves the independently selected magic enhancement');
+    assert.equal(await physical.locator('xpath=..').evaluate(node=>node.hidden),false,
+     'An eligible unselected physical skill remains a usable choice');
+    await checkSelfOwnerContextPatches(page,locale);
+   }else{
+    await field.fill('25');await field.press('Tab');
+    await checkbox.scrollIntoViewIfNeeded();const box=await checkbox.boundingBox();
+    await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+    assert.equal(await checkbox.isChecked(),false,'One physical click removes the unavailable saved choice');
+    assert.equal(await checkbox.isDisabled(),true,'An unavailable unselected skill cannot be newly enabled');
+    const afterRemoval=await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'));
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),afterRemoval);
+    assert.equal(await checkbox.isChecked(),false);
+    await field.fill('26');await field.press('Tab');
+    assert.equal(await checkbox.isChecked(),false,'Meeting the requirement again must not restore a choice the user removed');
+    assert.equal(await checkbox.isDisabled(),false);
+   }
    assert.deepEqual(errors,[]);
   }finally{await context.close()}
  }
- console.log('Chromium live Buffs: retained RU/EN controls, mastery 26→25→26 and magic 21→20→21%');
+ console.log('Chromium live Buffs: retained RU/EN choices, visible ticks, two Space presses, invalid removal and magic level restoration');
+}
+
+// Current catalog controls with isolated editorial callbacks: this checks DOM
+// retention, not combat magnitudes. Native calculator transitions are below.
+async function checkSelfOwnerContextPatches(page,locale){
+ const results=await page.evaluate(locale=>{
+  const base=window.__liveBuffOptions,book=window.PandoraStageAttributes,
+   calculator=window.PandoraOSCalculator,results=[];
+  for(const mode of ['self','unrelated'])for(const change of ['level','class','weapon']){
+   const live=document.createElement('section'),fresh=document.createElement('section');
+   document.body.append(live,fresh);let pending=null;
+   const onTextEdit=(label,key,field,initial)=>{
+    const host=document.createElement('span');host.className='ui-content-edit-host';
+    const editor=document.createElement('span');editor.contentEditable='true';
+    editor.className='wiki-inline-input';editor.textContent='Pending context caption';
+    host.append(editor);label.hidden=true;label.after(host);editor.focus();
+    pending={label,host,editor,key,field,initial};
+   };
+   const makeOptions=({level=44,jobKey='WARLOCK',weapon='BARE_HAND'}={})=>{
+    const skills=base.gameTerms.skills,classes=base.gameTerms.classes,
+     branchCaps=classes[jobKey].branchCaps,masteries={element:4,slash:0},
+     buffs={...base.buffs,combatConcentration:false,nextMagicConcentration:true};
+    const access=calculator.activeCombatSkills({selected:{combatLunge:true,combatRage:true,
+     combatDefender:true,combatConcentration:true},skillCatalog:skills,classCatalog:classes,
+     jobKey,level,branchMasteries:masteries,weapon:{kind:weapon},hasShield:false});
+    return {...base,buffs,canEdit:true,onTextEdit,heroJobKey:jobKey,heroLevel:level,
+     heroWeaponKind:weapon,heroHasShield:false,heroMasteries:masteries,heroBranchCaps:branchCaps,
+     availability:{...base.availability,combatLunge:access.lunge,combatRage:access.raging,
+      combatDefender:access.defender,combatConcentration:access.concentration},
+     remakedBuffRows:window.PandoraRemakedBuffs.choices({skills,jobKey,level,
+      weapon:{kind:weapon},branchMasteries:masteries,branchCaps,selected:buffs.remakedSkillIds}),
+     nextMagicConcentrationPreview:calculator.nextMagicConcentrationPreview({
+      skillCatalog:skills,classes,jobKey,level,masteries,branchCaps})};
+   };
+   const before=makeOptions(),after=makeOptions(change==='level'?{level:45}:
+    change==='class'?{jobKey:'WIZARD'}:{weapon:'STAFF'});
+   book.render(live,before);
+   const selector=mode==='self'?'[data-book-self-unapplied="nextMagicConcentration"]':
+    '[data-guide-key="buffs.section.party"]';
+   const label=live.querySelector(selector);label.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));
+   const original=live.querySelector('[data-book-setting="nextMagicConcentration"]');
+   book.render(live,{...after,liveRefresh:true});
+   const result={mode,change,key:pending.key,field:pending.field,
+    connected:pending.editor.isConnected,focused:document.activeElement===pending.editor,
+    text:pending.editor.textContent,sameInput:original===live.querySelector('[data-book-setting="nextMagicConcentration"]'),
+    summaryDuringEdit:live.querySelector('[data-book-buff-summary="nextMagicConcentration"]').textContent,
+    summaryHiddenDuringEdit:live.querySelector('[data-book-buff-summary="nextMagicConcentration"]').hidden};
+   pending.host.remove();pending.label.hidden=false;
+   book.render(live,{...after,liveRefresh:true});book.render(fresh,after);
+   const snapshot=node=>({controls:[...node.querySelectorAll('[data-book-setting]')].map(input=>({
+    key:input.dataset.bookSetting,checked:input.checked,disabled:input.disabled,
+    hidden:input.closest('.stage-book-check')?.hidden||false})),
+    statuses:[...node.querySelectorAll('[data-book-self-unapplied]')].map(status=>({
+     key:status.dataset.bookSelfUnapplied,hidden:status.hidden,text:status.textContent})),
+    summaries:[...node.querySelectorAll('[data-book-buff-summary]')].map(summary=>({
+     key:summary.dataset.bookBuffSummary,hidden:summary.hidden,text:summary.textContent})),
+    count:node.querySelector('.stage-buff-overview>strong').textContent});
+   result.live=snapshot(live);result.fresh=snapshot(fresh);results.push(result);
+   live.remove();fresh.remove();
+  }
+  return results;
+ },locale);
+ for(const result of results){
+  assert.equal(result.key,result.mode==='self'?'buffs.reason.selfUnavailable':'buffs.section.party');
+  assert.equal(result.field,locale);assert.equal(result.connected,true,result.mode+' '+result.change+' draft stays connected');
+  assert.equal(result.focused,true,result.mode+' '+result.change+' does not detach the focused editor');
+  assert.equal(result.text,'Pending context caption');assert.equal(result.sameInput,true);
+  const expectedSummary=result.fresh.summaries.find(row=>row.key==='nextMagicConcentration');
+  assert.equal(result.summaryDuringEdit,expectedSummary.text,'Calculations refresh while an owner draft remains open');
+  assert.equal(result.summaryHiddenDuringEdit,expectedSummary.hidden);
+  assert.deepEqual(result.live,result.fresh,'Context patch and full render agree after the editor closes');
+ }
+}
+
+// Current-character choices survive real mastery, level, class and equipment
+// changes. They can still be removed while their effects are unavailable.
+async function checkSelfSelectionTransitions(browser,base){
+ const cases=[
+  {id:142051001,job:2,branch:'brush',rank:21,group:'melee',item:601,stat:'critical',amount:'coldBlood'},
+  {id:260005001,job:9,branch:'warding',rank:16,group:'tactics',stat:'dodge',amount:'additionalSelf'},
+  {id:260008001,job:9,branch:'warding',rank:41,group:'tactics',stat:'dodge',amount:'additionalSelf'},
+  {id:100051001,key:'combatLunge',job:0,level:18},
+  {id:100052001,key:'combatRage',job:1,level:35},
+  {id:100053001,key:'combatDefender',job:4,level:35,shield:17001}
+ ];
+ const items=JSON.parse(readFileSync(new URL('../data/os/items.json',import.meta.url),'utf8'));
+ for(const locale of ['ru','en'])for(const spec of cases){
+  const context=await browser.newContext({viewport:{width:1440,height:1000}});
+  await context.addInitScript(({spec,locale})=>{
+   localStorage.setItem('ps-build-lang',locale);
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:1,gender:0,job:spec.job,
+    level:spec.level||45,name:'Retained self choice',branch:spec.branch||'slash',stats:{'Сноровка':3},
+    points:spec.rank?{[spec.branch]:spec.rank}:{},masteryAuto:false,masteryFormat:2,
+    mastery:spec.rank?{[spec.branch]:spec.rank}:{},
+    equipment:{...(spec.item?{0:{id:spec.item}}:{}),...(spec.shield?{1:{id:spec.shield}}:{})},
+    souls:{},refinements:{},gems:{},attributeBuffs:{honorTitle:null,priestEnabled:false,priestClass:'ENCHANTER',
+     priestBlessing:500,priestHymn:66,allyPeaceSpi:'134',resistanceSkillIds:[410003001],
+     remakedSkillIds:spec.key?[320002001]:[spec.id,320002001],...(spec.key?{[spec.key]:true}:{})}}));
+   sessionStorage.setItem('ps-studio-navigation.v2',JSON.stringify({origin:'stats',
+    skillGroup:spec.group||'melee',groupTouched:true,expandedBranch:spec.branch||'slash'}));
+  },{spec,locale});
+  await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
+   route.continue():route.abort());
+  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+  const key=spec.key||'legacySkill:'+spec.id;
+  const checkbox=page.locator('#stageBookPanel [data-book-setting="'+key+'"]');
+  const openBook=async()=>{
+   if(await page.locator('#stagePicker').isVisible())
+    await page.locator('#stagePicker .stage-picker-head > button').click();
+   if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+   await page.locator('#stageBookTab_buffs').click();
+   const section=checkbox.locator('xpath=ancestor::details[1]');
+   if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
+  };
+  const read=()=>page.evaluate(({key,spec})=>{
+   const saved=JSON.parse(localStorage.getItem('ps-build-studio.v1')),options=window.__selectionBookOptions;
+   const input=document.querySelector('#stageBookPanel [data-book-setting="'+key+'"]');
+   const unapplied=document.querySelector('#stageBookPanel [data-book-self-unapplied="'+key+'"]');
+   const summary=document.querySelector('#stageBookPanel [data-book-buff-summary="'+key+'"]');
+   const glyph=getComputedStyle(input,'::after');
+   return {selected:spec.key?saved.attributeBuffs[key]===true:saved.attributeBuffs.remakedSkillIds.includes(spec.id),
+    checked:input.checked,disabled:input.disabled,unapplied:unapplied.hidden?'':unapplied.textContent,
+    summaryHidden:summary.hidden,raw:saved.attributeBuffs,
+    count:Number(document.querySelector('#stageBookPanel .stage-buff-overview>strong').textContent),
+    amount:spec.stat?options.modifiers.combat[spec.stat][spec.amount]:null,
+    available:spec.key?options.availability[key]:options.remakedBuffRows.find(row=>row.id===spec.id)?.available,
+    glyph:{content:glyph.content,opacity:glyph.opacity}};
+  },{key,spec});
+  const setLevel=level=>page.locator('#level').evaluate((node,value)=>{
+   node.value=String(value);node.dispatchEvent(new Event('input',{bubbles:true}));
+  },level);
+  const removeEquipment=async slot=>{
+   const equipped=page.locator('.equipment-slot[data-slot-index="'+slot+'"]');
+   await equipped.scrollIntoViewIfNeeded();
+   await equipped.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await equipped.click({button:'right'});await page.keyboard.press('End');await page.keyboard.press('Enter');
+   assert.equal(await equipped.evaluate(node=>node.classList.contains('equipped')),false);
+   await openBook();
+  };
+  const equip=async(slot,id)=>{
+   await page.locator('.equipment-slot[data-slot-index="'+slot+'"]').click();
+   await page.locator('#stagePicker input[type="search"]').fill(items[String(id)].name);
+   await page.locator('#stagePicker [data-stage-choice="'+id+'"]').click();await openBook();
+  };
+  const selectProfession=async indices=>{
+   await page.locator('[data-origin-tab="class"]').click();
+   await page.locator('#classGrid .class-wizard-step').first().click();
+   for(const index of indices)await page.locator('#classGrid .class-wizard-choice').nth(index).click();
+   await page.locator('#classGrid .class-current-select').click();await openBook();
+  };
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+   await page.locator('#hero').click();
+   await page.locator('#stageBookTab_buffs').waitFor();
+   await page.evaluate(()=>{
+    const book=window.PandoraStageAttributes;
+    window.PandoraStageAttributes={...book,render(target,options){
+     window.__selectionBookOptions=options;return book.render(target,options);
+    }};
+   });
+   await openBook();const initial=await read();
+   const assertState=async allowed=>{
+    const current=await read();
+    assert.equal(current.selected,true,key+' saved choice');assert.equal(current.checked,true);
+    assert.equal(current.disabled,false,key+' saved choice stays removable');
+    assert.equal(current.count,initial.count,key+' configured count survives availability loss');
+    assert.equal(current.available,allowed);assert.deepEqual(current.raw,initial.raw);
+    assert.equal(current.unapplied,allowed?'':locale==='en'?'Not applied':'Не применяется');
+    assert.deepEqual(current.glyph,{content:'"✓"',opacity:'1'});
+    if(!allowed)assert.equal(current.summaryHidden,true);
+    if(spec.stat)assert.equal(current.amount,allowed?initial.amount:0,'Applied self effect follows the requirement');
+   };
+   await assertState(true);
+   const setAllowed=async allowed=>{
+    if(spec.rank){
+     const field=page.locator('[data-branch-control="'+spec.branch+':mastery-number"]');
+     await field.fill(String(spec.rank-(allowed?0:1)));await field.press('Tab');
+    }else if(spec.shield){
+     if(allowed)await equip(1,spec.shield);else await removeEquipment(1);
+    }else await setLevel(spec.level-(allowed?0:1));
+   };
+   await setAllowed(false);await assertState(false);
+   // The author's unapplied caption is separate from the immutable source name.
+   // Its pending inline draft survives the same live availability patch.
+   if(spec.id===142051001)await checkSelfStatusOwnerDraft(page,key,locale);
+   await setAllowed(true);await assertState(true);
+   if(spec.item){await removeEquipment(0);await assertState(false);await equip(0,spec.item);await assertState(true)}
+   if(spec.key==='combatRage'){
+    await selectProfession([0]);await assertState(false); // Warrior lacks the Gladiator skill.
+    await selectProfession([0,0]);await assertState(true);
+   }
+   // Check the retained unavailable row at both narrow layouts before removing it.
+   await setAllowed(false);await assertState(false);
+   for(const width of [390,768]){
+    await page.setViewportSize({width,height:1000});await checkbox.scrollIntoViewIfNeeded();
+    const geometry=await checkbox.evaluate(node=>{const box=node.getBoundingClientRect();return{
+     width:box.width,height:box.height,overflow:document.documentElement.scrollWidth-innerWidth}});
+    assert.deepEqual(geometry,{width:18,height:18,overflow:0});
+   }
+   await page.setViewportSize({width:1440,height:1000});await checkbox.focus();
+   await page.keyboard.press('Space');
+   assert.equal(await checkbox.isChecked(),false);assert.equal(await checkbox.isDisabled(),true);
+   const removed=await read(),expected=structuredClone(initial.raw);
+   if(spec.key)expected[key]=false;else expected.remakedSkillIds=expected.remakedSkillIds.filter(id=>id!==spec.id);
+   assert.deepEqual(removed.raw,expected,'Removing one self choice preserves neighbours and raw caster profiles');
+   assert.equal(removed.count,initial.count-1);
+   const stored=await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'));
+   await page.keyboard.press('Space');
+   assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),stored,
+    'A second Space cannot re-enable the disabled unselected skill');
+   await setAllowed(true);
+   assert.equal(await checkbox.isChecked(),false);assert.equal(await checkbox.isDisabled(),false);
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium self choices: 12 RU/EN mastery/level/class/weapon flows, removal, narrow layouts and owner draft');
+}
+
+async function checkSelfStatusOwnerDraft(page,key,locale){
+ const result=await page.evaluate(({key,locale})=>{
+  const live=document.createElement('section');document.body.append(live);
+  const options={...window.__selectionBookOptions,canEdit:true,onTextEdit:(label,editorKey,field,initial)=>{
+   const host=document.createElement('span');host.className='ui-content-edit-host';
+   const editor=document.createElement('span');editor.contentEditable='true';
+   editor.className='wiki-inline-input';editor.textContent='Pending self status';
+   host.append(editor);label.hidden=true;label.after(host);
+   window.__selfOwnerDraft={label,host,editor,editorKey,field,initial};
+  }};
+  const book=window.PandoraStageAttributes;book.render(live,options);
+  const input=live.querySelector('[data-book-setting="'+key+'"]'),
+   status=live.querySelector('[data-book-self-unapplied="'+key+'"]'),
+   source=input.closest('.stage-book-check').querySelector('.stage-combat-buff-copy > label');
+  status.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));
+  const draft=window.__selfOwnerDraft,next={...options,liveRefresh:true,
+   remakedBuffRows:options.remakedBuffRows.map(row=>row.id===Number(key.slice(12))?{...row,available:true}:row)};
+  book.render(live,next);
+  const result={key:draft.editorKey,field:draft.field,initial:draft.initial,
+   connected:draft.editor.isConnected,text:draft.editor.textContent,
+   sameInput:input===live.querySelector('[data-book-setting="'+key+'"]'),
+   sourceStable:source===input.closest('.stage-book-check').querySelector('.stage-combat-buff-copy > label'),
+   sourceKey:source.getAttribute('data-guide-key')};
+  draft.host.remove();draft.label.hidden=false;book.render(live,next);
+  result.statusHidden=status.hidden;live.remove();return result;
+ },{key,locale});
+ assert.deepEqual(result,{key:'buffs.reason.selfUnavailable',field:locale,
+  initial:locale==='en'?'Not applied':'Не применяется',connected:true,text:'Pending self status',
+  sameInput:true,sourceStable:true,sourceKey:null,statusHidden:true});
 }
 
 // Number changes and the next native action must form one coherent sequence.

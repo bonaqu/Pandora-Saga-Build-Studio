@@ -34,6 +34,33 @@ export async function runSavedBuildGridSmoke(browser,base){
    await page.locator('#nav [data-tab="builds"]').click();
    await page.locator('.build-card').first().waitFor({state:'visible'});
    const cards=page.locator('.build-card');
+   const checkSelection=async()=>{
+    const checks=page.locator('.build-card-compare input'),first=checks.first();
+    const glyph=async(expected)=>{
+     const style=await first.evaluate(node=>{
+      const after=getComputedStyle(node,'::after');
+      return {content:after.content,opacity:after.opacity,checked:node.checked};
+     });
+     assert.deepEqual(style,{content:'"✓"',opacity:expected?'1':'0',checked:expected},
+      'Shared custom checkbox draws its selected state in the real CSSOM');
+    };
+    await glyph(false);await first.evaluate(node=>window.__compareSelectionInput=node);
+    await first.scrollIntoViewIfNeeded();const box=await first.boundingBox();
+    await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await glyph(true);
+    // Two Space presses keep the same native control and toggle once each.
+    await first.focus();await page.keyboard.press('Space');await glyph(false);
+    await page.keyboard.press('Space');await glyph(true);
+    assert.equal(await first.evaluate(node=>node===window.__compareSelectionInput&&
+     document.activeElement===node&&node.matches(':focus-visible')),true);
+    await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');
+    assert.equal(await first.evaluate(node=>document.activeElement===node),true);
+    await checks.nth(1).click();await checks.nth(2).click();
+    assert.deepEqual(await checks.evaluateAll(nodes=>nodes.map(node=>node.checked)),
+     [false,true,true,false,false,false],'Only the two newest comparison choices stay selected');
+    await glyph(false);await checks.nth(1).click();await checks.nth(2).click();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-library.v1')),original);
+   };
+   await checkSelection();
    const current=page.locator('.build-card.is-current');
    assert.equal(await current.count(),1,'Exactly one saved build is active');
    assert.equal(await current.getAttribute('aria-current'),'true');
@@ -182,6 +209,7 @@ export async function runSavedBuildGridSmoke(browser,base){
    await page.locator('.build-library-clear').click();
    assert.equal(await englishSearch.inputValue(),'');
    assert.equal(await page.locator('.build-card:visible').count(),6);
+   await checkSelection();
    // Filtering, hover and locale switching must not mutate saved player data.
    assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-library.v1')),original);
    // Enter in the name field invokes the same explicit Save New operation.

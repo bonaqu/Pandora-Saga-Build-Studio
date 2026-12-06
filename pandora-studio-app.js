@@ -967,6 +967,29 @@ function setVitalsEnhancement(key,value){
 function setAttributeBuff(key,value){
  const current={guildAll:0,honorCuriosity:false,honorTitle:null,proelium:false,proeliumPotency:0,potionEffectsEnabled:false,guildLifeRecovery:0,guildManaRecovery:0,guildHealing:0,
   ...(state.attributeBuffs||{})};
+ // New personal selections use the same current hero requirements as the
+ // Book. A saved choice can always be removed after those requirements change.
+ const selfEligible=definition=>{
+  const jobKey=jobKeys[state.job],branchCaps=catalog.classes?.[jobKey]?.branchCaps||{},
+   branchMasteries=trainedBranchMasteries(innateBranches());
+  const equipped=slot=>{
+   const selection=state.equipment?.[slot],item=selection&&catalog.equipment?.[String(selection.id)];
+   return item&&!equipmentIssue(item,slot).length?item:null;
+  };
+  const weapon=equipped(0),shield=equipped(1),level=state.level;
+  if(definition)return window.PandoraRemakedBuffs.enabled(definition,{
+   skills:catalog.skills||{},classCatalog:catalog.classes||{},jobKey,level,
+   weapon,branchMasteries,branchCaps}).allowed===true;
+  const kind={combatLunge:'lunge',combatRage:'raging',combatDefender:'defender',
+   combatConcentration:'concentration'}[key];
+  if(kind)return window.PandoraOSCalculator.activeCombatSkills({
+   selected:{[key]:true},jobKey,level,weapon,branchMasteries,
+   hasShield:shield?.slot==='shield',skillCatalog:catalog.skills||{},
+   classCatalog:catalog.classes||{}})[kind]===true;
+  return Boolean(window.PandoraOSCalculator.nextMagicConcentrationPreview({
+   skillCatalog:catalog.skills||{},classes:catalog.classes||{},jobKey,level,
+   masteries:branchMasteries,branchCaps}));
+ };
  // Current OS class caps belong to the ALLIED caster, never the receiving hero.
  current.priestClass='ENCHANTER'; // The specifically named Жрец, not Клирик.
  const priestIds=new Set([320007001,320008001,320012001,320003001,
@@ -1004,6 +1027,7 @@ function setAttributeBuff(key,value){
     ?.alliedBuffSource?.({id,skillCatalog:catalog.skills,
      classCatalog:catalog.classes||{}}):null;
   if(value===true){
+   if(definition.scope==='self'&&!selfEligible(definition))return;
    if(priestIds.has(id)&&!priestEligible(id))return;
    // New external selections need the same verified caster source as the
    // Book and calculator. A restored selection can always be removed.
@@ -1053,6 +1077,8 @@ function setAttributeBuff(key,value){
   'combatFreeWind',
   'combatConcentration','nextMagicConcentration','priestEnabled','priestGratia','priestLapisMedio','priestEncouragement',
   'mounted'].includes(key)){
+  if(value===true&&['combatLunge','combatRage','combatDefender',
+   'combatConcentration','nextMagicConcentration'].includes(key)&&!selfEligible())return;
   if(value===true&&key.startsWith('priest')){
    const id={priestGratia:320007001,priestLapisMedio:320008001,
     priestEncouragement:320012001}[key];

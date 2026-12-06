@@ -1277,13 +1277,13 @@ main{padding-top:10px}
  border-radius:4px;background:linear-gradient(#231810,#100c09);
  box-shadow:inset 0 1px 2px #0008;cursor:pointer;vertical-align:middle
 }
-.stage-book-check input[type=checkbox]::after::after,.build-card input[type=checkbox]::after{
+.stage-book-check input[type=checkbox]::after,.build-card input[type=checkbox]::after{
  content:'✓';font:800 13px/1 Manrope,Arial,sans-serif;color:#25170c;opacity:0
 }
 .stage-book-check input[type=checkbox]:checked:checked,.build-card input[type=checkbox]:checked{
  background:linear-gradient(#f5d69c,#c99d5d);border-color:#ffe5b5
 }
-.stage-book-check input[type=checkbox]:checked::after:checked::after,.build-card input[type=checkbox]:checked::after{opacity:1}
+.stage-book-check input[type=checkbox]:checked::after,.build-card input[type=checkbox]:checked::after{opacity:1}
 .stage-book-check input[type=checkbox]:focus-visible:focus-visible,.build-card input[type=checkbox]:focus-visible{outline:2px solid #ffdc9f;outline-offset:3px}
 .stage-book-check input[type=checkbox]:disabled:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:620px){.wiki-page{padding:12px}.wiki-map-monsters{grid-template-columns:1fr}.path-milestone-tooltip{width:min(220px,70vw)}}
@@ -1335,6 +1335,7 @@ button.stage-potion-item:focus-visible{outline:2px solid #ebbe7c;outline-offset:
  cursor:text;pointer-events:auto;text-decoration:underline dotted;text-underline-offset:2px
 }
 .stage-book-check.stage-combat-buff input[type=checkbox]{margin-right:2px}
+.stage-book-check[hidden]{display:none}
 
 /* Read-only Remaked support-skill predictions, deliberately never toggled by inspection. */
 .stage-legacy-buff-previews{margin-top:4px;padding:9px 11px;border:1px solid #85613b;

@@ -111,8 +111,16 @@ test('book uses real skill art, the current recipient magnitude and own-skill ga
  const findInput=key=>walk(target).find(x=>x.tag==='input'&&
   x.attributes['data-book-setting']===key);
  assert.equal(findInput('combatWarCry').checked,true);
- assert.equal(findInput('combatDefender').checked,false);
- assert.equal(findInput('combatDefender').disabled,true);
+ assert.equal(findInput('combatDefender').checked,true,
+  'Unavailable own skill retains its saved selection');
+ assert.equal(findInput('combatDefender').disabled,false,
+  'The saved selection remains removable');
+ const defenderStatus=walk(target).find(x=>x.attributes?.['data-book-self-unapplied']==='combatDefender');
+ const defenderSummary=walk(target).find(x=>x.attributes?.['data-book-buff-summary']==='combatDefender');
+ assert.equal(defenderStatus.hidden,false);
+ assert.equal(defenderStatus.textContent,'Не применяется');
+ assert.equal(defenderSummary.hidden,true);
+ assert.equal(defenderSummary.textContent,'');
  const cards=walk(target).filter(x=>x.className.split(' ').includes('stage-combat-buff')&&
   x.children.some(child=>child.tag==='input'&&
    ['combatWarCry','combatDefender'].includes(child.attributes['data-book-setting'])));
@@ -123,5 +131,6 @@ test('book uses real skill art, the current recipient magnitude and own-skill ga
  assert.ok(!walk(target).some(x=>x.textContent==='+10 атаки · +20% атаки'),
   'an unvalidated precomputed summary cannot replace the actual recipient magnitude');
  findInput('combatWarCry').listeners.change({target:{checked:false}});
- assert.deepEqual(updates,[['combatWarCry',false]]);
+ findInput('combatDefender').listeners.change({target:{checked:false}});
+ assert.deepEqual(updates,[['combatWarCry',false],['combatDefender',false]]);
 });
