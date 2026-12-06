@@ -39,6 +39,22 @@ export async function runAccountLibraryIsolationSmoke(browser,base){
    await page.locator('#nav [data-tab="builds"]').click();
   await page.locator('.build-name-input').waitFor({state:'visible'});
  }
+ async function chooseCompleteHero(page){
+  // Account isolation is exercised with a valid hero. A blank origin is
+  // deliberately rejected by Save and must never produce a cloud POST.
+  if(await page.locator('#detailPanel').evaluate(node=>node.classList.contains('is-open')))
+   await page.locator('#dockClose').click();
+  await page.locator('[data-origin-tab="race"]').click();
+  await page.locator('#raceGrid .race-slide-select').click();
+  await page.locator('[data-origin-tab="class"]').click();
+  await page.locator('#classGrid .class-wizard-step').first().click();
+  await page.locator('#classGrid .class-wizard-choice').first().click();
+  await page.locator('#classGrid .class-current-select').click();
+  await page.waitForFunction(()=>{
+   const hero=JSON.parse(localStorage.getItem('ps-build-studio.v1')||'{}');
+   return hero.race===0&&hero.job===0&&hero.level===1;
+  });
+ }
  async function saveNamed(name){
   await openManager();
   await page.locator('.build-name-input').fill(name);
@@ -110,9 +126,11 @@ export async function runAccountLibraryIsolationSmoke(browser,base){
   await setAccount(alice,'alice_01');
   assert.deepEqual(await named(),[],'Alice cannot see guest saves');
   assert.equal(await page.locator('#levelOut').textContent(),'1');
+  await chooseCompleteHero(page);
   await saveNamed('Alice only');
   await setAccount(bob,'bob_222');
   assert.deepEqual(await named(),[],'Bob cannot see Alice saves');
+  await chooseCompleteHero(page);
   await saveNamed('Bob only');
   await setAccount(alice,'alice_01');
   assert.deepEqual(await named(),['Alice only']);

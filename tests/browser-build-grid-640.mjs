@@ -14,7 +14,7 @@ export async function runSavedBuildGridSmoke(browser,base){
  const activeId=builds[2].id;
  for(const width of [1680,390]){
   const context=await browser.newContext({viewport:{width,height:830}});
-  await context.addInitScript(({token,library,activeId})=>{
+  await context.addInitScript(({token,library,activeId,hero})=>{
    sessionStorage.setItem('ps-active-build-id.v1',activeId);
    localStorage.setItem('ps-active-build-id.v1',activeId);
    localStorage.setItem('ps-build-library-secret.v1','f'.repeat(64));
@@ -22,7 +22,8 @@ export async function runSavedBuildGridSmoke(browser,base){
     JSON.stringify({token,username:'grid_qa',expires:Number.MAX_SAFE_INTEGER}));
    localStorage.setItem('ps-build-owner-scope.v1','account:grid_qa');
    localStorage.setItem('ps-build-library.v1',library);
-  },{token:'t'.repeat(43),library:original,activeId});
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify(hero));
+  },{token:'t'.repeat(43),library:original,activeId,hero:builds[2].data});
   await context.route('**/*',route=>
    route.request().url().startsWith(base+'/')?route.continue():route.abort());
   const page=await context.newPage(),errors=[];
