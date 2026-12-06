@@ -1103,6 +1103,19 @@ function ownedAllyCasterClasses(skill,id){
  return keys.length===contract.classes.length&&
   keys.every((key,i)=>key===contract.classes[i]&&classes[key]===1);
 }
+// A named hypothetical caster needs its own matching class record and
+// numeric caps. Inherited identities/caps cannot stand in for source data.
+function ownedAllyCaster(classCatalog,key,requirements){
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ if(!object(classCatalog)||!Object.hasOwn(classCatalog,key))return null;
+ const caster=classCatalog[key],caps=caster?.branchCaps;
+ if(!object(caster)||!Object.hasOwn(caster,'id')||caster.id!==key||
+  !Object.hasOwn(caster,'branchCaps')||!object(caps)||
+  !Object.entries(requirements).every(([branch,amount])=>
+   Object.hasOwn(caps,branch)&&Number.isSafeInteger(caps[branch])&&caps[branch]>=amount))
+  return null;
+ return caster;
+}
 function combatSkillSource(skillCatalog,kind,classCatalog){
  const id=combatSkillIds[kind],required=combatSkillRequirements[kind];
  if(!Number.isSafeInteger(id)||!Array.isArray(required))return null;
@@ -4405,6 +4418,8 @@ const allAllyCasterClasses=Object.freeze([
 ]);
 const osAllyRecipientAccess=Object.freeze({
  340003001:{branch:'hymn',classes:allAllyCasterClasses},
+ 310002001:{branch:'benevolence',classes:allAllyCasterClasses},
+ 310022001:{branch:'benevolence',classes:allAllyCasterClasses},
  320006001:{branch:'blessing',raw:'PRAYER_BLESS',type:'ALLY',powerStat:'SPI',
   level:0,classes:allAllyCasterClasses},
  330005001:{branch:'exorcism',raw:'PRAYER_EXORCISM',type:'ALLY',powerStat:'SPI',
@@ -4483,21 +4498,44 @@ function alliedRecipientPreviews({skillCatalog=null,combat=null,includeSource=fa
  if(repose)result.blessedRepose={bonus:repose.EP_HEAL_TIME_SCALE};
  return result;
 }
+// Exact mastery-acquired roots used by the standalone allied movement and
+// HP-pulse previews. These helpers share ownership checks, not arithmetic.
+function ownedMasteryAllySource(skillCatalog,{id,type,branch,raw,required,powerStat,count}){
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ if(!object(skillCatalog)||!Object.hasOwn(skillCatalog,String(id)))return null;
+ const skill=skillCatalog[String(id)];
+ const identity={id,skillType:type,learnable:true,branch,branchRaw:raw,
+  reqLevel:required,charLevel:0,isLevelBased:false,prereq:null,powerStat,
+  weaponUse:null,damage:null};
+ if(!object(skill)||!Object.entries(identity).every(([key,value])=>
+   Object.hasOwn(skill,key)&&skill[key]===value)||
+  !['classes','reqs','funcs'].every(key=>Object.hasOwn(skill,key))||
+  !ownedAllyCasterClasses(skill,id)||
+  !Array.isArray(skill.reqs)||skill.reqs.length!==1||
+  !Object.hasOwn(skill.reqs,0))return null;
+ const req=skill.reqs[0];
+ if(!object(req)||Object.keys(req).sort().join(',')!=='amount,branch'||
+  req.branch!==branch||req.amount!==required||
+  !Array.isArray(skill.funcs)||skill.funcs.length!==count)return null;
+ const vector=value=>Array.isArray(value)&&value.length===4&&
+  [0,1,2,3].every(index=>Object.hasOwn(value,index)&&Number.isSafeInteger(value[index]));
+ for(let index=0;index<count;index++){
+  if(!Object.hasOwn(skill.funcs,index))return null;
+  const effect=skill.funcs[index];
+  if(!object(effect)||Object.keys(effect).sort().join(',')!=='dir,ep,fv1,fv2'||
+   !vector(effect.fv1)||!vector(effect.fv2))return null;
+ }
+ return skill;
+}
 // OS-only allied movement buff: the only ordinary learnable caster is
 // SNIPER (Warding 90 >= the skill requirement 66). This does not require
 // the receiving hero to learn Warding. Lost on changing the map.
 // Don't infer stacking with Wind Blessing (+40) from either source record.
 function alliedFreeWindPreview({skillCatalog=null,classCatalog=null}={}){
- const skill=skillCatalog?.['260010001'];
- const sniper=classCatalog?.SNIPER;
- if(skill?.id!==260010001||
-  skill.skillType!=='ALLY'||skill.learnable!==true||
-  skill.prereq!==null||
-  JSON.stringify(skill.reqs)!=='[{"branch":"warding","amount":66}]'||
-  skill.classes?.SNIPER!==1||
-  !Number.isSafeInteger(sniper?.branchCaps?.warding)||
-  sniper.branchCaps.warding<66||
-  !Array.isArray(skill.funcs)||skill.funcs.length!==2)return null;
+ if(!ownedAllyCaster(classCatalog,'SNIPER',{warding:66}))return null;
+ const skill=ownedMasteryAllySource(skillCatalog,{id:260010001,type:'ALLY',
+  branch:'warding',raw:'TECHNIQUE_WARDING',required:66,powerStat:'AGI',count:2});
+ if(!skill)return null;
  const exactly=(ep,first)=>{
   const rows=skill.funcs.filter(f=>f?.ep===ep&&f.dir==='TARGET');
   return rows.length===1&&
@@ -4525,11 +4563,10 @@ function alliedFreeWindPreview({skillCatalog=null,classCatalog=null}={}){
 // A source interval value of 2 is not proof of real-time tick seconds.
 function alliedHpPulsePreview({skillCatalog=null,classCatalog=null,
  casterLevel=45,casterSpi=134,casterHealing=41}={}){
- const cleric=classCatalog?.CLERIC;
- if(!Number.isSafeInteger(casterLevel)||casterLevel<1||casterLevel>plannerMaxLevel()||
+ const cleric=ownedAllyCaster(classCatalog,'CLERIC',{benevolence:0});
+ if(!cleric||!Number.isSafeInteger(casterLevel)||casterLevel<1||casterLevel>plannerMaxLevel()||
   !Number.isSafeInteger(casterSpi)||casterSpi<0||casterSpi>500||
   !Number.isSafeInteger(casterHealing)||casterHealing<0||
-  !Number.isSafeInteger(cleric?.branchCaps?.benevolence)||
   casterHealing>cleric.branchCaps.benevolence)return null;
  const specs=[
   {id:310002001,key:'regeneration',required:21,type:'ALLY'},
@@ -4537,15 +4574,9 @@ function alliedHpPulsePreview({skillCatalog=null,classCatalog=null,
  ];
  const result={};
  for(const spec of specs){
-  const skill=skillCatalog?.[String(spec.id)];
-  if(skill?.id!==spec.id||skill.skillType!==spec.type||
-   skill.learnable!==true||skill.prereq!==null||
-   skill.classes?.CLERIC!==1||!Number.isSafeInteger(skill.charLevel)||
-   casterLevel<skill.charLevel||
-   JSON.stringify(skill.reqs)!==JSON.stringify([
-    {branch:'benevolence',amount:spec.required}])||
-   !Array.isArray(skill.funcs)||skill.funcs.length!==1||
-   casterHealing<spec.required||
+  const skill=ownedMasteryAllySource(skillCatalog,{...spec,
+   branch:'benevolence',raw:'PRAYER_HEALING',powerStat:'SPI',count:1});
+  if(!skill||casterHealing<spec.required||
    cleric.branchCaps.benevolence<spec.required)continue;
   const fx=skill.funcs[0];
   if(fx?.ep!=='EP_HEAL_LIFE_REGENERATOR'||fx.dir!=='TARGET'||
@@ -4695,14 +4726,9 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
 // Only SPR and Hymn enter the preserved current-OS coefficient formula.
 function alliedPeaceSongSource({skillCatalog,classCatalog}){
  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
- if(!object(skillCatalog)||!object(classCatalog)||
-  !Object.hasOwn(classCatalog,'CLERIC'))return null;
- const cleric=classCatalog.CLERIC,caps=cleric?.branchCaps;
- if(!object(cleric)||!Object.hasOwn(cleric,'id')||cleric.id!=='CLERIC'||
-  !Object.hasOwn(cleric,'branchCaps')||!object(caps)||
-  !Object.hasOwn(caps,'benevolence')||!Number.isSafeInteger(caps.benevolence)||
-  caps.benevolence<61||!Object.hasOwn(caps,'hymn')||
-  !Number.isSafeInteger(caps.hymn)||caps.hymn<30)return null;
+ const cleric=ownedAllyCaster(classCatalog,'CLERIC',{benevolence:61,hymn:30});
+ if(!object(skillCatalog)||!cleric)return null;
+ const caps=cleric.branchCaps;
  const spec=songChains.find(row=>row.id===340003001);
  const requirements=Object.entries(spec.requirements);
  const vector=value=>Array.isArray(value)&&value.length===4&&

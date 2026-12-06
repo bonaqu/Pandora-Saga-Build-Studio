@@ -139,10 +139,130 @@ export async function runRemakedBuffParity669Smoke(browser,base){
   }
   await runAllySourceParity1106(page);
    await runPeaceSourceParity1108(page);
+   await runFreeWindSourceParity1109(page);
   assert.deepEqual(errors,[]);
   console.log('Chromium 975: 3 OS-sourced self-buff amounts and RU/EN copy follow edited FV1 test records');
   console.log('Chromium 669: 36 verified Remaked buff slots, 21 additional choices, any party recipient, self 21-mastery gate and RU/EN');
  }finally{await context.close()}
+}
+
+async function runFreeWindSourceParity1109(page){
+ const records=await page.evaluate(()=>{
+  const original=window.__buffQATerms,C=window.PandoraOSCalculator,
+   host=document.querySelector('#buff-parity-qa'),id=260010001;
+  const cases=[
+   {name:'current',bonus:200},
+   {name:'zero amount',bonus:0,mutate:s=>{s[id].funcs[0].fv1[3]=0}},
+   {name:'revised amount',bonus:201,mutate:s=>{s[id].funcs[0].fv1[3]=201}},
+   {name:'upper supported amount',bonus:1000,mutate:s=>{s[id].funcs[0].fv1[3]=1000}},
+   {name:'level-one recipient',bonus:200,recipient:'MAGE',level:1},
+   {name:'wrong caster identity',mutate:(_s,c)=>{c.SNIPER.id='WARRIOR'}},
+   {name:'missing caster identity',mutate:(_s,c)=>{delete c.SNIPER.id}},
+   {name:'inherited caster record',mutate:(_s,c)=>{const entry=c.SNIPER;delete c.SNIPER;Object.setPrototypeOf(c,{SNIPER:entry})}},
+   {name:'inherited caster caps',mutate:(_s,c)=>{const caps=c.SNIPER.branchCaps;delete c.SNIPER.branchCaps;Object.setPrototypeOf(c.SNIPER,{branchCaps:caps})}},
+   {name:'inherited caster rank',mutate:(_s,c)=>{delete c.SNIPER.branchCaps.warding;Object.setPrototypeOf(c.SNIPER.branchCaps,{warding:90})}},
+   {name:'inherited source classes',mutate:s=>{s[id].classes=Object.create(s[id].classes)}},
+   {name:'missing caster',mutate:(_s,c)=>{delete c.SNIPER}},
+   {name:'Warding cap 65',mutate:(_s,c)=>{c.SNIPER.branchCaps.warding=65}},
+   {name:'string Warding cap',mutate:(_s,c)=>{c.SNIPER.branchCaps.warding='90'}},
+   {name:'missing source',mutate:s=>{delete s[id]}},
+   {name:'inherited source',mutate:s=>{const entry=s[id];delete s[id];Object.setPrototypeOf(s,{[id]:entry})}},
+   {name:'unsupported level',mutate:s=>{s[id].charLevel=56}},
+   {name:'unsupported requirement',mutate:s=>{s[id].reqs[0].amount=65}},
+   {name:'malformed action',mutate:s=>{s[id].funcs=[null]}},
+   {name:'missing map action',mutate:s=>{s[id].funcs=s[id].funcs.filter(f=>f.ep!=='EP_LOST_MAPCHANGE')}},
+   {name:'unsupported amount',mutate:s=>{s[id].funcs[0].fv1[3]=1001}}
+  ];
+  window.__freeWindMount1109=(name,lang)=>{
+   const entry=cases.find(row=>row.name===name),skills=structuredClone(original.skills),
+    classes=structuredClone(original.classes),recipient=entry.recipient||'WARRIOR';
+   entry.mutate?.(skills,classes);
+   const buffs={priestEnabled:false,allyPeaceSpi:134,allyPeaceHymn:30,allyNaturalLevel:56,
+    remakedSkillIds:[330005001,320006001,340003001],combatWarCry:true,
+    combatWindAssist:true,combatWindBlessing:true,combatFreeWind:true},changes=[];
+   document.documentElement.lang=lang;
+   let source,modifiers,solo;
+   const render=(liveRefresh=false)=>{
+    const z={vit:0,str:0,agi:0,dex:0,spi:0,int:0},
+     calculate=attributeBuffs=>C.base({classData:original.classes[recipient],
+      raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:z,allocation:z,
+      level:entry.level||45,attributeBuffs,combatContext:{jobKey:recipient,
+       skillCatalog:skills,allyClasses:classes,branchMasteries:{}}});
+    source=C.alliedFreeWindPreview({skillCatalog:skills,classCatalog:classes});
+    modifiers=calculate(buffs);solo=calculate({...buffs,combatWindBlessing:false});
+    const rows=window.PandoraRemakedBuffs.choices({skills,classCatalog:classes,
+     englishSkills:original.englishSkills,jobKey:recipient,level:entry.level||45,
+     branchCaps:original.classes[recipient].branchCaps,branchMasteries:{},selected:buffs.remakedSkillIds});
+    window.PandoraStageAttributes.render(host,{page:'buffs',buffs,modifiers,
+     gameTerms:{...original,skills,classes},remakedBuffRows:rows,liveRefresh,
+     vitalsBuffs:{},skillIconForId:()=>null,onBuff:(key,value)=>{
+      changes.push([key,value]);buffs[key]=value;render();
+     }});
+    host.querySelectorAll('details').forEach(node=>{node.open=true});
+   };
+   const inspect=()=>{
+    const key='combatFreeWind',input=host.querySelector('[data-book-setting="'+key+'"]'),
+     summary=host.querySelector('[data-book-buff-summary="'+key+'"]'),
+     status=host.querySelector('[data-book-ally-unapplied="'+key+'"]');
+    return {name,lang,expected:entry.bonus??null,source:source?.bonus??null,
+     movement:modifiers.combat.movementSpeed,solo:solo.combat.movementSpeed.known,
+     checked:input?.checked,disabled:input?.disabled,
+     summary:summary?.textContent,hidden:summary?.hidden,
+     status:status?.textContent,statusHidden:status?.hidden,
+     sourceName:input?.closest('.stage-combat-buff')?.querySelector('.stage-combat-buff-copy')?.firstChild?.textContent,
+     configured:Number(host.querySelector('.stage-buff-overview>strong').textContent),
+     buffs:structuredClone(buffs),changes:structuredClone(changes)};
+   };
+   window.__freeWindInspect1109=inspect;
+   window.__freeWindRecover1109=()=>{
+    for(const key of Object.keys(classes))delete classes[key];Object.setPrototypeOf(classes,Object.prototype);
+    Object.assign(classes,structuredClone(original.classes));
+    Object.setPrototypeOf(skills,Object.prototype);skills[id]=structuredClone(original.skills[id]);
+    render(true);return inspect();
+   };
+   render();return inspect();
+  };
+  return cases.flatMap(({name})=>['ru','en'].map(lang=>window.__freeWindMount1109(name,lang)));
+ });
+ for(const row of records){
+  const label=row.name+' '+row.lang,available=row.expected!==null,bonus=row.expected??0;
+  assert.equal(row.source,row.expected,label+' source');
+  assert.equal(row.movement.freeWind,bonus,label+' actual C.base contribution');
+  assert.equal(row.solo,100+bonus,label+' single-buff movement');
+  assert.equal(row.movement.active,40,label+' separate Wind Blessing');
+  assert.equal(row.movement.unknownStacking,bonus>0,label+' joint server total remains unknown');
+  assert.equal(row.movement.known,bonus>0?null:140,label+' no fabricated combined total');
+  assert.equal(row.movement.endsOnMapChange,available,label+' source-backed end condition');
+  assert.equal(row.checked,true,label+' retains selection');
+  assert.equal(row.disabled,false,label+' removable selection');
+  assert.equal(row.hidden,!available,label+' summary visibility');
+  assert.equal(row.statusHidden,available,label+' application status');
+  if(available){
+   assert.match(row.summary,new RegExp('\\+'+bonus+'(?: |$)'),label+' current source amount');
+   assert.match(row.summary,row.lang==='en'?/ends on map change/:/исчезает при смене карты/);
+  }else{
+   assert.equal(row.summary,'');assert.equal(row.status,row.lang==='en'?'Not applied':'Не применяется');
+  }
+  if(row.name==='missing source'&&row.lang==='ru')assert.equal(row.sourceName,'#260010001');
+  assert.equal(row.configured,7,label+' selected count');
+  assert.deepEqual([row.buffs.allyNaturalLevel,row.buffs.allyPeaceSpi,row.buffs.allyPeaceHymn],[56,134,30]);
+ }
+ for(const lang of ['ru','en']){
+  await page.evaluate(lang=>window.__freeWindMount1109('missing source',lang),lang);
+  const input=page.locator('#buff-parity-qa [data-book-setting="combatFreeWind"]');
+  await input.click();
+  const removed=await page.evaluate(()=>window.__freeWindInspect1109());
+  assert.equal(removed.buffs.combatFreeWind,false);assert.equal(removed.configured,6);
+  assert.equal(await input.isDisabled(),true);assert.equal(removed.movement.freeWind,0);
+  assert.deepEqual(removed.buffs.remakedSkillIds,[330005001,320006001,340003001]);
+  assert.deepEqual([removed.buffs.allyNaturalLevel,removed.buffs.allyPeaceSpi,removed.buffs.allyPeaceHymn],[56,134,30]);
+  await page.evaluate(lang=>window.__freeWindMount1109('Warding cap 65',lang),lang);
+  const recovered=await page.evaluate(()=>window.__freeWindRecover1109());
+  assert.equal(recovered.source,200);assert.equal(recovered.movement.freeWind,200);
+  assert.equal(recovered.checked,true);assert.equal(recovered.statusHidden,true);
+  assert.deepEqual(recovered.changes,[],'Source recovery does not toggle the saved choice');
+ }
+ console.log('Chromium Free Wind1109: 21 states × RU/EN, own source/caster validation, live amounts 0/201/1000, removable invalid sources, six neighbors and unknown stacking preserved');
 }
 
 async function runPeaceSourceParity1108(page){

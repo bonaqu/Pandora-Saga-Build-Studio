@@ -1022,7 +1022,8 @@ function buffsPage(body,options){
  const english=document.documentElement?.lang==='en';
  // Count selected effects, never mastery input numbers or a disabled priest.
  const guildSelected=Number(buffs.guildLevel)>0;
- const retainedAllyIds=new Set([320006001,330005001,320001001,260006001,320004001,340003001]);
+ const retainedAllyIds=new Set([320006001,330005001,320001001,260006001,
+  320004001,340003001,260010001]);
  const retainedPeaceWithoutRow=Array.isArray(buffs.remakedSkillIds)&&
   buffs.remakedSkillIds.includes(340003001)&&!remakedBuffRows.some(row=>row.id===340003001);
  const guildLevelCount=Number(buffs.guildLevel)||0;
@@ -1609,16 +1610,18 @@ function buffsPage(body,options){
  // These OS skills are not in the older Remaked Set.Buff toggles.
  // They are separate recipient effects, never the hero's trained skills.
  const windGust=root.PandoraOSCalculator?.alliedFreeWindPreview?.({
-  skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes});
+  skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{}});
  const wild=gameTerms.skills?.['260010001'];
  const wildEn=gameTerms.englishSkills?.['260010001'];
- toggle(party,wild?.name||'Вольный ветер','combatFreeWind',false,
+ const wildName=wild?.name||'#260010001';
+ toggle(party,wildName,'combatFreeWind',false,
   Boolean(windGust),{
-   id:260010001,name:wild?.name,nameEn:wildEn?.n,
+   id:260010001,name:wildName,nameEn:wildEn?.n||wildName,
    desc:wild?.desc,descEn:wildEn?.d,icon:skillIconForId(260010001),
-   reason:english?'Skill unavailable in game data':'Умение недоступно в игровых данных',
-   summary:windGust?(english?'Movement-speed index +200 · ends on map change':
-    'Скорость передвижения +200 · исчезает при смене карты'):null
+   reasonCopyKey:'supportUnavailable',allyProfileValid:Boolean(windGust),
+   summary:windGust?(english?'Movement-speed index +':'Скорость передвижения +')+
+    windGust.bonus+(windGust.endsOnMapChange?(english?' · ends on map change':
+     ' · исчезает при смене карты'):''):null
   });
  if(buffs.combatFreeWind===true&&buffs.combatWindBlessing===true)
   party.append(make('small',{class:'stage-attribute-note',text:english?
