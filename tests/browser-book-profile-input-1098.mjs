@@ -199,6 +199,7 @@ export async function runBookProfileInput1098Smoke(browser,base){
  }finally{await context.close()}
  await runRestoredAllyProfiles1105(browser,base);
  await runAllySourceApp1106(browser,base);
+ await runPeaceSourceApp1108(browser,base);
  await runRestoredPriestProfile1102(browser,base);
  await runPriestOwnerCaption1102(browser);
 }
@@ -393,6 +394,145 @@ async function runAllySourceApp1106(browser,base){
   }finally{await context.close()}
  }
  console.log('Chromium ally source app1106/1107: class propagation, five retained external effects, actual setter guards and C.base totals, physical removal, missing records and raw profiles in RU/EN');
+}
+
+// Normal startup validates the complete fixture first. Identity/prototype
+// mutations then affect the same in-memory catalog supplied to real handlers;
+// the startup gate itself must continue rejecting malformed JSON snapshots.
+async function runPeaceSourceApp1108(browser,base){
+ const original=JSON.parse(readFileSync(new URL('../data/os/skills.json',import.meta.url),'utf8')),
+  originalMeta=JSON.parse(readFileSync(new URL('../data/os/meta.json',import.meta.url),'utf8'));
+ const modes=['current','invalid-profile','wrong-id','missing-id','inherited-record',
+  'low-cap','missing-caps','missing-root','broken-chain'];
+ for(const mode of modes){
+  const skills=structuredClone(original),meta=structuredClone(originalMeta);
+  if(mode==='missing-root'){delete skills[340003001];meta.counts.skills=Object.keys(skills).length}
+  const context=await browser.newContext({viewport:{width:1366,height:900}}),errors=[],writes=[];
+  await context.addInitScript(mode=>{
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({race:4,gender:0,job:0,level:45,
+    name:'Peace source fixture',attributeBuffs:{priestEnabled:false,allyNaturalLevel:56,
+     allyPeaceSpi:mode==='invalid-profile'?'134':134,
+     allyPeaceHymn:mode==='invalid-profile'?46:30,
+     remakedSkillIds:[320006001,330005001,340003001]}}));
+   let calculator;
+   const mutatedClasses=new WeakSet(),mutatedSkills=new WeakSet();
+   const mutate=(skills,classes)=>{
+    if(!skills||!classes)return;
+    // Locale changes rebuild catalog objects. Apply this isolated source
+    // mutation to each new snapshot, rather than accidentally restoring a
+    // valid source after the first RU render.
+    if(!mutatedClasses.has(classes)&&classes.CLERIC){
+     mutatedClasses.add(classes);
+     if(mode==='wrong-id')classes.CLERIC.id='WARRIOR';
+     if(mode==='missing-id')delete classes.CLERIC.id;
+     if(mode==='inherited-record'){
+      const cleric=classes.CLERIC;delete classes.CLERIC;Object.setPrototypeOf(classes,{CLERIC:cleric});
+     }
+     if(mode==='low-cap')classes.CLERIC.branchCaps.benevolence=60;
+     if(mode==='missing-caps')delete classes.CLERIC.branchCaps;
+    }
+    if(!mutatedSkills.has(skills)&&skills[340003002]?.funcs?.[0]?.fv1){
+     mutatedSkills.add(skills);
+     if(mode==='broken-chain')skills[340003002].funcs[0].fv1[3]=340004003;
+    }
+   };
+   window.__peaceAppCalls1108=0;
+   Object.defineProperty(window,'PandoraOSCalculator',{configurable:true,get:()=>calculator,set:value=>{
+    calculator={...value,base:options=>{
+     window.__peaceAppCalls1108++;
+     const full=value.base(options),without=value.base({...options,attributeBuffs:{...options.attributeBuffs,
+      remakedSkillIds:(options.attributeBuffs?.remakedSkillIds||[]).filter(id=>id!==340003001)}});
+     window.__peaceAppBaseEqual1108=JSON.stringify(full)===JSON.stringify(without);return full;
+    },alliedBuffSource:options=>{
+     if(options.id===340003001)mutate(options.skillCatalog,options.classCatalog);
+     return value.alliedBuffSource(options);
+    },alliedPeaceSongPreview:options=>{
+     mutate(options.skills,options.classes);
+     const result=value.alliedPeaceSongPreview(options);window.__peaceAppPreview1108=result;return result;
+    }};
+   }});
+  },mode);
+  await context.route('**/*',route=>{
+   const request=route.request(),url=request.url();
+   if(!url.startsWith(base+'/')){
+    if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+url);
+    return route.abort();
+   }
+   const fixture={'/data/os/skills.json':skills,'/data/os/meta.json':meta}[new URL(url).pathname];
+   return fixture?route.fulfill({contentType:'application/json',body:JSON.stringify(fixture)}):route.continue();
+  });
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  const key='legacySkill:340003001',field=name=>page.locator('#stageBookPanel [data-book-setting="'+name+'"]'),
+   summary=()=>page.locator('#stageBookPanel [data-book-buff-summary="'+key+'"]'),
+   status=()=>page.locator('#stageBookPanel [data-book-ally-unapplied="'+key+'"]'),
+   current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  try{
+   for(const language of ['ru','en']){
+    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+    await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+    await page.locator('#locale [data-locale="'+language+'"]').click();
+    await page.waitForFunction(language=>document.documentElement.lang===language,language);
+    if(!await page.locator('#stageAttributes').isVisible())await page.locator('#hero').click();
+    await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+    const group=field(key).locator('xpath=ancestor::details[1]');
+    if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+    const validSource=['current','invalid-profile'].includes(mode),applied=mode==='current';
+    assert.equal(await field(key).isChecked(),true,mode+' retained Peace');
+    assert.equal(await field(key).isEnabled(),true,mode+' removable Peace');
+    assert.equal(await summary().isVisible(),applied,mode+' '+language+' source preview');
+    assert.equal(await status().isVisible(),!applied,mode+' '+language+' source status');
+    assert.equal(await page.evaluate(()=>window.__peaceAppBaseEqual1108),true,'Peace never changes aggregate C.base');
+    const initial=await current();
+    assert.equal(initial.attributeBuffs.allyNaturalLevel,56);
+    assert.equal(initial.attributeBuffs.allyPeaceSpi,mode==='invalid-profile'?'134':134);
+    assert.equal(initial.attributeBuffs.allyPeaceHymn,mode==='invalid-profile'?46:30);
+    if(applied)assert.match(await summary().innerText(),/99/);
+    else{
+     assert.equal(await summary().textContent(),'');
+     assert.equal(await status().innerText(),language==='en'?'Not applied':'Не применяется');
+    }
+    if(!validSource){
+     assert.equal(await field('allyPeaceHymn').isEnabled(),true);
+     assert.equal(await field('allyPeaceHymn').getAttribute('max'),'500');
+     await field('allyPeaceHymn').evaluate(node=>{window.__peaceAppField1108=node});
+     await field('allyPeaceHymn').fill('450');await field('allyPeaceHymn').press('Tab');
+     assert.equal(await field('allyPeaceHymn').evaluate(node=>node===window.__peaceAppField1108),true);
+     assert.equal((await current()).attributeBuffs.allyPeaceHymn,450,
+      'Unavailable source cannot clamp through an unverified class cap');
+     assert.equal(await summary().isVisible(),false);
+    }
+    await field(key).evaluate(node=>{window.__peaceAppRetained1108=node});
+    await field(key).click();
+    const removed=await current();
+    assert.deepEqual(removed.attributeBuffs.remakedSkillIds,[320006001,330005001]);
+    assert.equal(removed.attributeBuffs.allyNaturalLevel,56);
+    assert.equal(removed.attributeBuffs.allyPeaceHymn,validSource?initial.attributeBuffs.allyPeaceHymn:450);
+    assert.equal(removed.attributeBuffs.allyPeaceSpi,initial.attributeBuffs.allyPeaceSpi);
+    if(validSource){
+     await field(key).check();
+     const enabled=await current();
+     assert.equal(enabled.attributeBuffs.remakedSkillIds.includes(340003001),true);
+     assert.equal(enabled.attributeBuffs.allyPeaceSpi,134);
+     assert.equal(enabled.attributeBuffs.allyPeaceHymn,mode==='invalid-profile'?45:30);
+     assert.match(await summary().innerText(),mode==='invalid-profile'?/103/:/99/);
+    }else{
+     if(mode==='missing-root')assert.equal(await field(key).count(),0);
+     else assert.equal(await field(key).isDisabled(),true);
+     const calls=await page.evaluate(()=>window.__peaceAppCalls1108);
+     await page.evaluate(()=>{
+      const input=window.__peaceAppRetained1108;
+      input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
+     });
+     assert.deepEqual(await current(),removed,'Actual handler rejects unavailable source before persistence');
+     assert.equal(await page.evaluate(()=>window.__peaceAppCalls1108),calls,'Rejected enable does not recalculate');
+    }
+    assert.equal(await page.evaluate(()=>window.__peaceAppBaseEqual1108),true);
+   }
+   assert.deepEqual(errors,[],mode+' source scenario');assert.deepEqual(writes,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium Peace app1108: 9 modes × RU/EN, normal startup and source drift, real enable/removal guards, unclamped unavailable-source editing, raw preservation and unchanged C.base');
 }
 
 // Current official sources; incoming profiles travel through the real saved
@@ -882,7 +1022,7 @@ async function runPriestOwnerCaption1102(browser){
   assert.match(await page.locator('[data-book-buff-summary="legacySkill:330005001"]').innerText(),/ОМ \+6/);
   assert.equal(await page.locator('[data-book-ally-unapplied="legacySkill:330005001"]').isVisible(),false);
   await page.close();
-  for(const profile of [profiles[1],{kind:'inspiration',toggle:'legacySkill:320006001',
+   for(const profile of [profiles[1],profiles[2],{kind:'inspiration',toggle:'legacySkill:320006001',
    field:'allyNaturalLevel',good:55,number:50},
    ...[['combatWarCry',320001001,'warCry'],['combatWindAssist',260006001,'windAssist'],
     ['combatWindBlessing',320004001,'windBlessing']].map(([toggle,id,kind])=>({
@@ -924,6 +1064,6 @@ async function runPriestOwnerCaption1102(browser){
    await page.close();
   }
   console.log('Chromium profile owner1102/1105: RU/EN F2/double-click, pending captions, stable numeric refresh, removable invalid choices and supported Natural FV parity');
-  console.log('Chromium ally source owner1106/1107: five external effects, invalid source, native numeric commit and recovery keep owner drafts and calculated summaries separate');
+  console.log('Chromium ally source owner1106/1107/1108: six external effects, invalid source, native numeric commit and recovery keep owner drafts and calculated summaries separate');
  }finally{await context.close()}
 }

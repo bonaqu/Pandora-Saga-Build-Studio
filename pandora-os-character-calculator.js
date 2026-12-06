@@ -4271,12 +4271,14 @@ function guildPassiveAtLevel(level=0){
  return Object.freeze({level,guildHp:hp,guildMp:hp,guildLifeRecovery:regen,
   guildManaRecovery:regen,physicalReduction:reduction,magicReduction:reduction,experience:exp});
 }
-// One source-only contract for Natural Recovery, Inspiration, War Cry and
-// both wind buffs. Choice availability and numerical models share every access
+// One source-only contract for Natural Recovery, Inspiration, Peace Song,
+// War Cry and both wind buffs. Choices and numerical models share every access
 // and action guard; the recipient's class, level and masteries are irrelevant.
-// Undefined classCatalog preserves legacy direct helper calls. Any supplied
-// catalog, including null or an empty object, must prove a feasible caster.
+// Undefined classCatalog preserves the five older direct helper contracts.
+// Peace Song retains its required Cleric catalog; any supplied catalog must
+// prove a feasible caster rather than borrowing the recipient's class.
 function alliedBuffSource({id,skillCatalog=null,classCatalog}={}){
+ if(id===340003001)return alliedPeaceSongSource({skillCatalog,classCatalog});
  const flatEffects=id===320001001?combatSkillRequirements.warCry:
   id===260006001?supportRequirements.windAssist:
   id===320004001?supportRequirements.windBlessing:null;
@@ -4402,6 +4404,7 @@ const allAllyCasterClasses=Object.freeze([
  'PALADIN','PREDATOR','PRIEST','SCOUT','SNIPER','WARLOCK','WARRIOR','WIZARD'
 ]);
 const osAllyRecipientAccess=Object.freeze({
+ 340003001:{branch:'hymn',classes:allAllyCasterClasses},
  320006001:{branch:'blessing',raw:'PRAYER_BLESS',type:'ALLY',powerStat:'SPI',
   level:0,classes:allAllyCasterClasses},
  330005001:{branch:'exorcism',raw:'PRAYER_EXORCISM',type:'ALLY',powerStat:'SPI',
@@ -4690,22 +4693,65 @@ function priestCastPreviews({spi,blessing,hymn,exorcism=26,skills=null}={}){
 // irrespective of the current hero's class or the chosen ENCHANTER priest.
 // Healing 61 is a fixed acquisition gate; it does not amplify the spell.
 // Only SPR and Hymn enter the preserved current-OS coefficient formula.
+function alliedPeaceSongSource({skillCatalog,classCatalog}){
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ if(!object(skillCatalog)||!object(classCatalog)||
+  !Object.hasOwn(classCatalog,'CLERIC'))return null;
+ const cleric=classCatalog.CLERIC,caps=cleric?.branchCaps;
+ if(!object(cleric)||!Object.hasOwn(cleric,'id')||cleric.id!=='CLERIC'||
+  !Object.hasOwn(cleric,'branchCaps')||!object(caps)||
+  !Object.hasOwn(caps,'benevolence')||!Number.isSafeInteger(caps.benevolence)||
+  caps.benevolence<61||!Object.hasOwn(caps,'hymn')||
+  !Number.isSafeInteger(caps.hymn)||caps.hymn<30)return null;
+ const spec=songChains.find(row=>row.id===340003001);
+ const requirements=Object.entries(spec.requirements);
+ const vector=value=>Array.isArray(value)&&value.length===4&&
+  [0,1,2,3].every(index=>Object.hasOwn(value,index)&&Number.isSafeInteger(value[index]));
+ for(const [id,type,learnable] of [[spec.id,'TOGGLE',true],
+  [spec.middle,'SPHERE',false],[spec.last,'ALLY',false]]){
+  if(!Object.hasOwn(skillCatalog,String(id)))return null;
+  const record=skillCatalog[String(id)];
+  const identity={id,skillType:type,learnable,branch:'hymn',branchRaw:'PRAYER_GOSPELL',
+   reqLevel:learnable?30:0,charLevel:0,isLevelBased:!learnable,
+   prereq:null,powerStat:'SPI',weaponUse:null,damage:null};
+  if(!object(record)||!Object.entries(identity).every(([key,value])=>
+    Object.hasOwn(record,key)&&record[key]===value)||
+   !['classes','reqs','funcs'].every(key=>Object.hasOwn(record,key))||
+   !object(record.classes)||
+   (learnable?!ownedAllyCasterClasses(record,id):Object.keys(record.classes).length!==0)||
+   !Array.isArray(record.reqs)||record.reqs.length!==(learnable?requirements.length:0))
+   return null;
+  if(learnable&&!requirements.every(([branch,amount],index)=>{
+   if(!Object.hasOwn(record.reqs,index))return false;
+   const req=record.reqs[index];
+   return object(req)&&Object.keys(req).sort().join(',')==='amount,branch'&&
+    req.branch===branch&&req.amount===amount;
+  }))return null;
+  // The graph matcher owns exact action/channel semantics and permits the
+  // confirmed current/archived CASTER variant. These ownership/density checks
+  // prevent inherited or sparse records from satisfying its array callbacks.
+  if(!Array.isArray(record.funcs)||!Array.from(record.funcs.keys()).every(index=>{
+   if(!Object.hasOwn(record.funcs,index))return false;
+   const effect=record.funcs[index];
+   return object(effect)&&Object.keys(effect).sort().join(',')==='dir,ep,fv1,fv2'&&
+    vector(effect.fv1)&&vector(effect.fv2);
+  }))return null;
+ }
+ if(!songSourceMatches(skillCatalog,spec))return null;
+ const effect=skillCatalog[String(spec.last)].funcs.find(row=>row.ep==='EP_DAMAGE_CLEAR');
+ return {id:spec.id,record:skillCatalog[String(spec.id)],fv1:effect.fv1,
+  casterClass:'CLERIC',minimumHymn:30,maximumHymn:caps.hymn,requiredHealing:61};
+}
 function alliedPeaceSongPreview({spi,hymn,skills=null,classes=null}={}){
- const song=skills?.['340003001'],cleric=classes?.CLERIC;
- if(song?.id!==340003001||song.classes?.CLERIC!==1||
-  JSON.stringify(song.reqs)!==JSON.stringify([
-   {branch:'benevolence',amount:61},{branch:'hymn',amount:30}])||
-  !Number.isSafeInteger(cleric?.branchCaps?.benevolence)||
-  cleric.branchCaps.benevolence<61||
-  !Number.isSafeInteger(cleric?.branchCaps?.hymn)||
-  cleric.branchCaps.hymn<30||
+ const source=alliedBuffSource({id:340003001,skillCatalog:skills,classCatalog:classes});
+ if(!source||
   !Number.isSafeInteger(spi)||spi<0||spi>500||
-  !Number.isSafeInteger(hymn)||hymn<30||hymn>cleric.branchCaps.hymn)
+  !Number.isSafeInteger(hymn)||hymn<source.minimumHymn||hymn>source.maximumHymn)
   return null;
  const value=priestCastPreviews({spi,blessing:0,hymn,exorcism:26,skills}).peaceful;
  return Number.isSafeInteger(value)?{
   id:340003001,value,spi,hymn,minimumHymn:30,
-  maximumHymn:cleric.branchCaps.hymn,requiredHealing:61,
+  maximumHymn:source.maximumHymn,requiredHealing:source.requiredHealing,
   casterClass:'CLERIC',model:'current OS + Remaked floor'
  }:null;
 }

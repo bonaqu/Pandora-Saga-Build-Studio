@@ -1022,7 +1022,9 @@ function buffsPage(body,options){
  const english=document.documentElement?.lang==='en';
  // Count selected effects, never mastery input numbers or a disabled priest.
  const guildSelected=Number(buffs.guildLevel)>0;
- const retainedAllyIds=new Set([320006001,330005001,320001001,260006001,320004001]);
+ const retainedAllyIds=new Set([320006001,330005001,320001001,260006001,320004001,340003001]);
+ const retainedPeaceWithoutRow=Array.isArray(buffs.remakedSkillIds)&&
+  buffs.remakedSkillIds.includes(340003001)&&!remakedBuffRows.some(row=>row.id===340003001);
  const guildLevelCount=Number(buffs.guildLevel)||0;
  const guildPassiveCount=guildSelected?1+(guildLevelCount>=2?2:0)+
   (guildLevelCount>=4?2:0)+(guildLevelCount>=6?2:0):0;
@@ -1058,7 +1060,7 @@ function buffsPage(body,options){
     buffs.resistanceSkillIds?.includes(330004001)))&&
    (row.available||retainedAllyIds.has(row.id))&&
    (![320011001,330051001,340001001,340004001].includes(row.id)||
-    buffs.priestEnabled===true)).length;
+     buffs.priestEnabled===true)).length+Number(retainedPeaceWithoutRow);
  const status=make('div',{class:'stage-buff-overview'},[
   make('span',{text:english?'Configured enhancements':'Выбранные усиления'}),
   make('strong',{text:String(configured)}),
@@ -1439,9 +1441,11 @@ function buffsPage(body,options){
  const naturalRecovery=root.PandoraOSCalculator?.alliedNaturalRecoveryPreview?.({
   skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{},
   casterLevel:allyValue('allyNaturalLevel',45)});
+ const peaceSource=root.PandoraOSCalculator?.alliedBuffSource?.({
+  id:340003001,skillCatalog:gameTerms.skills,classCatalog:gameTerms.classes||{}});
  const peaceful=root.PandoraOSCalculator?.alliedPeaceSongPreview?.({
   spi:allyValue('allyPeaceSpi',134),hymn:allyValue('allyPeaceHymn',30),
-  skills:gameTerms.skills,classes:gameTerms.classes});
+  skills:gameTerms.skills,classes:gameTerms.classes||{}});
  const allyProfileField=(parent,key,ru,en,min,max,fallback,extraClass='')=>{
   const raw=allyValue(key,fallback);
   const invalid=!Number.isSafeInteger(raw)||raw<min||raw>max;
@@ -1728,7 +1732,11 @@ function buffsPage(body,options){
   320003001,320011001,330051001,340001001,340003001,340004001
  ].filter(id=>!ownIds.has(id)).map(id=>{
   const source=gameTerms.skills?.[String(id)];
-  if(!source||source.id!==id||source.learnable!==true)return null;
+  if(!source||source.id!==id||source.learnable!==true){
+   if(id!==340003001||!Array.isArray(buffs.remakedSkillIds)||!buffs.remakedSkillIds.includes(id))return null;
+   return {id,name:'',nameEn:gameTerms.englishSkills?.[String(id)]?.n,
+    available:false,existing:false,counted:false,scope:'party'};
+  }
   return {id,name:source.name,
    nameEn:gameTerms.englishSkills?.[String(id)]?.n||source.name,
    description:source.desc||'',available:true,existing:false,counted:false,
@@ -1750,15 +1758,16 @@ function buffsPage(body,options){
   const priestReady=!externalPriestSkill||(
    buffs.priestEnabled===true&&priestCanLearn(row.id));
   toggle(target,english?nameEn:name,'legacySkill:'+row.id,false,
-   row.available&&priestReady,{
+   row.available&&priestReady&&(row.id!==340003001||Boolean(peaceSource)),{
     name,
     id:row.id,nameEn,icon:skillIconForId(row.id),
     desc:row.description,descEn:description||row.description,
     reason:row.reason,reasonEn:row.reasonEn,
+    ...(row.id===340003001&&!peaceSource?{reasonCopyKey:'supportUnavailable'}:{}),
     externalPriest:externalPriestSkill,
     allyProfileValid:row.id===330005001?row.available&&Boolean(naturalRecovery):
      row.id===320006001?row.available&&inspirationKnown:
-     row.id===340003001?Boolean(peaceful):undefined,
+     row.id===340003001?row.available&&Boolean(peaceSource)&&Boolean(peaceful):undefined,
     pending:!row.counted,
     summary:row.counted?({
      100055001:allyPreviews.massConcentration?
@@ -1781,6 +1790,7 @@ function buffsPage(body,options){
      // Game-client description is useful even where current OS stacking is
      // not confirmed. Never present historical previews as final damage.
      (()=>{
+      if(row.id===340003001&&!peaceSource)return null;
       const basic=buffEffectText(row.id)||description||row.description||
        '';
       const value=row.id===340001001?priestValues.minstrel:
@@ -1838,14 +1848,12 @@ function buffsPage(body,options){
   }
   if(row.id===340003001&&selectedPriestIds.has(340003001)){
    const caster=make('div',{class:'stage-priest-fields stage-ally-peace-fields'});
-   const maxHymn=Number(gameTerms.classes?.CLERIC?.branchCaps?.hymn||0);
-   const details=gameTerms.skills?.['340003001'];
-   const requirements=Array.isArray(details?.reqs)?details.reqs:[];
-   const minHymn=requirements.find(x=>x.branch==='hymn')?.amount??30;
-   const minHealing=requirements.find(x=>x.branch==='benevolence')?.amount??61;
-   caster.append(make('small',{class:'stage-attribute-note stage-ally-peace-note'},[
+   // Keep saved numeric fields editable during a source outage. Learning
+   // requirements and class caps may be shown only after source validation.
+   const minHymn=peaceSource?.minimumHymn??0,maxHymn=peaceSource?.maximumHymn??500;
+   if(peaceSource)caster.append(make('small',{class:'stage-attribute-note stage-ally-peace-note'},[
     make('span',{text:english?'Ally: Cleric · Healing':'Союзник: Клирик · Исцеление'}),
-    ' ',make('strong',{text:String(minHealing)}),' ',
+    ' ',make('strong',{text:String(peaceSource.requiredHealing)}),' ',
     make('span',{text:english?'required (automatic)':'необходимо (учитывается автоматически)'})
    ]));
    for(const [key,ru,en,min,max,defaultValue] of [

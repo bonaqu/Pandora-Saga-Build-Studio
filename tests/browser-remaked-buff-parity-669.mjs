@@ -138,10 +138,163 @@ export async function runRemakedBuffParity669Smoke(browser,base){
     language+' explicit model confidence '+id);
   }
   await runAllySourceParity1106(page);
+   await runPeaceSourceParity1108(page);
   assert.deepEqual(errors,[]);
   console.log('Chromium 975: 3 OS-sourced self-buff amounts and RU/EN copy follow edited FV1 test records');
   console.log('Chromium 669: 36 verified Remaked buff slots, 21 additional choices, any party recipient, self 21-mastery gate and RU/EN');
  }finally{await context.close()}
+}
+
+async function runPeaceSourceParity1108(page){
+ const records=await page.evaluate(()=>{
+  const original=window.__buffQATerms,C=window.PandoraOSCalculator,
+   host=document.querySelector('#buff-parity-qa'),id=340003001;
+  const cases=[
+   {name:'current',value:99},
+   {name:'level-one recipient',recipient:'MAGE',level:1,value:99},
+   {name:'wrong caster identity',mutate:(_s,c)=>{c.CLERIC.id='WARRIOR'}},
+   {name:'missing caster identity',mutate:(_s,c)=>{delete c.CLERIC.id}},
+   {name:'inherited caster record',mutate:(_s,c)=>{const entry=c.CLERIC;delete c.CLERIC;Object.setPrototypeOf(c,{CLERIC:entry})}},
+   {name:'inherited caster caps',mutate:(_s,c)=>{const caps=c.CLERIC.branchCaps;delete c.CLERIC.branchCaps;Object.setPrototypeOf(c.CLERIC,{branchCaps:caps})}},
+   {name:'inherited caster rank',mutate:(_s,c)=>{delete c.CLERIC.branchCaps.hymn;Object.setPrototypeOf(c.CLERIC.branchCaps,{hymn:45})}},
+   {name:'inherited source classes',mutate:s=>{s[id].classes=Object.create(s[id].classes)}},
+   {name:'missing caster',mutate:(_s,c)=>{delete c.CLERIC}},
+   {name:'Healing cap 60',mutate:(_s,c)=>{c.CLERIC.branchCaps.benevolence=60}},
+   {name:'Hymn cap 29',mutate:(_s,c)=>{c.CLERIC.branchCaps.hymn=29}},
+   {name:'string Hymn cap',mutate:(_s,c)=>{c.CLERIC.branchCaps.hymn='45'}},
+   {name:'supported Hymn cap 35',value:99,maximumHymn:35,mutate:(_s,c)=>{c.CLERIC.branchCaps.hymn=35}},
+   {name:'missing source',mutate:s=>{delete s[id]}},
+   {name:'missing intermediate',mutate:s=>{delete s[340003002]}},
+   {name:'missing final effect',mutate:s=>{delete s[340003003]}},
+   {name:'redirected chain',mutate:s=>{s[340003002].funcs[0].fv1[3]=340004003}},
+   {name:'unsupported requirements',mutate:s=>{s[id].reqs[0].amount=60}},
+   {name:'invalid restored SPR',source:true,spi:'134'},
+   {name:'invalid restored Hymn',source:true,hymn:46},
+   {name:'valid changed profile',value:100,hymn:34}
+  ];
+  window.__peaceMount1108=(name,lang)=>{
+   const entry=cases.find(row=>row.name===name),skills=structuredClone(original.skills),
+    classes=structuredClone(original.classes),recipient=entry.recipient||'WARRIOR';
+   entry.mutate?.(skills,classes);
+   const buffs={priestEnabled:false,allyPeaceSpi:entry.spi??134,allyPeaceHymn:entry.hymn??30,
+    allyNaturalLevel:56,remakedSkillIds:[330005001,320006001,id],
+    combatWarCry:true,combatWindAssist:true,combatWindBlessing:true},changes=[];
+   document.documentElement.lang=lang;
+   let rows,preview,source,modifiers,baseEqual;
+   const render=(liveRefresh=false)=>{
+    const z={vit:0,str:0,agi:0,dex:0,spi:0,int:0},
+     calculate=attributeBuffs=>C.base({classData:original.classes[recipient],
+      raceData:{vit:10,str:9,agi:3,dex:5,spi:5,int:2},jobData:z,allocation:z,
+      level:entry.level||45,attributeBuffs,combatContext:{jobKey:recipient,
+       skillCatalog:skills,allyClasses:classes,branchMasteries:{}}});
+    modifiers=calculate(buffs);
+    baseEqual=JSON.stringify(modifiers)===JSON.stringify(calculate({...buffs,
+     remakedSkillIds:buffs.remakedSkillIds.filter(value=>value!==id)}));
+    source=C.alliedBuffSource({id,skillCatalog:skills,classCatalog:classes});
+    preview=C.alliedPeaceSongPreview({skills,classes,spi:buffs.allyPeaceSpi,hymn:buffs.allyPeaceHymn});
+    rows=window.PandoraRemakedBuffs.choices({skills,classCatalog:classes,
+     englishSkills:original.englishSkills,jobKey:recipient,level:entry.level||45,
+     branchCaps:original.classes[recipient].branchCaps,branchMasteries:{},selected:buffs.remakedSkillIds});
+    window.PandoraStageAttributes.render(host,{page:'buffs',buffs,modifiers,
+     gameTerms:{...original,skills,classes},remakedBuffRows:rows,liveRefresh,
+     vitalsBuffs:{},skillIconForId:()=>null,onBuff:(key,value)=>{
+      changes.push([key,value]);
+      if(key.startsWith('legacySkill:')){
+       const valueId=Number(key.slice(12));
+       buffs.remakedSkillIds=value?buffs.remakedSkillIds.concat(valueId):
+        buffs.remakedSkillIds.filter(selected=>selected!==valueId);
+      }else buffs[key]=Number(value);
+      render();
+     }});
+    host.querySelectorAll('details').forEach(node=>{node.open=true});
+   };
+   const inspect=()=>{
+    const key='legacySkill:'+id,input=host.querySelector('[data-book-setting="'+key+'"]'),
+     summary=host.querySelector('[data-book-buff-summary="'+key+'"]'),
+     status=host.querySelector('[data-book-ally-unapplied="'+key+'"]'),
+     hymn=host.querySelector('[data-book-setting="allyPeaceHymn"]');
+    return {name,lang,sourceExpected:entry.source===true||entry.value!==undefined,
+     valueExpected:entry.value??null,maximumExpected:entry.maximumHymn??45,
+     source:Boolean(source),available:rows.find(row=>row.id===id).available,
+     preview:preview?.value??null,baseEqual,selected:[...buffs.remakedSkillIds],
+     profile:[buffs.allyPeaceSpi,buffs.allyPeaceHymn,buffs.allyNaturalLevel],
+     checked:input?.checked,disabled:input?.disabled,
+     summary:summary?.textContent,summaryHidden:summary?.hidden,
+     status:status?.textContent,statusHidden:status?.hidden,
+     minimum:hymn?.min,maximum:hymn?.max,profileDisabled:hymn?.disabled,
+     note:host.querySelector('.stage-ally-peace-note')?.textContent??null,
+     configured:Number(host.querySelector('.stage-buff-overview>strong').textContent),
+     changes:structuredClone(changes)};
+   };
+   window.__peaceInspect1108=inspect;
+   window.__peaceRecover1108=()=>{
+    for(const key of Object.keys(classes))delete classes[key];Object.setPrototypeOf(classes,Object.prototype);
+    Object.assign(classes,structuredClone(original.classes));
+    for(const skillId of [id,340003002,340003003])skills[skillId]=structuredClone(original.skills[skillId]);
+    render(true);return inspect();
+   };
+   render();return inspect();
+  };
+  return cases.flatMap(({name})=>['ru','en'].map(lang=>window.__peaceMount1108(name,lang)));
+ });
+ for(const row of records){
+  const label=row.name+' '+row.lang;
+  assert.equal(row.source,row.sourceExpected,label+' source contract');
+  assert.equal(row.available,row.sourceExpected,label+' choices');
+  assert.equal(row.preview,row.valueExpected,label+' preview');
+  assert.equal(row.baseEqual,true,label+' Peace remains a Book preview, not a C.base defense modifier');
+  assert.equal(row.checked,true,label+' retained selection');
+  assert.equal(row.disabled,false,label+' removable selection');
+  assert.equal(row.summaryHidden,row.valueExpected===null,label+' numeric visibility');
+  assert.equal(row.statusHidden,row.valueExpected!==null,label+' applied status');
+  if(row.valueExpected===null){
+   assert.equal(row.summary,'',label+' no stale amount');
+   assert.equal(row.status,row.lang==='en'?'Not applied':'Не применяется');
+  }else assert.match(row.summary,new RegExp(String(row.valueExpected)));
+  assert.equal(row.profileDisabled,false,label+' profile stays editable');
+  assert.equal(row.minimum,row.sourceExpected?'30':'0',label+' verified minimum only');
+  assert.equal(row.maximum,String(row.sourceExpected?row.maximumExpected:500),label+' verified cap only');
+  assert.equal(row.note!==null,row.sourceExpected,label+' acquisition note requires a valid source');
+  assert.equal(row.profile[2],56,label+' neighboring raw profile');
+  assert.equal(row.configured,6,label+' retained count');
+ }
+ for(const lang of ['ru','en']){
+  await page.evaluate(lang=>window.__peaceMount1108('missing source',lang),lang);
+  const input=page.locator('#buff-parity-qa [data-book-setting="legacySkill:340003001"]');
+  await input.click();
+  const removed=await page.evaluate(()=>window.__peaceInspect1108());
+  assert.equal(removed.selected.includes(340003001),false);
+  assert.deepEqual(removed.selected,[330005001,320006001]);
+  assert.deepEqual(removed.profile,[134,30,56]);
+  assert.equal(removed.configured,5);assert.equal(await input.count(),0);
+  await page.evaluate(lang=>window.__peaceMount1108('wrong caster identity',lang),lang);
+  const hymn=page.locator('#buff-parity-qa [data-book-setting="allyPeaceHymn"]');
+  await hymn.fill('46');await hymn.press('Tab');
+  const recovered=await page.evaluate(()=>window.__peaceRecover1108());
+  assert.equal(recovered.source,true);assert.equal(recovered.preview,null);
+  assert.deepEqual(recovered.profile,[134,46,56],'Source recovery does not clamp a saved invalid profile');
+  assert.equal(recovered.checked,true);assert.equal(recovered.statusHidden,false);
+  for(const missing of [false,true]){
+   const direct=await page.evaluate(({lang,missing})=>{
+    const original=window.__buffQATerms,skills=structuredClone(original.skills),
+     host=document.querySelector('#buff-parity-qa');
+    if(missing)delete skills[340003001];
+    document.documentElement.lang=lang;
+    window.PandoraStageAttributes.render(host,{page:'buffs',gameTerms:{...original,skills},
+     buffs:{remakedSkillIds:[340003001],allyPeaceSpi:134,allyPeaceHymn:30}});
+    const key='legacySkill:340003001',input=host.querySelector('[data-book-setting="'+key+'"]'),
+     summary=host.querySelector('[data-book-buff-summary="'+key+'"]');
+    return {checked:input?.checked,disabled:input?.disabled,
+     count:Number(host.querySelector('.stage-buff-overview>strong').textContent),
+     summary:summary?.textContent,hidden:summary?.hidden};
+   },{lang,missing});
+   assert.equal(direct.checked,true,'Direct render retains a Peace selection without a choices array');
+   assert.equal(direct.disabled,false);assert.equal(direct.count,1);
+   assert.equal(direct.hidden,missing);
+   if(missing)assert.equal(direct.summary,'');else assert.match(direct.summary,/99/);
+  }
+ }
+ console.log('Chromium Peace source1108: 21 states × RU/EN, own caster identity/caps and complete source chain, honest editable profiles, removable missing source, unchanged C.base and raw recovery');
 }
 
 // Copy source records only inside this isolated browser. The real calculator,

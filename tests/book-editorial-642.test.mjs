@@ -142,9 +142,10 @@ test('issue #390: source-backed values stay separate from editable Hero Book RU/
  }
  const source=file('pandora-studio-hero-book.js');
  assert.match(source,/class:'stage-book-live-count',text:' · '\+conditional\.length/);
- assert.match(source,/make\('strong',\{text:String\(minHealing\)\}\)/);
+ assert.match(source,/if\(peaceSource\)caster\.append\(make\('small'/);
+ assert.match(source,/make\('strong',\{text:String\(peaceSource\.requiredHealing\)\}\)/);
  assert.match(source,/make\('strong',\{text:String\(survival\.chance\)\}\)/);
- for(const runtime of ['45','Player character name','250','320007001'])
+ for(const runtime of ['45','61','Player character name','250','320007001'])
   assert.equal(locale.bookFieldKey(runtime),null);
 });
 

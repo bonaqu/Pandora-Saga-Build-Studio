@@ -1001,13 +1001,15 @@ function setAttributeBuff(key,value){
    .find(item=>item.id===id&&!item.existing);
   if(!definition||!Number.isSafeInteger(id))return;
   const selected=new Set(window.PandoraRemakedBuffs.selectedIds(current.remakedSkillIds));
+  const sharedAlly=[320006001,330005001,340003001].includes(id),
+   allySource=value===true&&sharedAlly?window.PandoraOSCalculator
+    ?.alliedBuffSource?.({id,skillCatalog:catalog.skills,
+     classCatalog:catalog.classes||{}}):null;
   if(value===true){
    if(priestIds.has(id)&&!priestEligible(id))return;
    // New external selections need the same verified caster source as the
    // Book and calculator. A restored selection can always be removed.
-   if([320006001,330005001].includes(id)&&!window.PandoraOSCalculator
-    ?.alliedBuffSource?.({id,skillCatalog:catalog.skills,
-     classCatalog:catalog.classes||{}}))return;
+   if(sharedAlly&&!allySource)return;
    selected.add(id);
   }else selected.delete(id);
   current.remakedSkillIds=[...selected].sort((a,b)=>a-b);
@@ -1017,9 +1019,9 @@ function setAttributeBuff(key,value){
   if(id===340003001&&value===true){
    current.allyPeaceSpi=Number.isSafeInteger(current.allyPeaceSpi)?
     Math.max(0,Math.min(500,current.allyPeaceSpi)):134;
-   current.allyPeaceHymn=Math.max(30,
-    Math.min(Number(catalog.classes?.CLERIC?.branchCaps?.hymn||45),
-     Number(current.allyPeaceHymn)||30));
+   current.allyPeaceHymn=Math.max(allySource.minimumHymn,
+    Math.min(allySource.maximumHymn,
+     Number(current.allyPeaceHymn)||allySource.minimumHymn));
   }
   // Old saves may keep Divine Blessing in elemental resistance selections.
   // Its Ally Buff switch now owns this effect; clear the old alias on change.
@@ -1094,8 +1096,13 @@ function setAttributeBuff(key,value){
   if(!Number.isSafeInteger(n)||n<0||n>500)return;
   const active=window.PandoraRemakedBuffs.selectedIds(
    current.remakedSkillIds).includes(340003001);
-  const cap=Number(catalog.classes?.CLERIC?.branchCaps?.hymn||45);
-  current[key]=key==='allyPeaceSpi'?n:Math.min(cap,Math.max(active?30:0,n));
+  const source=window.PandoraOSCalculator?.alliedBuffSource?.({
+   id:340003001,skillCatalog:catalog.skills,classCatalog:catalog.classes||{}});
+  // An unavailable source must not rewrite a raw profile using unverified
+  // class caps. Keep integer editing usable; only a verified source supplies
+  // the existing Hymn learning/cap bounds and can authorize the preview.
+  const cap=source?.maximumHymn??500,minimum=active&&source?source.minimumHymn:0;
+  current[key]=key==='allyPeaceSpi'?n:Math.min(cap,Math.max(minimum,n));
  }else if(key==='guildArouse'){
   const n=Number(value);if(!Number.isInteger(n)||n<0||n>5)return;
   current.guildArouse=n;
