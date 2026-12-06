@@ -147,3 +147,201 @@ const applied=(options={})=>B.applied({...valid,selected:[id,externalId],...opti
   }
   assert.equal(JSON.stringify(skills),original,'both runtimes read the same unchanged source');
  });
+
+// Exercise the actual app setter with its real equipment and trained-mastery
+// helpers. This is a local saved-build fixture; no browser storage or D1 write.
+const setterHost={};
+for(const file of ['pandora-studio-remaked-buffs.js','pandora-os-character-calculator.js',
+ 'pandora-studio-equipment-rules.js','pandora-studio-equipment-plan.js',
+ 'pandora-studio-ui-planner.js','pandora-studio-skill-progression.js',
+ 'pandora-studio-navigation.js'])Function('window',read(file))(setterHost);
+const app=read('pandora-studio-app.js'),gameTables=JSON.parse(read('data/os/tables.json')),
+ equipment=JSON.parse(read('data/os/items.json'));
+const section=(start,end)=>{
+ const from=app.indexOf(start),to=app.indexOf(end,from);
+ assert.ok(from>=0&&to>from,start+' is present');return app.slice(from,to);
+};
+const setterSource=[
+ app.match(/^const jobKeys=.+;$/m)[0],app.match(/^const slotKeys=.+;$/m)[0],
+ 'const branches=window.PandoraGameNavigation.groups.flatMap(group=>group.branches.map(id=>({id})));',
+ section('function equipmentIssue(', '\nfunction previewBaseStats('),
+ section('function innateBranches(', '\nfunction allowedBranch('),
+ section('function setAttributeBuff(key,value){', '\nfunction budgetSummary(){')
+].join('\n');
+const jobKeys=Function(app.match(/^const jobKeys=.+;$/m)[0]+';return jobKeys;')();
+const rawBuffs=()=>({guildAll:0,honorCuriosity:false,honorTitle:null,proelium:false,
+ proeliumPotency:0,potionEffectsEnabled:false,guildLifeRecovery:0,guildManaRecovery:0,guildHealing:0,
+ priestEnabled:true,priestClass:'ENCHANTER',priestSpi:134,priestBlessing:500,priestHymn:66,
+ priestGratia:true,priestLapisMedio:true,priestEncouragement:true,
+ allyNaturalLevel:56,allyPeaceSpi:'134',allyPeaceHymn:46,
+ remakedSkillIds:[320006001,330005001,340003001],resistanceSkillIds:[330004001,410003001]});
+function actualSelfSetter({job='JUGGERNAUT',level=45,mastery={},items={},buffs={},source=skills}={}){
+ const state={race:1,gender:0,job:jobKeys.indexOf(job),level,points:{...mastery},
+  mastery:{...mastery},masteryAuto:false,masteryFormat:2,
+  equipment:Object.fromEntries(Object.entries(items).map(([slot,id])=>[slot,{id}])),
+  attributeBuffs:{...rawBuffs(),...buffs}},calls={persist:0,preview:0};
+ const catalog={skills:source,classes:jobs,equipment};
+ const setter=Function('state','window','catalog','gameTables','persist','previewBaseStats',
+  'renderOriginStats','renderOriginVitals',setterSource+';return setAttributeBuff;')(
+   state,setterHost,catalog,gameTables,()=>calls.persist++,()=>{calls.preview++;return{}},()=>{},()=>{});
+ return{state,calls,setter,catalog};
+}
+const selfCases=[
+ {id:142051001,job:'JUGGERNAUT',mastery:{brush:21},items:{0:601},
+  lose:state=>{state.mastery.brush=20}},
+ {id:168052001,job:'GENERAL',mastery:{defense:21},
+  lose:state=>{state.mastery.defense=20}},
+ {id:260005001,job:'SNIPER',mastery:{warding:16},
+  lose:state=>{state.mastery.warding=15}},
+ {id:260008001,job:'SNIPER',mastery:{warding:41},
+  lose:state=>{state.mastery.warding=40}},
+ {id:213702001,job:'SNIPER',items:{0:2401},
+  lose:state=>{state.equipment[0]={id:2201}}},
+ {id:213605001,job:'SNIPER',items:{0:2201},
+  lose:state=>{state.level=44}},
+ {id:260002001,job:'SCOUT',level:12,
+  lose:state=>{state.job=jobKeys.indexOf('WARRIOR')}},
+ {id:220001001,job:'SCOUT',mastery:{alchemy:12},
+  lose:state=>{state.mastery.alchemy=11}},
+ {id:430051001,job:'WARLOCK',mastery:{darkness:16},
+  lose:state=>{state.mastery.darkness=15}}
+];
+const booleanCases=[
+ {key:'combatConcentration',job:'ARCHER',mastery:{slash:26},
+  lose:state=>{state.mastery.slash=25}},
+ {key:'combatRage',job:'GLADIATOR',level:35,
+  lose:state=>{state.level=34}},
+ {key:'combatDefender',job:'KNIGHT',level:35,items:{1:16001},
+  lose:state=>{state.equipment={}}},
+ {key:'combatLunge',job:'WARRIOR',level:18,
+  lose:state=>{state.level=17}},
+ {key:'nextMagicConcentration',job:'WARLOCK',level:45,
+  lose:state=>{state.level=44}}
+];
+const selectedIn=(state,spec)=>spec.key?state.attributeBuffs[spec.key]===true:
+ state.attributeBuffs.remakedSkillIds.includes(spec.id);
+const changeSelection=(state,spec,selected)=>{
+ if(spec.key){state.attributeBuffs[spec.key]=selected;return}
+ const ids=new Set(state.attributeBuffs.remakedSkillIds);
+ if(selected)ids.add(spec.id);else ids.delete(spec.id);
+ state.attributeBuffs.remakedSkillIds=[...ids].sort((a,b)=>a-b);
+};
+test('real personal-buff setter follows ordinary mastery, weapon, class and level changes without altering raw profiles',()=>{
+ for(const spec of [...selfCases,...booleanCases]){
+  const {state,calls,setter}=actualSelfSetter(spec),key=spec.key||'legacySkill:'+spec.id,
+   originalHero=structuredClone(state),enabled=structuredClone(state);
+  changeSelection(enabled,spec,true);
+  if(spec.key==='combatRage')enabled.attributeBuffs.combatDefender=false;
+  if(spec.key==='combatDefender')enabled.attributeBuffs.combatRage=false;
+  setter(key,true);
+  assert.deepEqual(state,enabled,key+' enables under current requirements');
+  assert.deepEqual(calls,{persist:1,preview:1});
+  spec.lose(state);
+  const unavailable=structuredClone(state);
+  setter(key,true);
+  assert.deepEqual(state,unavailable,key+' cannot re-enable after an ordinary requirement change');
+  assert.deepEqual(calls,{persist:1,preview:1},key+' rejected enable writes and recalculates nothing');
+  const removed=structuredClone(state);changeSelection(removed,spec,false);
+  setter(key,false);
+  assert.deepEqual(state,removed,key+' removal changes only its own saved selection');
+  assert.equal(selectedIn(state,spec),false);
+  assert.deepEqual(calls,{persist:2,preview:2});
+  setter(key,true);
+  assert.deepEqual(state,removed,key+' stays unselected while requirements are unmet');
+  assert.deepEqual(calls,{persist:2,preview:2});
+  // Restoring eligibility alone does not recreate a removed saved choice.
+  for(const field of ['job','level','mastery','equipment'])state[field]=structuredClone(originalHero[field]);
+  assert.equal(selectedIn(state,spec),false);
+  setter(key,true);assert.equal(selectedIn(state,spec),true);
+  assert.deepEqual(calls,{persist:3,preview:3});
+ }
+ assert.deepEqual(B.definitions.filter(row=>row.scope==='self'&&!row.existing)
+  .map(row=>row.id).sort((a,b)=>a-b),[...selfCases.map(row=>row.id),100058001].sort((a,b)=>a-b),
+  'Every current legacy self choice is covered, including the unavailable unmodeled choice below');
+});
+test('an unavailable unmodeled self choice can be removed without inventing new class access',()=>{
+ const spec={id:100058001},key='legacySkill:'+spec.id,
+  fixture=actualSelfSetter({job:'JUGGERNAUT',buffs:{remakedSkillIds:[spec.id,320006001,330005001,340003001]}}),
+  before=structuredClone(fixture.state);
+ fixture.setter(key,true);
+ assert.deepEqual(fixture.state,before);
+ assert.deepEqual(fixture.calls,{persist:0,preview:0});
+ changeSelection(before,spec,false);fixture.setter(key,false);
+ assert.deepEqual(fixture.state,before);
+ assert.deepEqual(fixture.calls,{persist:1,preview:1});
+});
+test('new self buffs require usable equipped items, and defender respects the real offhand occupation',()=>{
+ const arrow='legacySkill:213702001';
+ for(const items of [{},{0:2201},{0:2431},{1:2401},{0:16001}]){
+  const fixture=actualSelfSetter({job:'SNIPER',items}),before=structuredClone(fixture.state);
+  fixture.setter(arrow,true);assert.deepEqual(fixture.state,before,JSON.stringify(items));
+  assert.deepEqual(fixture.calls,{persist:0,preview:0});
+ }
+ for(const setup of [
+  {job:'KNIGHT',items:{0:401,1:16001}}, // two-handed weapon hides the saved shield
+  {job:'KNIGHT',items:{1:2401}}, // a weapon is not a shield in this slot
+  {job:'WARRIOR',items:{1:16001}}, // another class cannot equip this shield
+  {job:'KNIGHT',level:21,items:{1:16001}} // planned item is above the hero's level
+ ]){
+  const fixture=actualSelfSetter({...setup,buffs:{combatRage:true}}),before=structuredClone(fixture.state);
+  fixture.setter('combatDefender',true);
+  assert.deepEqual(fixture.state,before,'Invalid shield cannot select Defender or clear the saved Rage');
+  assert.deepEqual(fixture.calls,{persist:0,preview:0});
+ }
+ const lunge=actualSelfSetter({job:'WARRIOR',items:{0:2401}}),before=structuredClone(lunge.state);
+ lunge.setter('combatLunge',true);assert.deepEqual(lunge.state,before,'Lunge rejects an equipped crossbow');
+ assert.deepEqual(lunge.calls,{persist:0,preview:0});
+ lunge.state.equipment={};lunge.setter('combatLunge',true);
+ assert.equal(lunge.state.attributeBuffs.combatLunge,true,'Current Lunge source permits bare hands');
+ assert.deepEqual(lunge.calls,{persist:1,preview:1});
+ for(const [key,mastery] of [['legacySkill:260008001',{warding:41}],
+  ['combatConcentration',{slash:26}]]){
+  const fixture=actualSelfSetter({job:'WARRIOR',mastery}),before=structuredClone(fixture.state);
+  fixture.setter(key,true);
+  assert.deepEqual(fixture.state,before,'Saved green above the current class cap cannot enable '+key);
+  assert.deepEqual(fixture.calls,{persist:0,preview:0});
+ }
+ for(const spec of booleanCases){
+  const fixture=actualSelfSetter({...spec,source:null}),before=structuredClone(fixture.state);
+  fixture.setter(spec.key,true);
+  assert.deepEqual(fixture.state,before,'A loading catalog cannot fall back to legacy availability for '+spec.key);
+  assert.deepEqual(fixture.calls,{persist:0,preview:0});
+ }
+});
+test('personal switches remove saved choices with missing sources or identity, preserving unrelated raw values',()=>{
+ for(const spec of [...selfCases,...booleanCases,{id:100058001,job:'JUGGERNAUT'}]){
+  const source=structuredClone(skills),sourceId=spec.id||{
+   combatLunge:100051001,combatRage:100052001,combatDefender:100053001,
+   combatConcentration:100054001,nextMagicConcentration:410000101}[spec.key];
+  delete source[sourceId];
+  const fixture=actualSelfSetter({...spec,source});
+  changeSelection(fixture.state,spec,true);fixture.state.job=null;fixture.state.race=null;
+  const expected=structuredClone(fixture.state);changeSelection(expected,spec,false);
+  fixture.setter(spec.key||'legacySkill:'+spec.id,false);
+  assert.deepEqual(fixture.state,expected,'Missing source '+sourceId+' never prevents removing its saved selection');
+  assert.deepEqual(fixture.calls,{persist:1,preview:1});
+ }
+});
+test('Rage and Defender exclude each other only after a permitted enable; invalid enables and removals preserve the neighbour',()=>{
+ for(const [key,other,setup] of [
+  ['combatRage','combatDefender',{job:'GLADIATOR'}],
+  ['combatDefender','combatRage',{job:'KNIGHT',items:{1:16001}}]
+ ]){
+  const fixture=actualSelfSetter({...setup,buffs:{[other]:true,[key]:false}});
+  fixture.setter(key,true);
+  assert.equal(fixture.state.attributeBuffs[key],true);
+  assert.equal(fixture.state.attributeBuffs[other],false);
+  fixture.state.attributeBuffs[other]=true;
+  fixture.state.job=jobKeys.indexOf('MAGE');
+  const unavailable=structuredClone(fixture.state),calls={...fixture.calls};
+  fixture.setter(key,true);
+  assert.deepEqual(fixture.state,unavailable);assert.deepEqual(fixture.calls,calls);
+  fixture.setter(key,false);
+  unavailable.attributeBuffs[key]=false;
+  assert.deepEqual(fixture.state,unavailable,'Removing the unavailable choice keeps its selected neighbour');
+ }
+ const magic=actualSelfSetter({job:'WARRIOR'}),before=structuredClone(magic.state);
+ magic.setter('nextMagicConcentration',true);
+ assert.deepEqual(magic.state,before,'Warlock next-spell concentration cannot be enabled on another class');
+ assert.deepEqual(magic.calls,{persist:0,preview:0});
+});

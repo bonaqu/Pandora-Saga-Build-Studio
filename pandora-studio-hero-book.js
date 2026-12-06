@@ -953,14 +953,14 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
  };
  const fields=pairs('data-book-profile-number'),summaries=pairs('data-book-buff-summary'),
   ranges=pairs('data-book-profile-range'),unapplied=pairs('data-book-priest-unapplied'),
-  allyUnapplied=pairs('data-book-ally-unapplied');
+  allyUnapplied=pairs('data-book-ally-unapplied'),selfUnapplied=pairs('data-book-self-unapplied');
  const controls=allControls?pairs('data-book-setting'):[],
   reasons=allControls?pairs('data-book-buff-reason'):[];
  const count=current.querySelector('.stage-buff-overview>strong');
  const nextCount=fresh.querySelector('.stage-buff-overview>strong');
  // Validate every affected key before any patch. Ordinary mastery changes
  // alter availability and effects, not the current source-controlled row set.
- if(!fields||!summaries||!ranges||!unapplied||!allyUnapplied||!controls||!reasons||!count||!nextCount)return false;
+ if(!fields||!summaries||!ranges||!unapplied||!allyUnapplied||!selfUnapplied||!controls||!reasons||!count||!nextCount)return false;
  if(controls.some(([input,next])=>input.tagName!==next.tagName||input.type!==next.type||
   (input.tagName==='SELECT'&&(input.options.length!==next.options.length||
    [...input.options].some((option,i)=>option.value!==next.options[i].value||
@@ -984,6 +984,9 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
     !(preserveDraft&&document.activeElement===input)&&input.value!==next.value)
    input.value=next.value;
   patchBookAttribute(input,'aria-label',next.getAttribute('aria-label'));
+  const row=input.closest('.stage-book-check'),nextRow=next.closest('.stage-book-check');
+  if(row&&nextRow&&!bookHasPendingEditor(row)&&row.hidden!==nextRow.hidden)
+   row.hidden=nextRow.hidden;
  }
  for(const [reason,next] of reasons){
   if(bookHasPendingEditor(reason))continue;
@@ -1003,7 +1006,7 @@ function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false
    patchBookAttribute(reason,name,next.getAttribute(name));
   if(reason.hidden!==next.hidden)reason.hidden=next.hidden;
  }
- for(const [range,next] of [...ranges,...unapplied,...allyUnapplied]){
+ for(const [range,next] of [...ranges,...unapplied,...allyUnapplied,...selfUnapplied]){
   if(bookHasPendingEditor(range))continue;
   if(range.hidden!==next.hidden)range.hidden=next.hidden;
  }
@@ -1065,7 +1068,7 @@ function buffsPage(body,options){
   selectedResistanceSkills+remakedBuffRows.filter(row=>!row.existing&&
    (row.selected||(row.id===330004001&&
     buffs.resistanceSkillIds?.includes(330004001)))&&
-   (row.available||retainedAllyIds.has(row.id)||retainedPriestIds.has(row.id))&&
+   (row.available||row.scope==='self'||retainedAllyIds.has(row.id)||retainedPriestIds.has(row.id))&&
    (!retainedPriestIds.has(row.id)||buffs.priestEnabled===true)).length+
   retainedAllyWithoutRows+retainedPriestWithoutRows;
  const status=make('div',{class:'stage-buff-overview'},[
@@ -1120,16 +1123,15 @@ function buffsPage(body,options){
     (Array.isArray(buffs.remakedSkillIds)&&buffs.remakedSkillIds.includes(Number(key.slice(12)))||
      (key==='legacySkill:330004001'&&buffs.resistanceSkillIds?.includes(330004001))):
     (vital?vitalsBuffs:buffs)[key]===true;
-  // Source availability controls applying or newly selecting these external
-  // effects. An existing selection stays visible and can always be removed.
-  const removableExternal=selected&&(retainedAllyIds.has(skill?.id)||skill?.externalPriest===true);
+  // Availability controls applying or newly selecting an effect. Losing a
+  // requirement must never hide or lock the choice saved with this hero.
   // Availability may cross a mastery threshold during native blur. Keep
   // the checkbox's row stable; owner reasons must never become LABEL text.
   const node=make(skill?(options.editable?'div':'label'):(allowed?'label':'div'),{class:'stage-book-check'+
    (skill?' stage-combat-buff':'')});
   const checkbox=make('input',{type:'checkbox','data-book-setting':key,
    ...(skill&&options.editable?{id:'stageBookSetting_'+key}:{}),
-   checked:selected&&(allowed||removableExternal),disabled:!allowed&&!removableExternal,
+   checked:selected,disabled:!allowed&&!selected,
    onchange:event=>(vital?onVital:onBuff)(key,event.target.checked)});
   node.append(checkbox);
   if(skill?.icon){
@@ -1179,16 +1181,20 @@ function buffsPage(body,options){
    const priestUnapplied=skill.externalPriest===true&&
     (!allowed||modifiers?.priestAvailability?.skills?.[skill.id]===false);
    const allyUnapplied=selected&&skill.allyProfileValid===false;
-   const profileUnapplied=priestUnapplied||allyUnapplied;
+   const selfUnapplied=selected&&skill.selfBuff===true&&!allowed;
+   const profileUnapplied=priestUnapplied||allyUnapplied||selfUnapplied;
    info.append(make('small',{'data-book-buff-summary':key,
     text:profileUnapplied?'':skill.summary||'',hidden:profileUnapplied||!skill.summary}));
-   if(skill.externalPriest||skill.allyProfileValid!==undefined){
+   if(skill.externalPriest||skill.allyProfileValid!==undefined||skill.selfBuff){
     // Keep authorial copy separate from the calculated summary. After a
     // profile correction, numeric values must never inherit owner bindings.
     const reason=make('small',{
-     [skill.externalPriest?'data-book-priest-unapplied':'data-book-ally-unapplied']:key,
+     [skill.externalPriest?'data-book-priest-unapplied':skill.selfBuff?
+      'data-book-self-unapplied':'data-book-ally-unapplied']:key,
      hidden:!profileUnapplied});
     if(skill.externalPriest)guideLabel(reason,'buffs.reason.priestProfileUnavailable',
+     'Не применяется','Not applied',options);
+    else if(skill.selfBuff)guideLabel(reason,'buffs.reason.selfUnavailable',
      'Не применяется','Not applied',options);
     else guideLabel(reason,'buffs.reason.allyProfileUnavailable',
      'Не применяется','Not applied',options);
@@ -1201,6 +1207,7 @@ function buffsPage(body,options){
   }
   node.append(info);
   parent.append(node);
+  return node;
  };
  const guildLevel=Number(buffs.guildLevel)||0;
  const guildPreview=root.PandoraOSCalculator?.guildPassiveAtLevel(guildLevel);
@@ -1533,26 +1540,34 @@ function buffsPage(body,options){
  }
  priest.append(priestFields);
  const skills=section('Личные умения','Self buffs','self');
- for(const [key,label] of [['combatLunge','Рывок'],
-  ['combatRage','Яростная атака'],['combatDefender','Бастион (нужен щит)'],
-  ['combatConcentration','Сосредоточенность']]){
-  // Both game skills share the Russian name; never show two indistinguishable
-  // toggles (one disabled) to a Warlock who has the next-spell enhancement.
-  if(key==='combatConcentration'&&nextMagicConcentrationPreview)continue;
-  toggle(skills,label,key,false,availability[key]===true,combatSkillCards[key]);
+ for(const [key,label,id] of [['combatLunge','Рывок',100051001],
+  ['combatRage','Яростная атака',100052001],['combatDefender','Бастион (нужен щит)',100053001],
+  ['combatConcentration','Сосредоточенность',100054001]]){
+  // Keep both same-named source controls mounted through level/class changes.
+  // Only an eligible or saved physical choice is visible beside the magic one.
+  const source=gameTerms.skills?.[String(id)],card=combatSkillCards[key]||{
+   id,name:source?.name||'#'+id,
+   nameEn:gameTerms.englishSkills?.[String(id)]?.n||source?.name||'#'+id,
+   reasonCopyKey:'supportUnavailable'};
+  const row=toggle(skills,label,key,false,availability[key]===true,{...card,selfBuff:true});
+  row.hidden=key==='combatConcentration'&&
+   Boolean(nextMagicConcentrationPreview||buffs.nextMagicConcentration===true)&&
+   availability[key]!==true&&buffs[key]!==true;
  }
- if(nextMagicConcentrationPreview){
+ {
   const spell=gameTerms.skills?.['410000101'];
-  toggle(skills,'Сосредоточенность','nextMagicConcentration',false,true,{
-   id:410000101,name:spell.name,
-   nameEn:gameTerms.englishSkills?.['410000101']?.n||spell.name,
-   desc:spell.desc,descEn:gameTerms.englishSkills?.['410000101']?.d||spell.desc,
+  const row=toggle(skills,'Сосредоточенность','nextMagicConcentration',false,Boolean(nextMagicConcentrationPreview),{
+   id:410000101,name:spell?.name||'#410000101',selfBuff:true,
+   nameEn:gameTerms.englishSkills?.['410000101']?.n||spell?.name||'#410000101',
+   desc:spell?.desc,descEn:gameTerms.englishSkills?.['410000101']?.d||spell?.desc,
    icon:skillIconForId(410000101),
-   summary:english?'Next spell: +'+nextMagicConcentrationPreview.damageRate+
+   reasonCopyKey:'supportUnavailable',
+   summary:!nextMagicConcentrationPreview?null:english?'Next spell: +'+nextMagicConcentrationPreview.damageRate+
     '% damage · penetration +30 (fire, cold, lightning)':
     'Следующая атака: +'+nextMagicConcentrationPreview.damageRate+
     '% урона · пробитие +30 (огонь, холод, молния)'
   });
+  row.hidden=!nextMagicConcentrationPreview&&buffs.nextMagicConcentration!==true;
  }
  const party=section('Усиления от союзников','Ally buffs','party');
  const lifeSign=remakedBuffRows.find(row=>row.id===320005001);
@@ -1753,9 +1768,9 @@ function buffsPage(body,options){
    scope:'party',reason:'',reasonEn:''};
  }).filter(Boolean);
  for(const row of [...remakedBuffRows,...additionalPriestRows]){
-  const retainedExternal=(retainedAllyIds.has(row.id)||retainedPriestIds.has(row.id))&&
+  const retainedSelection=(row.scope==='self'||retainedAllyIds.has(row.id)||retainedPriestIds.has(row.id))&&
    selectedLegacy(row.id);
-  if(row.existing||!row.name&&!retainedExternal)continue;
+  if(row.existing||!row.name&&!retainedSelection)continue;
   // A removed source record must not trap a saved selection. Its identifier
   // remains honest when no official name is available in this snapshot.
   const name=row.name||'#'+row.id,nameEn=row.nameEn||name;
@@ -1776,7 +1791,7 @@ function buffsPage(body,options){
     reason:row.reason,reasonEn:row.reasonEn,
     ...(row.id===340003001&&!peaceSource||!fixedPartyReady?
      {reasonCopyKey:'supportUnavailable'}:{}),
-    externalPriest:externalPriestSkill,
+    externalPriest:externalPriestSkill,selfBuff:row.scope==='self',
     allyProfileValid:fixedPartyIds.has(row.id)?row.available&&fixedPartyReady:
      row.id===330005001?row.available&&Boolean(naturalRecovery):
      row.id===320006001?row.available&&inspirationKnown:
@@ -3219,8 +3234,8 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   tabs=target.querySelector?.('.stage-attribute-tabs');
  // Book wrappers/options are newly composed by the app on every calculation.
  // Compare their underlying sources and immutable copy values instead.
- const identity=[page,document.documentElement?.lang,canEdit,heroJobKey,heroLevel,
-  heroWeaponKind,heroHasShield,
+ const heroIdentity=[heroJobKey,heroLevel,heroWeaponKind,heroHasShield];
+ const identity=[page,document.documentElement?.lang,canEdit,
   ...['skills','englishSkills','items','englishItems','souls','englishSouls',
    'branchLabels','englishBranches','classes','englishClasses'].map(key=>{
     const source=gameTerms[key];
@@ -3230,11 +3245,12 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   root.PandoraHonorGuide,root.PandoraUILocale,root.PandoraOwnerBilingual,
   root.PandoraEditorialDefaults,root.PandoraEditorialDefaults?.status?.().snapshot];
  const copySnapshot=bookCopySnapshot(copy);
- const sameMount=Boolean(reusePanel&&target.isConnected&&priorMount&&
+ const sameSources=Boolean(reusePanel&&target.isConnected&&priorMount&&
   priorMount.panel===stablePanel&&priorMount.header===header&&priorMount.tabs===tabs&&
   header?.parentElement===target&&tabs?.parentElement===target&&
   identity.every((value,i)=>value===priorMount.identity[i])&&
   sameBookCopy(priorMount.copySnapshot,copySnapshot));
+ const sameMount=sameSources&&heroIdentity.every((value,i)=>value===priorMount.heroIdentity[i]);
  const keepNavigation=liveRefresh&&sameMount;
  const copyOptions={overrides:copy,editable:canEdit,onTextEdit,onHonor};
  const buffOptions={buffs,vitalsBuffs,onBuff,onVital,
@@ -3242,12 +3258,16 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   gameTerms,remakedBuffRows,skillIconForId,nextMagicConcentrationPreview,
   heroJobKey,heroLevel,heroMasteries,heroBranchCaps,heroWeaponKind,heroHasShield,
   ...copyOptions};
- if(sameMount&&page==='buffs'&&(liveRefresh||
+ if(sameSources&&page==='buffs'&&(!sameMount||liveRefresh||
    (numericBuffCommit&&stablePanel.contains(numericBuffCommit)))){
   const fresh=make('div');
   buffsPage(fresh,buffOptions);
+  // A changed hero context alters requirements and summaries, not the fixed
+  // Buffs controls. Validate that whole shape before retaining owner drafts.
   if(refreshBuffProfile(stablePanel,fresh,{
-   allControls:liveRefresh,preserveDraft:liveRefresh&&!numericBuffCommit}))return;
+   allControls:!sameMount||liveRefresh,preserveDraft:(!sameMount||liveRefresh)&&!numericBuffCommit})){
+   mountedBooks.set(target,{...priorMount,identity,heroIdentity,copySnapshot});return;
+  }
  }
  if(reusePanel&&page==='summary')
   for(const node of stablePanel.querySelectorAll?.('details.stage-result-section')||[]){
@@ -3583,7 +3603,7 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
  }else ownerPanel?.remove();
  refreshBookAccessibility(target,copy,chosen);
  mountedBooks.set(target,{panel:reusePanel?stablePanel:body,header:bookHeader,tabs:nav,
-  identity,copySnapshot});
+  identity,heroIdentity,copySnapshot});
 }
 root.PandoraStageAttributes=Object.freeze({render,bookPages,bookText,bookEditorialKey,
  bookEditorialDefaults:bookEnglish,buffStatusCopyRows,buffRequirementCopyRows,
