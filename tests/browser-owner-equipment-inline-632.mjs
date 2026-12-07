@@ -110,8 +110,27 @@ export async function runOwnerEquipmentInlineSmoke(browser,base){
   assert.equal((await label.textContent({timeout:4000})).trim(),'Слоты душ');
   console.log('Owner equipment 632: Escape restored original label');
   assert.equal(writes.length,0,'Escape must not write a D1 override');
-  // Real in-place owner editor -> mocked CAS Worker -> existing D1 key.
+  assert.equal(await label.evaluate(el=>document.activeElement===el),true,
+   'Escape returns focus to the same equipment caption after grid collapse');
+  // No locator.focus/press: a real F2 must reopen from the restored focus.
+  await page.keyboard.press('F2');
+  await input.waitFor({state:'visible',timeout:5000});
+  await input.fill('Отмена без потери фокуса');
+  await page.keyboard.press('Escape');
+  assert.equal(await label.evaluate(el=>document.activeElement===el),true);
+  assert.equal(writes.length,0);
+  // Real pointer re-entry remains required. Do not retry with F2 if this
+  // fails; retain precise focus and hit-target diagnostics in CI.
+  await label.scrollIntoViewIfNeeded();
   await label.dblclick();
+  console.log('Owner equipment 632: pointer re-entry '+JSON.stringify(
+   await label.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+    return {editing:!!el.querySelector('[data-owner-text-field]'),
+     focused:document.activeElement?.outerHTML?.slice(0,200),
+     hit:hit?.outerHTML?.slice(0,200),width:rect.width,height:rect.height};
+   })));
   const ruInput=label.locator('[data-owner-text-field]');
   await ruInput.fill('Гнёзда для душ');
   await ruInput.press('Tab');
@@ -134,6 +153,12 @@ export async function runOwnerEquipmentInlineSmoke(browser,base){
   console.log('Owner equipment 632: EN label confirmed');
   await enLabel.dblclick();
   const enInput=enLabel.locator('[data-owner-text-field]');
+  await enInput.fill('Discard English caption');
+  await page.keyboard.press('Escape');
+  assert.equal(await enLabel.evaluate(el=>document.activeElement===el),true,
+   'EN Escape must return to the original caption');
+  assert.equal((await enLabel.textContent()).trim(),'Soul slots');
+  await page.keyboard.press('F2');
   await enInput.fill('Soul sockets');
   // Diagnose a disappearing inline editor after locale change without
   // bypassing actual D1 CAS save and visible caption assertions below.
@@ -361,6 +386,8 @@ export async function runOwnerEquipmentInlineSmoke(browser,base){
   assert.equal(await itemMetaInput.textContent(),'Неотправленная подпись');
   assert.equal(JSON.parse(values[itemLevelKey]).ru,'Ур.');
   await itemMetaInput.press('Escape');
+  assert.equal(await caption.evaluate(el=>document.activeElement===el),true,
+   'Escape after a rejected CAS returns to the mounted label');
   assert.equal((await meta.innerText()).startsWith('Ур. '),true);
   if(await page.locator('#ownerDock').evaluate(el=>
    el.classList.contains('owner-dock-collapsed')))

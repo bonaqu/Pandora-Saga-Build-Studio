@@ -713,6 +713,8 @@ export async function runUIContentInlineSmoke(browser,base){
   const discarded=page.locator('#profileTrigger + .ui-content-edit-host [data-owner-text-field]');
   await discarded.fill('Не сохранять доступ');
   await discarded.press('Escape');
+  assert.equal(await profileButton.evaluate(el=>document.activeElement===el),true,
+   'Escape after a temporary icon-copy editor returns focus to the restored button');
   assert.equal(writes.filter(entry=>entry.key==='guideedit.book.ui.label.profile-access').length,
    profileWrites);
   assert.equal(await profileButton.getAttribute('title'),'Профиль или регистрация QA');
@@ -898,6 +900,8 @@ export async function runUIContentInlineSmoke(browser,base){
   await keyboardDraft.waitFor({state:'visible'});
   await keyboardDraft.fill('Отменено через Enter');
   await keyboardDraft.press('Escape');
+  assert.equal(await appearanceHeading.evaluate(el=>document.activeElement===el),true,
+   'Escape returns focus to the original static caption, not its removed sibling editor');
   assert.equal(await appearanceHeading.textContent(),'Образ героя');
   assert.equal(Object.hasOwn(values,'guideedit.book.ui.label.appearance'),false,
    'Esc from Enter editor cannot produce an owner D1 CAS write');

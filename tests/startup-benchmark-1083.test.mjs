@@ -38,3 +38,18 @@ test('optional benchmark does not add a schedule or replace required Node and Ch
  assert.match(read('.github/workflows/quality.yml'),/run: npm test/);
  assert.match(read('.github/workflows/browser-smoke.yml'),/node tests\/browser-smoke\.mjs$/m);
 });
+
+
+test('revision comparison is opt-in and never replaces full CI',()=>{
+ const wf=read('.github/workflows/startup-revisions-performance.yml');
+ assert.match(wf,/workflow_dispatch:/);
+ assert.match(wf,/permissions:\n  contents: read/);
+ assert.match(wf,/--revisit 1/);
+ assert.doesNotMatch(wf,/^\s*schedule:|^\s*-\s*cron:|secrets\./m);
+ const js=read('scripts/benchmark-startup-revisions.mjs');
+ assert.match(js,/if\(options\.revisit>1\)throw Error/);
+ assert.match(js,/context\.storageState\(\)/);
+ assert.match(js,/return \{sample,storageState:saved\}/);
+ assert.match(js,/const \{sample:repeat\}=await runTrial/);
+ assert.match(js,/Network\.setCacheDisabled',\{cacheDisabled:true\}/);
+});

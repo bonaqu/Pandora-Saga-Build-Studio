@@ -14,7 +14,7 @@ test('startup checks verified D1 snapshot before unlocking the editor',()=>{
  const boot=between('async function startStudio({archive=false}={}){',
   "$('startupRetry').onclick=");
  assert.match(boot,/loadCatalog\(\{archive,commit:false,signal:bootSignal\}\)/);
- assert.match(boot,/loadOverrides\(\{strict:true,commit:false,signal:bootSignal\}\)/);
+ assert.match(boot,/installStartupOverrides\(outcome\.values\)/);
  assert.match(boot,/expectedSnapshot:activeCatalogSnapshot/);
  assert.match(boot,/expectedOverrides:override/);
  assert.match(boot,/expectedCounts:catalogSource\?\.meta\?\.counts/);
@@ -53,20 +53,79 @@ test('non-committed public catalog skips tentative render; fixture and owned ref
  assert.match(app,/if\(redraw\)render\(\)/);
 });
 
-test('live-only owner override pass retains real UI render and game-text override priority',()=>{
+test('startup copy prefetch is separate from application and final checkpoint',()=>{
+ const boot=between('async function startStudio({archive=false}={}){',
+  "$('startupRetry').onclick=");
  const refresh=between('async function refreshOwnerCatalog({persistReconciled=true}={}){',
   '\nfunction applyPlannerOverride(');
- const override=between('async function loadOverrides({strict=false,commit=true,signal=null}={}){',
-  "\n$('originTabs').onclick");
+ // Owner edits after startup still refresh immediately.
  assert.match(refresh,/applyPlannerOverride\(/);
  assert.match(refresh,/applyGameLocale\(\{redraw:false,persistReconciled\}\)/);
  assert.match(refresh,/else render\(\)/);
- assert.match(override,/await apiRequest\('\/api\/overrides'/);
- assert.match(override,/await refreshOwnerCatalog\(\{persistReconciled:commit\}\)/);
- assert.match(override,/if\(strict\)throw Error/);
+ assert.ok(boot.indexOf('const overridesPending=')<boot.indexOf('const loaded=await'));
+ assert.ok(boot.indexOf('await untilStartup(()=>editorialReady);')<
+  boot.indexOf('installStartupOverrides(outcome.values)'));
+ assert.ok(boot.indexOf('installStartupOverrides(outcome.values)')<
+  boot.indexOf('expectedOverrides:override'));
+ assert.ok(boot.indexOf("if(confirmed.status!=='ready')")<
+  boot.indexOf('applyGameLocale({persistReconciled:false});'));
+ assert.match(boot,/overridesController\.abort\(\)/);
  assert.match(read('tests/browser-smoke.mjs'),/boot-critical-path-1084/);
- const browser=read('tests/browser-boot-critical-path-1084.mjs');
- assert.match(browser,/labelStartedAt<lastBaseDatasetAt/);
- assert.match(browser,/assert\.equal\(state\.catalogPassRenders,0/);
- assert.match(browser,/assert\.equal\(writes,0/);
+});
+
+function startupCopy(fetcher){
+ const gate={};
+ Function('window',read('pandora-studio-online-gate.js'))(gate);
+ const window={...gate,PandoraStudioLiveRead:{get:fetcher},
+  PandoraLevelProgression:{KEY:'planner'}};
+ const calls=[];
+ const source=between('async function readStartupOverrides(signal){',"\n$('originTabs').onclick");
+ const api=Function('window','API','applyPlannerOverride','invalidateWikiCatalog',
+  'let override={};'+source+
+  ';return {readStartupOverrides,installStartupOverrides,copy:()=>override};')(
+  window,'https://fixture.test',value=>calls.push(['planner',value]),
+  ()=>calls.push(['invalidate']));
+ return {...api,calls};
+}
+test('real startup copy reader has no install side effects; installs only on explicit call',async()=>{
+ const values={planner:'verified planner value',caption:'owner text'};
+ const api=startupCopy(async(url,options)=>{
+  assert.equal(url,'https://fixture.test/api/overrides');
+  assert.equal(options.cache,'no-store');
+  assert.equal(options.signal.aborted,false);
+  return {ok:true,json:async()=>({values})};
+ });
+ const copy=await api.readStartupOverrides(new AbortController().signal);
+ assert.deepEqual(copy,values);
+ assert.deepEqual(api.copy(),{});
+ assert.deepEqual(api.calls,[]);
+ api.installStartupOverrides(copy);
+ assert.equal(api.copy(),values);
+ assert.deepEqual(api.calls,[['planner','verified planner value'],['invalidate']]);
+});
+test('real startup copy reader rejects HTTP failures and invalid copy shapes',async()=>{
+ for(const bad of [null,{},[],{values:null},{values:[]},{values:'bad'}]){
+  const api=startupCopy(async()=>({ok:true,json:async()=>bad}));
+  await assert.rejects(api.readStartupOverrides(new AbortController().signal),/Incomplete owner copy/);
+  assert.deepEqual(api.calls,[]);
+ }
+ const api=startupCopy(async()=>({ok:false,status:503}));
+ await assert.rejects(api.readStartupOverrides(new AbortController().signal),/503/);
+ assert.deepEqual(api.calls,[]);
+});
+test('startup copy cancellation settles even if its JSON adapter ignores abort',async()=>{
+ let began,release;
+ const bodyStarted=new Promise(resolve=>{began=resolve});
+ const api=startupCopy(async()=>({ok:true,json:()=>{
+  began();return new Promise(resolve=>{release=resolve});
+ }}));
+ const controller=new AbortController();
+ const pending=api.readStartupOverrides(controller.signal);
+ await bodyStarted;
+ controller.abort(Error('discarded startup'));
+ await assert.rejects(pending,/discarded startup/);
+ release({values:{caption:'late'}});
+ await Promise.resolve();
+ assert.deepEqual(api.copy(),{});
+ assert.deepEqual(api.calls,[]);
 });

@@ -1,0 +1,71 @@
+name: Startup revision comparison (opt-in)
+
+on:
+  pull_request:
+    branches: [bonaqu_projects]
+    paths:
+      - 'scripts/benchmark-startup-revisions.mjs'
+      - '.github/workflows/startup-revisions-performance.yml'
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: 'Exact 40-character baseline commit SHA'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: startup-revisions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Optional isolated revision and storage-revisit benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Validate pinned baseline
+        env:
+          BASELINE: ${{ github.event.pull_request.base.sha || inputs.baseline }}
+        run: |
+          [[ "$BASELINE" =~ ^[0-9a-f]{40}$ ]] || exit 1
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha || inputs.baseline }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Reuse pinned Chromium download
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-playwright-1.55.1
+      - name: Install Chromium and OS dependencies
+        working-directory: candidate
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.1
+          npx playwright install chromium
+          if ! node --input-type=module -e "import {chromium} from 'playwright';const b=await chromium.launch({headless:true});await b.close();"; then
+            npx playwright install-deps chromium
+          fi
+      - name: Compare exact revisions using one shared read-only fixture
+        working-directory: candidate
+        run: |
+          node --check scripts/benchmark-startup-revisions.mjs
+          node scripts/benchmark-startup-revisions.mjs --baseline ../baseline --candidate . --fixtures ../baseline --trials 5 --warmups 1 --revisit 1 --api-delay-ms 50 --output artifacts/perf/startup-revisions.json
+      - name: Attach raw observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-revisions-${{ github.sha }}
+          path: candidate/artifacts/perf/startup-revisions.json
+          if-no-files-found: ignore
+          retention-days: 30

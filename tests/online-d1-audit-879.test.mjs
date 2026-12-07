@@ -20,12 +20,19 @@ test('a tentative D1 boot never commits migrated character data before source ve
  assert.match(loader,/ensureEnglishCatalog\(\{persistReconciled:commit\}\)/);
  const english=portion('async function ensureEnglishCatalog(', 'async function loadCatalog(');
  assert.match(english,/applyGameLocale\(\{persistReconciled\}\)/);
- const overrides=portion('async function loadOverrides(', "$('originTabs').onclick");
- assert.match(overrides,/await refreshOwnerCatalog\(\{persistReconciled:commit\}\)/);
+ const overrides=portion('async function readStartupOverrides(', "$('originTabs').onclick");
+ assert.match(overrides,/applyPlannerOverride\(/);
+ assert.match(overrides,/invalidateWikiCatalog\(\)/);
+ assert.doesNotMatch(overrides,/\b(?:persist|persistBuilds|render|applyGameLocale)\s*\(/,
+  'Tentative copy must not commit or render the hero');
  const boot=portion('async function startStudio(', "$('startupRetry').onclick");
  assert.match(boot,/structuredClone\(state\)/);
  assert.match(boot,/loadCatalog\(\{archive,commit:false,signal:bootSignal\}\)/);
- assert.match(boot,/loadOverrides\(\{strict:true,commit:false,signal:bootSignal\}\)/);
+ assert.match(boot,/readStartupOverrides\(overridesSignal\)/);
+ assert.match(boot,/installStartupOverrides\(outcome\.values\)/);
+ assert.ok(boot.indexOf('installStartupOverrides(outcome.values)')<
+  boot.indexOf('expectedOverrides:override'),
+  'Final checkpoint must compare the exact installed copy');
  assert.match(boot,/if\(confirmed.status!=='ready'\)throw Error/);
  assert.match(boot,/if\(libraryScopeId\(\)===draftOwner\)state=originalDraft/);
  assert.ok(boot.indexOf('if(confirmed.status')<boot.indexOf('const draftSaved=persist()'),
@@ -117,7 +124,10 @@ test('D1 retry requested during initial startup is queued once and never races i
  const boot=portion('let startupAttempt=0,startupRunning=false', 'void window.PandoraAccountUI.init');
  assert.match(boot,/let startupAttempt=0,startupRunning=false,startupQueuedLive=false/);
  assert.match(boot,/if\(startupRunning\)return/);
- assert.match(boot,/finally\{\s*startupRunning=false/);
+ assert.match(boot,/finally\{[\s\S]*?overridesController\.abort\(\);\s*startupRunning=false/);
+ assert.ok(boot.indexOf('overridesController.abort()')<
+  boot.indexOf('if(startupQueuedLive){'),
+  'Cancel the previous attempt before starting the queued retry');
  assert.match(boot,/if\(startupQueuedLive\)\{\s*startupQueuedLive=false;\s*void startStudio\(\)/);
  assert.match(boot,/if\(startupRunning\)\{startupQueuedLive=true;return\}/);
 });

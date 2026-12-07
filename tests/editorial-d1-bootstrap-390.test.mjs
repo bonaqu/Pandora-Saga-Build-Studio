@@ -56,7 +56,7 @@ test('#390 production startup pins exact current manifest before CAS and final r
  assert.ok(startup.indexOf('const editorialReady=')<startup.indexOf('await untilStartup(()=>loadCatalog('),
   'Optional fetch must overlap game catalog loading');
  assert.ok(startup.indexOf('await untilStartup(()=>editorialReady);')<
-  startup.indexOf('await untilStartup(()=>loadOverrides({strict:true,commit:false,signal:bootSignal}));'),
+  startup.indexOf('installStartupOverrides(outcome.values)'),
   'Only fully verified defaults may become source fallback before owner CAS');
  assert.ok(startup.indexOf('await untilStartup(()=>editorialReady);')<
   startup.indexOf('applyGameLocale({persistReconciled:false});'),
