@@ -46,3 +46,82 @@ test('failure message is readable in all owner screens, not only inside a toast'
  assert.match(browser,/nextConflicts\.add\('guideedit\.book\.summary\.0'\)/);
  assert.match(browser,/failedBook\.getAttribute\('contenteditable'\)/);
 });
+
+
+// Exercise the actual editor, including removal of its active DOM field,
+// rather than accepting a source regex as proof of focus restoration.
+function escapeFixture(code,{temporary=false,blocked='',moveFocus=false}={}){
+ const body={},documentElement={},document={body,documentElement,activeElement:body};
+ const counts={writes:0,finish:0,focus:0,scroll:0};
+ const other={name:'next native control'};
+ const control={value:'',matches:()=>true,focus(){document.activeElement=this},
+  setAttribute(){},removeAttribute(){},setCustomValidity(){},reportValidity(){}};
+ const target={isConnected:true,tabIndex:0,
+  hasAttribute:()=>true,closest:()=>blocked==='inert'?{}:null,
+  matches:()=>blocked==='disabled',getClientRects:()=>blocked==='hidden'?[]:[{}],
+  focus(){counts.focus++;document.activeElement=this},
+  scrollIntoView(options){counts.scroll++;assert.equal(options.block,'nearest')}};
+ const node=Object.assign(temporary?{isConnected:true,tabIndex:-1}:target,{
+  childNodes:[{textContent:'Original'}],querySelector:()=>null,
+  classList:{add(){},remove(){}},setAttribute(){},removeAttribute(){},
+  replaceChildren(...children){
+   if(document.activeElement===control)document.activeElement=body;
+   this.childNodes=children;
+  }});
+ if(blocked==='detached')target.isConnected=false;
+ const editor=Function('adminEditing','adminToken','lang','ownerPlainTextField',
+  'h','guardOwnerInput','window','document',code+';return editWikiValue')(
+  true,'owner','en',()=>control,()=>control,()=>{},
+  {getSelection:()=>({selectAllChildren(){}})},document);
+ editor(node,'Original',{returnFocus:target,
+  onCommit:async()=>{counts.writes++},
+  onFinished:()=>{
+   counts.finish++;
+   if(temporary)node.isConnected=false;
+   if(moveFocus)document.activeElement=other;
+  }});
+ const escape=()=>{
+  control.value='Unsent draft';
+  let prevented=false,stopped=false;
+  control.onkeydown({key:'Escape',preventDefault(){prevented=true},
+   stopPropagation(){stopped=true}});
+  assert.equal(prevented&&stopped,true);
+ };
+ return {counts,target,node,control,document,other,escape};
+}
+
+test('explicit Escape restores the original editable caption and removes the draft without CAS',()=>{
+ const f=escapeFixture(method);
+ f.escape();
+ assert.equal(f.document.activeElement,f.target);
+ assert.equal(f.node.childNodes[0].textContent,'Original');
+ assert.deepEqual(f.counts,{writes:0,finish:1,focus:1,scroll:1});
+});
+test('Escape from a temporary sibling editor restores its original control, not the removed host',()=>{
+ const f=escapeFixture(method,{temporary:true});
+ f.escape();
+ assert.equal(f.node.isConnected,false);
+ assert.equal(f.document.activeElement,f.target);
+ assert.deepEqual(f.counts,{writes:0,finish:1,focus:1,scroll:1});
+});
+test('Escape does not steal focus or focus a hidden, inert, disabled or detached opener',()=>{
+ for(const blocked of ['inert','disabled','hidden','detached']){
+  const f=escapeFixture(method,{blocked,temporary:true});
+  f.escape();
+  assert.equal(f.document.activeElement,f.document.body,blocked);
+  assert.deepEqual(f.counts,{writes:0,finish:1,focus:0,scroll:0},blocked);
+ }
+ const f=escapeFixture(method,{temporary:true,moveFocus:true});
+ f.escape();
+ assert.equal(f.document.activeElement,f.other);
+ assert.deepEqual(f.counts,{writes:0,finish:1,focus:0,scroll:0});
+});
+test('native blur or Tab still commits without redirecting the next focused control',async()=>{
+ const f=escapeFixture(method);
+ f.control.value='New caption';f.document.activeElement=f.other;
+ f.control.onblur();
+ await Promise.resolve();
+ await Promise.resolve();
+ assert.equal(f.document.activeElement,f.other);
+ assert.deepEqual(f.counts,{writes:1,finish:1,focus:0,scroll:0});
+});

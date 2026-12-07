@@ -2080,7 +2080,7 @@ function editOriginCopyLabel(node,key,ru,en){
  if(isButton){node.after(mount);node.hidden=true}
  node.dataset.originEditing='1';
  const editLang=lang; // Capture locale before the user can switch language.
- editWikiValue(mount,value,{type:'text',
+ editWikiValue(mount,value,{type:'text',returnFocus:node,
   onCommit:next=>saveGuidePatch('book.origin.'+originGuideKey(key),{[editLang]:next}),
   onCommitted:next=>{
    const visible=lang===editLang?next:originCopy(key,ru,en);
@@ -4820,7 +4820,7 @@ function renderWikiWithSource(root,initialSourceError=null){
     const field=window.PandoraWikiLabels.key('chapter',key,lang);
     const host=h('span',{class:'wiki-category-edit-host',text:label.textContent});
     chapter.hidden=true;line.append(host);
-    editWikiValue(host,label.textContent,{type:'text',
+    editWikiValue(host,label.textContent,{type:'text',returnFocus:label,
      onCommit:value=>saveGuidePatch('wiki.labels',{[field]:value}),
      onCommitted:value=>{if(label.isConnected)label.textContent=value},
      onFinished:()=>{chapter.hidden=false;host.remove()}});
@@ -5111,7 +5111,7 @@ function renderWikiWithSource(root,initialSourceError=null){
      const host=h('span',{
       class:'wiki-category-edit-host wiki-skill-edit-host',text:name});
      caption.hidden=true;row.append(host);
-     editWikiValue(host,name,{type:'text',
+     editWikiValue(host,name,{type:'text',returnFocus:caption,
       onCommit:value=>saveGuidePatch('wiki.labels',{
        [window.PandoraWikiLabels.key('skillFilter',id,editLang)]:value
       }),
@@ -6412,7 +6412,7 @@ function renderWikiWithSource(root,initialSourceError=null){
        const buttons=[...dt.querySelectorAll('.wiki-hint-pencil')];
        dd.after(editorHost);for(const button of buttons)button.hidden=true;
        editWikiValue(editorHost,fieldName,{
-        type:'text',
+        type:'text',returnFocus:event.currentTarget||caption,
         onCommit:async next=>{
          if(next.length>90)throw Error(wt('Название слишком длинное','Label is too long'));
          await saveGuidePatch(recordKey,{[lang==='en'?'en':'ru']:next});
@@ -6429,7 +6429,7 @@ function renderWikiWithSource(root,initialSourceError=null){
        const buttons=[...dt.querySelectorAll('.wiki-hint-pencil')];
        dd.after(editorHost);for(const button of buttons)button.hidden=true;
        editWikiValue(editorHost,hint,{
-        type:'text',
+        type:'text',returnFocus:event.currentTarget||caption,
         onCommit:async next=>{
          if(next.length>220)throw Error(wt('Подсказка слишком длинная','Hint is too long'));
          const field=lang==='en'?'hintEn':'hintRu';
@@ -11311,7 +11311,7 @@ function bindStaticUICopyEditors(scope=document){
    const host=h('span',{class:'ui-content-edit-host',text:current});
    target.after(host);target.hidden=true;
    editWikiValue(host,current,{
-    type:'text',
+    type:'text',returnFocus:target,
     onCommit:next=>{
      if(next.length>locale.copyLimit(key))
       throw Error(editLang==='en'?'Label is too long':'Надпись слишком длинная');
@@ -11369,7 +11369,7 @@ function bindStaticUICopyEditors(scope=document){
    const host=h('span',{class:'ui-content-edit-host',text:current});
    node.after(host);node.hidden=true;
    editWikiValue(host,current,{
-    type:'text',
+    type:'text',returnFocus:node,
     onCommit:value=>{
      if(value.length>locale.copyLimit(currentKey))
       throw Error(editLang==='en'?'Label is too long':'Надпись слишком длинная');
@@ -11437,7 +11437,7 @@ function bindAccountCopyEditors(panel){
    const host=h('span',{class:'ui-content-edit-host account-copy-edit-host',text:before});
    node.after(host);node.hidden=true;
    editWikiValue(host,before,{
-    type:'text',
+    type:'text',returnFocus:node,
     onCommit:next=>{
      if(next.length>locale.copyLimit(key))
       throw Error(lang==='en'?'Text is too long':'Слишком длинный текст');
@@ -11688,7 +11688,7 @@ function decorateOwnerDockActions(actions){
    button.hidden=true;host.hidden=false;
    window.PandoraGuideTooltip?.dismiss();
    editWikiValue(host,before,{
-    type:'text',
+    type:'text',returnFocus:button,
     onCommit:next=>{
      if(next.length>90)throw Error(editLang==='en'?'Label is too long':'Надпись слишком длинная');
      return saveGuidePatch('book.'+ownerCopyKey('owner-dock',key),{[editLang]:next});
@@ -12854,7 +12854,7 @@ function guardOwnerInput(input){
  input.addEventListener('focus',()=>{input.readOnly=false},{once:true});
  return input;
 }
-function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,integer=false,strictInteger=false,numericLabel=null,numberError=null,onCommit,onCommitted,onFinished}={}){
+function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,integer=false,strictInteger=false,numericLabel=null,numberError=null,returnFocus=node,onCommit,onCommitted,onFinished}={}){
  if(!adminEditing||!adminToken||
   node.querySelector('input,select,textarea,[data-owner-text-field]'))return;
  const before=String(initial??''),visibleNodes=[...node.childNodes];
@@ -12889,6 +12889,27 @@ function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,int
  const restore=()=>{if(node.isConnected){node.replaceChildren(...visibleNodes);
   node.classList.remove('wiki-inline-saving');node.removeAttribute('aria-busy')}
   onFinished?.()};
+ // Only an explicit keyboard cancellation returns focus. A blur/Tab save
+ // must leave the next native target alone, even if D1 resolves later.
+ const restoreEscapeFocus=()=>{
+  if(typeof document==='undefined')return;
+  const active=document.activeElement;
+  // onFinished may itself open/focus another control. Never steal it.
+  if(active&&active!==document.body&&active!==document.documentElement&&
+   active!==control)return;
+  // A sibling editor host may have been removed by onFinished. Its caller
+  // supplies the original, newly revealed caption or button instead.
+  const target=returnFocus?.tabIndex>=0||returnFocus?.hasAttribute?.('tabindex')?
+   returnFocus:returnFocus?.closest?.('button,a[href],summary,[tabindex]');
+  if(!target?.isConnected||target.closest?.('[hidden],[inert]')||
+   target.matches?.(':disabled,[aria-disabled="true"]')||
+   !target.getClientRects?.().length)return;
+  target.focus({preventScroll:true});
+  // Closing a long full-width equipment label can shrink the grid and
+  // move the original caption outside the viewport. Reveal only as needed.
+  if(document.activeElement===target)
+   target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ };
  const save=async()=>{
   if(finished||saving)return;
   const raw=control.value;
@@ -12941,7 +12962,9 @@ function editWikiValue(node,initial,{type='text',options=[],min=0,max=100000,int
   if(e.key==='Escape'){
    // Editing Escape must not also dismiss the equipped-item picker, Book,
    // or any other parent panel listening for document-level shortcuts.
+   const wasFocused=typeof document!=='undefined'&&document.activeElement===control;
    e.preventDefault();e.stopPropagation();finished=true;restore();
+   if(wasFocused)restoreEscapeFocus();
   }else if(e.key==='Enter'&&(type!=='textarea'||e.ctrlKey)){
    e.preventDefault();e.stopPropagation();void save();
   }
