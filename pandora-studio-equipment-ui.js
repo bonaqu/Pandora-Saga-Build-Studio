@@ -555,7 +555,7 @@ function render(root,api){
    'data-stage-tab':key,disabled:!record&&key!=='choose',
    onclick:event=>{
     if(event?.target?.closest?.('.wiki-inline-input'))return;
-    api.changeMode(key);
+    api.changeMode(key,event?.detail===0);
    }});
   button.append(el('span',{class:'stage-tab-symbol','aria-hidden':'true'},[glyph]),
    document.createTextNode(text));

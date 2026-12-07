@@ -856,7 +856,9 @@ async function main(){
  // Keep their real assertions and run them independently, not disabled.
  const isolatedNames=new Set(['hidden-admin-entry','live-d1-retry-882',
   'wiki-icons-offline','wiki-source-retry','equipment-quick-menu','item-preview-delay',
-  'one-piece-outfit-and-soul-scroll']);
+  'one-piece-outfit-and-soul-scroll',
+  // This long Book flow also uses a transient rail context menu with End/Enter.
+  'hero-book-live-recalc']);
  const isolated=selected.filter(([name])=>isolatedNames.has(name));
  const regular=selected.filter(([name])=>!isolatedNames.has(name));
  const report=[...await runIndependentSmokes(regular,browser,base,{concurrency}),

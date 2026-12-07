@@ -63,3 +63,69 @@ test('English gear context smoke waits for a rendered belt, not only document.la
  assert.match(browser,/document\.documentElement\.lang==='en'/);
  assert.match(browser,/await right\(belt\);/);
 });
+
+
+function realGearKeyboardFixture(source,{hidden=false,inert=false,disableTab=false,shared=false}={}){
+ const start=source.indexOf('function openStageEquipmentSlot('),
+  end=source.indexOf('function unequipStageEquipmentSlot(',start);
+ assert.ok(start>=0&&end>start);
+ const hs=source.indexOf('function focusStagePickerControl(');
+ const he=hs>=0?source.indexOf('function closeStagePicker(',hs):-1;
+ const document={activeElement:null},calls=[];
+ const make=name=>({isConnected:true,disabled:false,
+  focus(){document.activeElement=this;calls.push(name)},
+  scrollIntoView(options){assert.equal(options.block,'nearest');calls.push('reveal:'+name)}});
+ const search=make('search'),details=make('details'),souls=make('souls'),close=make('close');
+ const root={hidden,closest:()=>inert?{}:null,
+  querySelector(selector){
+   if(selector.includes('input[type="search"]'))return search;
+   if(selector.includes('data-stage-tab="details"'))return disableTab?null:details;
+   if(selector.includes('data-stage-tab="souls"'))return disableTab?null:souls;
+   if(selector.includes('last-child'))return close;
+   return null;
+  }};
+ const code=`
+ let stageAttributesPage=null,selectedSlot=0,selectedSocket=0,gearMode='equipment',
+ stageSlotQuery='',stageSoulQuery='',stageSoulShown=80,stageSoulScrollTop=0,
+ stageSlotShown=48,stageSlotView='choose',stageSlotPickerOpen=false;
+ const closeStageGearMenu=()=>{},renderSlotRails=()=>{calls.push('rails')},
+ saveView=()=>{calls.push('save')};
+ function renderStagePicker(focusSearch){calls.push('render:'+stageSlotView);
+  if(focusSearch)search.focus()}
+ `+source.slice(start,end)+(hs>=0?source.slice(hs,he):'')+
+ ';return {openStageEquipmentSlot,view:()=>stageSlotView,slot:()=>selectedSlot};';
+ const runtime=Function('window','state','catalog','$','document','calls','search',code)(
+  {PandoraUIPlanner:{visualEquipment(){return {shared,sourceSlot:3}}}},
+  {equipment:{5:{id:13041},3:{id:12616}}},{equipment:{}},()=>root,document,calls,search);
+ return {...runtime,document,calls,search,details,souls,close};
+}
+test('keyboard activation enters mounted choose/details/Soul view after rail replacement',()=>{
+ for(const [index,mode,expected] of [[0,'auto','search'],[5,'auto','details'],
+  [5,'details','details'],[5,'souls','souls'],[5,'choose','search']]){
+  const f=realGearKeyboardFixture(app);f.openStageEquipmentSlot(index,mode,true);
+  assert.equal(f.document.activeElement,f[expected],index+'/'+mode);
+  assert.ok(f.calls.includes('reveal:'+expected));
+  assert.equal(f.calls.filter(call=>call.startsWith('render:')).length,1);
+ }
+});
+test('pointer auto-open keeps no-autofocus policy and explicit Choose keeps search',()=>{
+ for(const index of [0,5]){
+  const f=realGearKeyboardFixture(app);f.openStageEquipmentSlot(index,'auto',false);
+  assert.equal(f.document.activeElement,null);
+ }
+ const f=realGearKeyboardFixture(app);f.openStageEquipmentSlot(5,'choose',false);
+ assert.equal(f.document.activeElement,f.search);
+});
+test('keyboard focus skips hidden/inert picker; unavailable active tab falls back to close',()=>{
+ for(const options of [{hidden:true},{inert:true}]){
+  const f=realGearKeyboardFixture(app,options);f.openStageEquipmentSlot(5,'auto',true);
+  assert.equal(f.document.activeElement,null);
+ }
+ const f=realGearKeyboardFixture(app,{disableTab:true});f.openStageEquipmentSlot(5,'details',true);
+ assert.equal(f.document.activeElement,f.close);
+});
+test('projected one-piece slot retains canonical source for Soul navigation',()=>{
+ const f=realGearKeyboardFixture(app,{shared:true});f.openStageEquipmentSlot(5,'souls',true);
+ assert.equal(f.slot(),3);
+ assert.equal(f.document.activeElement,f.souls);
+});

@@ -2457,7 +2457,7 @@ function closeStageGearMenu(restoreFocus=false){
  stageGearMenuPosition=null;
  if(restoreFocus&&anchor?.isConnected)anchor.focus({preventScroll:true});
 }
-function openStageEquipmentSlot(index,view='auto'){
+function openStageEquipmentSlot(index,view='auto',keyboard=false){
  closeStageGearMenu();
  // A slot picker is a NEW portrait-screen flow, never a child of the Book.
  // Closing the picker must return to the hero portrait, not reopen the Book.
@@ -2474,6 +2474,7 @@ function openStageEquipmentSlot(index,view='auto'){
  stageSlotView=view==='auto'?
   (shared||!state.equipment?.[index]?'choose':'details'):view;
  stageSlotPickerOpen=true;renderSlotRails();renderStagePicker(view==='choose');saveView();
+ if(keyboard)focusStagePickerControl();
 }
 function unequipStageEquipmentSlot(index){
  const equipped=state.equipment?.[index],removed=equippedRecord(index);
@@ -2537,7 +2538,7 @@ function openStageGearMenu(index,sourceSlot,event,anchor){
      focusSelectedSlot();return;
     }
     openStageEquipmentSlot(id==='replace'||id==='choose'?index:sourceSlot,
-     id==='replace'||id==='choose'?'choose':id==='souls'?'souls':'details');
+     id==='replace'||id==='choose'?'choose':id==='souls'?'souls':'details',e.detail===0);
    }
   },[h('span',{class:'stage-gear-context-icon','aria-hidden':'true'},[glyph]),label]);
   if(disabled){
@@ -2624,7 +2625,7 @@ function renderSlotRails(){
     'data-slot-index':String(i),'aria-expanded':String(stageSlotPickerOpen&&selectedSlot===i),'aria-controls':'stagePicker',
     'aria-label':tooltip,
     'aria-haspopup':'menu','aria-keyshortcuts':'Shift+F10',
-    onclick:()=>openStageEquipmentSlot(i),
+    onclick:event=>openStageEquipmentSlot(i,'auto',event?.detail===0),
     oncontextmenu:event=>{
      event.preventDefault();
      openStageGearMenu(i,sourceSlot,event,button);
@@ -2960,6 +2961,21 @@ function refreshOpenHeroBook(calculated=undefined,liveRefresh=false){
 function focusSelectedSlot(){
  document.querySelector('.equipment-rail .equipment-slot[data-slot-index="'+selectedSlot+'"]')?.focus({preventScroll:true});
 }
+// Keyboard activation replaces the rail or mode button. Focus its actual
+// replacement, not a detached control; ordinary touch auto-open stays inert
+// with respect to the search input (no unexpected soft keyboard).
+function focusStagePickerControl(){
+ const root=$('stagePicker');
+ if(!root||root.hidden||root.closest('[inert]'))return;
+ const control=stageSlotView==='choose'?
+  root.querySelector('.stage-picker-search-row input[type="search"]'):
+  root.querySelector('[data-stage-tab="'+stageSlotView+'"]:not(:disabled)');
+ const target=control||root.querySelector('.stage-picker-head>button:last-child:not(:disabled)');
+ if(!target||target.disabled||!target.isConnected)return;
+ target.focus({preventScroll:true});
+ if(document.activeElement===target)
+  target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+}
 function closeStagePicker(focusSlot=true){
  if(!stageSlotPickerOpen)return;
  stageSlotPickerOpen=false;renderSlotRails();renderStagePicker();saveView();
@@ -3025,10 +3041,11 @@ function renderStagePicker(focusSearch=false){
    onSoulShown:count=>{stageSoulShown=count;saveView()},
    gems:window.PandoraEnchantModel.normalizeForSlot(key,state.gems?.[plan.refinementKey(selectedSlot,equipped)]),
    catalog,gameTables,close:()=>closeStagePicker(),
-   changeMode:mode=>{
+   changeMode:(mode,keyboard=false)=>{
     if(mode==='gems')mode='details';
     if(mode==='souls'&&(!record||!plan.supportsSoulSlot(key)))mode='details';
-    stageSlotView=mode;saveView();renderStagePicker(mode==='choose')
+    stageSlotView=mode;saveView();renderStagePicker(mode==='choose');
+    if(keyboard)focusStagePickerControl();
    },
    updateGrade:n=>{if(!plan.canRefine(key)||!Number.isInteger(n)||n<0||n>10)return;
     state.refinements??={};state.refinements[plan.refinementKey(selectedSlot,equipped)]=n;
@@ -3115,7 +3132,10 @@ function renderStagePicker(focusSearch=false){
  const detailsLink=h('button',{type:'button',
    class:'stage-picker-mode-link',disabled:!record,
    'aria-label':lang==='en'?'Go to properties':'Перейти к свойствам',
-   onclick:()=>{stageSlotView='details';renderStagePicker()}},[
+   onclick:event=>{
+    stageSlotView='details';renderStagePicker();saveView();
+    if(event?.detail===0)focusStagePickerControl();
+   }},[
    window.PandoraStageItemUI.actionIcon('details',{forward:true}),
    // Updating the D1 caption never erases or replaces the shared SVG icon.
    bindOwnerInterfaceText(h('span',{class:'stage-picker-mode-caption'}),
@@ -3209,7 +3229,7 @@ function renderStagePicker(focusSearch=false){
    const future=Number(rec.level)>state.level;
    const btn=h('button',{type:'button','data-stage-choice':String(rec.id),
     class:'stage-picker-item'+(selected?' selected':'')+(future?' future':''),
-    onclick:()=>{
+    onclick:event=>{
      const ui=window.PandoraUIPlanner,oldDress=ui.occupiesBodyAndLegs(equippedRecord(3));
      const previousEquipment={...state.equipment};
      if(selectedSlot===5&&oldDress){
@@ -3226,7 +3246,9 @@ function renderStagePicker(focusSearch=false){
      }
      state.equipment[selectedSlot]={id:rec.id,name:itemName(rec),level:rec.level??null,icon:rec.icon??null};
      window.PandoraEquipmentPlan.clearChangedEquipmentSouls(state,previousEquipment);
-     stageSlotView='details';persist();render();renderStagePicker();
+     // render() already rebuilds both rails and the current picker.
+     stageSlotView='details';persist();render();
+     if(event?.detail===0)focusStagePickerControl();
     }});
    // Both edited portions keep the historical full accessibility sentence:
    // "Available from level 53. Plan: [exact original game item name]".

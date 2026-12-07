@@ -564,8 +564,19 @@ async function checkSelfSelectionTransitions(browser,base){
    const equipped=page.locator('.equipment-slot[data-slot-index="'+slot+'"]');
    await equipped.scrollIntoViewIfNeeded();
    await equipped.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-   await equipped.click({button:'right'});await page.keyboard.press('End');await page.keyboard.press('Enter');
-   assert.equal(await equipped.evaluate(node=>node.classList.contains('equipped')),false);
+   const menu=page.locator('.stage-gear-context-menu[data-gear-context-slot="'+slot+'"]');
+   const activeAction=()=>page.evaluate(()=>document.activeElement?.dataset.gearContextAction);
+   const context=locale+'/'+key+'/slot '+slot;
+   await equipped.click({button:'right'});
+   await menu.waitFor({state:'visible',timeout:5000});
+   assert.equal(await activeAction(),'replace',context+': right-click must focus the first action');
+   await page.keyboard.press('End');
+   assert.equal(await activeAction(),'remove',context+': End must focus Remove item');
+   await page.keyboard.press('Enter');
+   assert.equal(await menu.count(),0,context+': Remove item closes the context menu');
+   assert.equal(await equipped.evaluate(node=>node.classList.contains('equipped')),false,context+': item removed from rail');
+   assert.equal(await page.evaluate(slot=>Boolean(JSON.parse(localStorage.getItem('ps-build-studio.v1')).equipment?.[slot]),slot),false,
+    context+': item removed from saved draft');
    await openBook();
   };
   const equip=async(slot,id)=>{
