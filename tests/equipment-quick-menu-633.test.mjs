@@ -130,35 +130,30 @@ test('projected one-piece slot retains canonical source for Soul navigation',()=
  assert.equal(f.document.activeElement,f.souls);
 });
 
-// Execute the production scroll preparation, not a copy of its logic.
-function realPickerScrollFixture(source,{sameSlot=true,reset=false,mode='souls',previousMode='souls',record=true}={}){
+// Execute the exact production scroll preparation. Owner-approved behavior:
+// a mounted list is the browsing anchor even when the equipment slot changes.
+function realPickerScrollFixture(source,{sameSlot=true,previousMode='souls',mountedList=true,initial=0}={}){
  const start=source.indexOf('function renderStagePicker(');
  const end=source.indexOf(" if(stageSlotView!=='choose'){",start);
  assert.ok(start>=0&&end>start);
  const root={dataset:{view:previousMode,renderedSlot:sameSlot?'5':'0'},
-  querySelector(selector){return {scrollTop:selector==='.stage-rich-list'?370:95}},
+  querySelector(selector){return selector==='.stage-rich-list'?(mountedList?{scrollTop:370}:null):{scrollTop:95}},
   closest(){return {classList:{toggle(){}}}},replaceChildren(){}};
  const code=`
- let stageSlotView=mode,stageSoulScrollTop=0,stageSlotPickerOpen=true,selectedSlot=5;
+ let stageSlotView='souls',stageSoulScrollTop=initial,stageSlotPickerOpen=true,selectedSlot=5;
  const slotKeys={5:'legs'},state={equipment:{5:{id:13041}}};
- const equippedRecord=()=>record?{}:null,renderStageAttributes=()=>{};
+ const equippedRecord=()=>({}),renderStageAttributes=()=>{};
  const window={PandoraEquipmentPlan:{equippedSocketCapacity:()=>1,supportsSoulSlot:()=>true}};
  `+source.slice(start,end)+
- 'return {scroll:stageSoulScrollTop,body:oldBodyScroll,preserve:preserveScroll,view:root.dataset.view};}'+
- ';return renderStagePicker(false,reset);';
- return Function('$','mode','record','reset',code)(()=>root,mode,record,reset);
+ 'return stageSoulScrollTop;}'+
+ ';return renderStagePicker(false);';
+ return Function('$','initial',code)(()=>root,initial);
 }
-test('fresh picker flow never inherits previous slot or previous open scroll',()=>{
- for(const options of [{sameSlot:false},{reset:true}]){
-  const result=realPickerScrollFixture(app,options);
-  assert.deepEqual(result,{scroll:0,body:0,preserve:false,view:'souls'});
+test('Soul browsing position survives same-item socket selection and an open equipment-slot change',()=>{
+ for(const sameSlot of [true,false]){
+  assert.equal(realPickerScrollFixture(app,{sameSlot}),370);
  }
 });
-test('same-slot updates keep Soul and body scroll, including a normalized legacy view',()=>{
- assert.deepEqual(realPickerScrollFixture(app),
-  {scroll:370,body:95,preserve:true,view:'souls'});
- assert.deepEqual(realPickerScrollFixture(app,{mode:'gems',previousMode:'details'}),
-  {scroll:0,body:95,preserve:true,view:'details'});
- assert.deepEqual(realPickerScrollFixture(app,{mode:'souls',previousMode:'details',record:false}),
-  {scroll:0,body:95,preserve:true,view:'details'});
+test('Soul view retains a saved position while its list is not mounted',()=>{
+ assert.equal(realPickerScrollFixture(app,{previousMode:'details',mountedList:false,initial:370}),370);
 });
