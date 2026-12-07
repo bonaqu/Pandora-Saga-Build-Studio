@@ -104,7 +104,7 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   assert.deepEqual(errors,[]);
  }finally{await first.context.close()}
 
- const second=await contextFor(browser,base,{0:{id:weapon.id,name:weapon.name}});
+ const second=await contextFor(browser,base,{0:{id:weapon.id,name:weapon.name},5:{id:13041,name:items['13041'].name}});
  try{
   const {page,errors}=second;
   await page.locator('.equipment-slot[data-slot-index="0"]').click();
@@ -206,6 +206,24 @@ export async function runOutfitSoulScrollSmoke(browser,base){
    'Soul picker main body must also retain scroll state');
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
   assert.ok(saved.souls?.[0]?.[0]?.id!=null,'The chosen soul must actually be saved');
+  // A fresh slot selection must not inherit scroll from another slot's
+  // still-mounted list. In-slot assignment and socket selection above retain it.
+  const sourceList=page.locator('#stagePicker .stage-rich-list');
+  await sourceList.evaluate(list=>{
+   list.scrollTop=list.scrollHeight-list.clientHeight;
+   list.dispatchEvent(new Event('scroll'));
+  });
+  assert.ok((await scrollState(page)).list>0,'Fixture must have real scrollable Soul results');
+  const pantsRail=page.locator('.equipment-slot[data-slot-index="5"]');
+  await pantsRail.click();
+  await page.locator('#stagePicker [data-stage-tab="souls"]').click();
+  assert.ok(await page.locator('#stagePicker .stage-rich-result').count()>0,'Second slot has Soul results');
+  assert.equal((await scrollState(page)).list,0,'A newly opened pants slot starts at the top');
+  await page.locator('.equipment-slot[data-slot-index="0"]').click();
+  await page.locator('#stagePicker [data-stage-tab="souls"]').click();
+  assert.equal((await scrollState(page)).list,0,'Returning to a fresh weapon flow starts at the top');
+  const retained=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  assert.deepEqual(retained.souls,saved.souls,'Slot navigation never mutates the selected Souls');
   // The separate inventory picker replaces the rich properties tabs.
   // Visit it AFTER the Soul workflow, as a real player would.
   await page.locator('#stagePicker [data-stage-tab="choose"]').click();

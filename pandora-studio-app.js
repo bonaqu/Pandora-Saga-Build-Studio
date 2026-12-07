@@ -2473,7 +2473,7 @@ function openStageEquipmentSlot(index,view='auto',keyboard=false){
  stageSoulScrollTop=0;stageSlotShown=48;
  stageSlotView=view==='auto'?
   (shared||!state.equipment?.[index]?'choose':'details'):view;
- stageSlotPickerOpen=true;renderSlotRails();renderStagePicker(view==='choose');saveView();
+ stageSlotPickerOpen=true;renderSlotRails();renderStagePicker(view==='choose',true);saveView();
  if(keyboard)focusStagePickerControl();
 }
 function unequipStageEquipmentSlot(index){
@@ -2492,7 +2492,7 @@ function unequipStageEquipmentSlot(index){
   }
  }
  window.PandoraEquipmentPlan.clearChangedEquipmentSouls(state,previousEquipment);
- stageSlotView='choose';persist();render();
+ stageSlotView='choose';persist();render();saveView();
 }
 function openStageGearMenu(index,sourceSlot,event,anchor){
  // Empty slots have one safe action: Choose item. No hidden equip mutation.
@@ -3003,23 +3003,29 @@ function appendStageSlotNavigation(root){
  }
  head.insertBefore(nav,head.lastElementChild);
 }
-function renderStagePicker(focusSearch=false){
+function renderStagePicker(focusSearch=false,resetScroll=false){
  const root=$('stagePicker');if(!root)return;
  const previousMode=root.dataset.view||'';
- const oldBodyScroll=root.querySelector('.stage-rich-body')?.scrollTop||0;
+ // A fresh slot flow must not read the previous slot's still-mounted list.
+ // Same-slot live updates (socket/grade/locale changes) retain scroll.
+ const sameSlot=root.dataset.renderedSlot===String(selectedSlot);
+ const retainScroll=stageSlotPickerOpen&&!resetScroll&&sameSlot;
+ const oldBodyScroll=retainScroll?(root.querySelector('.stage-rich-body')?.scrollTop||0):0;
  const previousSoulList=root.querySelector('.stage-rich-list');
- if(previousMode==='souls'&&previousSoulList)stageSoulScrollTop=previousSoulList.scrollTop;
- const preserveScroll=stageSlotPickerOpen&&previousMode===stageSlotView;
- root.dataset.view=stageSlotView;
+ if(retainScroll&&previousMode==='souls'&&previousSoulList)stageSoulScrollTop=previousSoulList.scrollTop;
+ else if(resetScroll||!sameSlot)stageSoulScrollTop=0;
+ root.dataset.renderedSlot=String(selectedSlot);
  const frame=root.closest('.portrait-frame');frame.classList.toggle('picking',stageSlotPickerOpen);
  root.hidden=!stageSlotPickerOpen;root.replaceChildren();renderStageAttributes();
- if(!stageSlotPickerOpen)return;
+ if(!stageSlotPickerOpen){root.dataset.view=stageSlotView;return}
  const key=slotKeys[selectedSlot],equipped=state.equipment?.[selectedSlot];
  const record=equipped&&equippedRecord(selectedSlot);
  const capacity=window.PandoraEquipmentPlan.equippedSocketCapacity(
   state,selectedSlot,equipped,record);
  if(stageSlotView==='gems'||(stageSlotView==='souls'&&
   (!record||!window.PandoraEquipmentPlan.supportsSoulSlot(key))))stageSlotView='details';
+ root.dataset.view=stageSlotView;
+ const preserveScroll=retainScroll&&previousMode===stageSlotView;
  if(stageSlotView!=='choose'){
   const plan=window.PandoraEquipmentPlan;
   window.PandoraStageItemUI.render(root,{
@@ -3124,7 +3130,10 @@ function renderStagePicker(focusSearch=false){
    const soulList=root.querySelector('.stage-rich-list');
    if(soulList){
     soulList.scrollTop=stageSoulScrollTop;
-    soulList.addEventListener('scroll',()=>{stageSoulScrollTop=soulList.scrollTop},{passive:true});
+    soulList.addEventListener('scroll',()=>{
+     // A queued event from a detached list cannot overwrite a new flow.
+     if(soulList.isConnected&&root.contains(soulList))stageSoulScrollTop=soulList.scrollTop;
+    },{passive:true});
    }
   }
   return;
@@ -3190,11 +3199,12 @@ function renderStagePicker(focusSearch=false){
   'equipment','pickerUnequip','Снять предмет','Unequip item');
  const remove=h('button',{type:'button',class:'stage-picker-unequip',
   disabled:!equipped&&!(selectedSlot===5&&window.PandoraUIPlanner.occupiesBodyAndLegs(equippedRecord(3))),
-  onclick:()=>{
+  onclick:event=>{
    // Use the exact same removal semantics as the rail context menu.
    if(!equipped&&selectedSlot===5&&window.PandoraUIPlanner.occupiesBodyAndLegs(equippedRecord(3)))
     unequipStageEquipmentSlot(3);
    else unequipStageEquipmentSlot(selectedSlot);
+   if(event?.detail===0)focusStagePickerControl();
   }},[h('span',{class:'stage-picker-unequip-symbol','aria-hidden':'true'},[
    window.PandoraStageItemUI.actionIcon('remove')]),removeLabel]);
  const bottom=h('div',{class:'stage-picker-foot'},[remove,more]);
@@ -3247,7 +3257,7 @@ function renderStagePicker(focusSearch=false){
      state.equipment[selectedSlot]={id:rec.id,name:itemName(rec),level:rec.level??null,icon:rec.icon??null};
      window.PandoraEquipmentPlan.clearChangedEquipmentSouls(state,previousEquipment);
      // render() already rebuilds both rails and the current picker.
-     stageSlotView='details';persist();render();
+     stageSlotView='details';persist();render();saveView();
      if(event?.detail===0)focusStagePickerControl();
     }});
    // Both edited portions keep the historical full accessibility sentence:
@@ -14206,7 +14216,7 @@ $('originTabs').onclick=event=>{
 };
 $('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)changeTab(b.dataset.tab)};$('level').oninput=e=>{state.level=Math.max(1,Math.min(window.PandoraLevelProgression.maxLevel(),Number(e.target.value)||1));persist();render()};$('genderF').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=0;persist();render()};$('genderM').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=1;persist();render()};$('swapGender').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=1-state.gender;persist();render()};$('jumpEquipment').onclick=()=>{
  selectedSlot=0;stageSlotQuery='';stageSlotView=state.equipment?.[0]?'details':'choose';
- stageSlotPickerOpen=true;renderSlotRails();renderStagePicker(true);saveView();
+ stageSlotPickerOpen=true;renderSlotRails();renderStagePicker(true,true);saveView();
 };
 if($('stageAttributeToggle'))$('stageAttributeToggle').onclick=()=>{
  stageAttributesPage=stageAttributesPage?null:'summary';renderStageAttributes();saveView()
