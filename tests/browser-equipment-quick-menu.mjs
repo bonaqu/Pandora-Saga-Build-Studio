@@ -1,27 +1,98 @@
 import assert from 'node:assert/strict';
 
-async function fresh(browser,base,equipment,extras={}){
- const context=await browser.newContext({viewport:{width:1366,height:900}});
- await context.addInitScript(({equipment,extras})=>{
+async function fresh(browser,base,equipment,extras={},options={}){
+ const context=await browser.newContext({viewport:options.viewport||{width:1366,height:900},
+  ...(options.hasTouch?{hasTouch:true}:{})});
+ await context.addInitScript(({equipment,extras,locale})=>{
+  localStorage.setItem('ps-build-lang',locale);
   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
    race:3,gender:0,job:21,level:55,equipment,...extras
   }));
- },{equipment,extras});
+ },{equipment,extras,locale:options.locale||'ru'});
  await context.route('**/*',r=>r.request().url().startsWith(base+'/')?
   r.continue():r.abort());
  const page=await context.newPage(),errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  await page.goto(base+'/',{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#catalogStatus')?.textContent
-  ?.includes('предметов')&&document.querySelectorAll('.equipment-slot').length===14,
-  null,{timeout:25000});
+ await page.waitForFunction(locale=>document.documentElement.lang===locale&&
+  Number(document.querySelector('[data-catalog-status-value="items"]')?.textContent?.replace(/[^0-9]/g,''))>0&&
+  document.querySelectorAll('.equipment-slot').length===14,
+  options.locale||'ru',{timeout:25000});
  // Gear rails are rendered before the mandatory startup dialog finishes.
  // Do not open a transient context menu until the native inert lock ends.
- await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('#startupOverlay')?.hidden===true&&
+  !document.querySelector('main')?.inert,null,{timeout:30000});
  return {page,context,errors};
 }
 
+
+async function keyboardEntry(browser,base,locale,width){
+ const qa=await fresh(browser,base,{5:{id:13041,name:'Железные поножи'}},
+  {socketCapacities:{'5:13041':2}},{locale,viewport:{width,height:900},hasTouch:width===390});
+ try{
+  const {page,errors}=qa,root=page.locator('#stagePicker');
+  const pants=page.locator('.equipment-slot[data-slot-index="5"]');
+  const weapon=page.locator('.equipment-slot[data-slot-index="0"]');
+  const search=root.locator('.stage-picker-search-row input[type="search"]');
+  const tab=mode=>root.locator('[data-stage-tab="'+mode+'"]');
+  const active=async locator=>assert.equal(await locator.evaluate(el=>document.activeElement===el),true);
+  const close=async rail=>{
+   // A focus tooltip may consume the first Escape; keep that behavior.
+   await page.keyboard.press('Escape');
+   if(await root.isVisible()){
+    assert.equal(await page.locator('#stage-guide-tooltip').isVisible(),false);
+    await page.keyboard.press('Escape');
+   }
+   assert.equal(await root.isHidden(),true);await active(rail);
+  };
+  const draft=await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'));
+  if(width===390)await weapon.tap();else await weapon.click();
+  await search.waitFor({state:'visible'});
+  assert.equal(await search.evaluate(el=>document.activeElement===el),false);
+  await root.locator('.stage-picker-head>button:last-child').click();
+  assert.equal(await root.isHidden(),true);
+  await weapon.focus();await page.keyboard.press('Enter');await active(search);
+  await search.fill('QA_NO_MATCH_1118');await page.keyboard.press('Escape');
+  assert.equal(await search.inputValue(),'');await active(search);await close(weapon);
+  // Do not repair focus via locator.press or focus on a newly mounted tab.
+  await pants.focus();await page.keyboard.press('Space');await active(tab('details'));
+  await page.keyboard.press('Tab');await active(tab('souls'));
+  await page.keyboard.press('Enter');await active(tab('souls'));
+  assert.equal(await tab('souls').getAttribute('aria-pressed'),'true');
+  assert.equal(await root.locator('[data-socket-index]').count(),2);await close(pants);
+  await pants.focus();await page.keyboard.press('Shift+F10');
+  const menu=page.locator('.stage-gear-context-menu');
+  await menu.waitFor({state:'visible'});await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');assert.equal(await menu.count(),0);await active(tab('details'));
+  await tab('choose').focus();await page.keyboard.press('Enter');await active(search);
+  await root.locator('.stage-picker-mode-link').focus();
+  await page.keyboard.press('Enter');await active(tab('details'));
+  assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('ps-studio-navigation.v2')).slotView),'details');
+  await close(pants);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),draft,
+   'Navigation alone must not mutate the hero');
+  // Count actual picker replacement during a real keyboard equip.
+  await weapon.focus();await page.keyboard.press('Enter');await active(search);
+  const choice=root.locator('[data-stage-choice]').first();
+  await choice.waitFor({state:'visible'});const id=await choice.getAttribute('data-stage-choice');
+  await root.evaluate(el=>{
+   const original=el.replaceChildren;window.__qaGearPickerRebuilds=0;
+   el.replaceChildren=function(...args){
+    window.__qaGearPickerRebuilds++;return original.apply(this,args);
+   };
+  });
+  await choice.focus();await page.keyboard.press('Enter');await active(tab('details'));
+  assert.equal(await page.evaluate(()=>window.__qaGearPickerRebuilds),1);
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  assert.equal(String(saved.equipment[0]?.id),id);assert.equal(Number(saved.equipment[5]?.id),13041);
+  await close(weapon);assert.deepEqual(errors,[]);
+  console.log('Chromium gear keyboard 1118 '+locale+' '+width+': auto-open, context, mode, native Escape, one equip render and touch focus passed');
+ }finally{await qa.context.close()}
+}
+
 export async function runEquipmentQuickMenuSmoke(browser,base){
+ for(const locale of ['ru','en'])for(const width of [1366,390])
+  await keyboardEntry(browser,base,locale,width);
  const first=await fresh(browser,base,{
   5:{id:13041,name:'Железные поножи'},
   11:{id:21001,name:'Пояс'}
