@@ -140,7 +140,7 @@ function realPickerScrollFixture(source,{sameSlot=true,previousMode='souls',moun
   querySelector(selector){return selector==='.stage-rich-list'?(mountedList?{scrollTop:370}:null):{scrollTop:95}},
   closest(){return {classList:{toggle(){}}}},replaceChildren(){}};
  const code=`
- let stageSlotView='souls',stageSoulScrollTop=initial,stageSlotPickerOpen=true,selectedSlot=5;
+ let stageSlotView='souls',stageSoulScrollTop=initial,stageSlotPickerOpen=true,selectedSlot=5,selectedSocket=0;
  const slotKeys={5:'legs'},state={equipment:{5:{id:13041}}};
  const equippedRecord=()=>({}),renderStageAttributes=()=>{};
  const window={PandoraEquipmentPlan:{equippedSocketCapacity:()=>1,supportsSoulSlot:()=>true}};
@@ -156,4 +156,66 @@ test('Soul browsing position survives same-item socket selection and an open equ
 });
 test('Soul view retains a saved position while its list is not mounted',()=>{
  assert.equal(realPickerScrollFixture(app,{previousMode:'details',mountedList:false,initial:370}),370);
+});
+
+function realSocketAssignmentFixture(source,plan,opts){
+ const start=source.indexOf('function renderStagePicker(');
+ const end=source.indexOf(" if(stageSlotView!=='choose'){",start);
+ const actionStart=source.indexOf('   assignSoul:entry=>{',end);
+ const actionEnd=source.indexOf('   assignGem:entry=>{',actionStart);
+ assert.ok(start>=0&&end>start&&actionStart>end&&actionEnd>actionStart);
+ const setter=source.slice(actionStart,actionEnd).trim().replace(/,$/,'');
+ const root={dataset:{view:'souls'},
+  querySelector:selector=>({scrollTop:selector==='.stage-rich-list'?370:95,focus(){}}),
+  closest:()=>({classList:{toggle(){}}}),replaceChildren(){}};
+ return Function('$','opts','P',`
+ const plan=P,window={PandoraEquipmentPlan:plan};
+ const rec={id:13041,slot:'legs',soulslot:opts.capacity};
+ let selectedSlot=5,selectedSocket=opts.selected,stageSlotView='souls',
+  stageSlotPickerOpen=true,stageSoulScrollTop=0,writes=0,stageSoulQuery='';
+ const slotKeys={5:'legs'},state={equipment:{5:{id:13041},11:{id:21001}},
+  souls:{5:[{id:103001},null,{id:103002}],11:[{id:101014}]},
+  soulOwners:{5:'13041',11:'21001'},
+  socketCapacities:opts.copyCapacity===undefined?{}:{'5:13041':opts.copyCapacity},
+  refinements:{'5:13041':6},gems:{'5:13041':{type:'physical',element:'fire'}}};
+ const before=JSON.stringify(state),equippedRecord=()=>rec,renderStageAttributes=()=>{},persist=()=>writes++;
+ const renderSlotRails=()=>{},renderOriginStats=()=>{},renderOriginVitals=()=>{};
+ `+source.slice(start,end)+'return {'+setter+'};}'+`
+ const ui=renderStagePicker(false),beforeClick=JSON.stringify(state);
+ if(opts.action)ui.assignSoul(opts.action);
+ return {selectedSocket,scroll:stageSoulScrollTop,writes,souls:state.souls,
+  owners:state.soulOwners,refinements:state.refinements,gems:state.gems,
+  unchangedBeforeClick:beforeClick===before};
+ `)(()=>root,opts,plan);
+}
+function socketAssignmentCases(){
+ const valid={id:99001,name:'QA',slots:['legs']},wrong={id:99002,name:'QA wrong slot',slots:['belt']};
+ return [
+  {name:'3 to 1',selected:2,capacity:1,action:valid,index:0,expected:0,writes:1},
+  {name:'3 to 2',selected:2,capacity:2,action:valid,index:1,expected:1,writes:1},
+  {name:'valid selected second',selected:1,capacity:3,action:valid,index:1,expected:1,writes:1},
+  {name:'physical copy override',selected:2,capacity:1,copyCapacity:3,action:valid,index:2,expected:2,writes:1},
+  {name:'zero capacity',selected:2,capacity:0,action:valid,expected:2,writes:0},
+  {name:'unknown capacity',selected:2,capacity:null,action:valid,expected:2,writes:0},
+  {name:'incompatible Soul',selected:2,capacity:1,action:wrong,expected:0,writes:0}
+ ];
+}
+function assertSocketAssignment(result,entry){
+ assert.equal(result.selectedSocket,entry.expected,entry.name+' selected socket');
+ assert.equal(result.writes,entry.writes,entry.name+' writes');
+ assert.equal(result.unchangedBeforeClick,true);
+ assert.equal(result.scroll,370,'approved Soul scroll remains intact');
+ assert.equal(result.souls[11][0].id,101014);
+ assert.equal(result.owners[11],'21001');
+ assert.equal(result.owners[5],'13041');
+ assert.deepEqual(result.refinements,{'5:13041':6});
+ assert.deepEqual(result.gems,{'5:13041':{type:'physical',element:'fire'}});
+ if(entry.writes)assert.equal(result.souls[5][entry.index]?.id,99001);
+ else assert.deepEqual(result.souls[5],[{id:103001},null,{id:103002}]);
+ if(entry.index!==2)assert.equal(result.souls[5][2].id,103002);
+}
+test('real Soul selection and setter keep valid sockets and saved overflow after source drift',()=>{
+ const host={};Function('window',read('pandora-studio-equipment-plan.js'))(host);
+ for(const entry of socketAssignmentCases())
+  assertSocketAssignment(realSocketAssignmentFixture(app,host.PandoraEquipmentPlan,entry),entry);
 });

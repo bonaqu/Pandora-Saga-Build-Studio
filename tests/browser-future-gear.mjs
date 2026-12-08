@@ -5,7 +5,10 @@ export async function runFutureGearSmoke(browser,base){
   if(sessionStorage.getItem('future-gear-boot'))return;
   sessionStorage.setItem('future-gear-boot','1');
   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
-   race:1,gender:0,job:0,level:45,equipment:{}
+   race:1,gender:0,job:0,level:45,equipment:{},
+   // An older/imported snapshot can contain keys for an unequipped item.
+   refinements:{'0:422':8},gems:{'0:422':{type:'physical',element:'fire'}},
+   socketCapacities:{'0:422':3}
   }));
  });
  await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
@@ -37,6 +40,9 @@ export async function runFutureGearSmoke(browser,base){
    !document.querySelector('.equipment-slot[data-slot-index="0"].unavailable'),null,{timeout:20000});
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
   assert.equal(saved.equipment[0].id,422);
+  for(const key of ['refinements','gems','socketCapacities'])
+   assert.equal(saved[key]?.['0:422'],undefined,'New copy must not inherit orphan '+key);
+  assert.equal(await page.locator('#stagePicker [data-grade="0"]').getAttribute('aria-pressed'),'true');
   // The alternate-language gear picker must still search the real Russian
   // source name after switching to the verified English UI.
   await page.locator('#locale [data-locale="en"]').click();
@@ -49,8 +55,21 @@ export async function runFutureGearSmoke(browser,base){
   const englishPicker=page.locator('#stagePicker input[type="search"]');
   await englishPicker.waitFor({state:'visible',timeout:20000});
   await englishPicker.fill('меч Рычащий');
-  await page.locator('#stagePicker [data-stage-choice="422"]')
-   .waitFor({state:'visible',timeout:20000});
+  const sameItem=page.locator('#stagePicker [data-stage-choice="422"]');
+  await sameItem.waitFor({state:'visible',timeout:20000});
+  // Confirm that normal same-item reselect is NOT a fresh physical copy.
+  await sameItem.click();
+  await page.locator('#stagePicker [data-grade="4"]').click();
+  await page.locator('#stagePicker [data-enchant-value="ice"]').click();
+  const beforeSame=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  await page.locator('#stagePicker [data-stage-tab="choose"]').click();
+  await englishPicker.fill('меч Рычащий');
+  await sameItem.click();
+  const afterSame=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  assert.equal(afterSame.refinements['0:422'],4);
+  assert.deepEqual(afterSame.gems,beforeSame.gems);
+  assert.deepEqual(afterSame.socketCapacities,beforeSame.socketCapacities);
+  assert.deepEqual(afterSame.souls,beforeSame.souls);
   assert.deepEqual(errors,[]);
   console.log('Chromium future gear passed: level-53 sword planned at 45, automatically available at 53');
  }finally{await context.close()}

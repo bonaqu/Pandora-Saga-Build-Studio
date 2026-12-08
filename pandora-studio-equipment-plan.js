@@ -50,12 +50,16 @@ function clearChangedEquipmentSouls(state,beforeEquipment){
   changed.push(slot);
   if(state.souls&&typeof state.souls==='object')delete state.souls[slot];
   if(state.soulOwners&&typeof state.soulOwners==='object')delete state.soulOwners[slot];
+  // Neither the removed copy nor an incoming copy may inherit orphaned
+  // upgrades from an older/imported save. Same-ID reselect above is untouched.
   const oldKey=refinementKey(Number(slot),previous[slot]);
-  if(oldKey!==null){
-   if(state.refinements&&typeof state.refinements==='object')delete state.refinements[oldKey];
-   if(state.gems&&typeof state.gems==='object')delete state.gems[oldKey];
+  const nextKey=refinementKey(Number(slot),current[slot]);
+  for(const key of [oldKey,nextKey]){
+   if(key===null)continue;
+   if(state.refinements&&typeof state.refinements==='object')delete state.refinements[key];
+   if(state.gems&&typeof state.gems==='object')delete state.gems[key];
    if(state.socketCapacities&&typeof state.socketCapacities==='object')
-    delete state.socketCapacities[oldKey];
+    delete state.socketCapacities[key];
   }
  }
  return changed;
@@ -102,9 +106,22 @@ function reconcileSoulOwnership(state,equipmentCatalog,soulCatalog){
   // moving stale Souls onto another item merely because their slot matches.
   const legacyFits=cap!=null&&cap>0&&existing.length<=cap&&
    positions.slice(cap).every(entry=>!entry);
-  if(!validTypes||(owner!=null&&String(owner)!==String(id))||
-   (owner==null&&!legacyFits)){
+  if(!supportsSoulSlot(item.slot)||(owner!=null&&String(owner)!==String(id))||
+   (owner==null&&(!validTypes||!legacyFits))){
    delete state.souls[slot];delete state.soulOwners[slot];changed=true;continue;
+  }
+  // With verified ownership, reject only the source-confirmed incompatible
+  // positions. A single changed Soul definition must not destroy its valid
+  // siblings or shift their sockets; missing definitions remain deferred.
+  if(!validTypes){
+   const next=positions.map(entry=>{
+    if(!entry)return null;
+    const soul=soulCatalog[String(entry.id)];
+    return soul&&!validSoul(soul,item.slot)?null:entry;
+   });
+   if(next.some(Boolean))state.souls[slot]=next;
+   else {delete state.souls[slot];delete state.soulOwners[slot]}
+   changed=true;continue;
   }
   // An explicitly tracked SAME item can have more sockets than the catalog
   // default. Do not erase excess Souls when its selected capacity is lower:
