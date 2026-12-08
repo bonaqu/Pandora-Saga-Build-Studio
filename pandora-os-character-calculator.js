@@ -272,7 +272,9 @@ function forthSnapshotAtGrade(itemForth,id,grade){
 // Published item descriptions specify elemental conditions for these
 // particular numeric Forth rows. Keep the raw catalog/inspection API intact:
 // only the equipped-character computation uses this contextual view.
-// Grade thresholds and amounts remain the current authoritative Forth data.
+// Keep authoritative Forth amounts/thresholds, except that a disputed
+// description threshold may conservatively require the intersection of both
+// sources. This is a model, never a proof of live server application.
 // Ordinary vs magical gem type is not inferred where descriptions do not
 // distinguish it; a wrong/missing element never qualifies.
 const ELEMENT_GATED_FORTH=Object.freeze({
@@ -287,25 +289,34 @@ const ELEMENT_GATED_FORTH=Object.freeze({
  2655:{element:'poison',codes:['EP_BUFF_TOHIT_SCALE','EP_BADEFFECT_TIME_CAST_SCALE']},
  2852:{element:'fire',codes:['EP_INTELIGENCE_CONST']},
  2855:{element:'poison',codes:['EP_BUFF_TOHIT_SCALE','EP_BADEFFECT_TIME_CAST_SCALE']},
- 2857:{element:'rainbow',codes:['EP_ELEMENT_DAMAGE_SCALE']}
+ 2857:{element:'rainbow',codes:['EP_ELEMENT_DAMAGE_SCALE']},
+ // RU/EN descriptions require Light and >7; current and historical Forth
+ // starts at 7. Only +8..+10 agrees with both; keep raw +7 inspectable.
+ 17033:{slot:'shield',element:'light',minGrade:8,codes:['EP_CAST_HEAL_LIFE_SCALE']}
 });
+function matchingElementGem(gemSelections,slot,itemId,grade,element){
+ if(!Array.isArray(gemSelections))return false;
+ const candidates=gemSelections.filter(row=>row?.slot===slot);
+ if(candidates.length!==1)return false;
+ const choice=candidates[0];
+ return choice.itemId===itemId&&choice.grade===grade&&
+  ['physical','magical'].includes(choice.gem?.type)&&choice.gem.element===element;
+}
 function equippedElementForth(itemForth,records,gemSelections){
  if(!itemForth||typeof itemForth!=='object'||Array.isArray(itemForth))return itemForth;
  let result=itemForth;
  for(const [id,rule] of Object.entries(ELEMENT_GATED_FORTH)){
   if(!Object.hasOwn(itemForth,id))continue;
+  const slot=rule.slot||'weapon';
   const equipped=[...equippedTuples(records)].filter(([source,record])=>
-   source==='item:'+id&&record?.id===Number(id)&&record.slot==='weapon');
+   source==='item:'+id&&record?.id===Number(id));
   if(!equipped.length)continue;
-  const candidates=gemSelections.filter(row=>row?.slot==='weapon');
-  // One exact equipped item, grade and one current weapon selection. Reject
-  // stale, ambiguous, malformed, or foreign selection identities.
-  if(equipped.length===1&&candidates.length===1){
-   const grade=equipped[0][2],choice=candidates[0];
-   if(Number.isInteger(grade)&&grade>=0&&grade<=10&&
-    choice.itemId===Number(id)&&choice.grade===grade&&
-    ['physical','magical'].includes(choice.gem?.type)&&choice.gem.element===rule.element)
-    continue;
+  // One exact equipped item, grade and one selection for its own slot.
+  // Reject stale, ambiguous, malformed, wrong-slot or foreign identities.
+  if(equipped.length===1&&equipped[0][1].slot===slot){
+   const grade=equipped[0][2];
+   if(Number.isInteger(grade)&&grade>=(rule.minGrade??0)&&grade<=10&&
+    matchingElementGem(gemSelections,slot,Number(id),grade,rule.element))continue;
   }
   const byGrade=itemForth[id];
   if(!byGrade||typeof byGrade!=='object'||Array.isArray(byGrade))continue;
@@ -5033,10 +5044,7 @@ function elementalRefinementPreview({records=[],itemForth=null,gemSelections=[]}
  for(const [source,item,grade] of equippedTuples(records)){
   if(item?.id!==1862||source!=='item:1862'||item.slot!=='weapon'||
    !Number.isInteger(grade)||grade<7||grade>10||seen.has(item.id))continue;
-  const hasFireGem=gemSelections.some(row=>row?.slot==='weapon'&&
-   row.itemId===item.id&&row.grade===grade&&row.gem?.element==='fire'&&
-   ['physical','magical'].includes(row.gem?.type));
-  if(!hasFireGem)continue;
+  if(!matchingElementGem(gemSelections,'weapon',item.id,grade,'fire'))continue;
   const gradeEffects=forthSnapshotAtGrade(itemForth,item.id,grade);
   if(!Array.isArray(gradeEffects))continue;
   const matches=gradeEffects.filter(e=>e?.func==='EP_ELEMENT_DAMAGE_SCALE_FIRE');
