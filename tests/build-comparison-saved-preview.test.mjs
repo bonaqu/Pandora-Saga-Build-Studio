@@ -54,3 +54,31 @@ test('opening and comparison use exactly one shared snapshot materializer',()=>{
  assert.doesNotMatch(open,/const draft=structuredClone\(latest\.data\)/);
  assert.equal((app.match(/function prepareSavedBuildSnapshot\(raw\)/g)||[]).length,1);
 });
+
+test('A/B and Open normalize only detached saved equipment snapshots with verified catalog',()=>{
+ const verifiedWindow={...window};
+ Function('window',readFileSync(new URL('../pandora-studio-equipment-plan.js',import.meta.url),'utf8'))(verifiedWindow);
+ const sources={live:true,
+  equipment:{13041:{id:13041,slot:'legs',soulslot:1}},
+  souls:{103001:{id:103001,slots:['legs']},103002:{id:103002,slots:['legs']}}};
+ const verifiedPrepare=Function('fresh','window','catalog',app.slice(start,end)+
+  '\nreturn prepareSavedBuildSnapshot;')(defaults,verifiedWindow,sources);
+ const original={race:1,job:0,level:45,equipment:{5:{id:13041}},
+  souls:{5:[{id:103001},{id:103002}]},soulOwners:{5:'13042'},
+  refinements:{'5:13041':5}};
+ const serialized=JSON.stringify(original);
+ const wrong=verifiedPrepare(original);
+ assert.equal(wrong.souls[5],undefined,'Wrong owner must not grant A/B bonuses');
+ assert.equal(wrong.soulOwners[5],undefined);
+ const legacy={...original,soulOwners:{}};
+ assert.equal(verifiedPrepare(legacy).souls[5],undefined,
+  'Unowned legacy overflow cannot grant comparison bonuses');
+ const tracked={...original,soulOwners:{5:'13041'}};
+ const overflow=verifiedPrepare(tracked);
+ assert.deepEqual(overflow.souls[5],[{id:103001},{id:103002}],
+  'Verified same-item owner retains inactive Soul for future socket expansion');
+ const two=verifiedPrepare({...tracked,socketCapacities:{'5:13041':2}});
+ assert.equal(two.souls[5].length,2);
+ assert.equal(two.socketCapacities['5:13041'],2);
+ assert.equal(JSON.stringify(original),serialized,'A/B must not rewrite persisted records');
+});

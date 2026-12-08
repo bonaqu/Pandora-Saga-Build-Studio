@@ -92,6 +92,7 @@ export async function runCloudConflictSmoke(browser,base){
   console.log('Chromium cloud merge smoke passed: conflict retained in separate saved copy across reload');
  }finally{await context.close();}
  await runCreationOrderRoundtrip(browser,base);
+ await runInvalidRemoteLocalEditionRecovery(browser,base);
 }
 
 // Old Workers omit creation metadata. Keep known local dates without inventing
@@ -256,4 +257,81 @@ async function runCreationOrderRoundtrip(browser,base){
   assert.deepEqual(errors,[]);
   console.log('Chromium creation order passed: legacy cloud, overwrite, refresh, reload and a fresh browser');
  }finally{for(const context of contexts)await context.close();}
+}
+
+async function runInvalidRemoteLocalEditionRecovery(browser,base){
+ // Use the actual signed-in app + transport; only HTTP is intercepted.
+ // An invalid D1 response must not erase a historical local refinement edition.
+ const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
+ const id='a'.repeat(32),token='q'.repeat(43),username='merge_hist_user';
+ const editions=[51,52,53].map((level,i)=>({
+  id,name:'Historical '+level,at:(i+1)*100,
+  data:{race:1,gender:0,job:0,level,
+   equipment:{5:{id:13041,name:'Железные поножи'}},
+   souls:{5:[{id:103001}]},soulOwners:{5:'13041'},
+   refinements:{'5:13041':level-50}}
+ }));
+ const writes=[],errors=[],ctx=await browser.newContext({viewport:{width:1366,height:900}});
+ await ctx.addInitScript(({token,username,editions})=>{
+  if(sessionStorage.getItem('qa-invalid-cloud-history'))return;
+  sessionStorage.setItem('qa-invalid-cloud-history','1');
+  localStorage.setItem('ps-account-session.v1',JSON.stringify({
+   token,username,expires:Number.MAX_SAFE_INTEGER}));
+  localStorage.setItem('ps-build-owner-scope.v1','account:'+username);
+  localStorage.setItem('ps-build-library.v1',JSON.stringify(editions));
+  localStorage.setItem('ps-build-studio.v1',JSON.stringify(editions.at(-1).data));
+  localStorage.setItem('ps-active-build-id.v1',editions[0].id);
+ },{token,username,editions});
+ await ctx.route('**/*',route=>{
+  const request=route.request(),url=request.url(),method=request.method();
+  if(url.startsWith(base+'/'))return route.continue();
+  if(!url.startsWith(api+'/'))return route.abort();
+  const path=new URL(url).pathname;
+  const headers={'access-control-allow-origin':'*',
+   'access-control-allow-headers':'content-type,authorization',
+   'access-control-allow-methods':'GET,POST,OPTIONS'};
+  const json=(data,status=200)=>route.fulfill({
+   status,headers,contentType:'application/json',body:JSON.stringify(data)});
+  if(method==='OPTIONS')return route.fulfill({status:204,headers});
+  if(path==='/api/account/me')return json({account:{username}});
+  if(path!=='/api/library')return route.abort();
+  assert.equal(request.headers().authorization,'Bearer '+token);
+  if(method==='GET')return json({records:[{
+   id,deleted:false,unavailable:true,entry:editions[0]
+  }]});
+  writes.push({method,data:request.postDataJSON()});
+  return json({error:'Invalid test write'},400);
+ });
+ const page=await ctx.newPage();page.on('pageerror',error=>errors.push(error.message));
+ const read=()=>page.evaluate(()=>({
+  rows:JSON.parse(localStorage.getItem('ps-build-library.v1')||'[]'),
+  active:localStorage.getItem('ps-active-build-id.v1'),
+  draft:JSON.parse(localStorage.getItem('ps-build-studio.v1'))
+ }));
+ const verify=async()=>{
+  await page.waitForFunction(()=>{try{
+   const rows=JSON.parse(localStorage.getItem('ps-build-library.v1')||'[]');
+   return rows.length===3&&rows.every(row=>row.localOnly===true&&
+    row.id!=='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  }catch{return false}},null,{timeout:25000});
+  const now=await read();
+  assert.deepEqual(now.rows.map(row=>row.data.level).sort((a,b)=>a-b),[51,52,53]);
+  assert.equal(new Set(now.rows.map(row=>row.id)).size,3);
+  assert.deepEqual(now.rows.map(row=>row.data.refinements['5:13041']).sort((a,b)=>a-b),[1,2,3]);
+  assert.equal(now.rows.find(row=>row.id===now.active)?.data.level,53);
+  assert.equal(now.draft.level,53,'Recovery must not replace the current unsaved hero');
+  assert.equal(writes.length,0,'Invalid cloud ID must never be auto-overwritten');
+  return now;
+ };
+ try{
+  await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const recovered=await verify();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  const retained=await verify();
+  assert.deepEqual(retained,recovered,'Reload must not re-copy historical revisions');
+  assert.deepEqual(errors,[]);
+  console.log('Chromium invalid D1 library: all three historical equipment/Soul/refinement editions preserved, no cloud writes, stable F5');
+ }finally{await ctx.close()}
 }
