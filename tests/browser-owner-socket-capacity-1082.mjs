@@ -158,9 +158,17 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
    // In owner mode, a pointer click on an editable Soul caption is
    // intentionally delayed 500ms to distinguish double-click editing.
    // Assert the committed draft, not Playwright's click return time.
-   await picker.locator('.stage-rich-result').first().click();
-   await page.waitForFunction(()=>Boolean(JSON.parse(localStorage.getItem(
-    'ps-build-studio.v1'))?.souls?.[5]?.[2]?.id),null,{timeout:8000});
+   // The EN pass already has a Soul at index 2 from RU. Pick a DIFFERENT
+   // source row and await its actual state change; a non-null assertion alone
+   // could incorrectly succeed before the delayed owner pointer click.
+   const previousThird=(await readDraft()).souls?.[5]?.[2]?.id??null;
+   const choice=picker.locator('.stage-rich-result').nth(locale==='en'?1:0);
+   await choice.click();
+   await page.waitForFunction(previous=>{
+    const current=JSON.parse(localStorage.getItem('ps-build-studio.v1'))
+     ?.souls?.[5]?.[2]?.id;
+    return current!=null&&(previous==null||current!==previous);
+   },previousThird,{timeout:8000});
    const full=await readDraft();
    assert.ok(full.souls?.[5]?.[2]?.id!=null,'Actual third Soul is saved');
    await backToDetails();
