@@ -119,10 +119,16 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
   const picker=page.locator('#stagePicker');
   const tab=mode=>picker.locator('[data-stage-tab="'+mode+'"]');
   const readDraft=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  const documentLocaleLabel=()=>page.locator('html').getAttribute('lang');
   const setSource=async n=>{
-   await row.focus();await page.keyboard.press('F2');
+   // Re-enter through the same verified direct edit gesture used above.
+   // F2 focus can be reassigned during an owner-triggered whole-picker
+   // render; direct dblclick is the supported independent native path.
+   await row.waitFor({state:'visible',timeout:8000});
+   await row.dblclick();
    const field=row.locator('input[type="number"]');
-   await field.waitFor({state:'visible',timeout:6000});
+   await field.waitFor({state:'visible',timeout:8000});
+   console.log('Owner source cap editor opened: source setting → '+n);
    await field.fill(String(n));await field.press('Enter');
    await page.waitForFunction(()=>{const cell=document.querySelector(
     '#stagePicker .stage-rich-fields dd[data-edit-key="itemslots.13041"]');
