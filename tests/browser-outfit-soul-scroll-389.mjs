@@ -104,7 +104,7 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   assert.deepEqual(errors,[]);
  }finally{await first.context.close()}
 
- const second=await contextFor(browser,base,{0:{id:weapon.id,name:weapon.name}});
+ const second=await contextFor(browser,base,{0:{id:weapon.id,name:weapon.name},5:{id:13041,name:items['13041'].name}});
  try{
   const {page,errors}=second;
   await page.locator('.equipment-slot[data-slot-index="0"]').click();
@@ -192,6 +192,7 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   // a picker rerender jumping to the top.
   await target.scrollIntoViewIfNeeded();
   const initial=await scrollState(page);
+  assert.ok(initial.list>0,'Soul scroll retention must be exercised away from the top');
   await target.click();
   const afterSoul=await scrollState(page);
   assert.ok(Math.abs(afterSoul.list-initial.list)<=10,
@@ -206,6 +207,43 @@ export async function runOutfitSoulScrollSmoke(browser,base){
    'Soul picker main body must also retain scroll state');
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
   assert.ok(saved.souls?.[0]?.[0]?.id!=null,'The chosen soul must actually be saved');
+  // Owner requirement 07.12: a second socket can be filled from the same
+  // browsing position. Removing it must retain the list and the first Soul.
+  await target.scrollIntoViewIfNeeded();
+  const beforeSecond=await scrollState(page);
+  assert.ok(beforeSecond.list>0,'Second socket starts with a nonzero browsing position');
+  await target.click();
+  const afterSecond=await scrollState(page);
+  assert.ok(Math.abs(afterSecond.list-beforeSecond.list)<=10,'Inserting into socket 2 retains scroll');
+  const filled=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  assert.ok(filled.souls?.[0]?.[1]?.id!=null,'Second Soul is actually inserted');
+  await page.locator('#stagePicker .stage-enchant-reset').click();
+  const afterRemove=await scrollState(page);
+  assert.ok(Math.abs(afterRemove.list-afterSecond.list)<=10,'Removing from socket 2 retains scroll');
+  const removed=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  assert.equal(removed.souls?.[0]?.[1]??null,null,'Only the second Soul was removed');
+  assert.deepEqual(removed.souls?.[0]?.[0],saved.souls?.[0]?.[0]);
+  // The accepted 0.1118 also carries the still-open list position between
+  // equipment slots (limited only by the next list's actual scroll range).
+  const sourceList=page.locator('#stagePicker .stage-rich-list');
+  const sourceTop=await sourceList.evaluate(list=>{
+   list.scrollTop=Math.min(120,list.scrollHeight-list.clientHeight);
+   list.dispatchEvent(new Event('scroll'));
+   return list.scrollTop;
+  });
+  assert.ok(sourceTop>0,'Fixture must have real scrollable Soul results');
+  await page.locator('.equipment-slot[data-slot-index="5"]').click();
+  await page.locator('#stagePicker [data-stage-tab="souls"]').click();
+  assert.ok(await page.locator('#stagePicker .stage-rich-result').count()>0,'Second equipment slot has Soul results');
+  const pantsScroll=await sourceList.evaluate(list=>({top:list.scrollTop,max:list.scrollHeight-list.clientHeight}));
+  assert.ok(pantsScroll.max>0,'Second equipment slot has a scrollable list');
+  assert.ok(Math.abs(pantsScroll.top-Math.min(sourceTop,pantsScroll.max))<=2,'A still-open Soul flow retains position across equipment slots');
+  await page.locator('.equipment-slot[data-slot-index="0"]').click();
+  await page.locator('#stagePicker [data-stage-tab="souls"]').click();
+  const weaponScroll=await sourceList.evaluate(list=>({top:list.scrollTop,max:list.scrollHeight-list.clientHeight}));
+  assert.ok(Math.abs(weaponScroll.top-Math.min(pantsScroll.top,weaponScroll.max))<=2,'Returning to weapon retains the browsing position');
+  const retained=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  assert.deepEqual(retained.souls,removed.souls,'Slot navigation never mutates the selected Souls');
   // The separate inventory picker replaces the rich properties tabs.
   // Visit it AFTER the Soul workflow, as a real player would.
   await page.locator('#stagePicker [data-stage-tab="choose"]').click();

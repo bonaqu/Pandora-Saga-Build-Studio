@@ -2492,7 +2492,7 @@ function unequipStageEquipmentSlot(index){
   }
  }
  window.PandoraEquipmentPlan.clearChangedEquipmentSouls(state,previousEquipment);
- stageSlotView='choose';persist();render();
+ stageSlotView='choose';persist();render();saveView();
 }
 function openStageGearMenu(index,sourceSlot,event,anchor){
  // Empty slots have one safe action: Choose item. No hidden equip mutation.
@@ -3190,11 +3190,12 @@ function renderStagePicker(focusSearch=false){
   'equipment','pickerUnequip','Снять предмет','Unequip item');
  const remove=h('button',{type:'button',class:'stage-picker-unequip',
   disabled:!equipped&&!(selectedSlot===5&&window.PandoraUIPlanner.occupiesBodyAndLegs(equippedRecord(3))),
-  onclick:()=>{
+  onclick:event=>{
    // Use the exact same removal semantics as the rail context menu.
    if(!equipped&&selectedSlot===5&&window.PandoraUIPlanner.occupiesBodyAndLegs(equippedRecord(3)))
     unequipStageEquipmentSlot(3);
    else unequipStageEquipmentSlot(selectedSlot);
+   if(event?.detail===0)focusStagePickerControl();
   }},[h('span',{class:'stage-picker-unequip-symbol','aria-hidden':'true'},[
    window.PandoraStageItemUI.actionIcon('remove')]),removeLabel]);
  const bottom=h('div',{class:'stage-picker-foot'},[remove,more]);
@@ -3247,7 +3248,7 @@ function renderStagePicker(focusSearch=false){
      state.equipment[selectedSlot]={id:rec.id,name:itemName(rec),level:rec.level??null,icon:rec.icon??null};
      window.PandoraEquipmentPlan.clearChangedEquipmentSouls(state,previousEquipment);
      // render() already rebuilds both rails and the current picker.
-     stageSlotView='details';persist();render();
+     stageSlotView='details';persist();render();saveView();
      if(event?.detail===0)focusStagePickerControl();
     }});
    // Both edited portions keep the historical full accessibility sentence:

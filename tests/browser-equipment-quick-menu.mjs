@@ -85,8 +85,21 @@ async function keyboardEntry(browser,base,locale,width){
   assert.equal(await page.evaluate(()=>window.__qaGearPickerRebuilds),1);
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
   assert.equal(String(saved.equipment[0]?.id),id);assert.equal(Number(saved.equipment[5]?.id),13041);
+  assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('ps-studio-navigation.v2')).slotView),'details');
+  // Removing through the picker must retain keyboard focus and save navigation,
+  // not merely remove the item from the in-memory rail.
+  await tab('choose').focus();await page.keyboard.press('Enter');await active(search);
+  await root.locator('.stage-picker-unequip').focus();await page.keyboard.press('Enter');
+  await active(search);
+  const removed=await page.evaluate(()=>({
+   draft:JSON.parse(localStorage.getItem('ps-build-studio.v1')),
+   view:JSON.parse(sessionStorage.getItem('ps-studio-navigation.v2'))
+  }));
+  assert.equal(removed.draft.equipment[0],undefined);
+  assert.equal(Number(removed.draft.equipment[5]?.id),13041);
+  assert.equal(removed.view.slotOpen,true);assert.equal(removed.view.slotView,'choose');
   await close(weapon);assert.deepEqual(errors,[]);
-  console.log('Chromium gear keyboard 1118 '+locale+' '+width+': auto-open, context, mode, native Escape, one equip render and touch focus passed');
+  console.log('Chromium gear keyboard 1118/1119 '+locale+' '+width+': auto-open, context, mode, native Escape, one equip render and touch focus passed');
  }finally{await qa.context.close()}
 }
 
