@@ -156,7 +156,11 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
    assert.deepEqual(before.souls,full.souls,'Catalog capacity change must not erase overflow');
    assert.deepEqual(before.refinements,full.refinements);
    assert.deepEqual(before.gems,full.gems);
+   // The editable owner tab caption has the same 500ms pointer gesture
+   // guard as Soul rows. Wait for the REAL available socket, not click return.
    await tab('souls').click();
+   await picker.locator('[data-socket-index="'+(low-1)+'"]')
+    .waitFor({state:'visible',timeout:8000});
    assert.equal(await picker.locator('[data-socket-index]').count(),low);
    assert.equal(await picker.locator('[data-socket-index="'+(low-1)+'"]').getAttribute('aria-pressed'),'true',
     locale+': shrink must select an available socket without clicking it');
