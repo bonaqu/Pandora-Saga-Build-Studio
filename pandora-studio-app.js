@@ -9769,7 +9769,7 @@ function prepareSavedBuildSnapshot(raw){
   throw TypeError('Invalid saved build');
  const draft=structuredClone(raw),base=fresh();
  const record=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
- return {...base,...draft,
+ const prepared={...base,...draft,
   points:{...base.points,...record(draft.points)},
   mastery:{...base.mastery,...record(draft.mastery)},
   masteryFormat:window.PandoraSkillProgression.savedMasteryFormat(draft.masteryFormat),
@@ -9785,6 +9785,11 @@ function prepareSavedBuildSnapshot(raw){
   attributeBuffs:{...base.attributeBuffs,...record(draft.attributeBuffs)},
   profile:{...base.profile,...record(draft.profile)}
  };
+ if(typeof catalog!=='undefined'&&catalog?.live===true&&
+  catalog.equipment&&catalog.souls)
+  window.PandoraEquipmentPlan.reconcileSoulOwnership(
+   prepared,catalog.equipment,catalog.souls);
+ return prepared;
 }
 // A storage-quota failure must never replace a usable local draft or
 // change its active saved-build identity. Commit the draft before UI changes.
@@ -10497,7 +10502,7 @@ function sanitizeSharedState(original){
  if(!original||typeof original!=='object'||Array.isArray(original)||
    !Number.isInteger(original.race)||original.race<0||original.race>=races.length||
    !Number.isInteger(original.job)||original.job<0||original.job>=jobKeys.length||
-   !Number.isInteger(original.level)||original.level<1||original.level>(window.PandoraLevelProgression?.maxLevel()??55))
+   !Number.isInteger(original.level)||original.level<1||original.level>(window.PandoraLevelProgression?.CEILING??55))
   throw Error('Ссылка содержит некорректные параметры персонажа');
  const safe=fresh();
  safe.race=original.race;safe.gender=original.gender===1?1:0;
@@ -10642,6 +10647,10 @@ function sanitizeSharedState(original){
  if(['number','string'].includes(typeof original.racialPassiveId))
   safe.racialPassiveId=window.PandoraGameNavigation.canonicalRacialPassiveId(
    catalog.racialPassives,safe.race,original.racialPassiveId);
+ if(typeof catalog!=='undefined'&&catalog?.live===true&&
+  catalog.equipment&&catalog.souls)
+  window.PandoraEquipmentPlan.reconcileSoulOwnership(
+   safe,catalog.equipment,catalog.souls);
  return safe;
 }
 // Shared-link dialogs sit outside the saved-build panel's locale walker.
@@ -10650,7 +10659,8 @@ const sharedText=(ru,en)=>lang==='en'?en:ru;
 function isVerifiedSharedBuild(share,expectedData){
  if(!share||share.schema!==1||share.type!=='build'||
   !share.data||typeof share.data!=='object'||Array.isArray(share.data))return false;
- try{return JSON.stringify(share.data)===JSON.stringify(expectedData)}
+ try{return window.PandoraBuildLibraryMerge.same(
+  {name:'',data:share.data},{name:'',data:expectedData})}
  catch{return false}
 }
 // A repeated Share click must never start duplicate writes, consume another

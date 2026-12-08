@@ -185,3 +185,17 @@ test('malformed skill values retain the existing non-copying behavior and never 
   assert.deepEqual(original,before,'Sanitizing never rewrites the saved source');
  }
 });
+
+test('shared historic level validation uses schema ceiling, not the current planner slider',()=>{
+ assert.equal(window.PandoraLevelProgression.maxLevel(),55);
+ for(const level of [1,55,56,120]){
+  const original={...fresh(),race:1,job:0,level};
+  assert.equal(sanitize(original).level,level);
+  assert.equal(original.level,level);
+ }
+ for(const level of [0,-1,121,120.5])
+  assert.throws(()=>sanitize({...fresh(),race:1,job:0,level}),
+   /некорректные параметры/,String(level));
+ assert.equal(window.PandoraLevelProgression.maxLevel(),55,
+  'Receiving a historical level must not raise the current progression limit');
+});

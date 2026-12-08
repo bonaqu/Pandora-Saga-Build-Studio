@@ -27,7 +27,12 @@ test('future armor remains in OS catalog with current source requirements',()=>{
   'the changed jewelry must stay in the current level-50 source band');
 });
 test('level 55 builds keep their allocation and calculated outputs, not server-45 clamp',()=>{
- assert.match(app,/!Number.isInteger\(original\.level\)\|\|original\.level<1\|\|original\.level>\(window\.PandoraLevelProgression\?\.maxLevel\(\)\?\?55\)/);
+ assert.match(app,/!Number.isInteger\(original\.level\)\|\|original\.level<1\|\|original\.level>\(window\.PandoraLevelProgression\?\.CEILING\?\?55\)/);
+ const model={};Function('window',read('pandora-studio-level-progression.js'))(model);
+ assert.equal(model.PandoraLevelProgression.maxLevel(),55,
+  'The interactive planner limit remains unchanged');
+ assert.equal(model.PandoraLevelProgression.CEILING,120,
+  'Historical saved-link identity uses the stored schema ceiling');
  assert.match(app,/function previewBaseStats\(snap=state\)\{/);
  assert.doesNotMatch(app,/if\(allocationIssue\(\)\?\.invalid\)return null/);
  assert.doesNotMatch(app,/function renderAllocationWarning\(/);

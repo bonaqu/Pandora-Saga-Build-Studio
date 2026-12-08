@@ -56,6 +56,15 @@ function reconcile({local=[],remote=[],pendingDeletes=[],activeId=null,newId,lan
   if(seenRemote.has(record.id))duplicateRemote.add(record.id);
   seenRemote.add(record.id);
  }
+ // An unavailable or corrupt D1 row reserves its ID, but never proves
+ // that a distinct offline edition is already safely stored in the cloud.
+ const usableRemote=record=>{
+  const cloud=record?.entry;
+  return Boolean(record&&!record.deleted&&record.unavailable!==true&&
+   !duplicateRemote.has(record.id)&&cloud&&cloud.id===record.id&&
+   Number.isSafeInteger(cloud.at)&&cloud.data&&
+   typeof cloud.data==='object'&&!Array.isArray(cloud.data));
+ };
  const remoteIds=new Set(),merged=[],outgoing=[];
  let selected=activeId,copies=0,unavailable=0;
  const copy=(source,origin)=>{
@@ -84,8 +93,8 @@ function reconcile({local=[],remote=[],pendingDeletes=[],activeId=null,newId,lan
   if(pending.has(duplicate.id)||same(duplicate,originals.get(duplicate.id)))
    continue;
   // A matching healthy cloud record already preserves this edition.
-  const remotelySaved=remote.some(row=>row?.id===duplicate.id&&!row.deleted&&
-   row.entry&&same(duplicate,row.entry));
+  const remotelySaved=remote.some(row=>row?.id===duplicate.id&&
+   usableRemote(row)&&same(duplicate,row.entry));
   if(remotelySaved)continue;
   const variants=recoveredVariants.get(duplicate.id)||[];
   if(variants.some(previous=>same(previous,duplicate)))continue;
@@ -115,9 +124,7 @@ function reconcile({local=[],remote=[],pendingDeletes=[],activeId=null,newId,lan
    continue;
   }
   const cloud=record.entry;
-  if(record.unavailable===true||!cloud||cloud.id!==record.id||
-   !Number.isSafeInteger(cloud.at)||!cloud.data||
-   typeof cloud.data!=='object'||Array.isArray(cloud.data)){
+  if(!usableRemote(record)){
    // The original cloud ID is reserved. NEVER retry PUT against it.
    remoteIds.add(record.id);unavailable++;
    const offline=originals.get(record.id);

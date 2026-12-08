@@ -255,3 +255,42 @@ test('repeated cloud records with no offline backup remain unavailable, not inve
  assert.deepEqual(result.merged,[]);
  assert.deepEqual(result.outgoing,[]);
 });
+
+test('malformed cloud evidence cannot suppress any historical local edition',()=>{
+ const editions=[51,52,53].map((level,i)=>({
+  id:A,name:'Hero '+level,at:100*(i+1),data:{
+   race:1,job:0,level,equipment:{5:{id:13041}},
+   souls:{5:[{id:103001}]},soulOwners:{5:'13041'},
+   refinements:{'5:13041':level-50}
+  }
+ }));
+ const oldest=editions[0];
+ const variants=[
+  {name:'healthy source',remote:[{id:A,entry:oldest}],copies:2,unavailable:0},
+  {name:'duplicate remote identity',remote:[{id:A,entry:oldest},
+   {id:A,entry:{...oldest,at:400}}],copies:3,unavailable:1},
+  {name:'unavailable remote record',remote:[{id:A,entry:oldest,unavailable:true}],copies:3,unavailable:1},
+  {name:'malformed cloud revision',remote:[{id:A,entry:{...oldest,at:'bad'}}],copies:3,unavailable:1},
+  {name:'wrong cloud entry ID',remote:[{id:A,entry:{...oldest,id:'e'.repeat(32)}}],copies:3,unavailable:1}
+ ];
+ for(const item of variants){
+  const before=JSON.stringify([editions,item.remote]);
+  let next=0;
+  const first=reconcile({local:editions,remote:item.remote,activeId:A,
+   newId:()=>[B,C,D][next++]});
+  assert.equal(first.copies,item.copies,item.name);
+  assert.equal(first.unavailable,item.unavailable,item.name);
+  assert.deepEqual(first.merged.map(row=>row.data.level).sort((a,b)=>a-b),[51,52,53],item.name);
+  assert.deepEqual(first.outgoing,[],item.name+' must not upload revisions');
+  assert.equal(first.merged.filter(row=>row.localOnly).length,item.copies);
+  const current=first.merged.find(row=>row.id===first.activeId);
+  assert.equal(current?.data.level,53,item.name+' keeps active latest revision');
+  assert.equal(JSON.stringify([editions,item.remote]),before,'Read-only source snapshots');
+  const second=reconcile({local:first.merged,remote:item.remote,
+   activeId:first.activeId,newId:()=>{throw Error('Repeated recovery is forbidden')}});
+  assert.equal(second.copies,0,item.name+' must not duplicate after refresh');
+  assert.deepEqual(second.outgoing,[]);
+  assert.deepEqual(second.merged,first.merged);
+  assert.equal(second.activeId,first.activeId);
+ }
+});

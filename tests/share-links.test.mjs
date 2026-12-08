@@ -116,6 +116,7 @@ function shareHarness(){
  const window={PandoraAccountUI:{token:()=>token},PandoraUILocale:{
   localize(){},ui(value){return value}
  }};
+ Function('window',read('pandora-studio-build-library-merge.js'))(window);
  const makeHost=()=>({isConnected:true,renders:[],replaceChildren(...nodes){
   this.current=nodes[0];this.renders.push(this.current);
  }});
@@ -269,4 +270,30 @@ test('new account session does not inherit a pending share from an expired token
  s.getQueue[0].resolve(shareReadback(45));
  await newer;
  assert.equal(newerHost.current.attrs.class,'share-result');
+});
+
+test('verified shared snapshot ignores JSON object key order, not actual values or socket order',()=>{
+ const host={};Function('window',read('pandora-studio-build-library-merge.js'))(host);
+ const app=read('pandora-studio-app.js');
+ const from=app.indexOf('function isVerifiedSharedBuild(');
+ const to=app.indexOf('// A repeated Share click',from);
+ assert.ok(from>=0&&to>from);
+ const check=Function('window',app.slice(from,to)+'\nreturn isVerifiedSharedBuild;')(host);
+ const actual={race:1,job:0,level:45,
+  equipment:{5:{id:13041,name:'Iron Leggings'}},
+  souls:{5:[null,{id:103001}]},soulOwners:{5:'13041'},
+  gems:{'5:13041':{type:'physical',element:'ice'}}};
+ const reordered={gems:{'5:13041':{element:'ice',type:'physical'}},
+  soulOwners:{5:'13041'},souls:{5:[null,{id:103001}]},
+  equipment:{5:{name:'Iron Leggings',id:13041}},
+  level:45,job:0,race:1};
+ assert.equal(check({schema:1,type:'build',data:actual},actual),true);
+ assert.equal(check({schema:1,type:'build',data:reordered},actual),true);
+ for(const different of [
+  {...actual,level:44},
+  {...actual,souls:{5:[{id:103001},null]}},
+  {...actual,gems:{'5:13041':{type:'physical',element:'fire'}}}
+ ])assert.equal(check({schema:1,type:'build',data:different},actual),false);
+ assert.equal(check({schema:1,type:'library',data:actual},actual),false);
+ assert.equal(check({schema:2,type:'build',data:actual},actual),false);
 });
