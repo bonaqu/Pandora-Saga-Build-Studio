@@ -33,11 +33,6 @@ function character(id,grade,gemSelections=[],forth=itemForth){
 const omit=(id,codes)=>({...itemForth,[id]:Object.fromEntries(
  Object.entries(itemForth[id]).map(([grade,rows])=>[grade,
   rows.filter(row=>!codes.includes(row.func))]))});
-const values=out=>({
- stats:out.stats,hp:out.hp,mp:out.mp,resistances:out.resistances.elements,
- other:out.otherEquipment,defense:out.combat.defense,attack:out.combat.attack,
- magic:out.combat.magicAttack,healing:out.healingSkill,specialEquipment:out.specialEquipment
-});
 test('eight canonical elemental conditions match current RU/EN descriptions and Forth rows',()=>{
  for(const [id,element,min,codes,english] of rules){
   const record=items[id];
@@ -99,8 +94,14 @@ test('actual +10 examples suppress only the documented elemental bonus',()=>{
   assert.equal(select(on)-select(off),amount,id+'/'+element);
  }
  const staff=character(2655,10),poison=character(2655,10,[gem(2655,10,'poison')]);
- assert.equal(staff.combat.castInterruptResist,poison.combat.castInterruptResist,
+ assert.equal(staff.combat.castInterruption,55);
+ assert.equal(poison.combat.castInterruption,55,
   'separately described interruption resistance is not element-gated');
+ const plainRainbow=character(2857,10),rainbow=character(2857,10,[gem(2857,10,'rainbow')]);
+ assert.equal(plainRainbow.combat.spellDamageEquipmentRate,15);
+ assert.equal(rainbow.combat.spellDamageEquipmentRate,48);
+ assert.deepEqual(plainRainbow.specialEquipment,rainbow.specialEquipment,
+  'separate physical-damage-negation source is not gated by magic attack element');
  assert.deepEqual(character(1641,6).combat.defense,
   character(1641,6,[gem(1641,6,'light')]).combat.defense);
 });
