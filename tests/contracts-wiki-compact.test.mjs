@@ -145,7 +145,13 @@ const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8
 const begin=app.indexOf('function isVerifiedSharedBuild(');
 const end=app.indexOf('async function createShared(',begin);
 assert.ok(begin>=0&&end>begin,'share verification must exist');
-const verify=Function(app.slice(begin,end)+'\nreturn isVerifiedSharedBuild;')();
+// Run the real share proof with the same loaded, structural library comparator
+// as production. The old isolated fixture had no window and always returned
+// false through the intended fail-closed catch after the implementation changed.
+const sharedWindow={};
+Function('window',readFileSync(new URL('../pandora-studio-build-library-merge.js',import.meta.url),
+ 'utf8'))(sharedWindow);
+const verify=Function('window',app.slice(begin,end)+'\nreturn isVerifiedSharedBuild;')(sharedWindow);
 
 const sample={race:2,job:13,level:55,
  points:{slash:90,defend:25},equipment:[{id:1234}],souls:{0:[{id:101001}]},
@@ -154,6 +160,11 @@ const sample={race:2,job:13,level:55,
 test('readback matches the exact published build, including future equipment and mastery',()=>{
  const wire=JSON.parse(JSON.stringify(sample));
  assert.equal(verify({schema:1,type:'build',data:wire},sample),true);
+ // Server JSON can reorder object keys without changing any character fields.
+ const reordered={name:'55 build',mastery:{slash:48},masteryAuto:false,
+  souls:{0:[{id:101001}]},equipment:[{id:1234}],
+  points:{defend:25,slash:90},level:55,job:13,race:2};
+ assert.equal(verify({schema:1,type:'build',data:reordered},sample),true);
 });
 
 test('a different level, soul, weapon or trained mastery must fail share verification',()=>{

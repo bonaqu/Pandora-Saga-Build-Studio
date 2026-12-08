@@ -18,7 +18,11 @@ test('level 55 remains available for planning while current game metadata report
  assert.match(html,/Уровень героя<\/span> <strong id="levelOut">1/);
  assert.match(app,/function fresh\(\)\{return\{race:null,gender:0,job:null,level:1,/);
  assert.match(app,/state\.level=Math\.max\(1,Math\.min\(window\.PandoraLevelProgression\.maxLevel\(\),/);
- assert.match(app,/original\.level>\(window\.PandoraLevelProgression\?\.maxLevel\(\)\?\?55\)/);
+ assert.match(app,/original\.level>\(window\.PandoraLevelProgression\?\.CEILING\?\?55\)/);
+ const progression={};Function('window',read('pandora-studio-level-progression.js'))(progression);
+ assert.equal(progression.PandoraLevelProgression.maxLevel(),55);
+ assert.equal(progression.PandoraLevelProgression.CEILING,120,
+  'A historical share uses the schema max without extending the level slider');
  assert.doesNotMatch(app,/function currentLevelCap\(/);
  assert.doesNotMatch(app,/syncLevelLimit\(/);
  assert.doesNotMatch(app,/allocationIssue\(/);

@@ -14,3 +14,9 @@
 Node: матрица из 3 разных версий одного ID и 5 вариантов cloud, повторный reconcile, запрет auto-upload, active ID; real prepare A/B, foreign owner, legacy, валидные overflow, raw snapshot unchanged; schema levels 1,55,56,120/invalid121; share proof с перестановкой ключей и реальными отличиями.
 Chromium: расширенный cloud-conflict с реальным аккаунтом и mocked Worker GET, восстановление трёх редакций экипировки/душ/заточки, F5 и отсутствие POST. Прежние полные 109 browser flows + layout сохраняются. Node fixtures не заменяют реальный браузер.
 Граница: при повреждении некорректного source-ID не объявляем точность игровых формул. Не создаём новых игровых уровней или коэффициентов. После принятия — приоритет OS/Remaked и оригинальные иконки.
+
+### 08.12 — первый полный CI на 0.1121
+
+[Chromium 47985504795](https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/47985504795): **109/109 flows, 5/5 layouts**, включая реальную облачную фикстуру с тремя локальными редакциями, F5 и zero PUT. [Node 47985504515](https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/47985504515): 4621/4624, три отказа существующих unit-контрактов: проверка shared readback выполняла вырезанную новую production-функцию без `window.PandoraBuildLibraryMerge`, а два source-теста по-прежнему ожидали ограничение shared-level текущим ползунком (55) вместо допустимого schema ceiling (120).
+
+В исправлении source runtime **не изменён**. Share proof unit-фикстура получает реальный модуль структурного сравнения и дополнительно проверяет переставленные JSON object keys; проверки фактических отличий, array order, malformed payload и строгие отрицательные случаи остаются. Два старых статических ограничителя синхронизированы с реальной runtime-логикой, плюс отдельно проверяются `maxLevel()===55` и `CEILING===120`. Ранее добавленные executable сценарии исторических 1/55/56/120 и отказа 121 не удалены. Повторить Node+Chromium на новом HEAD, затем Pages/D1 read-only.
