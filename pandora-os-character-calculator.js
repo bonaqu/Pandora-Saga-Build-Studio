@@ -269,6 +269,53 @@ function forthSnapshotAtGrade(itemForth,id,grade){
  }
  return nearest<0?[]:byGrade[String(nearest)];
 }
+// Published item descriptions specify elemental conditions for these
+// particular numeric Forth rows. Keep the raw catalog/inspection API intact:
+// only the equipped-character computation uses this contextual view.
+// Grade thresholds and amounts remain the current authoritative Forth data.
+// Ordinary vs magical gem type is not inferred where descriptions do not
+// distinguish it; a wrong/missing element never qualifies.
+const ELEMENT_GATED_FORTH=Object.freeze({
+ 1641:{element:'light',codes:['EP_DAMAGERATE_SCALE','EP_ARMORCLASS_SCALE']},
+ 1652:{element:'fire',codes:['EP_FIRE_RESISTANCE_CONST']},
+ 2652:{element:'fire',codes:['EP_SPIRITUAL_CONST','EP_FIRE_RESISTANCE_CONST']},
+ 2653:{element:'dark',codes:['EP_DARK_RESISTANCE_CONST']},
+ 2655:{element:'poison',codes:['EP_BUFF_TOHIT_SCALE','EP_BADEFFECT_TIME_CAST_SCALE']},
+ 2852:{element:'fire',codes:['EP_INTELIGENCE_CONST']},
+ 2855:{element:'poison',codes:['EP_BUFF_TOHIT_SCALE','EP_BADEFFECT_TIME_CAST_SCALE']},
+ 2857:{element:'rainbow',codes:['EP_ELEMENT_DAMAGE_SCALE']}
+});
+function equippedElementForth(itemForth,records,gemSelections){
+ if(!itemForth||typeof itemForth!=='object'||Array.isArray(itemForth))return itemForth;
+ let result=itemForth;
+ for(const [id,rule] of Object.entries(ELEMENT_GATED_FORTH)){
+  if(!Object.hasOwn(itemForth,id))continue;
+  const equipped=[...equippedTuples(records)].filter(([source,record])=>
+   source==='item:'+id&&record?.id===Number(id)&&record.slot==='weapon');
+  if(!equipped.length)continue;
+  const candidates=gemSelections.filter(row=>row?.slot==='weapon');
+  // One exact equipped item, grade and one current weapon selection. Reject
+  // stale, ambiguous, malformed, or foreign selection identities.
+  if(equipped.length===1&&candidates.length===1){
+   const grade=equipped[0][2],choice=candidates[0];
+   if(Number.isInteger(grade)&&grade>=0&&grade<=10&&
+    choice.itemId===Number(id)&&choice.grade===grade&&
+    ['physical','magical'].includes(choice.gem?.type)&&choice.gem.element===rule.element)
+    continue;
+  }
+  const byGrade=itemForth[id];
+  if(!byGrade||typeof byGrade!=='object'||Array.isArray(byGrade))continue;
+  // Do not turn malformed source data into a healthy snapshot by filtering
+  // away invalid rows; the existing authoritative validation still applies.
+  const filtered=Object.fromEntries(Object.entries(byGrade).map(([grade,rows])=>
+   [grade,Array.isArray(rows)?rows.filter(row=>
+    !rule.codes.includes(row?.func)||!validEffectGradeBounds(row)||
+    !Number.isFinite(row.a)||(Object.hasOwn(row,'b')&&!Number.isFinite(row.b))):rows]));
+  if(result===itemForth)result={...itemForth};
+  result[id]=filtered;
+ }
+ return result;
+}
 function sourceEffects(source,record,grade,itemForth=null){
  if(!record||typeof record!=='object'||
   !Number.isInteger(grade)||grade<0||grade>10)return [];
@@ -5103,6 +5150,7 @@ function base({classData,raceData,jobData,allocation,level,records=[],itemForth=
  const equippedRecords=Array.isArray(records)?records:[];
  const unison=unisonPreview({records:equippedRecords,catalog:unisonCatalog});
  const combinedRecords=[...equippedRecords,...unison.supplemental];
+ itemForth=equippedElementForth(itemForth,equippedRecords,gemSelections);
  const effects=gatherEffects(combinedRecords,itemForth),basic={},stats={},extra=attributeBuffBonus(attributeBuffs,combatContext);
  if(!extra)return null;
  // Boolean, null and array values in a partially restored build must not
