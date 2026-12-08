@@ -129,15 +129,22 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
     return cell&&!cell.querySelector('input');},null,{timeout:15000});
    assert.equal(values['itemslots.13041'],n===1?undefined:String(n));
   };
+  const backToDetails=async()=>{
+   // Native Enter is immediate; owner pointer captions intentionally defer.
+   await tab('details').focus();await page.keyboard.press('Enter');
+   await row.waitFor({state:'visible',timeout:8000});
+  };
   // First restore the catalog baseline and then explicitly use it on the copy.
   await setSource(1);
   await picker.locator('[data-socket-capacity="1"]').click();
   assert.equal((await readDraft()).socketCapacities['5:13041'],undefined);
   for(const [locale,low] of [['ru',1],['en',2]]){
    if(locale==='en'){
-    await tab('details').click();
+    await backToDetails();
     await page.locator('#locale [data-locale="en"]').click();
-    await page.waitForFunction(()=>document.documentElement.lang==='en');
+    await page.waitForFunction(()=>document.documentElement.lang==='en'&&
+     [...document.querySelectorAll('#stagePicker .stage-rich-fields dt')]
+      .some(el=>el.textContent?.trim()==='Soul slots'),null,{timeout:10000});
    }
    await setSource(3);
    await tab('souls').click();
@@ -150,7 +157,7 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
     'ps-build-studio.v1'))?.souls?.[5]?.[2]?.id),null,{timeout:8000});
    const full=await readDraft();
    assert.ok(full.souls?.[5]?.[2]?.id!=null,'Actual third Soul is saved');
-   await tab('details').click();
+   await backToDetails();
    await setSource(low);
    const before=await readDraft();
    assert.deepEqual(before.souls,full.souls,'Catalog capacity change must not erase overflow');
