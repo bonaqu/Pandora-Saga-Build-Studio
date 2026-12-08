@@ -96,6 +96,9 @@ function summary(record,icon,kind='item',context=null){
   root.PandoraConditionalItemBonuses?.activeFor?.({
    record,refinement:grade,gem,issue:context.issue||[]
   })?.phoenix:null;
+ const freeze=kind==='item'&&context?.equipped&&record.id===2651?
+  root.PandoraConditionalItemBonuses?.activeFor?.({record,refinement:grade,gem,
+   issue:context.issue||[]})?.rows.find(row=>row.absolute&&row.unit==='%'):null;
  // Physical weaponPlus is also the calculation's backward-compatible
  // default when an older saved build has a grade but no gemstone selected.
  // A magical gemstone instead selects only the magicPlus table.
@@ -136,6 +139,8 @@ function summary(record,icon,kind='item',context=null){
  }
  if(phoenix)rows.push([tr('Особый эффект','Special effect'),
   tr('Пламя феникса','Phoenix Flame')]);
+ else if(freeze)rows.push([tr('Особый эффект','Special effect'),
+  tr(freeze.name,freeze.nameEn)+': '+freeze.value+'%']);
  // Keep per-row translation/editor keys aligned with dynamically inserted
  // magical refinements and hidden Soul slots. Index drift formerly assigned
  // Defense the "Slots" editor key on magically enhanced weapons.
@@ -150,6 +155,7 @@ function summary(record,icon,kind='item',context=null){
   if(gemElement)fieldNames.push(summaryCopyField('element'));
  }
  if(phoenix)fieldNames.push(summaryCopyField('specialEffect'));
+ else if(freeze)fieldNames.push(summaryCopyField('specialEffect'));
  const dl=el('dl',{class:'stage-rich-fields'});
  rows.forEach(([key,value],index)=>{
   if(value===null||value===undefined||value==='')return;

@@ -2817,15 +2817,17 @@ function appendWeaponConditions(body,calc,items,english,options={}){
    'На экипированном оружии нет активных подтверждённых стихийных эффектов.'}));
  for(const {row,bonus}of active){
   const rec=row.record||{},name=rec.name||'Оружие';
-  panel.append(sourceText('strong',name+' · '+(english?'Fire +':'Огонь +')+
-   row.refinement));
+  panel.append(sourceText('strong',name+' · '+(bonus.element==='ice'?
+   (english?'Ice +':'Лёд +'):(english?'Fire +':'Огонь +'))+row.refinement));
   // An itemForth fire-magic entry is already listed in Attack/Elemental Magic.
   const alreadyShown=(calc?.elementalRefinement?.entries||[])
    .some(e=>e.itemId===rec.id&&e.grade===row.refinement);
   for(const effect of bonus.rows){
    if(alreadyShown&&effect.name==='Магическая атака огнём')continue;
-   panel.append(sourceText('p',effect.name+': +'+effect.value+
-    (effect.unit==='%'?'%':'')));
+   panel.append(sourceText('p',(english?effect.nameEn||effect.name:effect.name)+
+    ': '+(effect.absolute?'':'+')+effect.value+(effect.unit==='%'?'%':''),
+    effect.absolute?{title:english?'From the item description; not a measured server chance.':
+     'По описанию предмета; не измеренный серверный шанс.','data-weapon-condition':'ice-freeze'}:{}));
   }
   if(bonus.phoenix){
    const outcome=root.PandoraConditionalItemBonuses.phoenixDamage(

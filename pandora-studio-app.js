@@ -6659,12 +6659,12 @@ function renderWikiWithSource(root,initialSourceError=null){
       const section=h('section',{class:'wiki-conditional-bonuses'});
       section.append(h('h4',{text:wt('Бонусы заточки','Enhancement bonuses')}),
        h('p',{class:'wiki-conditional-condition',text:
-        wt(conditional.condition,'Fire-gem enhancement from +7, per enhancement level')}));
+        wt(conditional.condition,conditional.conditionEn)}));
       for(const bonus of conditional.rows){
        const line=h('div',{class:'wiki-owner-effect wiki-conditional-row'});
-       line.append(h('span',{class:'wiki-owner-effect-name',text:bonus.name}),
+       line.append(h('span',{class:'wiki-owner-effect-name',text:wt(bonus.name,bonus.nameEn||bonus.name)}),
         h('span',{class:'wiki-owner-effect-value'},[
-         h('strong',{text:'+'+bonus.value+(bonus.unit==='%'?'%':'')})
+         h('strong',{text:(bonus.absolute?'':'+')+bonus.value+(bonus.unit==='%'?'%':'')})
         ]));
        section.append(line);
       }

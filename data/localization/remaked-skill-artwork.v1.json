@@ -1,0 +1,1706 @@
+{
+  "schemaVersion": 1,
+  "repository": "bonaqu/Pandora-Saga-Simulator-remaked",
+  "commit": "532ca8c6b7a9a8e588803d0393986707c233f5ad",
+  "sourceFiles": [
+    {
+      "path": "localization/approved-translations.v1.json",
+      "blobSha": "fe7db487424b9a1453c614df6b9610c0d6bb4ad5"
+    },
+    {
+      "path": "data/generated/skills.v1.json",
+      "blobSha": "31e1e757388ecf7258dc51252369a48210eb03d1"
+    }
+  ],
+  "policy": "Historical game artwork candidates by exact approved Russian skill name; Git tree presence only, not current OS file identity or automatic substitution.",
+  "entries": [
+    {
+      "key": "skill_entry.0.0",
+      "ru": "Провокация",
+      "legacyEn": "Provoke",
+      "path": "image/icon/0000.png",
+      "blobSha": "7303b8bd26dd3bd4c7d6fafb35c44b94a36be4fd",
+      "bytes": 2520
+    },
+    {
+      "key": "skill_entry.0.1",
+      "ru": "Улучшение лечения",
+      "legacyEn": "Recovery Effects increased",
+      "path": "image/icon/0001.png",
+      "blobSha": "42d8773f9b506f432d13238bdf1b538ba5f30d0c",
+      "bytes": 3660
+    },
+    {
+      "key": "skill_entry.0.2",
+      "ru": "Рывок",
+      "legacyEn": "Lunge",
+      "path": "image/icon/0002.png",
+      "blobSha": "6ea7de1f569c7e58d04375bad7741f45d2870eb3",
+      "bytes": 3705
+    },
+    {
+      "key": "skill_entry.0.3",
+      "ru": "Невероятная сила",
+      "legacyEn": "Empower",
+      "path": "image/icon/0003.png",
+      "blobSha": "cc89f6fc4419c6dcdb3dcf7834f3de38bfcd9c30",
+      "bytes": 3440
+    },
+    {
+      "key": "skill_entry.0.4",
+      "ru": "Удар по ногам",
+      "legacyEn": "Leg Sweep",
+      "path": "image/icon/0004.png",
+      "blobSha": "7eb998afa7a8ab126ba93c2fc29a4708a6e4b704",
+      "bytes": 2378
+    },
+    {
+      "key": "skill_entry.0.5",
+      "ru": "Самооборона",
+      "legacyEn": "Guard",
+      "path": "image/icon/0005.png",
+      "blobSha": "89508b9214176b11f992c9e3dfb82430455cd2b2",
+      "bytes": 3623
+    },
+    {
+      "key": "skill_entry.0.6",
+      "ru": "Безумная провокация",
+      "legacyEn": "Obscene Gesture",
+      "path": "image/icon/0006.png",
+      "blobSha": "49409ba7a8b191154f7c75c78fe02901b6fca1bf",
+      "bytes": 3655
+    },
+    {
+      "key": "skill_entry.0.7",
+      "ru": "Боевой клич",
+      "legacyEn": "War Cry",
+      "path": "image/icon/0007.png",
+      "blobSha": "4ba0150e55a05fe0d3156e43d4088d26c5e4a579",
+      "bytes": 2904
+    },
+    {
+      "key": "skill_entry.0.8",
+      "ru": "Божественное благословление",
+      "legacyEn": "Providence",
+      "path": "image/icon/0008.png",
+      "blobSha": "31d088bb6f3492bdd80d411abb7e81b9f6f4e531",
+      "bytes": 1824
+    },
+    {
+      "key": "skill_entry.0.9",
+      "ru": "Яростная атака",
+      "legacyEn": "Raging Soul",
+      "path": "image/icon/0009.png",
+      "blobSha": "39c2dca99608db6467daa51d7d473ca00a6ca6de",
+      "bytes": 3348
+    },
+    {
+      "key": "skill_entry.0.10",
+      "ru": "Бастион",
+      "legacyEn": "Phalanx",
+      "path": "image/icon/0010.png",
+      "blobSha": "dfdb10b68e5db00f6c2b2fe9b7ea2af7a28c09db",
+      "bytes": 2293
+    },
+    {
+      "key": "skill_entry.0.11",
+      "ru": "Отчаянье",
+      "legacyEn": "Desperado",
+      "path": "image/icon/0011.png",
+      "blobSha": "0f13d9f4931c02bf44ef4ee57a4fcfb69826ab55",
+      "bytes": 3520
+    },
+    {
+      "key": "skill_entry.0.12",
+      "ru": "Воля к жизни",
+      "legacyEn": "Skill Focus",
+      "path": "image/icon/0012.png",
+      "blobSha": "ede002584ec0349ce1757804f23e98beb6d2fe1b",
+      "bytes": 3793
+    },
+    {
+      "key": "skill_entry.0.13",
+      "ru": "Захват",
+      "legacyEn": "Paralyzing Bond",
+      "path": "image/icon/0013.png",
+      "blobSha": "76c31ffab80aae63eed886df0424179c6717ee4d",
+      "bytes": 2158
+    },
+    {
+      "key": "skill_entry.0.14",
+      "ru": null,
+      "legacyEn": "Slash",
+      "path": "image/icon/0014.png",
+      "blobSha": "5c7bfe6b97a044498734e1298bb501b8abfa5b35",
+      "bytes": 3695
+    },
+    {
+      "key": "skill_entry.0.15",
+      "ru": null,
+      "legacyEn": "Bash",
+      "path": "image/icon/0015.png",
+      "blobSha": "77e7f51581609b872fc2f7979fe5c85a9627b544",
+      "bytes": 2408
+    },
+    {
+      "key": "skill_entry.0.16",
+      "ru": null,
+      "legacyEn": "Misdirection",
+      "path": "image/icon/0016.png",
+      "blobSha": "c25a55104a01e8774b39c3a3180458aca1f65663",
+      "bytes": 3340
+    },
+    {
+      "key": "skill_entry.0.17",
+      "ru": null,
+      "legacyEn": "Ossify",
+      "path": "image/icon/0017.png",
+      "blobSha": "d896342da711d7c3d57d194d8c43fcf9e502c3ca",
+      "bytes": 2142
+    },
+    {
+      "key": "skill_entry.1.0",
+      "ru": "Двойной удар",
+      "legacyEn": "Slice",
+      "path": "image/icon/0100.png",
+      "blobSha": "2dd598b6c14b1916ae0045e2d8f59197dae0898a",
+      "bytes": 3696
+    },
+    {
+      "key": "skill_entry.1.1",
+      "ru": "Порез",
+      "legacyEn": "Dice",
+      "path": "image/icon/0101.png",
+      "blobSha": "46bc0329332b4fca420b7c586100233caad63ebf",
+      "bytes": 1613
+    },
+    {
+      "key": "skill_entry.1.2",
+      "ru": "Круговой удар",
+      "legacyEn": "Whirling Strike",
+      "path": "image/icon/0102.png",
+      "blobSha": "a12c2495005eb15362c99c52fd1f1acdf952b4bc",
+      "bytes": 3764
+    },
+    {
+      "key": "skill_entry.1.3",
+      "ru": "Парирование",
+      "legacyEn": "Parry",
+      "path": "image/icon/0103.png",
+      "blobSha": "2791c556cd35de8d1885168040e538f4c0b336cb",
+      "bytes": 3774
+    },
+    {
+      "key": "skill_entry.1.4",
+      "ru": "Сосредоточенность",
+      "legacyEn": "Concentration",
+      "path": "image/icon/0104.png",
+      "blobSha": "9106d9ae19284753bbf67b88ac9e11bead5924ef",
+      "bytes": 3620
+    },
+    {
+      "key": "skill_entry.1.5",
+      "ru": "Громовой удар",
+      "legacyEn": "Brutal Strike",
+      "path": "image/icon/0105.png",
+      "blobSha": "5ea09c5609c1202af08fc08665e622466d20c75f",
+      "bytes": 3708
+    },
+    {
+      "key": "skill_entry.1.6",
+      "ru": "Мастер меча",
+      "legacyEn": "Sword Mastery",
+      "path": "image/icon/0106.png",
+      "blobSha": "8da2ffddc9cdbd2802b4579c59c41083f6e69c33",
+      "bytes": 1620
+    },
+    {
+      "key": "skill_entry.2.0",
+      "ru": "Стремительный удар",
+      "legacyEn": "Equine Charge",
+      "path": "image/icon/0200.png",
+      "blobSha": "3745a6f90ecba425dc7d1d9dbde77e7468bd3d94",
+      "bytes": 3741
+    },
+    {
+      "key": "skill_entry.2.1",
+      "ru": "Внезапный рывок",
+      "legacyEn": "Charge",
+      "path": "image/icon/0201.png",
+      "blobSha": "bdffb8d6df79f8bd79c65e9c0c136819cd780e83",
+      "bytes": 1756
+    },
+    {
+      "key": "skill_entry.2.2",
+      "ru": "Удар копьем",
+      "legacyEn": "Heave",
+      "path": "image/icon/0202.png",
+      "blobSha": "def9156589b8bce2f9b2ee072f7355b94ca32e87",
+      "bytes": 3668
+    },
+    {
+      "key": "skill_entry.2.3",
+      "ru": "Тройной укол",
+      "legacyEn": "Triple Stab",
+      "path": "image/icon/0203.png",
+      "blobSha": "c1969ad5e87dcec2cb46f2f304b75226a5eb1da9",
+      "bytes": 3809
+    },
+    {
+      "key": "skill_entry.2.4",
+      "ru": "Могучий удар",
+      "legacyEn": "Dismounting Stab",
+      "path": "image/icon/0204.png",
+      "blobSha": "489081afb949b0cb25d3a85edcb98e90c04f6f2d",
+      "bytes": 4081
+    },
+    {
+      "key": "skill_entry.2.5",
+      "ru": "Бросок",
+      "legacyEn": "Spear Volley",
+      "path": "image/icon/0205.png",
+      "blobSha": "1df683abdf36270bdde006ba7cb4ba980e855d6a",
+      "bytes": 3844
+    },
+    {
+      "key": "skill_entry.2.6",
+      "ru": "Четверной укол",
+      "legacyEn": "Quadruple Stab",
+      "path": "image/icon/0206.png",
+      "blobSha": "ed3679ec6e0abedc97114415c0842cda10ae1caa",
+      "bytes": 2221
+    },
+    {
+      "key": "skill_entry.2.7",
+      "ru": "Отпор",
+      "legacyEn": "Horse Assault",
+      "path": "image/icon/0207.png",
+      "blobSha": "5cac326fb911d02090fbc1378db3f6c6ff6b73b9",
+      "bytes": 1659
+    },
+    {
+      "key": "skill_entry.3.0",
+      "ru": "Критический удар",
+      "legacyEn": "Clobber",
+      "path": "image/icon/0300.png",
+      "blobSha": "74a271f3197cf8144ea718d481da1032adbea61f",
+      "bytes": 3491
+    },
+    {
+      "key": "skill_entry.3.1",
+      "ru": "Контратака",
+      "legacyEn": "Riposte",
+      "path": "image/icon/0301.png",
+      "blobSha": "265f77b79aa33000583b2f2cfd4a3e2524ddb786",
+      "bytes": 3625
+    },
+    {
+      "key": "skill_entry.3.2",
+      "ru": "Хладнокровие",
+      "legacyEn": "Roar",
+      "path": "image/icon/0302.png",
+      "blobSha": "269e9c33f06626f451b40cb48bb0aad8a45c14e1",
+      "bytes": 3636
+    },
+    {
+      "key": "skill_entry.3.3",
+      "ru": "Раскол",
+      "legacyEn": "Split",
+      "path": "image/icon/0303.png",
+      "blobSha": "3e46fffd90a97a5a54b0e83ce6fdff2cf3345037",
+      "bytes": 1910
+    },
+    {
+      "key": "skill_entry.3.4",
+      "ru": "Решающий удар",
+      "legacyEn": "Desperate Strike",
+      "path": "image/icon/0304.png",
+      "blobSha": "dafd9ee2202436236edd7a663bce9d2cccfebd53",
+      "bytes": 1642
+    },
+    {
+      "key": "skill_entry.4.0",
+      "ru": "Оглушающий удар",
+      "legacyEn": "Stun",
+      "path": "image/icon/0400.png",
+      "blobSha": "3f37e66d22ce14d29ef5cfd0e71bbe51b7525117",
+      "bytes": 3727
+    },
+    {
+      "key": "skill_entry.4.1",
+      "ru": "Удар в землю",
+      "legacyEn": "Grand Shock",
+      "path": "image/icon/0401.png",
+      "blobSha": "1c0edd897e934ce427edb0b09ad33d27242d889d",
+      "bytes": 3591
+    },
+    {
+      "key": "skill_entry.4.2",
+      "ru": "Оглушающий грохот",
+      "legacyEn": "Stun Hammer",
+      "path": "image/icon/0402.png",
+      "blobSha": "27d4c9cbbdcda12953c00c5bdfd075570f920243",
+      "bytes": 2610
+    },
+    {
+      "key": "skill_entry.4.3",
+      "ru": "Удар по броне",
+      "legacyEn": "Shatter Armor",
+      "path": "image/icon/0403.png",
+      "blobSha": "d63edc154faac249a0d10cf6256b4851a7072eb5",
+      "bytes": 2630
+    },
+    {
+      "key": "skill_entry.4.4",
+      "ru": "Удар по щиту",
+      "legacyEn": "Shield Break",
+      "path": "image/icon/0404.png",
+      "blobSha": "22311773b49d7639cdfdd3f469c08bc057b2fca4",
+      "bytes": 1601
+    },
+    {
+      "key": "skill_entry.4.5",
+      "ru": "Энергетический удар",
+      "legacyEn": "Subvert",
+      "path": "image/icon/0405.png",
+      "blobSha": "95b6a9ed7f353cfebb08a21c20c7693672e7f5eb",
+      "bytes": 2148
+    },
+    {
+      "key": "skill_entry.5.0",
+      "ru": "Великая стена",
+      "legacyEn": "Deflect",
+      "path": "image/icon/0500.png",
+      "blobSha": "fe4927f56b3d50c5f0869cd55bf1a7d0375c033d",
+      "bytes": 3854
+    },
+    {
+      "key": "skill_entry.5.1",
+      "ru": "Магический блок",
+      "legacyEn": "Strong Stance",
+      "path": "image/icon/0501.png",
+      "blobSha": "fc25ae92e7be2ee14c53553fab2aaec88770e7cc",
+      "bytes": 3872
+    },
+    {
+      "key": "skill_entry.5.2",
+      "ru": "Защитные маневры",
+      "legacyEn": "Defensive Attack",
+      "path": "image/icon/0502.png",
+      "blobSha": "d57198214f29e34f6f527e86b5d85903e7f155d1",
+      "bytes": 3708
+    },
+    {
+      "key": "skill_entry.5.3",
+      "ru": "Блокирование",
+      "legacyEn": "Blocking",
+      "path": "image/icon/0503.png",
+      "blobSha": "d4c85cf247d4250d186ce59a9f9cfbc7e3107314",
+      "bytes": 3552
+    },
+    {
+      "key": "skill_entry.5.4",
+      "ru": "Удар щитом",
+      "legacyEn": "Shield Bash",
+      "path": "image/icon/0504.png",
+      "blobSha": "71fa1ab10dd280b45cd66ceb56088e67ce45fe53",
+      "bytes": 3702
+    },
+    {
+      "key": "skill_entry.5.5",
+      "ru": "Железная чешуя",
+      "legacyEn": "Parapet",
+      "path": "image/icon/0505.png",
+      "blobSha": "86bd1f6b66196bcda280955c6bb3bea5bd5afda7",
+      "bytes": 3702
+    },
+    {
+      "key": "skill_entry.5.6",
+      "ru": "Автозащита",
+      "legacyEn": "Auto-guard",
+      "path": "image/icon/0506.png",
+      "blobSha": "092cf2cabd08d80686a94874f9cce0f2076d717e",
+      "bytes": 3653
+    },
+    {
+      "key": "skill_entry.5.7",
+      "ru": "Бой щитом",
+      "legacyEn": "Shield Charge",
+      "path": "image/icon/0507.png",
+      "blobSha": "58edeb43cb428fc14b7656bc3234cdb8a46a7a93",
+      "bytes": 3695
+    },
+    {
+      "key": "skill_entry.5.8",
+      "ru": "Защита в движении",
+      "legacyEn": "Defensive March",
+      "path": "image/icon/0508.png",
+      "blobSha": "928fa21bc56a436655f19aae1d9d591987920d38",
+      "bytes": 3617
+    },
+    {
+      "key": "skill_entry.5.9",
+      "ru": "Жертвенность",
+      "legacyEn": "Guardian",
+      "path": "image/icon/0509.png",
+      "blobSha": "3e71b4343c9e59a1336a0c496a478611f28a7569",
+      "bytes": 2224
+    },
+    {
+      "key": "skill_entry.5.10",
+      "ru": "Великая жертва",
+      "legacyEn": "Bore Brunt",
+      "path": "image/icon/0510.png",
+      "blobSha": "3019e29616ea90d37820df1df89265f682f003dc",
+      "bytes": 3925
+    },
+    {
+      "key": "skill_entry.5.11",
+      "ru": "Сковывающая песнь",
+      "legacyEn": "Eternal Dirge",
+      "path": "image/icon/0511.png",
+      "blobSha": "45ecd50699309652c21146cbe2932978a157a828",
+      "bytes": 1563
+    },
+    {
+      "key": "skill_entry.6.0",
+      "ru": "Орлиный глаз",
+      "legacyEn": "Hawkeye",
+      "path": "image/icon/0600.png",
+      "blobSha": "53cd13505ea8d738bdc6a6cb9656ab771f94e3fe",
+      "bytes": 2707
+    },
+    {
+      "key": "skill_entry.6.1",
+      "ru": "Быстрое уклонение",
+      "legacyEn": "Quick Step",
+      "path": "image/icon/0601.png",
+      "blobSha": "cc071a646a409b418496e202446b4643b6ae9cf2",
+      "bytes": 3396
+    },
+    {
+      "key": "skill_entry.6.2",
+      "ru": "Благословение ветра",
+      "legacyEn": "Accelerate",
+      "path": "image/icon/0602.png",
+      "blobSha": "dfdb12ae97825ffd86f70088f0e14c2ce16a01da",
+      "bytes": 4069
+    },
+    {
+      "key": "skill_entry.6.3",
+      "ru": "Массовая сосредоточенность",
+      "legacyEn": "Third Eye",
+      "path": "image/icon/0603.png",
+      "blobSha": "eb90dc047b2e483da44ed68367ed1fdd31c711bf",
+      "bytes": 3939
+    },
+    {
+      "key": "skill_entry.6.4",
+      "ru": "Тайная ловушка",
+      "legacyEn": "Treachery",
+      "path": "image/icon/0604.png",
+      "blobSha": "d8629519a5a5b179e5e88db8c3041ca3dc9192cc",
+      "bytes": 3806
+    },
+    {
+      "key": "skill_entry.7.0",
+      "ru": "Стремительная стрела",
+      "legacyEn": "Rapid Fire",
+      "path": "image/icon/0700.png",
+      "blobSha": "9efbc83a4bfb469dee69e10ff5544ea9d55f2017",
+      "bytes": 2600
+    },
+    {
+      "key": "skill_entry.7.1",
+      "ru": "Точная стрельба",
+      "legacyEn": "Sniper Nest",
+      "path": "image/icon/0701.png",
+      "blobSha": "3b762666c3fb832a851351ecfcf93f05ebaba7a5",
+      "bytes": 3642
+    },
+    {
+      "key": "skill_entry.7.2",
+      "ru": "Пламенная стрела",
+      "legacyEn": "Kindling Arrow",
+      "path": "image/icon/0702.png",
+      "blobSha": "f41ef9dad23b90e947979765f70cbea120a829a4",
+      "bytes": 3532
+    },
+    {
+      "key": "skill_entry.7.3",
+      "ru": "Слежка",
+      "legacyEn": "Watchful Eye",
+      "path": "image/icon/0703.png",
+      "blobSha": "2d9d456f20668f337437eb466e487f21de52d112",
+      "bytes": 3964
+    },
+    {
+      "key": "skill_entry.7.4",
+      "ru": "Двойной выстрел",
+      "legacyEn": "Arrow Fusillade",
+      "path": "image/icon/0704.png",
+      "blobSha": "c52800f24dac33788714c971bfaf8e5aab423875",
+      "bytes": 1893
+    },
+    {
+      "key": "skill_entry.7.5",
+      "ru": "Пылающая стрела",
+      "legacyEn": "Flaming Arrow",
+      "path": "image/icon/0705.png",
+      "blobSha": "6d00971fb8ddffc31eccc83c718b2f5aecf37e42",
+      "bytes": 3824
+    },
+    {
+      "key": "skill_entry.7.6",
+      "ru": "Ядовитая стрела",
+      "legacyEn": "Cobra Arrow",
+      "path": "image/icon/0706.png",
+      "blobSha": "aa5ae396115f5eb0326feb6a13a5386a3f5ff300",
+      "bytes": 2622
+    },
+    {
+      "key": "skill_entry.7.7",
+      "ru": "Дождь стрел",
+      "legacyEn": "Arrow Rain",
+      "path": "image/icon/0707.png",
+      "blobSha": "80b2a46ad875bb4dc585b0a44b77356bff7b583a",
+      "bytes": 3775
+    },
+    {
+      "key": "skill_entry.7.8",
+      "ru": "Ураган",
+      "legacyEn": "Arrow Storm",
+      "path": "image/icon/0708.png",
+      "blobSha": "fd57fce68a8b09a871a27d466de9344c31b02ae5",
+      "bytes": 1644
+    },
+    {
+      "key": "skill_entry.7.9",
+      "ru": "Пятикратный выстрел",
+      "legacyEn": "Multi Shot",
+      "path": "image/icon/0709.png",
+      "blobSha": "3a64a49a1d4effebaff14a2bb332b572d15a6bce",
+      "bytes": 2437
+    },
+    {
+      "key": "skill_entry.7.10",
+      "ru": "Внезапный выстрел",
+      "legacyEn": "Charge Shot",
+      "path": "image/icon/0710.png",
+      "blobSha": "9cfc324ecf1ff332b0a64f4e4e56cd0536594705",
+      "bytes": 2582
+    },
+    {
+      "key": "skill_entry.7.11",
+      "ru": "Печать тишины",
+      "legacyEn": "Silence Arrow",
+      "path": "image/icon/0711.png",
+      "blobSha": "d9214d2d21b660ad1a21dd82376d0c45ad285bcd",
+      "bytes": 3948
+    },
+    {
+      "key": "skill_entry.7.12",
+      "ru": "Неясная тень",
+      "legacyEn": "Pinning Arrow",
+      "path": "image/icon/0712.png",
+      "blobSha": "cc52fbb54311fa81e887d9cc9cecd073f6febc59",
+      "bytes": 1601
+    },
+    {
+      "key": "skill_entry.8.0",
+      "ru": "Создание яда",
+      "legacyEn": "Poison Making",
+      "path": "image/icon/0800.png",
+      "blobSha": "8830a66995d51264963103fbe5be3cf73920d1d1",
+      "bytes": 2380
+    },
+    {
+      "key": "skill_entry.8.1",
+      "ru": "Яд",
+      "legacyEn": "Toxify",
+      "path": "image/icon/0801.png",
+      "blobSha": "6f6909065cf2954bfe6c5a78799edf3a1b595097",
+      "bytes": 3748
+    },
+    {
+      "key": "skill_entry.8.2",
+      "ru": "Создание противоядия",
+      "legacyEn": "Serum",
+      "path": "image/icon/0802.png",
+      "blobSha": "6823c349f86df483fbeb9a0b7ea29caf3d7db27c",
+      "bytes": 2270
+    },
+    {
+      "key": "skill_entry.8.3",
+      "ru": "Составление зелий",
+      "legacyEn": "Potion Crafting",
+      "path": "image/icon/0803.png",
+      "blobSha": "b3bf63c4ef83fe653c4e5e11f4b122e524d0bbc1",
+      "bytes": 1789
+    },
+    {
+      "key": "skill_entry.8.4",
+      "ru": "Скороговорка",
+      "legacyEn": "Befuddle",
+      "path": "image/icon/0804.png",
+      "blobSha": "9dff0003ea492d0de1bf7d71dd0df2f0df348abd",
+      "bytes": 3476
+    },
+    {
+      "key": "skill_entry.8.5",
+      "ru": "Усиление яда",
+      "legacyEn": "Toxic Aura",
+      "path": "image/icon/0805.png",
+      "blobSha": "a186873658bc6478fd28e753afa95cb49d500160",
+      "bytes": 1590
+    },
+    {
+      "key": "skill_entry.8.6",
+      "ru": "Соколиный глаз",
+      "legacyEn": "Surveillance",
+      "path": "image/icon/0806.png",
+      "blobSha": "682637c5d9b1b0f3e186a0b0110e415f55c54fe3",
+      "bytes": 3517
+    },
+    {
+      "key": "skill_entry.9.0",
+      "ru": "Невидимость",
+      "legacyEn": "Hide",
+      "path": "image/icon/0900.png",
+      "blobSha": "ea1339e1d68f0d1079d7edbefdd2cd037edd6518",
+      "bytes": 3603
+    },
+    {
+      "key": "skill_entry.9.1",
+      "ru": "Маскировка",
+      "legacyEn": "Cloak",
+      "path": "image/icon/0901.png",
+      "blobSha": "1f854adfcc22a7d0211be73ca46105cdef16df17",
+      "bytes": 3777
+    },
+    {
+      "key": "skill_entry.9.2",
+      "ru": "Легкий шаг",
+      "legacyEn": "Furtive Steps",
+      "path": "image/icon/0902.png",
+      "blobSha": "39bc0a284b0cadde688ad0c235b3634b2beb8c93",
+      "bytes": 3714
+    },
+    {
+      "key": "skill_entry.9.3",
+      "ru": "Волна",
+      "legacyEn": "Counterpunch",
+      "path": "image/icon/0903.png",
+      "blobSha": "447fa3b829f1026898a52eb8d2c88fca8e80840f",
+      "bytes": 1817
+    },
+    {
+      "key": "skill_entry.9.4",
+      "ru": "Удар в спину",
+      "legacyEn": "Backstab",
+      "path": "image/icon/0904.png",
+      "blobSha": "d476d79651a744bedb180650865715ed6e4f5c1a",
+      "bytes": 3633
+    },
+    {
+      "key": "skill_entry.9.5",
+      "ru": "Метание кинжала",
+      "legacyEn": "Dagger Throw",
+      "path": "image/icon/0905.png",
+      "blobSha": "4fa4f7298bb177aa76c0187bc4174dfd36f3cd2d",
+      "bytes": 3906
+    },
+    {
+      "key": "skill_entry.9.6",
+      "ru": "Беспощадная атака",
+      "legacyEn": "Rush",
+      "path": "image/icon/0906.png",
+      "blobSha": "2a07df9ba531e3b33ca2ca7af9c1dbd3be972c52",
+      "bytes": 1876
+    },
+    {
+      "key": "skill_entry.9.7",
+      "ru": "Внезапная атака",
+      "legacyEn": "Blindside",
+      "path": "image/icon/0907.png",
+      "blobSha": "15f28dc3e700dfe46680aa6dbbb9051b5681b7ef",
+      "bytes": 3751
+    },
+    {
+      "key": "skill_entry.9.8",
+      "ru": "Точный укол",
+      "legacyEn": "Pierce Armor",
+      "path": "image/icon/0908.png",
+      "blobSha": "30d379872fefda50c605635415a582ba3933b890",
+      "bytes": 3454
+    },
+    {
+      "key": "skill_entry.9.9",
+      "ru": "Стремительная смерть",
+      "legacyEn": "Double-Cross",
+      "path": "image/icon/0909.png",
+      "blobSha": "277efae5214150e629a6c5c73a2d125a8ae3cc1c",
+      "bytes": 3570
+    },
+    {
+      "key": "skill_entry.10.0",
+      "ru": "Обезвреживание ловушек",
+      "legacyEn": "Disarm",
+      "path": "image/icon/1000.png",
+      "blobSha": "852ee1efd0d11a154d70ef3827045a916aa89dc8",
+      "bytes": 2173
+    },
+    {
+      "key": "skill_entry.10.1",
+      "ru": "Капкан",
+      "legacyEn": "Tangled Legs",
+      "path": "image/icon/1001.png",
+      "blobSha": "9b2499b430a2be760bd017ccebc524894585b7aa",
+      "bytes": 2363
+    },
+    {
+      "key": "skill_entry.10.2",
+      "ru": "Взрывающаяся ловушка",
+      "legacyEn": "Plant Mine",
+      "path": "image/icon/1002.png",
+      "blobSha": "1a52ffb9fa69f40a925f3c386a013705bdcaec89",
+      "bytes": 2501
+    },
+    {
+      "key": "skill_entry.10.3",
+      "ru": "Ползучая ловушка",
+      "legacyEn": "Worm Bomb",
+      "path": "image/icon/1003.png",
+      "blobSha": "cd29ff66178825326a217be28037befa79ad35de",
+      "bytes": 3965
+    },
+    {
+      "key": "skill_entry.10.4",
+      "ru": "Глаз урагана",
+      "legacyEn": "Safe Zone",
+      "path": "image/icon/1004.png",
+      "blobSha": "8f6c6c435bec992e0ec24950f2f017a7f6a644ae",
+      "bytes": 4024
+    },
+    {
+      "key": "skill_entry.10.5",
+      "ru": "Вольер",
+      "legacyEn": "Stone Prison",
+      "path": "image/icon/1005.png",
+      "blobSha": "bdf1da27fd7d7d29c04a663feab255cc2bc054a1",
+      "bytes": 3404
+    },
+    {
+      "key": "skill_entry.10.6",
+      "ru": "Растворение сознания",
+      "legacyEn": "Mind Warp",
+      "path": "image/icon/1006.png",
+      "blobSha": "04df337c11e7330652eda3f02a8fb68007c20124",
+      "bytes": 4055
+    },
+    {
+      "key": "skill_entry.11.0",
+      "ru": "Легкость",
+      "legacyEn": "Invigorate",
+      "path": "image/icon/1100.png",
+      "blobSha": "4c808e61a9840e0ee13c6b18d6a4b21edced22d1",
+      "bytes": 3472
+    },
+    {
+      "key": "skill_entry.11.1",
+      "ru": "Быстрый отход",
+      "legacyEn": "Backstep",
+      "path": "image/icon/1101.png",
+      "blobSha": "86a6630ce4e753ad7f05141757296461956d5af7",
+      "bytes": 3614
+    },
+    {
+      "key": "skill_entry.11.2",
+      "ru": "Порыв",
+      "legacyEn": "Dash",
+      "path": "image/icon/1102.png",
+      "blobSha": "e5d424dec259d662af33316d3dc7372e394d233a",
+      "bytes": 3560
+    },
+    {
+      "key": "skill_entry.11.3",
+      "ru": "Быстрое уклонение",
+      "legacyEn": "Quick Step",
+      "path": "image/icon/1103.png",
+      "blobSha": "65e1617d9e9fc67db7083ff535872bd150073b93",
+      "bytes": 4499
+    },
+    {
+      "key": "skill_entry.11.4",
+      "ru": "Путающая рука",
+      "legacyEn": "Tangled Fingers",
+      "path": "image/icon/1104.png",
+      "blobSha": "cb3be4a268a1619b45b9eba3e033412c655e3f16",
+      "bytes": 4567
+    },
+    {
+      "key": "skill_entry.11.5",
+      "ru": "Устойчивость",
+      "legacyEn": "Reinforce",
+      "path": "image/icon/1105.png",
+      "blobSha": "6d7d69be16be56ee6dcb41b3f47fa60bbc6e4b9c",
+      "bytes": 4001
+    },
+    {
+      "key": "skill_entry.11.6",
+      "ru": "Ускользание",
+      "legacyEn": "Avoidance",
+      "path": "image/icon/1106.png",
+      "blobSha": "04186a169b87d5da08011f485d262ba8999a3abb",
+      "bytes": 3156
+    },
+    {
+      "key": "skill_entry.11.7",
+      "ru": "Ограждение",
+      "legacyEn": "Intuition",
+      "path": "image/icon/1107.png",
+      "blobSha": "cd318619fa50d593988f186c4ee9914de584fff4",
+      "bytes": 4049
+    },
+    {
+      "key": "skill_entry.11.8",
+      "ru": "Вольный ветер",
+      "legacyEn": "Bolster",
+      "path": "image/icon/1108.png",
+      "blobSha": "dc944622b585990527c7792c3c647c8fa94a24bc",
+      "bytes": 3792
+    },
+    {
+      "key": "skill_entry.12.0",
+      "ru": "Медитация",
+      "legacyEn": "Meditation",
+      "path": "image/icon/1200.png",
+      "blobSha": "20c6dca9369c5e78f1ef9956aa8630dcf8c9ca5a",
+      "bytes": 3733
+    },
+    {
+      "key": "skill_entry.12.1",
+      "ru": "Вдохновение",
+      "legacyEn": "Inspiration",
+      "path": "image/icon/1201.png",
+      "blobSha": "2833938e819ab8bd0ed564788a5d1109fd5128ef",
+      "bytes": 3318
+    },
+    {
+      "key": "skill_entry.12.2",
+      "ru": "Святость",
+      "legacyEn": "Blessed Garments",
+      "path": "image/icon/1202.png",
+      "blobSha": "7266874788c468665d24aa22da5349ae9ab41b05",
+      "bytes": 3756
+    },
+    {
+      "key": "skill_entry.12.3",
+      "ru": null,
+      "legacyEn": "Physical Barrier",
+      "path": "image/icon/1203.png",
+      "blobSha": "8c351a137f7545bdebe521bb342329b5553542e8",
+      "bytes": 2202
+    },
+    {
+      "key": "skill_entry.12.4",
+      "ru": null,
+      "legacyEn": "Magical Barrier",
+      "path": "image/icon/1204.png",
+      "blobSha": "de2fb4e3699614f0fa6822324c24e0323f4ea1a8",
+      "bytes": 2227
+    },
+    {
+      "key": "skill_entry.13.0",
+      "ru": "Лечение",
+      "legacyEn": "Heal",
+      "path": "image/icon/1300.png",
+      "blobSha": "a46ea2e88ed918a0e34e6a36ac6a01dc32b814e8",
+      "bytes": 2480
+    },
+    {
+      "key": "skill_entry.13.1",
+      "ru": "Воскрешение",
+      "legacyEn": "Revive",
+      "path": "image/icon/1301.png",
+      "blobSha": "6e13e9c55cc3dab1e12f757d359a8838611ba32b",
+      "bytes": 3666
+    },
+    {
+      "key": "skill_entry.13.2",
+      "ru": "Храм",
+      "legacyEn": "Sanctuary",
+      "path": "image/icon/1302.png",
+      "blobSha": "9163e2202f30560b702149b485885aafad9acccf",
+      "bytes": 3780
+    },
+    {
+      "key": "skill_entry.13.3",
+      "ru": "Великодушие",
+      "legacyEn": "Merciful Blessing",
+      "path": "image/icon/1303.png",
+      "blobSha": "3c912073340c340524bd83a17a0c89d8d120cc8f",
+      "bytes": 3824
+    },
+    {
+      "key": "skill_entry.13.4",
+      "ru": "Распространение",
+      "legacyEn": "Karmic Aura",
+      "path": "image/icon/1304.png",
+      "blobSha": "79e856b4f1139239d8f45994a30ba9b5fa5993f6",
+      "bytes": 3643
+    },
+    {
+      "key": "skill_entry.13.5",
+      "ru": "Первая помощь",
+      "legacyEn": "First Aid",
+      "path": "image/icon/1305.png",
+      "blobSha": "d8a62b940775adcdb824155b4a7ec9ffc22c2e10",
+      "bytes": 3738
+    },
+    {
+      "key": "skill_entry.13.6",
+      "ru": "Лечение отравления",
+      "legacyEn": "Cleanse",
+      "path": "image/icon/1306.png",
+      "blobSha": "ff156c7218d1f80817b4b3a85a1f88c82fce7c5d",
+      "bytes": 3711
+    },
+    {
+      "key": "skill_entry.13.7",
+      "ru": "Регенерация",
+      "legacyEn": "Regenerate",
+      "path": "image/icon/1307.png",
+      "blobSha": "3b9f237e9039e50f668365adfc3a9af77ff7173e",
+      "bytes": 3739
+    },
+    {
+      "key": "skill_entry.13.8",
+      "ru": "Пробуждение",
+      "legacyEn": "Vivify",
+      "path": "image/icon/1308.png",
+      "blobSha": "9a79b6ff8dbc314dc93e23f0a6205d5e55c252f5",
+      "bytes": 3559
+    },
+    {
+      "key": "skill_entry.13.9",
+      "ru": "Восстановление",
+      "legacyEn": "Restoration",
+      "path": "image/icon/1309.png",
+      "blobSha": "9b467220efb5c0d41c974f4a138e3cb1cf10161c",
+      "bytes": 3731
+    },
+    {
+      "key": "skill_entry.13.10",
+      "ru": "Массовое исцеление",
+      "legacyEn": "Healing Aura",
+      "path": "image/icon/1310.png",
+      "blobSha": "dccf3d975895c260e1bf58a0757e63c133d0e6a5",
+      "bytes": 1862
+    },
+    {
+      "key": "skill_entry.13.11",
+      "ru": "Полное исцеление",
+      "legacyEn": "Purify",
+      "path": "image/icon/1311.png",
+      "blobSha": "03dd0f3ce34f973ef77506c92c8253678d00773b",
+      "bytes": 4056
+    },
+    {
+      "key": "skill_entry.14.0",
+      "ru": "Благословенный покой",
+      "legacyEn": "Tranquil Mind",
+      "path": "image/icon/1400.png",
+      "blobSha": "5ecf68bf4660250899d66351eda06c08ad078de4",
+      "bytes": 3707
+    },
+    {
+      "key": "skill_entry.14.1",
+      "ru": "Знак жизни",
+      "legacyEn": "Divine Aid",
+      "path": "image/icon/1401.png",
+      "blobSha": "f9c20301b8c4ebb5b7b1106f950a5a7dd3e1f041",
+      "bytes": 3620
+    },
+    {
+      "key": "skill_entry.14.2",
+      "ru": "Чары усиления",
+      "legacyEn": "Enchantment",
+      "path": "image/icon/1402.png",
+      "blobSha": "186978021c758a8a83c19b05339e11d5f08c4e46",
+      "bytes": 4029
+    },
+    {
+      "key": "skill_entry.14.3",
+      "ru": "Знак атаки",
+      "legacyEn": "Velox",
+      "path": "image/icon/1403.png",
+      "blobSha": "a741198429c713105e4ff6392859f0df9aa9929d",
+      "bytes": 3935
+    },
+    {
+      "key": "skill_entry.14.4",
+      "ru": "Знак защиты",
+      "legacyEn": "Lapis Medio",
+      "path": "image/icon/1404.png",
+      "blobSha": "f41915996edc570be64be85387a84427a50f7a68",
+      "bytes": 4023
+    },
+    {
+      "key": "skill_entry.14.5",
+      "ru": "Задержка",
+      "legacyEn": "Impedimenta",
+      "path": "image/icon/1405.png",
+      "blobSha": "5e1eae8c7dce32810f613f043a2a7bda7f64df33",
+      "bytes": 4159
+    },
+    {
+      "key": "skill_entry.14.6",
+      "ru": "Божественная защита",
+      "legacyEn": "Group Barrier",
+      "path": "image/icon/1406.png",
+      "blobSha": "6f36200820c03b07cf17c0a3eae0c1770a0b9c65",
+      "bytes": 3723
+    },
+    {
+      "key": "skill_entry.14.7",
+      "ru": "Освящение воды",
+      "legacyEn": "Aqua Elymus",
+      "path": "image/icon/1407.png",
+      "blobSha": "6252df9b42f8fc49e4173af9ab03c4196566beba",
+      "bytes": 2210
+    },
+    {
+      "key": "skill_entry.14.8",
+      "ru": "Воодушевление",
+      "legacyEn": "Saltio",
+      "path": "image/icon/1408.png",
+      "blobSha": "f5894949de80550dc32bf8dc54c36523aba39465",
+      "bytes": 3662
+    },
+    {
+      "key": "skill_entry.14.9",
+      "ru": "Ободрение",
+      "legacyEn": "Battle Prayer",
+      "path": "image/icon/1409.png",
+      "blobSha": "3be38a49c77c0b15c77966a43355f0d3ac564cf0",
+      "bytes": 3940
+    },
+    {
+      "key": "skill_entry.15.0",
+      "ru": "Природное восстановление",
+      "legacyEn": "Mana Restore",
+      "path": "image/icon/1500.png",
+      "blobSha": "9c014b64a5a6ecf6241668122f1c4e56be76b38d",
+      "bytes": 4435
+    },
+    {
+      "key": "skill_entry.15.1",
+      "ru": "Помощь ветра",
+      "legacyEn": "Speedy Gale",
+      "path": "image/icon/1501.png",
+      "blobSha": "9bff4e6bdc334a193f06e2772f5a54dd4aebd6e0",
+      "bytes": 4032
+    },
+    {
+      "key": "skill_entry.15.2",
+      "ru": "Врачевание",
+      "legacyEn": "Sound Mind",
+      "path": "image/icon/1502.png",
+      "blobSha": "1a70b081f2d57affce02b177265948b2ffdfe3a1",
+      "bytes": 3891
+    },
+    {
+      "key": "skill_entry.15.3",
+      "ru": "Обмен маной",
+      "legacyEn": "Mana Swap",
+      "path": "image/icon/1503.png",
+      "blobSha": "743461618ecfb281e18f0f6a93796b30db382704",
+      "bytes": 3892
+    },
+    {
+      "key": "skill_entry.15.4",
+      "ru": "Обмен душами",
+      "legacyEn": "Soul Swap",
+      "path": "image/icon/1504.png",
+      "blobSha": "8343f91ff4917edaed3ef1d1403db16f0b13372e",
+      "bytes": 5441
+    },
+    {
+      "key": "skill_entry.15.5",
+      "ru": "Очищение",
+      "legacyEn": "Mental Aid",
+      "path": "image/icon/1505.png",
+      "blobSha": "ba51dbd95d664e326a6d889169ee24b7d059b413",
+      "bytes": 3872
+    },
+    {
+      "key": "skill_entry.15.6",
+      "ru": "Святая стрела",
+      "legacyEn": "Pure Arrow",
+      "path": "image/icon/1506.png",
+      "blobSha": "07c24e035ff770ee8056d31ff43452cb7588619e",
+      "bytes": 3728
+    },
+    {
+      "key": "skill_entry.15.7",
+      "ru": "Поглощение стихий",
+      "legacyEn": "Elemental Absorption",
+      "path": "image/icon/1507.png",
+      "blobSha": "6f0b30eebf7f7a50cc8d3d9686b5363abb2843ec",
+      "bytes": 3791
+    },
+    {
+      "key": "skill_entry.15.8",
+      "ru": "Священное оружие",
+      "legacyEn": "Bless Weapon",
+      "path": "image/icon/1508.png",
+      "blobSha": "d1a0b9650dc8843ed53636644e5e334b4a8ab0db",
+      "bytes": 3332
+    },
+    {
+      "key": "skill_entry.15.9",
+      "ru": "Освобождение",
+      "legacyEn": "Remedium",
+      "path": "image/icon/1509.png",
+      "blobSha": "3ce0e662bfec22c023aa8a3e5ae41e46d0e74fa7",
+      "bytes": 3588
+    },
+    {
+      "key": "skill_entry.15.10",
+      "ru": "Круг света",
+      "legacyEn": "Holy Rays",
+      "path": "image/icon/1510.png",
+      "blobSha": "80ffaf4bf5ced4a06500370891539d4ce745019e",
+      "bytes": 2224
+    },
+    {
+      "key": "skill_entry.15.11",
+      "ru": "Изгнание",
+      "legacyEn": "Banish",
+      "path": "image/icon/1511.png",
+      "blobSha": "288fcc6d90e32ac7473c455e459d5cfbc7a2276a",
+      "bytes": 3944
+    },
+    {
+      "key": "skill_entry.15.12",
+      "ru": "Преданность",
+      "legacyEn": "Devotions",
+      "path": "image/icon/1512.png",
+      "blobSha": "b1efeae0bd1ef970a8c14046a146c1e768c6f603",
+      "bytes": 3957
+    },
+    {
+      "key": "skill_entry.15.13",
+      "ru": "Затишье",
+      "legacyEn": "Silent Void",
+      "path": "image/icon/1513.png",
+      "blobSha": "004818882be634cfde6969dc992302f8b909679e",
+      "bytes": 3644
+    },
+    {
+      "key": "skill_entry.16.0",
+      "ru": "Песнь поэта",
+      "legacyEn": "Minstrel's Song",
+      "path": "image/icon/1600.png",
+      "blobSha": "86fdbf660b3df8f8a45a3f1c37c0679f980b231f",
+      "bytes": 3757
+    },
+    {
+      "key": "skill_entry.16.1",
+      "ru": "Песнь света",
+      "legacyEn": "Luminous Chant",
+      "path": "image/icon/1601.png",
+      "blobSha": "67be79aceeeaaed872173cb6746277dc39d0d232",
+      "bytes": 3559
+    },
+    {
+      "key": "skill_entry.16.2",
+      "ru": "Песнь мира",
+      "legacyEn": "Peaceful Hymn",
+      "path": "image/icon/1602.png",
+      "blobSha": "ffd937458de1a7a3d634a1419de901a4954c9e13",
+      "bytes": 3777
+    },
+    {
+      "key": "skill_entry.16.3",
+      "ru": "Песнь чар",
+      "legacyEn": "Sage's Song",
+      "path": "image/icon/1603.png",
+      "blobSha": "b91697049e8f9858eb3479396f752245a8cc99a0",
+      "bytes": 3657
+    },
+    {
+      "key": "skill_entry.17.0",
+      "ru": "Магические знания",
+      "legacyEn": "Scholar",
+      "path": "image/icon/1700.png",
+      "blobSha": "82787e859a4870bd473c223d0b5e1cead339a816",
+      "bytes": 3624
+    },
+    {
+      "key": "skill_entry.17.1",
+      "ru": "Темная защита",
+      "legacyEn": "Shadow Garments",
+      "path": "image/icon/1701.png",
+      "blobSha": "4d49fb57e3091c968d5e9bb1acac0940a3511225",
+      "bytes": 3809
+    },
+    {
+      "key": "skill_entry.18.0",
+      "ru": "Огненная стрела",
+      "legacyEn": "Fire Bolt",
+      "path": "image/icon/1800.png",
+      "blobSha": "fbaadea95e93df7a59f9df998a72fdf56312f738",
+      "bytes": 3559
+    },
+    {
+      "key": "skill_entry.18.1",
+      "ru": "Удар молнии",
+      "legacyEn": "Shock",
+      "path": "image/icon/1801.png",
+      "blobSha": "c0a6d653489a49fddb663b4d4f0f3973a66d6831",
+      "bytes": 3505
+    },
+    {
+      "key": "skill_entry.18.2",
+      "ru": "Громовой разряд",
+      "legacyEn": "Thunder Crash",
+      "path": "image/icon/1802.png",
+      "blobSha": "0497a433b461f83a4c6fc74fe0fe8e3d8c2c80fc",
+      "bytes": 3636
+    },
+    {
+      "key": "skill_entry.18.3",
+      "ru": "Сосредоточенность",
+      "legacyEn": "Magical Aid",
+      "path": "image/icon/1803.png",
+      "blobSha": "0203293982a849880dbfbb877c05230821cba8bf",
+      "bytes": 3914
+    },
+    {
+      "key": "skill_entry.18.4",
+      "ru": "Ледяные осколки",
+      "legacyEn": "Hailstone",
+      "path": "image/icon/1804.png",
+      "blobSha": "3781c3c094bde60e6eddd1e2cc950805d148e66e",
+      "bytes": 3462
+    },
+    {
+      "key": "skill_entry.18.5",
+      "ru": "Шаровая молния",
+      "legacyEn": "Thunder Ball",
+      "path": "image/icon/1805.png",
+      "blobSha": "ff39cb93ad3fc87ea3a4257490833cde4359f9f9",
+      "bytes": 4118
+    },
+    {
+      "key": "skill_entry.18.6",
+      "ru": "Ледяное копье",
+      "legacyEn": "Ice Spear",
+      "path": "image/icon/1806.png",
+      "blobSha": "78f9a527cd466db25ec1fff84b152d421387782c",
+      "bytes": 3710
+    },
+    {
+      "key": "skill_entry.18.7",
+      "ru": "Огненная буря",
+      "legacyEn": "Fire Storm",
+      "path": "image/icon/1807.png",
+      "blobSha": "c4c7cac0a4b73c2018ce92de7180b942d2068054",
+      "bytes": 1852
+    },
+    {
+      "key": "skill_entry.18.8",
+      "ru": "Сопр. огню",
+      "legacyEn": "Resist Fire",
+      "path": "image/icon/1808.png",
+      "blobSha": "a6d32a8b738f111089c3ac02b5566d2ee830b5c6",
+      "bytes": 2213
+    },
+    {
+      "key": "skill_entry.18.9",
+      "ru": "Сопр. льду",
+      "legacyEn": "Resist Cold",
+      "path": "image/icon/1809.png",
+      "blobSha": "d0bc13235f1ec37d59ddf262fc9f051ef34957dc",
+      "bytes": 2202
+    },
+    {
+      "key": "skill_entry.18.10",
+      "ru": "Сопр. молниям",
+      "legacyEn": "Resist Lightning",
+      "path": "image/icon/1810.png",
+      "blobSha": "795139837a969f215496673987f5e24b95f024dd",
+      "bytes": 2195
+    },
+    {
+      "key": "skill_entry.18.11",
+      "ru": "Ледяной вихрь",
+      "legacyEn": "Ice Storm",
+      "path": "image/icon/1811.png",
+      "blobSha": "e25164f1e758994e061de8e757a2c220d248f6f3",
+      "bytes": 1924
+    },
+    {
+      "key": "skill_entry.18.12",
+      "ru": "Ледяная буря",
+      "legacyEn": "Ice Tempest",
+      "path": "image/icon/1812.png",
+      "blobSha": "fa7f4bf2827da96a06fb9af8865e15413a50209a",
+      "bytes": 3797
+    },
+    {
+      "key": "skill_entry.18.13",
+      "ru": "Неотвратимый взрыв",
+      "legacyEn": "Time Bomb",
+      "path": "image/icon/1813.png",
+      "blobSha": "be49ca76001fca001fffa6b14552d85932667c85",
+      "bytes": 4053
+    },
+    {
+      "key": "skill_entry.18.14",
+      "ru": "Гроза",
+      "legacyEn": "Thunder Storm",
+      "path": "image/icon/1814.png",
+      "blobSha": "e2614080285450e7bb2680e386f784c8ecfbbb1a",
+      "bytes": 4012
+    },
+    {
+      "key": "skill_entry.18.15",
+      "ru": "Метеорит",
+      "legacyEn": "Meteor Shower",
+      "path": "image/icon/1815.png",
+      "blobSha": "c36c4b20dd572481db39cd0d94d0bc9d3cb8270e",
+      "bytes": 3803
+    },
+    {
+      "key": "skill_entry.19.0",
+      "ru": "Двойной портал",
+      "legacyEn": "Memorize",
+      "path": "image/icon/1900.png",
+      "blobSha": "9c4bbc6003139f45750d70f1c56bd4a6b2e952d6",
+      "bytes": 3921
+    },
+    {
+      "key": "skill_entry.19.1",
+      "ru": "Телепорт",
+      "legacyEn": "Teleport",
+      "path": "image/icon/1901.png",
+      "blobSha": "82bb193bb7bf8e9b4854af722c4e68ec1c53cbed",
+      "bytes": 4054
+    },
+    {
+      "key": "skill_entry.19.2",
+      "ru": "Множественные порталы",
+      "legacyEn": "Intelletto",
+      "path": "image/icon/1902.png",
+      "blobSha": "4b6b58e15136e4c358f4b87a47d59b426e174e5a",
+      "bytes": 4061
+    },
+    {
+      "key": "skill_entry.19.3",
+      "ru": "Сияние разума",
+      "legacyEn": "Supreme Mind",
+      "path": "image/icon/1903.png",
+      "blobSha": "594a558d4e7e335a795d98df6a5e24f13a85fdfd",
+      "bytes": 3626
+    },
+    {
+      "key": "skill_entry.19.4",
+      "ru": "Озарение",
+      "legacyEn": "Soul Blight",
+      "path": "image/icon/1904.png",
+      "blobSha": "5691a38c596b1d8e980cf562191c47b5a80971e8",
+      "bytes": 3817
+    },
+    {
+      "key": "skill_entry.19.5",
+      "ru": "Магический щит",
+      "legacyEn": "Mana Shield",
+      "path": "image/icon/1905.png",
+      "blobSha": "639792acd5b2fbf46cc182a1e508cc964314dc7b",
+      "bytes": 1853
+    },
+    {
+      "key": "skill_entry.19.6",
+      "ru": "По следам ветра",
+      "legacyEn": "Clear Mind",
+      "path": "image/icon/1906.png",
+      "blobSha": "95cdd96dfb8f4f3f7f6fe9144cd09b22b15c032c",
+      "bytes": 2186
+    },
+    {
+      "key": "skill_entry.19.7",
+      "ru": "Летящее лезвие",
+      "legacyEn": "Psychic Blade",
+      "path": "image/icon/1907.png",
+      "blobSha": "dead65ad63cf7fca5f6f2e9ec38879f03e650491",
+      "bytes": 2139
+    },
+    {
+      "key": "skill_entry.19.8",
+      "ru": "Непреодолимая стена",
+      "legacyEn": "Blockade",
+      "path": "image/icon/1908.png",
+      "blobSha": "f2f79c56631408498a05f15dbc94bab7228e9598",
+      "bytes": 2177
+    },
+    {
+      "key": "skill_entry.19.9",
+      "ru": "Песчаная буря",
+      "legacyEn": "Summon Sandman",
+      "path": "image/icon/1909.png",
+      "blobSha": "2e51ce16b791505664b3a7dde52ea13e9e19f780",
+      "bytes": 3948
+    },
+    {
+      "key": "skill_entry.19.10",
+      "ru": "Темное растение",
+      "legacyEn": "Malevolent Plant",
+      "path": "image/icon/1910.png",
+      "blobSha": "d3cd6d57b79e3d09f3447d1e75c19571f077d443",
+      "bytes": 3904
+    },
+    {
+      "key": "skill_entry.20.0",
+      "ru": "Темный рикошет",
+      "legacyEn": "Dark Shield",
+      "path": "image/icon/2000.png",
+      "blobSha": "5fe77b18281ee1e0076a1b031af0ebd4239d4bb2",
+      "bytes": 3831
+    },
+    {
+      "key": "skill_entry.20.1",
+      "ru": "Массовая невидимость",
+      "legacyEn": "Conceal",
+      "path": "image/icon/2001.png",
+      "blobSha": "9783412e8835f6f82a445b11f3bec7e56f5b9ff8",
+      "bytes": 3902
+    },
+    {
+      "key": "skill_entry.20.2",
+      "ru": "Ядовитый удар",
+      "legacyEn": "Infect",
+      "path": "image/icon/2002.png",
+      "blobSha": "8cea6b009212a25f36f7e9d995545dd4afe74d14",
+      "bytes": 3975
+    },
+    {
+      "key": "skill_entry.20.3",
+      "ru": "Темная аура",
+      "legacyEn": "Gloom",
+      "path": "image/icon/2003.png",
+      "blobSha": "c835bbba7381b4c945f2877aa9bef8bb3f35ec72",
+      "bytes": 3395
+    },
+    {
+      "key": "skill_entry.20.4",
+      "ru": "Кража жизни",
+      "legacyEn": "Blood Drain",
+      "path": "image/icon/2004.png",
+      "blobSha": "35c20f1644dd5e30136bdd385861d746d20e2b02",
+      "bytes": 3787
+    },
+    {
+      "key": "skill_entry.20.5",
+      "ru": "Гниение",
+      "legacyEn": "Mind Venom",
+      "path": "image/icon/2005.png",
+      "blobSha": "efae9ed2e1f2443661b49050113696f056979029",
+      "bytes": 4023
+    },
+    {
+      "key": "skill_entry.20.6",
+      "ru": "Рассеивание",
+      "legacyEn": "Dispel",
+      "path": "image/icon/2006.png",
+      "blobSha": "b22b0eef5318cb50530cd1e3e5a496b3e3397088",
+      "bytes": 3697
+    },
+    {
+      "key": "skill_entry.20.7",
+      "ru": "Сопр. тьме",
+      "legacyEn": "Resist Malice",
+      "path": "image/icon/2007.png",
+      "blobSha": "d9c819dfb44b29f2d60a39bc0371689fe87cbaa7",
+      "bytes": 2195
+    },
+    {
+      "key": "skill_entry.20.8",
+      "ru": "Эфирная вспышка",
+      "legacyEn": "Undermine",
+      "path": "image/icon/2008.png",
+      "blobSha": "3690e9c02e0a3aaa462cf72967b85516a55037d2",
+      "bytes": 1833
+    },
+    {
+      "key": "skill_entry.20.9",
+      "ru": "Ненависть",
+      "legacyEn": "Pestilence",
+      "path": "image/icon/2009.png",
+      "blobSha": "411a7da6edf1069456395ff46ad882b0399c291e",
+      "bytes": 2220
+    },
+    {
+      "key": "skill_entry.20.10",
+      "ru": "Срыв",
+      "legacyEn": "Equalize",
+      "path": "image/icon/2010.png",
+      "blobSha": "2b2eb5bcfb399d3882f4614fe665118b141a9fb8",
+      "bytes": 3902
+    },
+    {
+      "key": "skill_entry.20.11",
+      "ru": "Темная грань",
+      "legacyEn": "Dark Frenzy",
+      "path": "image/icon/2011.png",
+      "blobSha": "0ba037a1b34ddf4392f8c66076bac9d5cf987b90",
+      "bytes": 3970
+    },
+    {
+      "key": "skill_entry.21.0",
+      "ru": "Остановка времени",
+      "legacyEn": "Stasis",
+      "path": "image/icon/2100.png",
+      "blobSha": "2a344e8f5d2e707a5a93bf0ab16a63672854e115",
+      "bytes": 4116
+    },
+    {
+      "key": "skill_entry.21.1",
+      "ru": "Мираж",
+      "legacyEn": "Leaden Hooves",
+      "path": "image/icon/2101.png",
+      "blobSha": "d239f72183615c2e94e0bae92c15d08b59de2dd7",
+      "bytes": 1853
+    },
+    {
+      "key": "skill_entry.21.2",
+      "ru": "Немощь",
+      "legacyEn": "Enfeeble",
+      "path": "image/icon/2102.png",
+      "blobSha": "77d923c61e4ae20bf0f3fd7b323a7212da5182dc",
+      "bytes": 3722
+    },
+    {
+      "key": "skill_entry.21.3",
+      "ru": "Песчаный вихрь",
+      "legacyEn": "Sandstorm",
+      "path": "image/icon/2103.png",
+      "blobSha": "4f172d71dedf0728de79b93f75508370fef4623f",
+      "bytes": 3854
+    },
+    {
+      "key": "skill_entry.21.4",
+      "ru": "Мысленный удар",
+      "legacyEn": "Psionic Blast",
+      "path": "image/icon/2104.png",
+      "blobSha": "86c74d7db914de2638fc189f0e86ba69bee08192",
+      "bytes": 3738
+    },
+    {
+      "key": "skill_entry.21.5",
+      "ru": "Слабость",
+      "legacyEn": "Weaken",
+      "path": "image/icon/2105.png",
+      "blobSha": "e430bc20e053abd040a6b255a89918cfba185135",
+      "bytes": 3991
+    },
+    {
+      "key": "skill_entry.21.6",
+      "ru": "Обуздание",
+      "legacyEn": "Impede",
+      "path": "image/icon/2106.png",
+      "blobSha": "0a45f0d93f8fa7a92e3d00b3808a29f4cd20123c",
+      "bytes": 3824
+    },
+    {
+      "key": "skill_entry.21.7",
+      "ru": "Сопр. чарам",
+      "legacyEn": "Resist Charm",
+      "path": "image/icon/2107.png",
+      "blobSha": "df8a622a99cbf6a5b83b6f3a700e33e9121a7554",
+      "bytes": 2218
+    },
+    {
+      "key": "skill_entry.21.8",
+      "ru": "Морозный удар",
+      "legacyEn": "Icy Strike",
+      "path": "image/icon/2108.png",
+      "blobSha": "cc1b82d345736a7ed577da11dffbc8d0c6728acb",
+      "bytes": 3713
+    },
+    {
+      "key": "skill_entry.21.9",
+      "ru": "Ядовитая топь",
+      "legacyEn": "Wasteland",
+      "path": "image/icon/2109.png",
+      "blobSha": "5d38477b5c9d9dbff4eb905ca8280869a40fece2",
+      "bytes": 3802
+    },
+    {
+      "key": "skill_entry.21.10",
+      "ru": "Немая буря",
+      "legacyEn": "Siren Storm",
+      "path": "image/icon/2110.png",
+      "blobSha": "23fa47fa79daf545b2e210cc5fc59d00835e552c",
+      "bytes": 3473
+    },
+    {
+      "key": "skill_entry.21.11",
+      "ru": "Чума",
+      "legacyEn": "Cursed Bolt",
+      "path": "image/icon/2111.png",
+      "blobSha": "14f3ebca7c528d1751baf9a8c3c114a06ebb15ab",
+      "bytes": 3920
+    },
+    {
+      "key": "skill_entry.24.0",
+      "ru": "Конный бой",
+      "legacyEn": "Jousting",
+      "path": "image/icon/2400.png",
+      "blobSha": "6f75f4504a761abffbf1dc8cd047dc8d18a311eb",
+      "bytes": 3342
+    },
+    {
+      "key": "skill_entry.24.1",
+      "ru": "Конный бой",
+      "legacyEn": "Jousting",
+      "path": "image/icon/2401.png",
+      "blobSha": "6f75f4504a761abffbf1dc8cd047dc8d18a311eb",
+      "bytes": 3342
+    },
+    {
+      "key": "skill_entry.24.2",
+      "ru": "Конная стрельба",
+      "legacyEn": "Horse Archer",
+      "path": "image/icon/2402.png",
+      "blobSha": "0071c605340e9eea29ddcb5dff177d0998acad62",
+      "bytes": 3383
+    },
+    {
+      "key": "skill_entry.24.3",
+      "ru": "Конная магия",
+      "legacyEn": "Median Riding",
+      "path": "image/icon/2403.png",
+      "blobSha": "70c9a146a46fee39c05fa9e706a04a82b0430f5b",
+      "bytes": 3360
+    },
+    {
+      "key": "skill_entry.24.4",
+      "ru": "Вызов коня",
+      "legacyEn": "Summon Vehicle",
+      "path": "image/icon/2404.png",
+      "blobSha": "2bb68c43c3ba1f50e4884cb21d76243c298a28e3",
+      "bytes": 3554
+    },
+    {
+      "key": "skill_entry.24.5",
+      "ru": "Защита коня",
+      "legacyEn": "Horse Guardian",
+      "path": "image/icon/2405.png",
+      "blobSha": "21f777724bc0346a3c7c9d11c35a47dffb0300b8",
+      "bytes": 2141
+    }
+  ]
+}

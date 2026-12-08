@@ -628,8 +628,46 @@ test('#390 source skill and item names bypass generic editable Book dictionary',
 
 test('#390 source-only equipped effects, experience and cloak names bypass Book copy D1',()=>{
  const source=file('pandora-studio-hero-book.js');
- assert.match(source,/sourceText\('strong',name\+' · '\+\(english\?'Fire \+'/);
- assert.match(source,/sourceText\('p',effect\.name\+': \+'/);
+ // Execute the real production renderer for both elements. The old
+ // fire-only regexp no longer describes the bilingual source-data contract.
+ const conditional={};Function('window',file('pandora-studio-conditional-item-bonuses.js'))(conditional);
+ const items=JSON.parse(file('data/os/items.json')),en=JSON.parse(file('data/os/strings.en.json')).items;
+ const extract=(start,end)=>{
+  const from=source.indexOf(start),to=source.indexOf(end,from+start.length);
+  assert.ok(from>=0&&to>from);return source.slice(from,to);
+ };
+ const makeSource=extract('function make(tag,attrs={},children=[]){','// One visual metadata owner');
+ const renderSource=extract('function appendWeaponConditions(','// Distinguish reach from equipment');
+ for(const english of [false,true]){
+  const calls=[],keys=[];
+  const node=tag=>({tag,attrs:{},dataset:{},children:[],textContent:'',
+   setAttribute(key,value){this.attrs[key]=value},append(...children){this.children.push(...children)}});
+  const document={createElement:node,createTextNode:text=>({textContent:text})};
+  const renderer=Function('root','document','bookText','guideLabel','bookPhoenixProcCopyRows',
+   makeSource+'\n'+renderSource+'\nreturn appendWeaponConditions;')(
+   {...conditional,PandoraUILocale:{bookFieldKey(text){keys.push(text);return 'sentinel'}}},
+   document,text=>{calls.push(text);return text},
+   ()=>{},[['triggerChance','Шанс','Chance'],['cooldown','Откат','Cooldown']]);
+  const rows=[252,2651].map(id=>({record:english?{...items[id],name:en[id].n,
+   desc:en[id].d,sourceDesc:items[id].desc}:items[id],refinement:10,
+   gem:{type:'physical',element:id===252?'fire':'ice'}}));
+  const body=node('main');renderer(body,{stats:{str:50}},rows,english,{});
+  const rendered=body.children[0].children;
+  const expected=[
+   rows[0].record.name+' · '+(english?'Fire +':'Огонь +')+'10',
+   english?'Chance to inflict Burn: +8%':'Шанс наложить ожог: +8%',
+   rows[1].record.name+' · '+(english?'Ice +':'Лёд +')+'10',
+   english?'Chance to freeze on hit: 3%':'Шанс заморозки при ударе: 3%'
+  ];
+  for(const text of expected){
+   const match=rendered.find(n=>n.textContent===text);
+   assert.ok(match,'Missing source-only row: '+text);
+   assert.equal(match.dataset.bookEditorialKey,undefined);
+   assert.equal(match.attrs['data-guide-key'],undefined);
+   assert.ok(!keys.includes(text),'Source text never requests a D1 key');
+   assert.ok(!calls.includes(text),'Source text never passes through generic translation');
+  }
+ }
  assert.match(source,/sourceText\('p',entry\.source\+' · '\+line\.join/);
  assert.match(source,/expPanel\.append\(sourceText\('p',e\.source\+': '/);
  assert.doesNotMatch(source,/function renderSongSkills\(/,
