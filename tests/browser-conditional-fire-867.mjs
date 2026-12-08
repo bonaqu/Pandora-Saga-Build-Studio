@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // A real catalog fire sword, equipped to a level-45 Warrior, not a fake
 // invented item or an unverified game-client observation.
-export async function runConditionalFire867Smoke(browser,base){
+async function runFire(browser,base){
  const context=await browser.newContext({viewport:{width:1366,height:900}});
  await context.addInitScript(()=>{
   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
@@ -54,4 +54,61 @@ export async function runConditionalFire867Smoke(browser,base){
   assert.deepEqual(errors,[],'Unexpected browser exceptions');
   console.log('Chromium conditional fire UX: grade, element and RU/EN status passed');
  }finally{await context.close()}
+}
+
+async function runFrost(browser,base){
+ const context=await browser.newContext({viewport:{width:1366,height:900}});
+ await context.addInitScript(()=>{
+  localStorage.setItem('ps-build-studio.v1',JSON.stringify({
+   race:1,gender:0,job:22,level:45,
+   equipment:{0:{id:2651,name:'Морозный жезл'}},
+   refinements:{'0:2651':7},gems:{'0:2651':{type:'physical',element:'ice'}}
+  }));
+ });
+ await context.route('**/*',route=>
+  route.request().url().startsWith(base+'/')?route.continue():route.abort());
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ try{
+  await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+  const slot=page.locator('.equipment-slot[data-slot-index="0"].equipped');
+  await slot.waitFor({state:'visible',timeout:25000});await slot.click();
+  const panel=page.locator('#stagePicker');
+  const assertEffect=async expected=>{
+   await page.waitForFunction(expected=>{
+    const dl=document.querySelector('#stagePicker .stage-rich-fields');
+    if(!dl)return false;
+    const heads=[...dl.querySelectorAll('dt')],values=[...dl.querySelectorAll('dd')];
+    const index=heads.findIndex(n=>['Особый эффект','Special effect'].includes(n.textContent.trim()));
+    const found=index<0?null:values[index]?.textContent.trim();
+    return found===expected;
+   },expected,{timeout:15000});
+  };
+  await assertEffect('Шанс заморозки при ударе: 3%');
+  await panel.locator('[data-grade="6"]').click();await assertEffect(null);
+  await panel.locator('[data-grade="10"]').click();
+  await assertEffect('Шанс заморозки при ударе: 3%');
+  await panel.locator('[data-enchant-key="element"][data-enchant-value="fire"]').click();
+  await assertEffect(null);
+  await panel.locator('[data-enchant-key="element"][data-enchant-value="ice"]').click();
+  await assertEffect('Шанс заморозки при ударе: 3%');
+  await page.locator('#locale [data-locale="en"]').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='en');
+  await assertEffect('Chance to freeze on hit: 3%');
+  await panel.locator('.stage-picker-head > button').click();
+  const book=page.locator('#stageAttributes');
+  if(!await book.isVisible())await page.locator('#hero').click();
+  await book.locator('[data-book-page="attack"]').click();
+  const row=book.locator('[data-weapon-condition="ice-freeze"]');
+  await row.waitFor({state:'visible'});
+  assert.equal((await row.innerText()).trim(),'Chance to freeze on hit: 3%');
+  assert.match(await book.locator('.stage-active-elemental').innerText(),/Ice \+10/);
+  assert.deepEqual(errors,[]);
+  console.log('Chromium conditional ice UX: +6/+7/+10, element, RU/EN, Hero Book');
+ }finally{await context.close()}
+}
+
+export async function runConditionalFire867Smoke(browser,base){
+ await runFire(browser,base);
+ await runFrost(browser,base);
 }
