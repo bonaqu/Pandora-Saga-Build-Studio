@@ -115,7 +115,55 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
   assert.equal(await active.inputValue(),'0');
   await active.press('Escape');
   assert.equal(writes.length,1,'Cancel must not produce an extra owner write');
+
+  const picker=page.locator('#stagePicker');
+  const tab=mode=>picker.locator('[data-stage-tab="'+mode+'"]');
+  const readDraft=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  const setSource=async n=>{
+   await row.focus();await page.keyboard.press('F2');
+   const field=row.locator('input[type="number"]');
+   await field.waitFor({state:'visible',timeout:6000});
+   await field.fill(String(n));await field.press('Enter');
+   await page.waitForFunction(()=>{const cell=document.querySelector(
+    '#stagePicker .stage-rich-fields dd[data-edit-key="itemslots.13041"]');
+    return cell&&!cell.querySelector('input');},null,{timeout:15000});
+   assert.equal(values['itemslots.13041'],n===1?undefined:String(n));
+  };
+  // First restore the catalog baseline and then explicitly use it on the copy.
+  await setSource(1);
+  await picker.locator('[data-socket-capacity="1"]').click();
+  assert.equal((await readDraft()).socketCapacities['5:13041'],undefined);
+  for(const [locale,low] of [['ru',1],['en',2]]){
+   if(locale==='en'){
+    await tab('details').click();
+    await page.locator('#locale [data-locale="en"]').click();
+    await page.waitForFunction(()=>document.documentElement.lang==='en');
+   }
+   await setSource(3);
+   await tab('souls').click();
+   await picker.locator('[data-socket-index="2"]').click();
+   await picker.locator('.stage-rich-result').first().click();
+   const full=await readDraft();
+   assert.ok(full.souls?.[5]?.[2]?.id!=null,'Actual third Soul is saved');
+   await tab('details').click();
+   await setSource(low);
+   const before=await readDraft();
+   assert.deepEqual(before.souls,full.souls,'Catalog capacity change must not erase overflow');
+   assert.deepEqual(before.refinements,full.refinements);
+   assert.deepEqual(before.gems,full.gems);
+   await tab('souls').click();
+   assert.equal(await picker.locator('[data-socket-index]').count(),low);
+   assert.equal(await picker.locator('[data-socket-index="'+(low-1)+'"]').getAttribute('aria-pressed'),'true',
+    locale+': shrink must select an available socket without clicking it');
+   await picker.locator('.stage-rich-result').first().click();
+   const after=await readDraft();
+   assert.ok(after.souls?.[5]?.[low-1]?.id!=null,'Click writes to the selected available socket');
+   assert.deepEqual(after.souls[5][2],full.souls[5][2],'Inactive third Soul remains saved');
+   assert.equal(after.socketCapacities['5:13041'],undefined);
+   assert.deepEqual(after.refinements,full.refinements);
+   assert.deepEqual(after.gems,full.gems);
+  }
   assert.deepEqual(errors,[]);
-  console.log('Chromium owner socket capacity: invalid inputs blocked, explicit zero CAS, per-copy 2 unchanged');
+  console.log('Chromium owner socket capacity: invalid inputs blocked, explicit zero CAS, per-copy 2 unchanged, RU/EN source shrink and saved overflow');
  }finally{await context.close()}
 }

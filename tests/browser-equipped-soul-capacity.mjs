@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 export async function runEquippedSoulCapacitySmoke(browser,base){
  const context=await browser.newContext({viewport:{width:1366,height:900}});
  await context.addInitScript(()=>{
+  // Do not reseed over the saved copy on F5.
+  if(sessionStorage.getItem('qa-equipped-capacity-boot'))return;
+  sessionStorage.setItem('qa-equipped-capacity-boot','1');
   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
    race:1,gender:0,job:7,level:45,
    equipment:{5:{id:13041,name:'Железные поножи'},11:{id:21001,name:'Пояс'}},
@@ -59,6 +62,26 @@ export async function runEquippedSoulCapacitySmoke(browser,base){
   // The equipped pants' override is per physical copy and persists locally.
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1'))
    ?.socketCapacities?.['5:13041']===2);
+  await props.locator('[data-grade="4"]').click();
+  await props.locator('[data-enchant-value="ice"]').click();
+  const readGear=()=>page.evaluate(()=>{
+   const {equipment,souls,soulOwners,refinements,gems,socketCapacities}=
+    JSON.parse(localStorage.getItem('ps-build-studio.v1'));
+   return {equipment,souls,soulOwners,refinements,gems,socketCapacities};
+  });
+  const retained=await readGear();
+  assert.equal(retained.refinements['5:13041'],4);
+  assert.equal(retained.gems['5:13041'].element,'ice');
+  assert.ok(retained.souls[5][0]?.id!=null);
+  const setLevel=level=>page.locator('#level').evaluate((el,n)=>{
+   el.value=String(n);el.dispatchEvent(new Event('input',{bubbles:true}));
+  },level);
+  await setLevel(1);
+  assert.equal(await page.locator('.equipment-slot[data-slot-index="5"].unavailable').count(),1);
+  assert.deepEqual(await readGear(),retained,'Temporary level loss never deletes gear customizations');
+  await setLevel(45);
+  assert.deepEqual(await readGear(),retained,'Restoring requirements retains the same copy');
+  assert.equal(await props.locator('[data-grade="4"]').getAttribute('aria-pressed'),'true');
   await openSlot(11);
   await cap(1).waitFor({state:'visible'});
   assert.equal(await cap(1).getAttribute('aria-pressed'),'true');
@@ -85,14 +108,22 @@ export async function runEquippedSoulCapacitySmoke(browser,base){
   assert.equal(draft.socketCapacities['5:13041'],2);
   assert.equal(draft.socketCapacities['11:21001'],1);
   await props.locator('.stage-picker-head button[aria-label="Закрыть настройку"]').click();
+  const beforeReload=await readGear();
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>document.querySelector('.equipment-slot[data-slot-index="11"].equipped'));
+  await page.waitForFunction(()=>document.querySelector('#startupOverlay')?.hidden===true&&
+   !document.querySelector('main')?.inert&&
+   document.querySelector('.equipment-slot[data-slot-index="11"].equipped'),null,{timeout:30000});
+  assert.deepEqual(await readGear(),beforeReload,'F5 reads the actual saved gear, not reseeded fixture');
   await openSlot(5);
   assert.equal(await cap(2).getAttribute('aria-pressed'),'true');
+  assert.equal(await props.locator('[data-grade="4"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await props.locator('[data-enchant-value="ice"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await slotValue(),'1/2');
   await props.locator('.stage-picker-head button[aria-label="Закрыть настройку"]').click();
   await page.locator('#locale [data-locale="en"]').click();
   await openSlot(11);
   assert.equal(await cap(1).getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await readGear(),beforeReload,'Locale change must not mutate saved equipment');
   assert.equal(await cap(1).getAttribute('aria-label'),'Soul slots: 1');
   assert.equal(await slotValue('Soul slots'),'0/1','The English UI keeps the compact count');
   assert.equal(await hasDuplicateSoulRow(),0);

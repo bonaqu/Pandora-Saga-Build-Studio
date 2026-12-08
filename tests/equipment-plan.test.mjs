@@ -159,3 +159,72 @@ test('current OS Soul sockets reject legacy 4..32 without deleting saved Souls',
  assert.equal(p.socketCapacity({slot:'belt',soulslot:1},32),1);
  assert.equal(p.socketCapacity({slot:'belt',soulslot:1},3),3);
 });
+
+test('item replacement rejects orphan incoming upgrades in all 14 slot positions; same item and neighbors retain theirs',()=>{
+ const fields=['refinements','gems','socketCapacities'];
+ const clone=value=>JSON.parse(JSON.stringify(value));
+ for(let slot=0;slot<14;slot++)for(const action of ['same','replace','empty','remove']){
+  const neighbor=slot===13?12:slot+1,oldId=10001,nextId=10002;
+  const oldKey=slot+':'+oldId,nextKey=slot+':'+nextId,neighborKey=neighbor+':'+nextId;
+  const state={equipment:{[neighbor]:{id:nextId}},
+   souls:{[neighbor]:[{id:123}]},soulOwners:{[neighbor]:String(nextId)},
+   refinements:{[neighborKey]:7},gems:{[neighborKey]:{type:'physical',element:'ice'}},
+   socketCapacities:{[neighborKey]:2}};
+  if(action!=='empty'){
+   state.equipment[slot]={id:oldId};state.souls[slot]=[{id:321}];
+   state.soulOwners[slot]=String(oldId);state.refinements[oldKey]=6;
+   state.gems[oldKey]={type:'physical',element:'fire'};state.socketCapacities[oldKey]=3;
+  }
+  // Simulate older snapshots with an unrelated/orphaned key on the next copy.
+  state.refinements[nextKey]=9;
+  state.gems[nextKey]={type:'magical',element:'dark'};
+  state.socketCapacities[nextKey]=3;
+  const saved=clone(state),before={...state.equipment};
+  if(action==='same')state.equipment[slot]={id:String(oldId)};
+  else if(action==='remove')delete state.equipment[slot];
+  else state.equipment[slot]={id:nextId};
+  assert.deepEqual(Array.from(p.clearChangedEquipmentSouls(state,before)),
+   action==='same'?[]:[String(slot)],slot+'/'+action);
+  assert.deepEqual(state.equipment[neighbor],saved.equipment[neighbor]);
+  assert.deepEqual(state.souls[neighbor],saved.souls[neighbor]);
+  assert.equal(state.soulOwners[neighbor],saved.soulOwners[neighbor]);
+  for(const field of fields){
+   assert.deepEqual(state[field][neighborKey],saved[field][neighborKey]);
+   if(action==='same')assert.deepEqual(state[field][oldKey],saved[field][oldKey]);
+   else assert.equal(state[field][oldKey],undefined,slot+'/'+action+'/'+field);
+   if(action==='replace'||action==='empty')assert.equal(state[field][nextKey],undefined,slot+'/'+action+'/incoming '+field);
+  }
+  if(action==='same'){
+   assert.deepEqual(state.souls[slot],saved.souls[slot]);assert.equal(state.soulOwners[slot],saved.soulOwners[slot]);
+  }else{
+   assert.equal(state.souls[slot],undefined);assert.equal(state.soulOwners[slot],undefined);
+  }
+ }
+});
+
+test('verified same-item ownership removes only incompatible Soul positions, not compatible or missing-source siblings',()=>{
+ const make=()=>({equipment:{5:{id:13041},11:{id:21001}},
+  souls:{5:[{id:103001},{id:103002},{id:103004}],11:[{id:101014}]},
+  soulOwners:{5:'13041',11:'21001'},socketCapacities:{'5:13041':3,'11:21001':1},
+  refinements:{'5:13041':6},gems:{'5:13041':{type:'physical',element:'ice'}}});
+ const items={13041:{id:13041,slot:'legs',soulslot:1},21001:{id:21001,slot:'belt',soulslot:0}};
+ const souls={103001:{id:103001,slots:['legs']},103002:{id:103002,slots:['weapon']},
+  101014:{id:101014,slots:['belt']}};
+ const state=make(),expected=make();expected.souls[5][1]=null;
+ assert.equal(p.reconcileSoulOwnership(state,items,souls),true);
+ assert.deepEqual(JSON.parse(JSON.stringify(state)),expected);
+ assert.equal(p.reconcileSoulOwnership(state,items,souls),false,'reconciliation is idempotent');
+ // No known owner or a different item must still use the strict legacy gate.
+ for(const owner of [undefined,'13042']){
+  const bad=make();
+  if(owner===undefined)delete bad.soulOwners[5];else bad.soulOwners[5]=owner;
+  assert.equal(p.reconcileSoulOwnership(bad,items,souls),true);
+  assert.equal(bad.souls[5],undefined);assert.equal(bad.soulOwners[5],undefined);
+  assert.deepEqual(bad.souls[11],[{id:101014}]);
+ }
+ const all=make();
+ const rejected=Object.fromEntries([103001,103002,103004].map(id=>[id,{id,slots:['weapon']}]));
+ assert.equal(p.reconcileSoulOwnership(all,items,{...souls,...rejected}),true);
+ assert.equal(all.souls[5],undefined);assert.equal(all.soulOwners[5],undefined);
+ assert.deepEqual(all.souls[11],[{id:101014}]);
+});

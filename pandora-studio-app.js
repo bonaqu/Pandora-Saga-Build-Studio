@@ -3020,6 +3020,10 @@ function renderStagePicker(focusSearch=false){
   state,selectedSlot,equipped,record);
  if(stageSlotView==='gems'||(stageSlotView==='souls'&&
   (!record||!window.PandoraEquipmentPlan.supportsSoulSlot(key))))stageSlotView='details';
+ // A changed source/default can reduce capacity without the manual capacity
+ // setter. Keep a valid selection; never clear saved Souls or browse scroll.
+ if(stageSlotView==='souls'&&Number.isInteger(capacity)&&capacity>0)
+  selectedSocket=Math.max(0,Math.min(Number.isInteger(selectedSocket)?selectedSocket:0,capacity-1));
  if(stageSlotView!=='choose'){
   const plan=window.PandoraEquipmentPlan;
   window.PandoraStageItemUI.render(root,{
