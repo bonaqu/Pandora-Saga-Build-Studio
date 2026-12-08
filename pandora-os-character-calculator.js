@@ -276,8 +276,12 @@ function forthSnapshotAtGrade(itemForth,id,grade){
 // Ordinary vs magical gem type is not inferred where descriptions do not
 // distinguish it; a wrong/missing element never qualifies.
 const ELEMENT_GATED_FORTH=Object.freeze({
+ // The current Forth rows for these ten fire weapons describe only Burn;
+ // gate the exact triggered skill, never an unrelated future proc.
+ ...Object.fromEntries([252,452,652,852,1052,1252,1493,2042,2262,2442]
+  .map(id=>[id,{element:'fire',codes:[],burn:true}])),
  1641:{element:'light',codes:['EP_DAMAGERATE_SCALE','EP_ARMORCLASS_SCALE']},
- 1652:{element:'fire',codes:['EP_FIRE_RESISTANCE_CONST']},
+ 1652:{element:'fire',codes:['EP_FIRE_RESISTANCE_CONST'],burn:true},
  2652:{element:'fire',codes:['EP_SPIRITUAL_CONST','EP_FIRE_RESISTANCE_CONST']},
  2653:{element:'dark',codes:['EP_DARK_RESISTANCE_CONST']},
  2655:{element:'poison',codes:['EP_BUFF_TOHIT_SCALE','EP_BADEFFECT_TIME_CAST_SCALE']},
@@ -309,7 +313,9 @@ function equippedElementForth(itemForth,records,gemSelections){
   // away invalid rows; the existing authoritative validation still applies.
   const filtered=Object.fromEntries(Object.entries(byGrade).map(([grade,rows])=>
    [grade,Array.isArray(rows)?rows.filter(row=>
-    !rule.codes.includes(row?.func)||!validEffectGradeBounds(row)||
+    !(rule.codes.includes(row?.func)||
+     (rule.burn===true&&row?.func==='EP_ONHIT_SKILL_EXEC'&&row.a===500000005))||
+    !validEffectGradeBounds(row)||
     !Number.isFinite(row.a)||(Object.hasOwn(row,'b')&&!Number.isFinite(row.b))):rows]));
   if(result===itemForth)result={...itemForth};
   result[id]=filtered;
