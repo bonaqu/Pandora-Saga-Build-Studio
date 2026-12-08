@@ -142,7 +142,12 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
    await setSource(3);
    await tab('souls').click();
    await picker.locator('[data-socket-index="2"]').click();
+   // In owner mode, a pointer click on an editable Soul caption is
+   // intentionally delayed 500ms to distinguish double-click editing.
+   // Assert the committed draft, not Playwright's click return time.
    await picker.locator('.stage-rich-result').first().click();
+   await page.waitForFunction(()=>Boolean(JSON.parse(localStorage.getItem(
+    'ps-build-studio.v1'))?.souls?.[5]?.[2]?.id),null,{timeout:8000});
    const full=await readDraft();
    assert.ok(full.souls?.[5]?.[2]?.id!=null,'Actual third Soul is saved');
    await tab('details').click();
@@ -155,7 +160,12 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
    assert.equal(await picker.locator('[data-socket-index]').count(),low);
    assert.equal(await picker.locator('[data-socket-index="'+(low-1)+'"]').getAttribute('aria-pressed'),'true',
     locale+': shrink must select an available socket without clicking it');
-   await picker.locator('.stage-rich-result').first().click();
+   // Native keyboard Enter has detail=0, so it must activate immediately,
+   // without the owner caption's pointer double-click delay.
+   await picker.locator('.stage-rich-result').first().focus();
+   await page.keyboard.press('Enter');
+   await page.waitForFunction(index=>Boolean(JSON.parse(localStorage.getItem(
+    'ps-build-studio.v1'))?.souls?.[5]?.[index]?.id),low-1,{timeout:5000});
    const after=await readDraft();
    assert.ok(after.souls?.[5]?.[low-1]?.id!=null,'Click writes to the selected available socket');
    assert.deepEqual(after.souls[5][2],full.souls[5][2],'Inactive third Soul remains saved');
