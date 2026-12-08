@@ -5031,20 +5031,20 @@ function elementalMagicPreview({honorTitle=0}={}){
  return {fire:title.fireMagic||0,ice:title.iceMagic||0,
   lightning:title.lightningMagic||0,poison:0,light:0,dark:0};
 }
-// The present OS itemForth.json contains a dedicated grade-dependent fire
-// magic property on Fire Dagger of Scorching Heat (item 1862, +7..+10).
-// Its source description explicitly requires fire-element refinement. Only
-// show the structured source preview when that exact equipped weapon has a
-// fire gem at the same grade. Never add this to generic MATK or Honor magic:
-// the live server's final stacking and Phoenix proc remain unverified.
+// Two explicit source descriptions support the fire-magic Forth channel.
+// Dagger 1862 requires Fire +7; Runic Pants 13034 give a bonus per two
+// enhancement levels, without a gemstone condition. Keep both separate from
+// generic MATK, gem magic and Honor: server stacking remains unverified.
 function elementalRefinementPreview({records=[],itemForth=null,gemSelections=[]}={}){
  const entries=[],seen=new Set();
  if(!Array.isArray(records)||!Array.isArray(gemSelections)||
   !itemForth||typeof itemForth!=='object')return {entries,verified:false};
  for(const [source,item,grade] of equippedTuples(records)){
-  if(item?.id!==1862||source!=='item:1862'||item.slot!=='weapon'||
-   !Number.isInteger(grade)||grade<7||grade>10||seen.has(item.id))continue;
-  if(!matchingElementGem(gemSelections,'weapon',item.id,grade,'fire'))continue;
+  const dagger=item?.id===1862&&item.slot==='weapon';
+  const pants=item?.id===13034&&item.slot==='legs';
+  if((!dagger&&!pants)||source!=='item:'+item.id||
+   !Number.isInteger(grade)||grade<(dagger?7:2)||grade>10||seen.has(item.id))continue;
+  if(dagger&&!matchingElementGem(gemSelections,'weapon',item.id,grade,'fire'))continue;
   const gradeEffects=forthSnapshotAtGrade(itemForth,item.id,grade);
   if(!Array.isArray(gradeEffects))continue;
   const matches=gradeEffects.filter(e=>e?.func==='EP_ELEMENT_DAMAGE_SCALE_FIRE');
@@ -5052,7 +5052,7 @@ function elementalRefinementPreview({records=[],itemForth=null,gemSelections=[]}
    matches[0].a<0||matches[0].b!==0)continue;
   seen.add(item.id);
   entries.push({itemId:item.id,source:'itemForth.json',grade,
-   element:'fire',rate:matches[0].a,gemElement:'fire',
+   element:'fire',rate:matches[0].a,gemElement:dagger?'fire':null,
    verified:false});
  }
  return {entries,verified:false,
