@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdirSync} from 'node:fs';
 import {relayLocalAsset} from './helpers/local-asset-relay.mjs';
 
 // Real browser: guest loads no history source, verified owner may open it.
@@ -12,7 +12,9 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
  const ctx=await browser.newContext({viewport:{width:1366,height:850}});
  const api='https://ps-build-studio-cloud.bonaqu.workers.dev';
  const observed=[],bookRequests=[],errors=[],writes=[];
- let failedFirst=true,overrideReads=0;
+ let failedFirst=true,overrideReads=0,englishAvailable=false,holdEnglishFailure=false;
+ let releaseEnglishFailure;
+ const delayedEnglishFailure=new Promise(resolve=>{releaseEnglishFailure=resolve});
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=req.url(),method=req.method();
   if(url.startsWith(publicOrigin+'/')){
@@ -44,6 +46,10 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   }
   if(path.startsWith('/api/catalog/')&&path.endsWith('.json')&&method==='GET'){
    const name=path.slice('/api/catalog/'.length,-5);
+   if(name==='stringsEn'&&!englishAvailable){
+    if(holdEnglishFailure)await delayedEnglishFailure;
+    return reply({error:'English source temporarily unavailable'},404);
+   }
    const filename=name==='stringsEn'?'strings.en':name;
    const body=readFileSync(new URL('../data/os/'+filename+'.json',import.meta.url),'utf8');
    return route.fulfill({status:200,headers:{...headers,
@@ -77,6 +83,8 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   await page.locator('#ownerDock').waitFor({state:'visible',timeout:15000});
   let handle=page.locator('#ownerDock [data-owner-collapse]');
   if(await handle.getAttribute('aria-expanded')!=='true')await handle.click();
+  assert.equal(await page.locator('#ownerDock [data-owner-locale]').count(),2,
+   'Verified owner drawer provides its own compact RU/EN language controls');
   const button=page.locator('#ownerDock .owner-dock-history');
   await button.waitFor({state:'visible'});
   assert.equal(observed.length,0,'Owner login must not preload history');
@@ -121,9 +129,165 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   await page.locator('.owner-manager').waitFor({state:'visible',timeout:10000});
   assert.equal(observed.length,2,'Second history open must reuse loaded code');
   assert.equal(bookRequests.length,1,'Second history open must reuse the shared Book module');
+  await page.keyboard.press('Escape');
+  await page.locator('.owner-manager').waitFor({state:'hidden',timeout:10000});
+  await page.locator('#ownerDock .owner-dock-primary').click();
+  await page.locator('.wiki-list [data-wiki-record]').first().waitFor({state:'visible'});
+  // The drawer can remain open while reading. Collapse it only to choose
+  // the source article with a physical click, then keep it open for RU/EN.
+  await handle.click();
+  const wikiSearch=page.locator('.wiki-search-row input[type="search"]');
+  await wikiSearch.fill('Огненный');
+  const chosen=page.locator('.wiki-list [data-wiki-record="1862"]');
+  await chosen.waitFor({state:'visible'});
+  await chosen.click();
+  await page.locator('.wiki-page [data-edit-key="item.1862"]').waitFor({state:'visible'});
+  await handle.click();
+  const ownerLanguage=page.locator('#ownerLanguage');
+  const ownerRu=page.locator('#ownerDock [data-owner-locale="ru"]');
+  const ownerEn=page.locator('#ownerDock [data-owner-locale="en"]');
+  assert.equal(await ownerRu.getAttribute('aria-pressed'),'true');
+  assert.equal(await ownerEn.getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator('#detailPanel').getAttribute('aria-owns'),
+   'ownerLanguage ownerDockToggle');
+  const sourcePosition=await page.evaluate(()=>{
+   const detail=document.querySelector('#detailContent'),list=detail.querySelector('.wiki-list'),
+    article=detail.querySelector('.wiki-page');
+   detail.scrollTop=90;list.scrollTop=160;article.scrollTop=140;
+   return {hash:location.hash,historyLength:history.length,historyState:history.state,
+    inner:detail.scrollTop,browse:list.scrollTop,article:article.scrollTop,
+    draft:localStorage.getItem('ps-build-studio.v1'),
+    search:detail.querySelector('input[type="search"]').value};
+  });
+  assert.ok(sourcePosition.browse>0||sourcePosition.article>0||sourcePosition.inner>0,
+   'The regression starts at a genuinely scrolled reader position');
+  holdEnglishFailure=true;
+  await ownerEn.click();
+  await page.waitForFunction(()=>document.querySelector('#ownerLanguage')?.getAttribute('aria-busy')==='true');
+  assert.equal(await page.locator('#ownerDock').evaluate(node=>node.inert),true,
+   'The EN loading gate keeps the owner drawer inert');
+  assert.equal(await ownerEn.isEnabled(),false,'Repeated language actions wait for one request');
+  releaseEnglishFailure();
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:15000});
+  await page.waitForFunction(()=>/Не удалось загрузить английские описания/.test(
+   document.querySelector('#studioToast')?.textContent||''));
+  assert.equal(await ownerRu.getAttribute('aria-pressed'),'true','Failed EN load retains RU');
+  assert.equal(await ownerEn.isEnabled(),true,'Failed EN load exposes a usable retry');
+  assert.equal(await ownerEn.evaluate(node=>document.activeElement===node),true,
+   'Failed asynchronous EN loading restores focus to its initiating button');
+  englishAvailable=true;
+  await ownerEn.focus();await page.keyboard.press('Space');
+  await page.waitForFunction(()=>document.querySelector('#ownerDock [data-owner-locale="en"]')
+   ?.getAttribute('aria-pressed')==='true');
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:15000});
+  assert.equal(await ownerEn.evaluate(node=>document.activeElement===node),true,
+   'Space-triggered EN loading restores focus to the same owner button');
+  await page.waitForFunction(position=>{
+   const detail=document.querySelector('#detailContent');
+   return detail&&Math.abs(detail.scrollTop-position.inner)<=1&&
+    Math.abs((detail.querySelector('.wiki-list')?.scrollTop||0)-position.browse)<=1&&
+    Math.abs((detail.querySelector('.wiki-page')?.scrollTop||0)-position.article)<=1;
+  },sourcePosition);
+  assert.equal(await wikiSearch.inputValue(),sourcePosition.search);
+  assert.equal(await page.locator('.wiki-list [data-wiki-record="1862"]').getAttribute('aria-current'),'page');
+  assert.equal(await handle.getAttribute('aria-expanded'),'true');
+  assert.equal(await page.locator('#detailPanel').evaluate(node=>node.classList.contains('is-open')),true);
+  assert.deepEqual(await page.evaluate(()=>({hash:location.hash,length:history.length,state:history.state})),
+   {hash:sourcePosition.hash,length:sourcePosition.historyLength,state:sourcePosition.historyState},
+   'Language changes retain the exact Encyclopedia history entry');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),sourcePosition.draft,
+   'Changing the UI language does not rewrite the current hero');
+  assert.equal(await page.locator('#locale [data-locale="en"]').getAttribute('aria-pressed'),'true');
+  // The companion is keyboard reachable from the still-open workbench;
+  // it does not put all privileged drawer operations into that focus trap.
+  await ownerRu.focus();await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(()=>document.querySelector('#detailPanel').contains(document.activeElement)),true);
+  await page.keyboard.press('Tab');
+  assert.equal(await ownerRu.evaluate(node=>document.activeElement===node),true);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#ownerDock [data-owner-locale="ru"]')
+   ?.getAttribute('aria-pressed')==='true');
+  assert.equal(await ownerRu.evaluate(node=>document.activeElement===node),true,
+   'Enter-triggered cached language change retains keyboard focus');
+  await page.locator('.wiki-page [data-edit-key="item.1862"]').waitFor({state:'visible'});
+  // A real contenteditable field must retain DOM identity, focus and bytes.
+  // Pointerdown on RU/EN must not trigger its native blur/CAS save.
+  const caption=page.locator('.wiki-page [data-edit-key="item.1862"]');
+  await caption.evaluate(node=>node.scrollIntoView({block:'center'}));
+  await caption.dblclick();
+  const draftField=caption.locator('.wiki-inline-input');
+  await draftField.fill('Несохранённый RU черновик');
+  const editing=await draftField.elementHandle();
+  const beforeGuardWrites=writes.length;
+  await ownerEn.click();
+  assert.equal(await editing.evaluate(node=>node.isConnected&&document.activeElement===node),true);
+  assert.equal(await draftField.textContent(),'Несохранённый RU черновик');
+  assert.equal(await ownerRu.getAttribute('aria-pressed'),'true');
+  assert.match(await page.locator('#studioToast').innerText(),/сохрани или отмени открытую правку/);
+  assert.equal(writes.length,beforeGuardWrites,'Guarded language click must not send an owner POST');
+  await draftField.press('Escape');
+  assert.equal(await caption.locator('.wiki-inline-input').count(),0);
+  await page.locator('#studioToast .studio-toast-ok').click();
+  const screenshots=process.env.PS_OWNER_LANGUAGE_SCREENSHOTS;
+  if(screenshots){mkdirSync(screenshots,{recursive:true});
+   await page.screenshot({path:screenshots+'/owner-language-desktop.png'});
+  }
+  await page.setViewportSize({width:390,height:844});
+  const compact=await ownerLanguage.evaluate(node=>{
+   const group=node.getBoundingClientRect(),dock=node.closest('#ownerDock').getBoundingClientRect(),
+    title=node.closest('.owner-dock-head').querySelector('.owner-dock-title').getBoundingClientRect(),
+    handle=document.querySelector('#ownerDockToggle').getBoundingClientRect();
+   return {inside:group.left>=dock.left&&group.right<=dock.right&&group.top>=dock.top&&group.bottom<=dock.bottom,
+    width:group.width,height:group.height,viewport:group.right<=innerWidth,
+    overlapsHandle:group.left<handle.right&&group.right>handle.left&&group.top<handle.bottom&&group.bottom>handle.top,
+    titleFits:title.right<=handle.left};
+  });
+  assert.equal(compact.inside&&compact.viewport&&compact.titleFits,true);
+  assert.equal(compact.overlapsHandle,false);
+  assert.ok(compact.width<=90&&compact.height<=34,'Owner language control remains compact at 390px');
+  if(screenshots)await page.screenshot({path:screenshots+'/owner-language-narrow.png'});
+  await handle.click();
+  await wikiSearch.fill('щит');
+  await page.waitForFunction(()=>document.querySelector('.wiki-list')?.textContent?.includes('щит')&&
+   !document.querySelector('.wiki-list [aria-current="page"]'));
+  const listBefore=await page.evaluate(()=>{
+   const list=document.querySelector('.wiki-list');list.scrollTop=70;
+   return {scroll:list.scrollTop,count:list.querySelectorAll('[data-wiki-record]').length,
+    hash:location.hash,historyLength:history.length};
+  });
+  await handle.click();
+  await ownerEn.click();
+  await page.waitForFunction(()=>document.querySelector('#ownerLanguage')?.getAttribute('aria-busy')==='false'&&
+   document.querySelector('#ownerDock [data-owner-locale="en"]')?.getAttribute('aria-pressed')==='true');
+  assert.equal(await wikiSearch.inputValue(),'щит','List-only query survives a language change');
+  assert.equal(await page.locator('.wiki-list [aria-current="page"]').count(),0,
+   'A language switch cannot resurrect the previously selected article');
+  assert.equal(await page.locator('.wiki-list [data-wiki-record]').count(),listBefore.count);
+  await page.waitForFunction(position=>Math.abs(document.querySelector('.wiki-list').scrollTop-position)<=1,
+   listBefore.scroll);
+  assert.deepEqual(await page.evaluate(()=>({hash:location.hash,historyLength:history.length})),
+   {hash:listBefore.hash,historyLength:listBefore.historyLength});
+  await ownerRu.click();
+  await page.waitForFunction(()=>document.querySelector('#ownerLanguage')?.getAttribute('aria-busy')==='false'&&
+   document.querySelector('#ownerDock [data-owner-locale="ru"]')?.getAttribute('aria-pressed')==='true');
+  // A blocking account dialog must not expose the new companion as a way
+  // around its trap. The existing public modal remains fully in charge.
+  await page.evaluate(()=>{location.hash='#b/A1234567890'});
+  const account=page.getByRole('dialog',{name:'Вход для открытия билда'});
+  await account.waitFor({state:'visible'});
+  const last=account.getByRole('button',{name:'Регистрация',exact:true});
+  await last.focus();await page.keyboard.press('Tab');
+  assert.equal(await account.evaluate(node=>node.contains(document.activeElement)),true);
+  assert.equal(await page.locator('#ownerDock').evaluate(node=>getComputedStyle(node).pointerEvents),'none');
+  await ownerEn.evaluate(node=>node.click());
+  assert.equal(await ownerRu.getAttribute('aria-pressed'),'true',
+   'Even a programmatic owner locale click cannot bypass the account modal');
+  await page.keyboard.press('Escape');
+  await account.waitFor({state:'hidden'});
   assert.deepEqual(writes,[],'History opening must not mutate D1');
   assert.deepEqual(errors,[],'Unexpected browser script error');
   console.log('Chromium 1087: guest zero owner JS, login then failed GET, retry, history, cached reopen, zero writes');
+  console.log('Chromium 1127: owner RU/EN, Wiki context/scroll, EN failure/retry, draft guard, keyboard, narrow layout, blocking dialog, zero POST');
  }finally{await ctx.close()}
  // Both optional owner-history and Honor loaders must be able to fail at
  // bootstrap without blocking unrelated public D1 gameplay or hero builds.

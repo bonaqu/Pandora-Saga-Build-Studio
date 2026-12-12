@@ -3,12 +3,10 @@
 // OS asset. Reads only local files; no network, credentials or file writes.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 
-const sourceUrl='https://pandorasaga-os.com/assets/BuildCalculator-B87CSUEA.js';
-const expectedSha='1ad55520bdc9a9acd6323e03e1e2da8c7d10b4d5ee4c7e7c80463b92585cb455';
-const usage='Usage: node scripts/audit-os-physical-attack-1096.mjs --source /path/to/BuildCalculator-B87CSUEA.js';
+import {verifyReviewedOsCalculator} from './reviewed-os-calculator.mjs';
+const usage='Usage: node scripts/audit-os-physical-attack-1096.mjs --source /path/to/reviewed-BuildCalculator.js';
 const args=process.argv.slice(2);
 if(args.length===1&&args[0]==='--help'){
  console.log(usage);
@@ -20,12 +18,8 @@ if(args.length!==2||args[0]!=='--source'||!args[1]){
 }
 
 const bytes=readFileSync(args[1]);
-const sha256=createHash('sha256').update(bytes).digest('hex');
-// Verify the entire upstream file BEFORE executing any part of it. A new
-// upstream revision requires inspection and a separately recorded audit.
-assert.equal(sha256,expectedSha,'Unreviewed OS asset: SHA-256 does not match');
-assert.equal(bytes.length,39952,'Unexpected primary asset length');
-const source=bytes.toString('utf8');
+// Verify the entire upstream file BEFORE executing any part of it.
+const {sourceUrl,sha256,source}=verifyReviewedOsCalculator(bytes);
 const start=source.indexOf('const y='),end=source.indexOf('function Fe(');
 assert.ok(start>=0&&end>start,'Expected standalone numerical prefix');
 const context=vm.createContext({}, {codeGeneration:{strings:false,wasm:false}});

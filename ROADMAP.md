@@ -1,14 +1,14 @@
 # Pandora Saga Build Studio — план разработки
 
-**Updated:** 2026-12-12 · **Latest source release:** 0.1126.0 (`2026.12.12.1126`)
+**Updated:** 2026-12-12 · **Latest source release:** 0.1127.0 (`2026.12.12.1127`)
 
 **Выпуск:** Node + Chromium на точном SHA PR; после публикации — read-only Pages, Worker и D1. Без cron.
 
 ## Текущий фокус
 
-**Приоритет владельца 12.12:** [восстановление загрузки](docs/STARTUP_RECOVERY_AUDIT_2026-12-12.md) и подтверждённый порог Щита света +7. Затем [экипировка → библиотека → формулы → иконки](docs/DEVELOPMENT_PRIORITIES_2026-12-08.md).
+**Приоритет 12.12:** [бонусы заточки](docs/OS_EQUIPMENT_REFINEMENT_AUDIT_2026-12-12.md), [RU/EN в панели редактора](docs/OWNER_PANEL_LANGUAGE_AUDIT_2026-12-12.md), [актуальные задачи](docs/GITHUB_BACKLOG_REVIEW_2026-12-12.md).
 
-**0.948.0 / #390 — завершено 26.11:** Редактор RU/EN: двойной клик, F2, blur, CAS/Undo/409. [PR #809](https://github.com/bonaqu/Pandora-Saga-Build-Studio/pull/809) подтвердил 2734 строки D1. Мобильный UX и автотесты сохраняются.
+**#390 завершена:** [PR #809](https://github.com/bonaqu/Pandora-Saga-Build-Studio/pull/809) подтвердил 2734 строки D1; RU/EN, F2, blur, CAS/Undo/409 сохранены.
 **Production D1:** [#764](https://github.com/bonaqu/Pandora-Saga-Build-Studio/issues/764) закрыта после приёмки Worker/Pages и совпадения 16/16 наборов; исходная ошибка квоты не сохранилась. 0.913–0.916 добавили проверку указателя, 24-часовой snapshot-кэш, объединение запросов и защиту при подтверждённом суточном лимите. Ручная проверка и запрет архивного fallback сохраняются. Экономия требует сравнимых метрик.
 
 0. **Обязательные актуальные игровые данные.** Редактор работает после подтверждения D1; при обрыве сохраняет черновик и блокирует устаревшие расчёты. В 0.905.0 общий загрузчик Энциклопедии отклоняет архивный fallback на публичном хосте даже при ошибке будущего вызывающего кода. Локальные каталоги разрешены только изолированным Node/localhost fixture. [Онлайн-политика](docs/ONLINE_ONLY_D1_RECOVERY.md); исторический [аудит #723](https://github.com/bonaqu/Pandora-Saga-Build-Studio/issues/723) закрыт.

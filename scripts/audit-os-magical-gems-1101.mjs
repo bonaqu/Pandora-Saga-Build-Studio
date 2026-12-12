@@ -6,10 +6,9 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 
-const sourceUrl='https://pandorasaga-os.com/assets/BuildCalculator-B87CSUEA.js';
-const expectedSha='1ad55520bdc9a9acd6323e03e1e2da8c7d10b4d5ee4c7e7c80463b92585cb455';
+import {verifyReviewedOsCalculator} from './reviewed-os-calculator.mjs';
 const expectedMagicPlusSha='de83147c195e88536b6cacfb7913457c880b6690e4cd1f41432106189917f066';
-const usage='Usage: node scripts/audit-os-magical-gems-1101.mjs --source /path/to/BuildCalculator-B87CSUEA.js';
+const usage='Usage: node scripts/audit-os-magical-gems-1101.mjs --source /path/to/reviewed-BuildCalculator.js';
 const args=process.argv.slice(2);
 if(args.length===1&&args[0]==='--help'){
  console.log(usage);process.exit(0);
@@ -18,10 +17,8 @@ if(args.length!==2||args[0]!=='--source'||!args[1]){
  console.error(usage);process.exit(1);
 }
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-const bytes=readFileSync(args[1]),sha256=hash(bytes);
-assert.equal(sha256,expectedSha,'Unreviewed primary asset: SHA-256 does not match');
-assert.equal(bytes.length,39952);
-const source=bytes.toString('utf8');
+const bytes=readFileSync(args[1]);
+const {sourceUrl,sha256,source}=verifyReviewedOsCalculator(bytes);
 const attributes=source.match(/\bj=(\{[^}]+\})/)?.[1];
 const gemElements=source.match(/\bDe=(\{[^}]+\})/)?.[1];
 const start=source.indexOf('function wt(');

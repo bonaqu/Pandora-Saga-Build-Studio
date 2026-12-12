@@ -123,6 +123,7 @@ test('drawer save/Undo/Finish share the actual queued-write guard and do not ann
    'const ownerDockCollapsed=true,ownerSaveError="Конфликт D1";'+
    'let ownerSaveState=saveState;'+
    'const ownerDockCopy=key=>key,ownerRuRecordCount=()=> "запись";'+
+   'const syncLocaleControls=()=>{},syncOwnerLanguageScope=()=>{};'+
    notifier+block+'\nreturn refreshOwnerUI;')(
     {getElementById:id=>id==='ownerDock'?root:null},mockWindow,
     ()=>saving,patches.text,patches.attr,patches.data,saveState);

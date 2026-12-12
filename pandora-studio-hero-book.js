@@ -2522,6 +2522,11 @@ function attackChapterGroups(calc){
   put(1,'aura:'+key,'Урон ауры · '+term[0],'Aura damage · '+term[1],
    entry?.known);
  }
+ // This source channel includes intrinsic gear and its active refinement.
+ // Staff base percentages may already contribute to MATK; show the source
+ // separately without adding it to MATK, gem, Honor or fire-only bonuses.
+ put(2,'magicEquipment','Магическая атака · экипировка',
+  'Magic attack · equipment',combat.spellDamageEquipmentRate,'%');
  // The gem, title, and source-verified fire refinement are DIFFERENT
  // components. Their server stacking is not established: never sum them.
  for(const [key,amount]of Object.entries(calc.elementalMagic||{})){

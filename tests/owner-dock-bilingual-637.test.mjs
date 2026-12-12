@@ -3,6 +3,34 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const get=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
+test('owner language guard retains drafts, queued writes and blocking dialogs without side effects',()=>{
+ const app=get('pandora-studio-app.js');
+ const source=app.slice(app.indexOf('function ownerLanguageBlocked('),
+  app.indexOf('function syncOwnerLanguageScope('));
+ const check=({editing=true,token='owner',boot=false,modal=false,inert=false,
+  draft=null,saving=false,saveState='idle',notify=true}={})=>{
+  const messages=[];
+  const blocked=Function('document','$','startupOverlay','showStudioToast',
+   'adminEditing','adminToken','ownerSaveInFlight','ownerSaveState',
+   'const lang="ru";'+source+';return ownerLanguageBlocked;')(
+    {querySelector:()=>draft},id=>id==='modalRoot'?{hidden:!modal}:
+     id==='ownerDock'?{closest:()=>inert?{}:null}:null,
+    {hidden:!boot},message=>messages.push(message),editing,token,()=>saving,saveState)(notify);
+  return {blocked,messages};
+ };
+ assert.deepEqual(check(),{blocked:false,messages:[]});
+ for(const state of [{editing:false},{token:''},{boot:true},{modal:true},{inert:true}])
+  assert.deepEqual(check(state),{blocked:true,messages:[]},
+   'A language utility cannot bypass an unverified session or modal');
+ const draft={textContent:'Unsent RU draft',isConnected:true};
+ assert.match(check({draft}).messages[0],/сохрани или отмени открытую правку/);
+ assert.deepEqual(draft,{textContent:'Unsent RU draft',isConnected:true});
+ assert.deepEqual(check({draft,notify:false}),{blocked:true,messages:[]},
+  'Pointerdown can guard focus before the click announces the next step');
+ assert.match(check({saving:true}).messages[0],/Дождись сохранения/);
+ assert.match(check({saveState:'error'}).messages[0],/исправь ошибку сохранения/);
+});
+
 test('admin actions have bilingual D1 guide keys, isolated pencil and no double-click action side effects',()=>{
  const app=get('pandora-studio-app.js');
  const from=app.indexOf('const ownerDockText=Object.freeze({');
