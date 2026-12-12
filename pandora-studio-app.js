@@ -14528,16 +14528,36 @@ document.addEventListener('keydown',event=>{
  }else if(event.key==='Tab'&&$('detailPanel').classList.contains('is-open')&&$('modalRoot').hidden){
   if(event.defaultPrevented)return;
   const panel=$('detailPanel');
-  const focusable=[...panel.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])')]
-   .filter(el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length>0);
   const companion=ownerLanguageTargets();
+  const focusable=[...panel.querySelectorAll((companion.length?'summary,':'')+
+   'button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])')]
+   .filter(el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length>0);
   if(companion.length){
-   const controls=[...focusable,...companion],active=document.activeElement;
-   const index=controls.indexOf(active),step=event.shiftKey?-1:1;
-   const next=index>=0?(index+step+controls.length)%controls.length:
-    $('ownerDock')?.contains(active)?(event.shiftKey?controls.length-1:focusable.length):
-    event.shiftKey?controls.length-1:0;
-   event.preventDefault();controls[next].focus({preventScroll:true});return;
+   // Closed details can retain layout rectangles for unfocusable children.
+   // Include native summary controls, but exclude every closed ancestor's
+   // body when finding the workbench boundaries (including nested details).
+   const stops=focusable.filter(node=>{
+    if(node.tabIndex<0||node.matches(':disabled')||getComputedStyle(node).visibility==='hidden')return false;
+    for(let ancestor=node.parentElement;ancestor&&ancestor!==panel;ancestor=ancestor.parentElement)
+     if(ancestor.tagName==='DETAILS'&&!ancestor.open&&
+      !ancestor.querySelector(':scope > summary')?.contains(node))return false;
+    return true;
+   });
+   const first=stops[0]||companion[0],last=stops[stops.length-1]||companion.at(-1),
+    active=document.activeElement,index=companion.indexOf(active);
+   let target=null;
+   if(panel.contains(active)){
+    if(event.shiftKey&&active===first)target=companion.at(-1);
+    else if(!event.shiftKey&&active===last)target=companion[0];
+    // Inside the workbench, native Tab owns the actual focus order and blur
+    // save. Do not replace it with a synthetic walk of matching elements.
+   }else if(index>=0){
+    target=event.shiftKey?(companion[index-1]||last):(companion[index+1]||first);
+   }else if($('ownerDock')?.contains(active)){
+    target=event.shiftKey?companion.at(-1):companion[0];
+   }else target=event.shiftKey?companion.at(-1):first;
+   if(target){event.preventDefault();target.focus({preventScroll:true})}
+   return;
   }
   if(!focusable.length)return;
   const first=focusable[0],last=focusable[focusable.length-1];
