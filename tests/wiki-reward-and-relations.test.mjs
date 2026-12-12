@@ -23,7 +23,7 @@ test('level reward layout is compact and class appears below level as a chip',()
 
 test('owner item source picker can create a real reverse-indexed monster loot row',async()=>{
  const start=source.indexOf(' const appendAcquisitionEditor=(id)=>{');
- const end=source.indexOf('\n const draw=(detailOnly=false)=>{',start);
+ const end=source.indexOf('\n const draw=(detailOnly=false,revealSelected=false)=>{',start);
  assert.ok(start>=0&&end>start);
  const elements=[],appended=[],changes=[],references=[];
  const h=(tag,props={},children=[])=>{

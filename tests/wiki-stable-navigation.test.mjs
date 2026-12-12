@@ -4,14 +4,16 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('wiki selects records without recreating list and triggering two hash rerenders',()=>{
  const app=read('pandora-studio-app.js');
- assert.match(app,/wikiRenderSelected=\(\)=>\{/);
- assert.match(app,/draw\(present\)/);
+ assert.match(app,/wikiRenderSelected=\(\{revealSelection=false\}=\{\}\)=>\{/);
+ assert.match(app,/draw\(present,revealSelection\)/);
  assert.match(app,/history\.pushState\(\{\.\.\.history\.state,psWikiEntry:true,psWikiPosition:null\}/);
- assert.match(app,/if\(sameCategory\)wikiRenderSelected\(\)/);
- assert.match(app,/const draw=\(detailOnly=false\)=>/);
+ assert.match(app,/if\(sameCategory\)wikiRenderSelected\(\{revealSelection:true\}\)/);
+ assert.match(app,/const draw=\(detailOnly=false,revealSelected=false\)=>/);
  assert.match(app,/if\(!detailOnly\)browse\.replaceChildren\(\)/);
  assert.match(app,/browse\.querySelectorAll\('\[data-wiki-record\]'\)/);
  assert.match(app,/window\.addEventListener\('popstate'/);
+ assert.match(app,/activeTab='wiki';\s*if\(same\)wikiRenderSelected\(\);else renderDetails\(\)/,
+  'History restoration uses its saved scroll without explicit selection reveal');
 });
 test('chests resolve names and icons from OS item catalog, NPC from real NPC names',()=>{
  const app=read('pandora-studio-app.js'),data=JSON.parse(read('data/os/items.json'));

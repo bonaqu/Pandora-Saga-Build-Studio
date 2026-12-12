@@ -7,7 +7,7 @@ test('only reuse wiki list if old DOM root still exists after tab change',()=>{
  assert.match(app,/let wikiRenderSelected=null,wikiRenderedRoot=null/);
  assert.match(app,/wikiRenderedRoot=root/);
  assert.match(app,/wikiRenderedRoot\?\.isConnected&&wikiIndex/);
- assert.match(app,/if\(sameCategory\)wikiRenderSelected\(\)/);
+ assert.match(app,/if\(sameCategory\)wikiRenderSelected\(\{revealSelection:true\}\)/);
 });
 test('hashchange and popstate restore a record after leaving wiki category',()=>{
  const app=get('pandora-studio-app.js');
@@ -21,7 +21,7 @@ test('selected deep links outside the initial page remain visible without expand
  assert.match(app,/\[results\[selectedIndex\],\.\.\.results\.slice\(0,wikiShown\)\]/);
  assert.match(app,/browse\.scrollTop=selectedIndex>=wikiShown\?0:previousScroll/);
  assert.match(app,/aria-current/);
- assert.match(app,/draw\(present\)/);
+ assert.match(app,/draw\(present,revealSelection\)/);
 });
 test('cached encyclopedia avoids duplicate draws and cross-category searches are cleared',()=>{
  const app=get('pandora-studio-app.js');
@@ -46,12 +46,14 @@ test('deep-linked trade materials bypass an equipment-only filter without breaki
 test('cross-linked encyclopedia entries clear a stale search instead of disappearing',()=>{
  const app=get('pandora-studio-app.js');
  assert.ok(app.includes('if(wikiSearch&&wikiSelection.id!=null&&records?.[wikiSelection.id]&&'));
- assert.match(app,/wikiSearch='';search\.value='';globalThis\.PandoraNonCredentialGuard\?\.sync\(search\);\s*draw\(false\);return/);
+ assert.match(app,/wikiSearch='';search\.value='';globalThis\.PandoraNonCredentialGuard\?\.sync\(search\);\s*draw\(false,revealSelected\);return/);
 });
 test('repeated wiki record click reuses same list and preserves its scroll position',()=>{
  const app=get('pandora-studio-app.js');
- assert.match(app,/const draw=\(detailOnly=false\)=>/);
+ assert.match(app,/const draw=\(detailOnly=false,revealSelected=false\)=>/);
  assert.match(app,/if\(!detailOnly\)browse\.replaceChildren\(\)/);
  assert.match(app,/if\(!detailOnly\)\{/);
  assert.match(app,/browse\.scrollTop=selectedIndex>=wikiShown\?0:previousScroll/);
+ assert.match(app,/const revealSelection=Boolean\(rec&&revealSelected&&layout\.dataset\.wikiView==='browse'\)/,
+  'Repeated article selection must not override its existing list scroll');
 });

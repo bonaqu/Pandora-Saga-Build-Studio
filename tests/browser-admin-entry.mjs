@@ -1693,6 +1693,9 @@ export async function runAdminEntrySmoke(browser,base){
   await chooseWikiChapter('item');
   const wikiSearch=page.locator('input[name="pandora-studio-encyclopedia-filter"]');
   await wikiSearch.waitFor({state:'visible'});
+  const wikiOwnerTools=page.locator('.wiki-owner-tools');
+  if(!await wikiOwnerTools.evaluate(node=>node.open))
+   await wikiOwnerTools.locator(':scope > summary').click();
   const speedCheck=page.locator('.wiki-speed-check');
   await speedCheck.waitFor({state:'visible'});
   await speedCheck.click();

@@ -3390,6 +3390,9 @@ export async function runUIContentInlineSmoke(browser,base){
   await gearFilter.waitFor({state:'visible',timeout:15000});
   assert.equal(await gearFilter.inputValue(),'equipment');
   assert.equal(await gearFilter.locator('option[value="weapon"]').textContent(),'Weapons');
+  const wikiOwnerTools=page.locator('.wiki-owner-tools');
+  if(!await wikiOwnerTools.evaluate(node=>node.open))
+   await wikiOwnerTools.locator(':scope > summary').click();
   const filterGroup=page.locator('.wiki-filter-labels-editor');
   await filterGroup.locator('summary').click();
   const weaponCopy=filterGroup.locator('[data-owner-copy-id="filterEquipmentTypeWeapon"]');
@@ -3412,6 +3415,8 @@ export async function runUIContentInlineSmoke(browser,base){
   await chooseWikiChapter('item');
   const gearRu=page.locator('.wiki-equipment-type');
   assert.equal(await gearRu.locator('option[value="weapon"]').textContent(),'Оружие');
+  if(!await wikiOwnerTools.evaluate(node=>node.open))
+   await wikiOwnerTools.locator(':scope > summary').click();
   const ruGroup=page.locator('.wiki-filter-labels-editor');
   await ruGroup.locator('summary').click();
   const ruCaption=ruGroup.locator('[data-owner-copy-id="filterEquipmentTypeWeapon"]');
@@ -3468,6 +3473,8 @@ export async function runUIContentInlineSmoke(browser,base){
    .filter(child=>child.nodeType===Node.TEXT_NODE)
    .map(child=>child.nodeValue)),liveCounts,
    'Live numeric count text nodes retain their values and identities');
+  if(!await wikiOwnerTools.evaluate(node=>node.open))
+   await wikiOwnerTools.locator(':scope > summary').click();
   const summaryEditor=page.locator(
    '#detailContent .studio-owner-interface-editor:not(.wiki-filter-labels-editor)');
   await summaryEditor.locator('summary').click();

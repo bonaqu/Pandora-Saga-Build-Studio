@@ -176,7 +176,8 @@ test('every encyclopedia chapter supports the same list/grid switch and clean ch
  const view=fragment.indexOf("const view=h('div',{class:'wiki-equipment-view'");
  const itemOnly=fragment.indexOf("if(wikiSelection.type==='item')");
  assert.ok(view>itemOnly);
- assert.match(fragment,/controls\.append\(view\)/);
+ assert.match(fragment,/controls\.append\(categories,browserToolbar\)/);
+ assert.match(fragment,/browserToolbar\.append\(view\)/);
  assert.match(fragment,/browse\.classList\.toggle\('wiki-gear-grid',wikiItemLayout==='grid'\)/);
  assert.match(fragment,/link\(dataName\('chest',row\.id\),'chest'/);
  assert.doesNotMatch(fragment,/wt\(' · группа '/);

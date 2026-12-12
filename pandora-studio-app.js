@@ -4456,6 +4456,7 @@ function renderDetails(){
 
 let catalogArchived=false;
 let wikiRenderSelected=null,wikiRenderedRoot=null,wikiBaseData=null;
+let wikiOwnerToolsExpanded=false;
 let wikiLoadGeneration=0,wikiLoadController=null;
 function invalidateWikiCatalog({dropSnapshot=false}={}){
  wikiLoadGeneration++;
@@ -4629,7 +4630,7 @@ function openWiki(type,id,highlight=null){
   history.pushState({...history.state,psWikiEntry:true,psWikiPosition:null},
    '',destination);
  }
- if(sameCategory)wikiRenderSelected();
+ if(sameCategory)wikiRenderSelected({revealSelection:true});
  else renderDetails();
  $('detailContent').scrollTo({top:0,behavior:'instant'});
  if(!$('detailPanel')?.classList.contains('is-open'))showWorkbench();
@@ -4720,8 +4721,8 @@ function renderWikiWithSource(root,initialSourceError=null){
  window.PandoraHonorView?.stopObserving?.();
  wikiRenderedRoot=root;
  const browse=h('div',{class:'wiki-list'}),detail=h('article',{class:'wiki-page'});
- // The list remains visible next to an article; a scroll control is more
- // useful than a redundant button that clears the current selection.
+ // The catalog owns the full width until a record is selected. Its mounted
+ // list remains available beside an article and keeps the existing history.
  const listPanel=h('div',{class:'wiki-list-panel'});
  const listTop=h('button',{type:'button',class:'wiki-list-top',
   text:lang==='en'?'↑ Back to top':'↑ В начало списка',hidden:true,
@@ -4748,6 +4749,16 @@ function renderWikiWithSource(root,initialSourceError=null){
    'aria-label':lang==='en'?'Encyclopedia chapters; scroll horizontally on mobile':
     'Разделы Энциклопедии; на телефоне прокручиваются горизонтально'});
  const wt=(ru,en)=>lang==='en'?en:ru;
+ const browserToolbar=h('div',{class:'wiki-browser-toolbar'});
+ const ownerTools=adminEditing&&adminToken?h('details',{class:'wiki-owner-tools'}):null;
+ const ownerToolsBody=ownerTools?h('div',{class:'wiki-owner-tools-body'}):null;
+ if(ownerTools){
+  ownerTools.open=wikiOwnerToolsExpanded;
+  ownerTools.append(h('summary',{text:wt('Инструменты раздела','Chapter tools')}),ownerToolsBody);
+  ownerTools.addEventListener('toggle',()=>{
+   if(ownerTools.isConnected)wikiOwnerToolsExpanded=ownerTools.open;
+  });
+ }
  const wikiTitle=(group,key,ru,en)=>
   window.PandoraWikiLabels?.value(override,group,key,lang)||wt(ru,en);
  // Render native option values and editorial captions from one set of defaults.
@@ -4907,7 +4918,8 @@ function renderWikiWithSource(root,initialSourceError=null){
   event.preventDefault();event.stopPropagation();clearWikiQuery();
  });
  search.addEventListener('input',()=>{wikiSearchClear.hidden=!search.value});
- controls.append(categories,wikiSearchRow);
+ browserToolbar.append(wikiSearchRow);
+ controls.append(categories,browserToolbar);
  // Add owner-authored monster cards without asserting a nonexistent OS numeric ID.
  // Future-map reports can be linked to existing OR newly created encyclopedia cards.
  // Keep one candidate per active form; retrying uncertain D1 writes must
@@ -5007,7 +5019,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   const newMonster=monsterBind(h('button',{type:'button',
    class:'wiki-owner-plus wiki-monster-create'}),'createMonster');
   newMonster.onclick=()=>createOwnerMonster(newMonster);
-  controls.append(newMonster);
+  browserToolbar.append(newMonster);
  }
  if(adminEditing&&adminToken&&wikiSelection.type==='map'){
   const create=mapBind(h('button',{type:'button',
@@ -5050,7 +5062,7 @@ function renderWikiWithSource(root,initialSourceError=null){
    if(copyPanel)form.append(copyPanel);
    create.after(form);ru.focus();
   };
-  controls.append(create);
+  browserToolbar.append(create);
  }
  if(wikiSelection.type==='item'&&!['utility','all'].includes(wikiItemType)){
   const equipmentTypes=[['equipment','Экипировка','Equipment'],
@@ -5098,7 +5110,7 @@ function renderWikiWithSource(root,initialSourceError=null){
     'Стихия оружия','Weapon element');
    toolbar.append(picker);
   }
-  controls.append(toolbar);
+  browserToolbar.append(toolbar);
  }
  if(wikiSelection.type==='skill'){
   const model=skillModel(),filterNames=window.PandoraWikiSkillFilters.names;
@@ -5180,8 +5192,8 @@ function renderWikiWithSource(root,initialSourceError=null){
     row.append(caption);list.append(row);
    }
    toolbar.append(toggle);
-   controls.append(toolbar,list);
-  }else controls.append(toolbar);
+   browserToolbar.append(toolbar);controls.append(list);
+  }else browserToolbar.append(toolbar);
  }
  if(wikiSelection.type==='item'&&wikiItemType==='utility'){
   const hasReviewItems=Object.values(wikiIndex?.records('item')||{}).some(item=>
@@ -5202,7 +5214,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   ],wikiEffectFilter);
   addFilterName(filter,'filterUtilityEffectAria',
    'Тип предметов эффектов','Effect item category');
-  controls.append(h('div',{class:'wiki-effect-toolbar'},[filter]));
+  browserToolbar.append(h('div',{class:'wiki-effect-toolbar'},[filter]));
  }
  const view=h('div',{class:'wiki-equipment-view',role:'group',
   'aria-label':wt('Вид Энциклопедии','Encyclopedia view')});
@@ -5225,15 +5237,24 @@ function renderWikiWithSource(root,initialSourceError=null){
   bindOwnerInterfaceText(button,'wiki-ui',id==='list'?'viewList':'viewGrid',ru,en);
   view.append(button);
  }
- controls.append(view);
- if(adminEditing&&adminToken)controls.append(ownerInterfaceEditor('wiki-ui',wikiCoreCopyRows,'Подписи энциклопедии','Encyclopedia labels'));
+ browserToolbar.append(view);
+ if(ownerToolsBody)ownerToolsBody.append(ownerInterfaceEditor('wiki-ui',wikiCoreCopyRows,'Подписи энциклопедии','Encyclopedia labels'));
  if(wikiFilterCopyRows.length){
   const filterEditor=ownerInterfaceEditor('wiki-ui',wikiFilterCopyRows,
    'Подписи фильтров','Filter labels');
   filterEditor.classList.add('wiki-filter-labels-editor');
-  controls.append(filterEditor);
+  ownerToolsBody.append(filterEditor);
  }
+ if(ownerTools)browserToolbar.append(ownerTools);
  const layout=h('div',{class:'wiki-layout'});
+ const setWikiView=state=>{
+  if(layout.dataset.wikiView!==state)layout.dataset.wikiView=state;
+  const hideArticle=state==='browse'||state==='loading',hideList=state==='error';
+  if(detail.hidden!==hideArticle)detail.hidden=hideArticle;
+  if(listPanel.hidden!==hideList)listPanel.hidden=hideList;
+ };
+ setWikiView(wikiSelection.type==='honor'?'honor':!wikiIndex?'loading':
+  wikiSelection.id==null?'browse':'article');
  layout.append(listPanel,detail);root.append(controls,layout);
  // Keep the selected chapter discoverable on narrow screens without
  // scrolling the document or changing the chosen encyclopedia record.
@@ -5880,12 +5901,13 @@ function renderWikiWithSource(root,initialSourceError=null){
   };
   detail.append(add);
  };
- const draw=(detailOnly=false)=>{
+ const draw=(detailOnly=false,revealSelected=false)=>{
    // A concurrent catalog refresh may invalidate the index while an older
    // Wiki view or icon-manifest fallback is still mounted. Never use null
    // as an index, and never render stale records from a different snapshot.
    if(!wikiIndex){
     if(root.isConnected){
+     setWikiView('loading');
      browse.replaceChildren(h('p',{class:'muted',
       text:wt('Загружаю записи…','Loading entries…')}));
      detail.replaceChildren();
@@ -6009,7 +6031,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   if(wikiSearch&&wikiSelection.id!=null&&records?.[wikiSelection.id]&&
    !results.some(([id])=>id===wikiSelection.id)){
    wikiSearch='';search.value='';globalThis.PandoraNonCredentialGuard?.sync(search);
-   draw(false);return;
+   draw(false,revealSelected);return;
   }
   browse.classList.toggle('wiki-gear-grid',wikiItemLayout==='grid');
   const selectedIndex=wikiSelection.id==null?-1:results.findIndex(([id])=>id===wikiSelection.id);
@@ -6025,6 +6047,9 @@ function renderWikiWithSource(root,initialSourceError=null){
     ' ',String(results.length),' ',
     bindOwnerInterfaceText(h('span'),'wiki-ui','resultsUnits','записей','entries'));
    batch.append(summary);
+   if(!results.length)batch.append(bindOwnerInterfaceText(
+    h('p',{class:'muted wiki-empty-result',role:'status'}),'wiki-ui','noMatches',
+    'Ничего не найдено.','No matching entries.'));
    let lastPlaceGroup=null,lastRacialGroup=null;
    for(const [id,rec]of visible){
     if(type==='skill'&&wikiSkillFilter==='racial'&&!wikiSearch){
@@ -6077,24 +6102,21 @@ function renderWikiWithSource(root,initialSourceError=null){
    });
   }
   const id=wikiSelection.id,rec=id==null?null:records?.[id];
-  if(!rec){
-   const empty=h('p',{class:'muted'});
-   if(!results.length)
-    bindOwnerInterfaceText(empty,'wiki-ui','noMatches','Ничего не найдено.','No matching entries.');
-   else bindOwnerInterfaceText(empty,'wiki-ui','selectPrompt',
-    'Выбери запись для просмотра характеристик и связанных источников.',
-    'Select an entry to view its details and sources.');
-   detail.append(empty);
-   // A small opt-in shortcut replaces the otherwise inert right-hand pane.
-   // The user still chooses whether to open a record.
-   if(results.length){
-    const firstId=String(results[0][0]);
-    detail.append(h('button',{type:'button',class:'wiki-open-first',
-     text:'→ '+dataName(type,firstId),
-     onclick:()=>openWiki(type,firstId)}));
-   }
-   return;
-  }
+  const revealSelection=Boolean(rec&&revealSelected&&layout.dataset.wikiView==='browse');
+  setWikiView(rec?'article':'browse');
+  if(!rec)return;
+  // A wide grid becomes a narrow list beside the article. Its old scroll
+  // offset no longer identifies the same row. Reveal only a freshly opened
+  // record; history and locale restoration retain their own saved positions.
+  if(revealSelection)requestAnimationFrame(()=>{
+   if(!root.isConnected||layout.dataset.wikiView!=='article'||
+    wikiSelection.type!==type||wikiSelection.id!==id)return;
+   const selected=browse.querySelector('[data-wiki-record][aria-current="page"]');
+   if(!selected)return;
+   const rowBounds=selected.getBoundingClientRect(),listBounds=browse.getBoundingClientRect();
+   if(rowBounds.top<listBounds.top||rowBounds.bottom>listBounds.bottom)
+    browse.scrollTop+=rowBounds.top-listBounds.top-8;
+  });
   // The destination is the real origin, which may belong to another chapter.
   // A neutral label avoids falsely promising a category-specific destination.
   detail.append(wikiBackButton());
@@ -9095,15 +9117,15 @@ function renderWikiWithSource(root,initialSourceError=null){
   }
   if(detailOnly)detail.scrollTop=previousDetailScroll;
  };
- wikiRenderSelected=()=>{
+ wikiRenderSelected=({revealSelection=false}={})=>{
   if(!root.isConnected||!wikiIndex)return;
   if(wikiSearchTimer!==null){
    clearTimeout(wikiSearchTimer);wikiSearchTimer=null;
-   draw(false);return;
+   draw(false,revealSelection);return;
   }
   const present=[...browse.querySelectorAll('[data-wiki-record]')].some(
    row=>row.getAttribute('data-wiki-record')===wikiSelection.id);
-  draw(present);
+  draw(present,revealSelection);
  };
  // Optional real UI timings in the administrator's OWN browser:
  // no local checkout, Node.js, saved-build changes or D1 writes required.
@@ -9182,7 +9204,7 @@ function renderWikiWithSource(root,initialSourceError=null){
     speed.disabled=false;
    }
   };
-  controls.append(h('div',{class:'wiki-speed-tools'},[speed,measured]));
+  ownerToolsBody.append(h('div',{class:'wiki-speed-tools'},[speed,measured]));
  }
  search.addEventListener('input',()=>{
   wikiSearch=search.value;wikiShown=100;
@@ -9212,6 +9234,7 @@ function renderWikiWithSource(root,initialSourceError=null){
    text:wt('Загружаю записи…','Loading entries…')});
   const showWikiLoadError=e=>{
    if(!root.isConnected||activeTab!=='wiki')return;
+   setWikiView('error');
    browse.replaceChildren();
    const details=e?.message==='WIKI_INDEX_STALE'?
     wt('Не удалось получить актуальный индекс Энциклопедии',
@@ -9222,6 +9245,7 @@ function renderWikiWithSource(root,initialSourceError=null){
     text:wt('Повторить загрузку','Retry loading')});
    retry.onclick=()=>{
     retry.disabled=true;
+    setWikiView('loading');
     browse.replaceChildren(wikiRetryLoading());
     detail.replaceChildren();
     // Always use the same verified source loader; no archive or stale

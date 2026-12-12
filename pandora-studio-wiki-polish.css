@@ -203,6 +203,25 @@
 
 
 /* Integrated footer: list entries never sit behind navigation controls. */
+/* A ready catalog without a selection is the primary reading surface.
+   Keep article/error/Honor layouts distinct so a failed load still offers Retry. */
+.wiki-layout>[hidden]{display:none!important}
+.wiki-layout:is([data-wiki-view="browse"],[data-wiki-view="loading"],[data-wiki-view="error"]){
+ grid-template-columns:minmax(0,1fr)
+}
+#detailContent:has(>.wiki-layout:is([data-wiki-view="browse"],[data-wiki-view="loading"])){
+ display:flex;flex-direction:column
+}
+#detailContent:has(>.wiki-layout:is([data-wiki-view="browse"],[data-wiki-view="loading"]))>.wiki-controls{
+ flex:0 0 auto
+}
+.wiki-layout:is([data-wiki-view="browse"],[data-wiki-view="loading"]){
+ flex:1 1 auto;min-height:180px
+}
+.wiki-layout:is([data-wiki-view="browse"],[data-wiki-view="loading"])>.wiki-list-panel{
+ max-height:none;min-height:0
+}
+.wiki-empty-result{padding:18px 10px;color:#d4be9a}
 .wiki-list-panel{
  display:flex;flex-direction:column;
  min-width:0;min-height:0;max-height:650px;
@@ -574,17 +593,6 @@
   white-space:nowrap;min-height:40px;max-width:none;
  }
 }
-.wiki-page .wiki-open-first{
- display:inline-flex;align-items:center;max-width:100%;min-height:42px;
- margin:12px 0 3px;padding:9px 14px;overflow-wrap:anywhere;
- border:1px solid #a57b49;border-radius:6px;
- background:#433020;color:#f4d5aa;cursor:pointer;text-align:left;
- font:600 13px/1.4 Manrope,Arial,sans-serif;
-}
-.wiki-page .wiki-open-first:hover{background:#5e3d22;border-color:#dbad6a}
-.wiki-page .wiki-open-first:focus-visible{
- outline:2px solid #f3c580;outline-offset:3px;
-}
 @media(prefers-reduced-motion:reduce){
  .wiki-controls>.wiki-categories{scroll-behavior:auto}
 }
@@ -598,6 +606,37 @@
 .wiki-controls .wiki-search-clear[hidden]{display:none!important}
 .wiki-controls .wiki-search-clear:hover{background:#50301d;border-color:#e0b471}
 .wiki-controls .wiki-search-clear:focus-visible{outline:2px solid #eaca8b;outline-offset:2px}
+
+/* Chapters form one row; search, native filters and view share the next.
+   Owner copy editors and diagnostics stay behind one explicit disclosure. */
+.wiki-controls{gap:7px;margin-bottom:10px}
+.wiki-browser-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.wiki-browser-toolbar>.wiki-search-row{flex:1 1 220px}
+.wiki-browser-toolbar>.wiki-search-row>input[type="search"]{min-height:36px;padding:8px 10px}
+.wiki-browser-toolbar>.wiki-equipment-toolbar,
+.wiki-browser-toolbar>.wiki-effect-toolbar{display:contents}
+.wiki-browser-toolbar select{
+ flex:0 1 auto;min-width:130px;max-width:100%;min-height:36px;padding:7px 9px
+}
+.wiki-browser-toolbar>.wiki-equipment-view{flex:0 0 auto}
+.wiki-browser-toolbar>.wiki-owner-source-picker{flex:1 1 100%;width:100%}
+.wiki-owner-tools{flex:0 0 auto;min-width:0;max-width:100%;margin:0}
+.wiki-owner-tools>summary{
+ width:max-content;max-width:100%;min-height:36px;padding:8px 10px;
+ border:1px solid #7d613d;border-radius:3px;background:#281e14;
+ color:#d5ba91;font:600 11px/1.65 Manrope,Arial,sans-serif;cursor:pointer
+}
+.wiki-owner-tools>summary:hover{background:#3d2c1b;border-color:#bd945c}
+.wiki-owner-tools>summary:focus-visible{outline:2px solid #f3c580;outline-offset:2px}
+.wiki-owner-tools[open]{flex:1 1 100%}
+.wiki-owner-tools-body{display:grid;gap:7px;margin-top:7px;min-width:0}
+.wiki-owner-tools-body>.studio-owner-interface-editor{margin:0}
+.wiki-owner-tools:not([open])>.wiki-owner-tools-body{display:none}
+@media(max-width:560px){
+ .wiki-browser-toolbar>.wiki-search-row{flex-basis:100%}
+ .wiki-browser-toolbar select{flex:1 1 135px;min-width:0}
+ .wiki-browser-toolbar>.wiki-equipment-view{margin-right:auto}
+}
 
 /* Source reward roll identity, including 100%-listed independent rolls. */
 .wiki-chest-board .wiki-chest-guaranteed-roll{
