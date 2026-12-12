@@ -62,7 +62,11 @@ test('Wiki results and actions preserve live numbers beside independent owner-ed
   ['placeCity','Город Астир','Astir city'],
   ['placeNation','Государства','Nations'],
   ['placeOther','Другие локации','Other locations'],
-  ['backLabel','← Назад','← Back']
+  ['backLabel','← Назад','← Back'],
+  ['widthAria','Ширина каталога','Catalog width'],
+  ['widthSplit','Рядом с карточкой','Beside the entry'],
+  ['widthFull','На всю панель','Full panel'],
+  ['catalogReturn','Весь каталог','Full catalog']
  ];
  // The shared owner-copy dictionary is intentionally outside renderWiki;
  // the live view must still consume it and keep each precise semantic identity.
@@ -70,7 +74,7 @@ test('Wiki results and actions preserve live numbers beside independent owner-ed
   /const wikiCoreCopyRows=Object\.freeze\((\[[\s\S]*?\])\);/);
  assert.ok(source,'The production Wiki must share one source copy dictionary');
  const rows=runInNewContext('('+source[1]+')',{});
- assert.equal(rows.length,17);
+ assert.equal(rows.length,21);
  assert.match(wiki,/ownerInterfaceEditor\('wiki-ui',wikiCoreCopyRows/);
  for(const [key,ru,en] of expected){
   const entry=rows.find(row=>row[0]===key);

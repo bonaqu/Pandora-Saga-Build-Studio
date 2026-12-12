@@ -32,7 +32,7 @@ test('cached encyclopedia avoids duplicate draws and cross-category searches are
  assert.match(app,/void drawWhenCurrent\(\)\.catch\(showWikiLoadError\)/);
  assert.match(app,/browse\.replaceChildren\(\);\s*const details=/);
  assert.match(app,/detail\.replaceChildren\(note,retry\)/);
- assert.match(app,/if\(activeTab!=='wiki'\|\|wikiSelection\.type!==type\)\{wikiSearch='';wikiShown=100\}/);
+ assert.match(app,/if\(activeTab!=='wiki'\|\|wikiSelection\.type!==type\)\{wikiSearch='';wikiShown=100;wikiItemLayout='list'\}/);
 });
 test('deep-linked trade materials bypass an equipment-only filter without breaking the category',()=>{
  const app=get('pandora-studio-app.js');

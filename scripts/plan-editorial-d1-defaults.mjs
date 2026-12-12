@@ -1325,7 +1325,8 @@ export function buildEditorialDefaultsManifest(){
  const coreCopySets=[
   ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',[
    'searchPlaceholder','searchAria','backTop','backTopAria','viewAria',
-   'viewList','viewGrid','backLabel','resultsShown','resultsOf',
+   'viewList','viewGrid','widthAria','widthSplit','widthFull','catalogReturn',
+   'backLabel','resultsShown','resultsOf',
    'resultsUnits','morePrefix','noMatches','selectPrompt',
    'placeCity','placeNation','placeOther']],
   ['skillUiCopyRows','skill-ui','skill-controls-authorial',
