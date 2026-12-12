@@ -2346,6 +2346,7 @@ function showWorkbench(){
  if(!wasOpen)workbenchReturnFocus=document.activeElement;
  if(stageSlotPickerOpen)closeStagePicker(false);
  panel.classList.add('is-open');panel.setAttribute('aria-modal','true');
+ syncOwnerLanguageScope();
  backdrop.hidden=false;document.body.classList.add('studio-workbench-open');
  // A floating owner drawer keeps the explicit user's open/collapsed state
  // when switching between the hero, saved builds and encyclopedia.
@@ -2359,6 +2360,7 @@ function closeWorkbench(){
  // connected but must never reappear after user navigation.
  if(activeTab==='wiki')wikiStyleViewGeneration++;
  panel.classList.remove('is-open');panel.removeAttribute('aria-modal');
+ syncOwnerLanguageScope();
  if(backdrop)backdrop.hidden=true;
  document.body.classList.remove('studio-workbench-open');
 
@@ -4390,6 +4392,7 @@ function refreshBuildsAfterCloudLoad(){
 }
 let wikiOutsideCleanup=null;
 let wikiStyleViewGeneration=0;
+let wikiRenderPending=Promise.resolve();
 function renderDetails(){
  const wikiStyleGeneration=++wikiStyleViewGeneration;
  wikiOutsideCleanup?.();wikiOutsideCleanup=null;
@@ -4429,7 +4432,7 @@ function renderDetails(){
    loadWiki().then(index=>({ok:true,index}),error=>({ok:false,error})):
    Promise.resolve({ok:true});
   const styles=window.PandoraWikiStylesLoader;
-  Promise.resolve().then(()=>{
+  wikiRenderPending=Promise.resolve().then(()=>{
    if(!styles?.ensure)throw Error('Encyclopedia styles loader missing');
    return styles.ensure({honor:wikiSelection.type==='honor'});
   }).then(async()=>{
@@ -4565,6 +4568,7 @@ function wikiPosition(){
   chapter:wikiSelection.type,id:wikiSelection.id,
   inner:$('detailContent')?.scrollTop||0,
   browse:$('detailContent')?.querySelector('.wiki-list')?.scrollTop||0,
+  article:$('detailContent')?.querySelector('.wiki-page')?.scrollTop||0,
   search:wikiSearch,shown:wikiShown,itemType:wikiItemType,skillFilter:wikiSkillFilter
  };
 }
@@ -4592,6 +4596,9 @@ function restoreWikiPosition(state){
   const browse=scroller?.querySelector('.wiki-list');
   if(browse&&Number.isFinite(position.browse))
    browse.scrollTop=Math.max(0,position.browse);
+  const article=scroller?.querySelector('.wiki-page');
+  if(article&&Number.isFinite(position.article))
+   article.scrollTop=Math.max(0,position.article);
  }));
 }
 function openWiki(type,id,highlight=null){
@@ -11639,6 +11646,36 @@ function ownerCanStartAdminOperation(){
  }
  return true;
 }
+function ownerLanguageBlocked(notify=true){
+ // The companion language control never bypasses startup, account dialogs
+ // or confirmations. Those surfaces retain their existing modal priority.
+ if(!adminEditing||!adminToken||!startupOverlay.hidden||!$('modalRoot').hidden||
+  $('ownerDock')?.closest('[inert]'))return true;
+ const draft=document.querySelector('.wiki-inline-input,.wiki-inline-select,.inline-owner-editor');
+ const message=draft?(lang==='en'?
+  'Finish or cancel the open edit before changing language.':
+  'Сначала сохрани или отмени открытую правку, затем смени язык.'):
+  ownerSaveInFlight()?(lang==='en'?'Wait for the current edit to finish saving.':
+   'Дождись сохранения текущей правки.'):
+  ownerSaveState==='error'?(lang==='en'?'Resolve the failed edit before changing language.':
+   'Сначала исправь ошибку сохранения правки, затем смени язык.'):'';
+ if(message&&notify)showStudioToast(message,'warning');
+ return Boolean(message);
+}
+function syncOwnerLanguageScope(){
+ const panel=$('detailPanel');
+ if(!panel)return;
+ // aria-owns keeps the small companion inside the workbench's accessible
+ // dialog scope without moving the stable owner drawer or its live editors.
+ if(adminEditing&&adminToken&&$('ownerDock')&&panel.classList.contains('is-open'))
+  panel.setAttribute('aria-owns','ownerLanguage ownerDockToggle');
+ else panel.removeAttribute('aria-owns');
+}
+function ownerLanguageTargets(){
+ if(!adminEditing||!adminToken||!startupOverlay.hidden||!$('modalRoot').hidden)return [];
+ return [...document.querySelectorAll('#ownerDock [data-owner-locale],#ownerDock [data-owner-collapse]')]
+  .filter(node=>!node.disabled&&!node.closest('[hidden],[inert]')&&node.getClientRects().length>0);
+}
 function ownerRuRecordCount(n){
  return n%10===1&&n%100!==11?'запись':
   n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'записи':'записей';
@@ -11782,7 +11819,7 @@ function notifyOwnerUpdateTransition(){
 function refreshOwnerUI(){
  notifyOwnerUpdateTransition();
  const dock=document.getElementById('ownerDock');
- if(!adminEditing||!adminToken){closeInlineEditor();dock?.remove();return}
+ if(!adminEditing||!adminToken){closeInlineEditor();dock?.remove();syncOwnerLanguageScope();return}
  const count=Object.keys(override).length;
  // One source of truth for active/queued owner writes, drawer state, and
  // action guards. A queued RU/EN patch is not the same as "saved".
@@ -11890,13 +11927,22 @@ function refreshOwnerUI(){
     'Show or hide the editor. Saved D1 edits are preserved.':
     'Показать или скрыть редактор. Сохранённые правки D1 не пропадут.');
   }
+  syncLocaleControls();
+  syncOwnerLanguageScope();
  };
  if(dock){update(dock);return}
  const root=h('aside',{id:'ownerDock',class:'owner-dock',role:'region',
   'aria-label':'Редактор сайта · изменения сохраняются автоматически'});
  const head=h('div',{class:'owner-dock-head'},[
   h('strong',{class:'owner-dock-title',text:'✎ Редактор сайта'}),
-  h('small',{class:'owner-dock-online',text:'Редактирование включено'})
+  h('div',{class:'owner-dock-meta'},[
+   h('small',{class:'owner-dock-online',text:'Редактирование включено'}),
+   h('div',{id:'ownerLanguage',class:'owner-language',role:'group',
+    'aria-label':'Язык сайта','aria-busy':'false'},['ru','en'].map(locale=>
+    h('button',{type:'button','data-owner-locale':locale,lang:locale,
+     'aria-label':locale==='ru'?'Русский':'English','aria-pressed':String(locale===lang),
+     text:locale.toUpperCase(),onclick:()=>changeStudioLocale(locale,{owner:true})})))
+  ])
  ]);
  const status=h('div',{class:'owner-dock-save-state','data-owner-save-state':'',
   role:'status','aria-live':'polite'});
@@ -12015,7 +12061,7 @@ function refreshOwnerUI(){
  const health=h('div',{class:'owner-dock-health'},[status,counters]);
  const body=h('div',{class:'owner-dock-body'},[health,actions,guide]);
  const panel=h('div',{id:'ownerDockPanel',class:'owner-dock-panel'},[head,body,footer]);
- const toggle=h('button',{type:'button',class:'owner-dock-handle','data-owner-collapse':'',
+ const toggle=h('button',{id:'ownerDockToggle',type:'button',class:'owner-dock-handle','data-owner-collapse':'',
   'aria-controls':'ownerDockPanel','aria-expanded':'false',
   'aria-label':'Открыть боковую панель редактора сайта',
   onclick:()=>{
@@ -13870,10 +13916,18 @@ async function showCatalogImport(event){
 }
 
 function syncLocaleControls(){
- for(const button of document.querySelectorAll('#locale [data-locale]')){
-  const active=button.dataset.locale===lang;
+ for(const button of document.querySelectorAll('#locale [data-locale],#ownerDock [data-owner-locale]')){
+  const active=(button.dataset.locale||button.dataset.ownerLocale)===lang;
   button.classList.toggle('chosen',active);
   button.setAttribute('aria-pressed',String(active));
+  // Keep the initiating keyboard button focusable. Native disabled would
+  // drop focus before the EN overlay can remember where to return it.
+  if(button.hasAttribute('data-owner-locale'))button.setAttribute('aria-disabled',String(switchingLocale));
+ }
+ const owner=$('ownerLanguage');
+ if(owner){
+  owner.setAttribute('aria-label',lang==='en'?'Site language':'Язык сайта');
+  owner.setAttribute('aria-busy',String(switchingLocale));
  }
 }
 // Only source-authored words of the footer enter D1. The three quantities
@@ -14307,11 +14361,11 @@ $('hero').addEventListener('keydown',event=>{
   event.preventDefault();openHeroBook();
  }
 });$('newBuildQuick').onclick=()=>{changeTab('builds');$('newBuildButton')?.click()};$('snapshot').onclick=()=>{changeTab('builds')};let switchingLocale=false;
-$('locale').onclick=async event=>{
- const button=event.target.closest('[data-locale]');
- if(!button||button.dataset.locale===lang||switchingLocale)return;
- const requested=button.dataset.locale;
+async function changeStudioLocale(requested,{owner=false}={}){
+ if(!['ru','en'].includes(requested)||requested===lang||switchingLocale)return;
+ if(owner&&ownerLanguageBlocked())return;
  switchingLocale=true;
+ syncLocaleControls();
  const loadingEnglish=requested==='en'&&!officialEnglish;
  if(loadingEnglish)
   startupMessage('Подготавливаем английские описания…',
@@ -14325,9 +14379,19 @@ $('locale').onclick=async event=>{
   // screen while English was in flight. Do not mutate the active language
   // and never let this handler dismiss the mandatory online gate.
   if(!localCatalogHost&&(!studioLiveReady||liveGateReason))return;
+  // Capture the current reader position after the asynchronous EN request.
+  // Changing language is not navigation: it adds no history entry and does
+  // not reopen/close the Encyclopedia or the stable owner drawer.
+  const position=owner&&$('detailPanel').classList.contains('is-open')?wikiPosition():null;
   lang=requested;
   localStorage.setItem('ps-build-lang',lang);
   applyGameLocale();
+  if(position){
+   const generation=wikiStyleViewGeneration;
+   await wikiRenderPending;
+   if(generation===wikiStyleViewGeneration&&$('detailPanel').classList.contains('is-open'))
+    restoreWikiPosition({psWikiPosition:position});
+  }
  }catch(error){
   console.warn('Requested language is unavailable',error);
   if(!localCatalogHost&&studioLiveReady){
@@ -14339,12 +14403,25 @@ $('locale').onclick=async event=>{
    'Не удалось загрузить английские описания. Попробуй ещё раз.','warning');
  }finally{
   switchingLocale=false;
+  syncLocaleControls();
   // Other asynchronous operations may already have changed the overlay
   // to a D1 error. Only close the specific English loading state.
   if(loadingEnglish&&startupOverlay.dataset.state==='loading'&&!liveGateReason)
    startupDone();
  }
-};document.addEventListener('click',event=>{if(!adminEditing||!event.target.closest||event.target.closest('#ownerDock, .inline-owner-editor, #modalRoot, #hero'))return;const editable=event.target.closest('[data-edit-key]');if(editable){if(/^(?:item|itemdesc|itemslots|skill|skilldesc)\./.test(editable.dataset.editKey))return;event.preventDefault();event.stopImmediatePropagation();editor(editable)}},true);
+}
+$('locale').onclick=async event=>{
+ const button=event.target.closest('[data-locale]');
+ if(button)await changeStudioLocale(button.dataset.locale);
+};
+// Run before a Wiki outside-click handler or native focus change. A click
+// on RU/EN must not accidentally blur-save a draft or remove its editor.
+document.addEventListener('pointerdown',event=>{
+ if(event.target.closest?.('#ownerDock [data-owner-locale]')&&ownerLanguageBlocked(false)){
+  event.preventDefault();event.stopImmediatePropagation();
+ }
+},true);
+document.addEventListener('click',event=>{if(!adminEditing||!event.target.closest||event.target.closest('#ownerDock, .inline-owner-editor, #modalRoot, #hero'))return;const editable=event.target.closest('[data-edit-key]');if(editable){if(/^(?:item|itemdesc|itemslots|skill|skilldesc)\./.test(editable.dataset.editKey))return;event.preventDefault();event.stopImmediatePropagation();editor(editable)}},true);
 document.addEventListener('keydown',event=>{
  if(!adminEditing||!adminToken||!['F2','Enter'].includes(event.key)||
   event.target.closest?.('[data-owner-text-field],input,textarea,select,button,a'))return;
@@ -14449,9 +14526,39 @@ document.addEventListener('keydown',event=>{
   }
   closeWorkbench();
  }else if(event.key==='Tab'&&$('detailPanel').classList.contains('is-open')&&$('modalRoot').hidden){
+  if(event.defaultPrevented)return;
   const panel=$('detailPanel');
-  const focusable=[...panel.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])')]
-   .filter(el=>el.getClientRects().length>0);
+  const companion=ownerLanguageTargets();
+  const focusable=[...panel.querySelectorAll((companion.length?'summary,':'')+
+   'button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])')]
+   .filter(el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length>0);
+  if(companion.length){
+   // Closed details can retain layout rectangles for unfocusable children.
+   // Include native summary controls, but exclude every closed ancestor's
+   // body when finding the workbench boundaries (including nested details).
+   const stops=focusable.filter(node=>{
+    if(node.tabIndex<0||node.matches(':disabled')||getComputedStyle(node).visibility==='hidden')return false;
+    for(let ancestor=node.parentElement;ancestor&&ancestor!==panel;ancestor=ancestor.parentElement)
+     if(ancestor.tagName==='DETAILS'&&!ancestor.open&&
+      !ancestor.querySelector(':scope > summary')?.contains(node))return false;
+    return true;
+   });
+   const first=stops[0]||companion[0],last=stops[stops.length-1]||companion.at(-1),
+    active=document.activeElement,index=companion.indexOf(active);
+   let target=null;
+   if(panel.contains(active)){
+    if(event.shiftKey&&active===first)target=companion.at(-1);
+    else if(!event.shiftKey&&active===last)target=companion[0];
+    // Inside the workbench, native Tab owns the actual focus order and blur
+    // save. Do not replace it with a synthetic walk of matching elements.
+   }else if(index>=0){
+    target=event.shiftKey?(companion[index-1]||last):(companion[index+1]||first);
+   }else if($('ownerDock')?.contains(active)){
+    target=event.shiftKey?companion.at(-1):companion[0];
+   }else target=event.shiftKey?companion.at(-1):first;
+   if(target){event.preventDefault();target.focus({preventScroll:true})}
+   return;
+  }
   if(!focusable.length)return;
   const first=focusable[0],last=focusable[focusable.length-1];
   if(event.shiftKey&&(document.activeElement===first||!panel.contains(document.activeElement))){event.preventDefault();last.focus()}

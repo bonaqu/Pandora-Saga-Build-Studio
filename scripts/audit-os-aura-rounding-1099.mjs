@@ -3,12 +3,10 @@
 // reviewed asset is hashed, but no imports or target functions are executed.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 
-const sourceUrl='https://pandorasaga-os.com/assets/BuildCalculator-B87CSUEA.js';
-const expectedSha='1ad55520bdc9a9acd6323e03e1e2da8c7d10b4d5ee4c7e7c80463b92585cb455';
-const usage='Usage: node scripts/audit-os-aura-rounding-1099.mjs --source /path/to/BuildCalculator-B87CSUEA.js';
+import {verifyReviewedOsCalculator} from './reviewed-os-calculator.mjs';
+const usage='Usage: node scripts/audit-os-aura-rounding-1099.mjs --source /path/to/reviewed-BuildCalculator.js';
 const args=process.argv.slice(2);
 if(args.length===1&&args[0]==='--help'){
  console.log(usage);process.exit(0);
@@ -17,10 +15,7 @@ if(args.length!==2||args[0]!=='--source'||!args[1]){
  console.error(usage);process.exit(1);
 }
 const bytes=readFileSync(args[1]);
-const sha256=createHash('sha256').update(bytes).digest('hex');
-assert.equal(sha256,expectedSha,'Unreviewed primary asset: SHA-256 does not match');
-assert.equal(bytes.length,39952);
-const source=bytes.toString('utf8');
+const {sourceUrl,sha256,source}=verifyReviewedOsCalculator(bytes);
 assert.ok(source.includes('EP_AURADAMAGE:{target:"auraDamage"}'));
 assert.ok(source.includes('case"auraDamage":c==="scale"?t.auraDamage.s+=n:t.auraDamage.c+=n;'));
 assert.ok(source.includes('{auraScale:i.auraDamage.s,auraConst:i.auraDamage.c}'));

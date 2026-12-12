@@ -157,14 +157,16 @@ const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const html=read('index.html'),js=read('pandora-studio-app.js'),css=read('pandora-studio-theme.css');
 const hero=read('pandora-studio-hero-path.js');
 
-test('only the site header owns language selection; modal duplicates are gone',()=>{
+test('public language selection stays in the header; the verified owner has a shared companion',()=>{
  assert.match(html,/id="locale" class="locale-switch"/);
  assert.match(html,/data-locale="ru"/);
  assert.match(html,/data-locale="en"/);
  for(const source of [html,js,css])assert.doesNotMatch(source,/dockLocale|dock-locale|data-dock-locale/);
  assert.match(js,/function syncLocaleControls\(\)/);
- assert.match(js,/document\.querySelectorAll\('#locale \[data-locale\]'\)/);
- assert.match(js,/button\.dataset\.locale===lang/);
+ assert.match(js,/document\.querySelectorAll\('#locale \[data-locale\],#ownerDock \[data-owner-locale\]'\)/);
+ assert.match(js,/\(button\.dataset\.locale\|\|button\.dataset\.ownerLocale\)===lang/);
+ assert.match(js,/changeStudioLocale\(locale,\{owner:true\}\)/);
+ assert.match(js,/if\(owner&&ownerLanguageBlocked\(\)\)return/);
  assert.match(js,/syncLocaleControls\(\);\s*if\(!catalogSource\)return/);
  assert.ok(js.includes("$('locale').onclick=async event=>"));
  assert.match(html,/data-i18n-aria-label="language"/);

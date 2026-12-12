@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+import {REVIEWED_OS_CALCULATORS,verifyReviewedOsCalculator}
+ from '../scripts/reviewed-os-calculator.mjs';
 import {
  reconcileOfficialGamedata,fetchOfficialGamedata,auditOfficialOsSnapshot,
  OFFICIAL_GAMEDATA_SETS,OFFICIAL_COUNTED_GAMEDATA_SETS,
@@ -383,4 +389,39 @@ test('same-length edited notice text also stays diagnostic-only, never an unknow
  assert.deepEqual(report.diagnosticWarnings,{
   sourceCount:2,storedCount:2,added:1,removed:1,orderOnly:false
  });
+});
+
+test('offline calculator audits preserve historical provenance and reject unknown bytes',()=>{
+ assert.deepEqual(REVIEWED_OS_CALCULATORS.map(entry=>[entry.sha256,entry.bytes]),[
+  ['1ad55520bdc9a9acd6323e03e1e2da8c7d10b4d5ee4c7e7c80463b92585cb455',39952],
+  ['064a0d7815683e701a3e2c8f75493f1cbab177926b660e2f2096eaf2928b6785',39952]
+ ]);
+ assert.ok(Object.isFrozen(REVIEWED_OS_CALCULATORS));
+ assert.ok(REVIEWED_OS_CALCULATORS.every(Object.isFrozen));
+ for(const bytes of [Buffer.alloc(0),Buffer.alloc(39952),
+  Buffer.from('<html>upstream fallback</html>'),
+  Buffer.from('const y={};throw Error("UNREVIEWED_SOURCE_EXECUTED");function Fe(){}')])
+  assert.throws(()=>verifyReviewedOsCalculator(bytes),/Unreviewed OS asset/);
+ for(const value of [null,undefined,{},[],39952,'reviewed filename'])
+  assert.throws(()=>verifyReviewedOsCalculator(value),/Expected original OS asset bytes/);
+});
+
+test('all four offline CLIs reject a familiar filename and matching length before executing source',()=>{
+ const directory=mkdtempSync(join(tmpdir(),'pandora-source-gate-'));
+ try{
+  const file=join(directory,'BuildCalculator-Bfkk3FEf.js');
+  const source='const y={};throw Error("UNREVIEWED_SOURCE_EXECUTED");function Fe(){}';
+  writeFileSync(file,source.padEnd(39952,' '));
+  for(const name of ['audit-os-physical-attack-1096.mjs',
+   'audit-os-physical-gems-1097.mjs','audit-os-aura-rounding-1099.mjs',
+   'audit-os-magical-gems-1101.mjs']){
+   const run=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/'+name,import.meta.url)),
+    '--source',file],{encoding:'utf8',timeout:10000});
+   assert.equal(run.error,undefined,name);
+   assert.equal(run.status,1,name);
+   assert.match(run.stderr,/Unreviewed OS asset: SHA-256 or length does not match/,name);
+   assert.doesNotMatch(run.stderr,/UNREVIEWED_SOURCE_EXECUTED/,name);
+   assert.equal(run.stdout,'',name+' must not print an audit for rejected source bytes');
+  }
+ }finally{rmSync(directory,{recursive:true,force:true});}
 });

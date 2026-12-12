@@ -241,6 +241,30 @@ body>#ownerDock{
 #ownerDock .owner-dock-online:before{
  width:7px;height:7px;background:#92c08e;box-shadow:0 0 0 3px #92c08e1a
 }
+#ownerDock .owner-dock-meta{
+ display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0
+}
+#ownerDock .owner-language{
+ display:inline-flex;flex:none;gap:2px;padding:2px;border:1px solid #80613e;
+ border-radius:6px;background:#191510
+}
+#ownerDock .owner-language button{
+ min-width:33px;min-height:26px;padding:2px 6px;border:1px solid transparent;
+ border-radius:3px;background:transparent;color:#c5b18d;
+ font:700 10px/1.2 Manrope,Arial,sans-serif;letter-spacing:.04em
+}
+#ownerDock .owner-language button[aria-pressed="true"]{
+ color:#ffdf9f;background:#513a22;border-color:#b58a4d
+}
+#ownerDock .owner-language button:hover:not(:disabled){color:#fff0cd;background:#60442a}
+#ownerDock .owner-language button:focus-visible{outline:2px solid #f5ce87;outline-offset:1px}
+#ownerDock .owner-language[aria-busy="true"]{opacity:.65}
+@media(forced-colors:active){
+ #ownerDock .owner-language,#ownerDock .owner-language button[aria-pressed="true"]{
+  border-color:CanvasText
+ }
+ #ownerDock .owner-language button:focus-visible{outline-color:Highlight}
+}
 #ownerDock .owner-dock-handle{
  top:19px;right:14px;min-width:82px;height:33px;
  border-radius:8px;background:#46311f;border-color:#a78558;

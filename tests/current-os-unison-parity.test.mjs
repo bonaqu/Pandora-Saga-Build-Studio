@@ -122,3 +122,53 @@ test('set root never counts as its own companion and repeated entries count only
  assert.equal(repeated.active[0].required,1);
  assert.deepEqual(repeated.active[0].matched,['17034']);
 });
+
+test('all current sets keep the root grade across every companion subset at +0 through +10',()=>{
+ // Independent expectations from the three current OS definitions. The
+ // companions may themselves be +10 without advancing the root threshold.
+ // Full coverage: (16 + 16 + 2) subsets * 11 grades * 2 root-presence states
+ // * 2 companion grades = 1,496 combinations.
+ const expectedIds=['12081','12103','14094'];
+ assert.deepEqual(Object.keys(sets).sort(),expectedIds);
+ let checked=0;
+ for(const id of expectedIds){
+  const set=sets[id];
+  for(let mask=0;mask<2**set.members.length;mask++)
+   for(let grade=0;grade<=10;grade++)
+    for(const rootPresent of [false,true])
+     for(const companionGrade of [0,10]){
+      const companions=set.members.filter((_,index)=>mask&(1<<index));
+      const records=companions.map(member=>
+       ['item:'+member,items[member],companionGrade]);
+      if(rootPresent)records.unshift(['item:'+id,items[id],grade]);
+      const actual=calc.unisonPreview({records,catalog:sets}).active
+       .find(entry=>entry.id===Number(id));
+      const complete=rootPresent&&companions.length===set.members.length;
+      const enabled=complete&&(id!=='12103'||grade>=7);
+      const context=`${id}, subset ${mask}, root ${rootPresent}, +${grade}, companions +${companionGrade}`;
+      assert.equal(Boolean(actual),enabled,context);
+      if(actual){
+       const totals={};
+       for(const effect of actual.effects)
+        totals[effect.func]=(totals[effect.func]||0)+effect.a;
+       if(id==='12081'){
+        const increments=Math.max(0,grade-4);
+        const expected={EP_MAXMANA_CONST:200+40*increments,
+         EP_CASTINGCANCEL_RESISTANCE_CONST:12+4*increments,
+         EP_SKILL_BENCH:-8};
+        if(increments)expected.EP_ARMORCLASS_CONST=4*increments;
+        assert.deepEqual(totals,expected,context);
+       }else if(id==='12103'){
+        assert.deepEqual(totals,{},context);
+        assert.deepEqual(actual.conditions.map(entry=>entry.func),
+         ['EP_PROTECTION_TUMBLE'],context);
+       }else{
+        assert.deepEqual(totals,{EP_VITARITY_CONST:2,
+         EP_ATTACK_BACKATK_RATE:15},context);
+       }
+      }
+      checked++;
+     }
+ }
+ assert.equal(checked,1496);
+});
