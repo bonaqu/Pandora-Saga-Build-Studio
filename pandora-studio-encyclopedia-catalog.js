@@ -641,6 +641,16 @@ async function load({api,fetcher,local='./data/os',timeout=12000,preferLocal=fal
    const url=remote?remoteBase+'/api/catalog/'+key+'.json':
     local.replace(/\/$/,'')+'/'+key+'.json';
    const init={cache:'no-cache'};
+   const validateSource=response=>{
+    if(!remote)return null;
+    if(response.headers?.get?.('x-ps-catalog')!=='d1')
+     throw Error('Игровой каталог не подтвердил источник D1: '+key);
+    const snapshot=response.headers?.get?.('x-ps-catalog-snapshot')||null;
+    if(!snapshot)throw Error('Игровой каталог не подтвердил версию D1: '+key);
+    if(snapshots.size&&!snapshots.has(snapshot))
+     throw Error('В ходе загрузки версия опубликованного каталога изменилась');
+    return snapshot;
+   };
    // The public loader shares the same bounded batch cancellation as the
    // hero editor. Isolated legacy fixtures without this helper remain valid.
    const deadline=typeof AbortSignal!=='undefined'&&
@@ -652,14 +662,12 @@ async function load({api,fetcher,local='./data/os',timeout=12000,preferLocal=fal
    const signal=groupSignal&&deadline&&typeof AbortSignal.any==='function'?
     AbortSignal.any([groupSignal,deadline]):groupSignal||deadline;
    if(signal)init.signal=signal;
-   const response=await untilCancelled(()=>fetcher(url,init),signal);
+   const response=await untilCancelled(()=>fetcher(url,init,
+    {validateResponse:validateSource}),signal);
    if(!response?.ok)throw Error(key+' HTTP '+(response?.status??'network'));
    if(remote){
     // A backup JSON with plausible headers must not impersonate D1.
-    if(response.headers?.get?.('x-ps-catalog')!=='d1')
-     throw Error('Игровой каталог не подтвердил источник D1: '+key);
-    const snapshot=response.headers?.get?.('x-ps-catalog-snapshot')||null;
-    if(!snapshot)throw Error('Игровой каталог не подтвердил версию D1: '+key);
+    const snapshot=validateSource(response);
     snapshots.add(snapshot);
     if(snapshots.size!==1)
      throw Error('В ходе загрузки версия опубликованного каталога изменилась');

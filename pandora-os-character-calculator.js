@@ -272,7 +272,9 @@ function forthSnapshotAtGrade(itemForth,id,grade){
 // Published item descriptions specify elemental conditions for these
 // particular numeric Forth rows. Keep the raw catalog/inspection API intact:
 // only the equipped-character computation uses this contextual view.
-// Grade thresholds and amounts remain the current authoritative Forth data.
+// Keep current Forth amounts and thresholds. An owner-confirmed boundary
+// resolves ambiguous description wording without rewriting raw source data.
+// This does not establish unverified final server arithmetic or stacking.
 // Ordinary vs magical gem type is not inferred where descriptions do not
 // distinguish it; a wrong/missing element never qualifies.
 const ELEMENT_GATED_FORTH=Object.freeze({
@@ -287,25 +289,34 @@ const ELEMENT_GATED_FORTH=Object.freeze({
  2655:{element:'poison',codes:['EP_BUFF_TOHIT_SCALE','EP_BADEFFECT_TIME_CAST_SCALE']},
  2852:{element:'fire',codes:['EP_INTELIGENCE_CONST']},
  2855:{element:'poison',codes:['EP_BUFF_TOHIT_SCALE','EP_BADEFFECT_TIME_CAST_SCALE']},
- 2857:{element:'rainbow',codes:['EP_ELEMENT_DAMAGE_SCALE']}
+ 2857:{element:'rainbow',codes:['EP_ELEMENT_DAMAGE_SCALE']},
+ // Current Forth starts at 7; the owner confirmed +7 and above on 2026-12-12.
+ // Preserve the Light condition and raw RU/EN prose; see the shield audit.
+ 17033:{slot:'shield',element:'light',minGrade:7,codes:['EP_CAST_HEAL_LIFE_SCALE']}
 });
+function matchingElementGem(gemSelections,slot,itemId,grade,element){
+ if(!Array.isArray(gemSelections))return false;
+ const candidates=gemSelections.filter(row=>row?.slot===slot);
+ if(candidates.length!==1)return false;
+ const choice=candidates[0];
+ return choice.itemId===itemId&&choice.grade===grade&&
+  ['physical','magical'].includes(choice.gem?.type)&&choice.gem.element===element;
+}
 function equippedElementForth(itemForth,records,gemSelections){
  if(!itemForth||typeof itemForth!=='object'||Array.isArray(itemForth))return itemForth;
  let result=itemForth;
  for(const [id,rule] of Object.entries(ELEMENT_GATED_FORTH)){
   if(!Object.hasOwn(itemForth,id))continue;
+  const slot=rule.slot||'weapon';
   const equipped=[...equippedTuples(records)].filter(([source,record])=>
-   source==='item:'+id&&record?.id===Number(id)&&record.slot==='weapon');
+   source==='item:'+id&&record?.id===Number(id));
   if(!equipped.length)continue;
-  const candidates=gemSelections.filter(row=>row?.slot==='weapon');
-  // One exact equipped item, grade and one current weapon selection. Reject
-  // stale, ambiguous, malformed, or foreign selection identities.
-  if(equipped.length===1&&candidates.length===1){
-   const grade=equipped[0][2],choice=candidates[0];
-   if(Number.isInteger(grade)&&grade>=0&&grade<=10&&
-    choice.itemId===Number(id)&&choice.grade===grade&&
-    ['physical','magical'].includes(choice.gem?.type)&&choice.gem.element===rule.element)
-    continue;
+  // One exact equipped item, grade and one selection for its own slot.
+  // Reject stale, ambiguous, malformed, wrong-slot or foreign identities.
+  if(equipped.length===1&&equipped[0][1].slot===slot){
+   const grade=equipped[0][2];
+   if(Number.isInteger(grade)&&grade>=(rule.minGrade??0)&&grade<=10&&
+    matchingElementGem(gemSelections,slot,Number(id),grade,rule.element))continue;
   }
   const byGrade=itemForth[id];
   if(!byGrade||typeof byGrade!=='object'||Array.isArray(byGrade))continue;
@@ -5020,23 +5031,20 @@ function elementalMagicPreview({honorTitle=0}={}){
  return {fire:title.fireMagic||0,ice:title.iceMagic||0,
   lightning:title.lightningMagic||0,poison:0,light:0,dark:0};
 }
-// The present OS itemForth.json contains a dedicated grade-dependent fire
-// magic property on Fire Dagger of Scorching Heat (item 1862, +7..+10).
-// Its source description explicitly requires fire-element refinement. Only
-// show the structured source preview when that exact equipped weapon has a
-// fire gem at the same grade. Never add this to generic MATK or Honor magic:
-// the live server's final stacking and Phoenix proc remain unverified.
+// Two explicit source descriptions support the fire-magic Forth channel.
+// Dagger 1862 requires Fire +7; Runic Pants 13034 give a bonus per two
+// enhancement levels, without a gemstone condition. Keep both separate from
+// generic MATK, gem magic and Honor: server stacking remains unverified.
 function elementalRefinementPreview({records=[],itemForth=null,gemSelections=[]}={}){
  const entries=[],seen=new Set();
  if(!Array.isArray(records)||!Array.isArray(gemSelections)||
   !itemForth||typeof itemForth!=='object')return {entries,verified:false};
  for(const [source,item,grade] of equippedTuples(records)){
-  if(item?.id!==1862||source!=='item:1862'||item.slot!=='weapon'||
-   !Number.isInteger(grade)||grade<7||grade>10||seen.has(item.id))continue;
-  const hasFireGem=gemSelections.some(row=>row?.slot==='weapon'&&
-   row.itemId===item.id&&row.grade===grade&&row.gem?.element==='fire'&&
-   ['physical','magical'].includes(row.gem?.type));
-  if(!hasFireGem)continue;
+  const dagger=item?.id===1862&&item.slot==='weapon';
+  const pants=item?.id===13034&&item.slot==='legs';
+  if((!dagger&&!pants)||source!=='item:'+item.id||
+   !Number.isInteger(grade)||grade<(dagger?7:2)||grade>10||seen.has(item.id))continue;
+  if(dagger&&!matchingElementGem(gemSelections,'weapon',item.id,grade,'fire'))continue;
   const gradeEffects=forthSnapshotAtGrade(itemForth,item.id,grade);
   if(!Array.isArray(gradeEffects))continue;
   const matches=gradeEffects.filter(e=>e?.func==='EP_ELEMENT_DAMAGE_SCALE_FIRE');
@@ -5044,7 +5052,7 @@ function elementalRefinementPreview({records=[],itemForth=null,gemSelections=[]}
    matches[0].a<0||matches[0].b!==0)continue;
   seen.add(item.id);
   entries.push({itemId:item.id,source:'itemForth.json',grade,
-   element:'fire',rate:matches[0].a,gemElement:'fire',
+   element:'fire',rate:matches[0].a,gemElement:dagger?'fire':null,
    verified:false});
  }
  return {entries,verified:false,

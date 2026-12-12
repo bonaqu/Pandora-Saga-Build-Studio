@@ -49,6 +49,12 @@ test('source value requires the right item, correct grade and explicitly fire-se
  assert.deepEqual(C.elementalRefinementPreview(options).entries,[]);
  assert.deepEqual(C.elementalRefinementPreview({...options,gemSelections:gem(8)}).entries,[]);
  assert.deepEqual(C.elementalRefinementPreview({...options,gemSelections:[{...gem(9)[0],itemId:1863}]}).entries,[]);
+ const valid=gem(9)[0],otherSlot={...valid,slot:'head',itemId:11001};
+ for(const selections of [[valid,valid],[valid,{...valid,gem:{type:'physical',element:'ice'}}],
+  [valid,{...valid,itemId:1863}]])
+  assert.deepEqual(C.elementalRefinementPreview({...options,gemSelections:selections}).entries,[],
+   'An ambiguous weapon gem must not qualify even if one row matches');
+ assert.equal(C.elementalRefinementPreview({...options,gemSelections:[valid,otherSlot]}).entries[0].rate,3);
  assert.equal(preview(9,'fire','physical').entries[0].rate,3,
   'gameplay type restriction not established: display source rate, not final MATK');
 });

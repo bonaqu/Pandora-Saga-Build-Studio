@@ -363,3 +363,134 @@ test('external batch invalidation immediately aborts all active D1 reads and blo
   {signal:alreadyAborted.signal}),/Already obsolete/);
  assert.equal(invoked,0,'No fetches from a batch cancelled before startup');
 });
+
+test('native response body transport failure retries the complete GET and returns final headers',{timeout:1500},async()=>{
+ const live=load(),snapshots=[],requests=[];
+ let calls=0;
+ const result=await live.get('https://example.test/api/catalog/items.json',{}, {
+  fetcher:async(_url,options)=>{
+   requests.push(options);
+   calls++;
+   const headers={'x-ps-catalog':'d1','x-ps-catalog-snapshot':'snapshot-'+calls};
+   if(calls===1)return new Response(new ReadableStream({start(controller){
+    controller.error(new TypeError('NetworkError while reading response body'));
+   }}),{status:200,headers});
+   return new Response('{"items":{"1":{"id":1}}}',{status:200,headers});
+  },pause:instant,
+  validateResponse:response=>snapshots.push(response.headers.get('x-ps-catalog-snapshot'))
+ });
+ assert.equal(result.bodyUsed,false,'Callers still own the original response body');
+ assert.deepEqual(await result.json(),{items:{1:{id:1}}});
+ assert.equal(calls,2,'A dropped body must use the same bounded GET retry budget');
+ assert.deepEqual(snapshots,['snapshot-1','snapshot-2']);
+ assert.equal(result.headers.get('x-ps-catalog-snapshot'),'snapshot-2',
+  'A retry must never return the first attempt headers with a newer body');
+ assert.ok(requests.every(options=>options.cache==='no-store'&&options.method==='GET'));
+});
+
+test('response validation and malformed native JSON fail without another D1 GET',{timeout:1500},async()=>{
+ const live=load();
+ let calls=0,parses=0;
+ const invalid=await live.get('https://example.test/api/overrides',{}, {
+  fetcher:async()=>{calls++;return new Response('{broken',{status:200})},pause:instant
+ });
+ await assert.rejects(invalid.json(),SyntaxError);
+ assert.equal(calls,1,'A complete invalid JSON document is not a transport failure');
+ calls=0;
+ await assert.rejects(live.get('https://example.test/api/catalog/items.json',{}, {
+  fetcher:async()=>{
+   calls++;
+   const response=new Response(new ReadableStream({pull(){parses++}}),{
+    status:200,headers:{'x-ps-catalog':'archive','x-ps-catalog-snapshot':'other'}
+   });
+   return response;
+  },pause:instant,timeoutMs:35,
+  validateResponse:response=>{
+   if(response.headers.get('x-ps-catalog')!=='d1')throw Error('D1 provenance rejected');
+  }
+ }),/D1 provenance rejected/);
+ assert.equal(calls,1,'Source rejection must not be retried as a body timeout');
+ assert.ok(parses<=1,'An invalid source must not start a buffering loop');
+});
+
+test('a body deadline uses the same attempt budget and can recover without a page reload',{timeout:1500},async()=>{
+ const live=load(),keepAlive=setTimeout(()=>{},500);
+ let calls=0,stalled;
+ try{
+  const result=await live.get('https://example.test/api/catalog/meta.json',{}, {
+   timeoutMs:35,pause:instant,
+   fetcher:async()=>{
+    calls++;
+    if(calls===1)return new Response(new ReadableStream({start(stream){stalled=stream}}),{status:200});
+    return new Response('{"counts":{"items":1,"skills":1}}',{status:200});
+   }
+  });
+  assert.deepEqual(await result.json(),{counts:{items:1,skills:1}});
+  assert.equal(calls,2);
+ }finally{stalled?.close();clearTimeout(keepAlive)}
+});
+
+test('parent cancellation during native body buffering never retries or accepts a late success',{timeout:1500},async()=>{
+ const live=load(),controller=new AbortController();
+ let release,started,calls=0;
+ const began=new Promise(resolve=>{started=resolve});
+ const pending=live.get('https://example.test/api/catalog/skills.json',
+  {signal:controller.signal},{pause:instant,
+   fetcher:async()=>{
+    calls++;
+    return new Response(new ReadableStream({start(stream){release=stream},pull(){started()}}),{status:200});
+   }
+  });
+ await began;
+ controller.abort(Error('Body checkpoint replaced'));
+ await assert.rejects(pending,/Body checkpoint replaced/);
+ release.enqueue(new TextEncoder().encode('{}'));release.close();
+ assert.equal(calls,1);
+});
+
+test('a stalled generic 503 quota probe retries within budget and preserves confirmed quota body',{timeout:1500},async()=>{
+ const live=load(),keepAlive=setTimeout(()=>{},500);
+ let calls=0,stalled;
+ try{
+  const result=await live.get('https://example.test/api/overrides',{}, {
+   timeoutMs:35,pause:instant,
+   fetcher:async()=>{
+    calls++;
+    if(calls===1)return new Response(new ReadableStream({start(stream){stalled=stream}}),{status:503});
+    return new Response('{"code":"D1_DAILY_QUOTA_EXCEEDED"}',{
+     status:503,headers:{'retry-after':'90'}
+    });
+   }
+  });
+  assert.equal(result.status,503);
+  assert.equal(calls,2,'After a complete quota proof there must be no third GET');
+  assert.equal((await result.json()).code,'D1_DAILY_QUOTA_EXCEEDED');
+  assert.ok(live.quotaCooldownMs()>80000&&live.quotaCooldownMs()<=90000);
+ }finally{stalled?.close();clearTimeout(keepAlive)}
+});
+
+test('body failures share the three-attempt cap and never retry contract TypeErrors',async()=>{
+ const live=load();
+ let calls=0;
+ await assert.rejects(live.get('https://example.test/api/catalog/meta.json',{}, {
+  fetcher:async()=>{
+   calls++;
+   return new Response(new ReadableStream({start(controller){
+    controller.error(new TypeError('Body repeatedly disconnected'));
+   }}),{status:200});
+  },pause:instant
+ }),/Body repeatedly disconnected/);
+ assert.equal(calls,3,'Headers and bodies must not have separate retry budgets');
+ calls=0;
+ await assert.rejects(live.get('https://example.test/api/catalog/meta.json',{}, {
+  fetcher:async()=>{calls++;return new Response('{}',{status:200})},pause:instant,
+  validateResponse:()=>{throw new TypeError('Malformed source proof')}
+ }),/Malformed source proof/);
+ assert.equal(calls,1,'A validator TypeError is never a stream failure');
+ calls=0;
+ await assert.rejects(live.get('https://example.test/api/catalog/meta.json',{}, {
+  fetcher:async()=>{calls++;return {ok:true,status:200,body:{},clone:()=>({})}},
+  pause:instant
+ }),/Invalid public GET body reader/);
+ assert.equal(calls,1,'A malformed body adapter is never a transient response');
+});

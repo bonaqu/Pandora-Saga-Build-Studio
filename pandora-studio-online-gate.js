@@ -46,18 +46,21 @@ async function inspect({api,fetcher,expectedSnapshot,expectedOverrides,expectedC
   typeof fetcher!=='function'||!expectedSnapshot)throw Error('Invalid online checkpoint');
  requireActive(signal);
  const options={cache:'no-store',...(signal?{signal}:{})};
+ const validateCatalog=response=>{
+  if(response.headers?.get('x-ps-catalog')!=='d1'||!snapshotValue(response))
+   throw Error('Game data source is not verified');
+ };
  // Both the authorial override layer and published game records must be live.
  // One healthy endpoint is not proof that the entire site is up to date.
  const [catalogResponse,copyResponse]=await Promise.all([
-  untilAbort(()=>fetcher(api+'/api/catalog/meta.json',options),signal),
+  untilAbort(()=>fetcher(api+'/api/catalog/meta.json',options,
+   {validateResponse:validateCatalog}),signal),
   untilAbort(()=>fetcher(api+'/api/overrides',options),signal)
  ]);
  requireActive(signal);
  if(!catalogResponse?.ok||!copyResponse?.ok)
   throw Error('Game data connection unavailable');
- if(catalogResponse.headers?.get('x-ps-catalog')!=='d1'||
-  !snapshotValue(catalogResponse))
-  throw Error('Game data source is not verified');
+ validateCatalog(catalogResponse);
  const [meta,copy]=await Promise.all([
   untilAbort(()=>catalogResponse.json(),signal),
   untilAbort(()=>copyResponse.json(),signal)

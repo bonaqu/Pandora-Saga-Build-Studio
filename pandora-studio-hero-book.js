@@ -2535,10 +2535,13 @@ function attackChapterGroups(calc){
    term[1]+' magic · gem',amount,'%');
  }
  for(const entry of calc.elementalRefinement?.entries||[]){
-  if(entry?.itemId!==1862||entry.element!=='fire')continue;
-  put(2,'magicRefinement:1862:'+entry.grade,
+  if(entry?.element!=='fire')continue;
+  if(entry.itemId===1862)put(2,'magicRefinement:1862:'+entry.grade,
    'Кинжал огня зноя +'+entry.grade+' · магия огня',
    'Dagger of Scorching Heat +'+entry.grade+' · fire magic',entry.rate,'%');
+  if(entry.itemId===13034)put(2,'magicRefinement:13034:'+entry.grade,
+   'Рунные штаны +'+entry.grade+' · магия огня',
+   'Runic Pants +'+entry.grade+' · fire magic',entry.rate,'%');
  }
  for(const [key,amount]of Object.entries(calc.gemstones?.status||{})){
   const term=elementTerms[key];if(!term)continue;

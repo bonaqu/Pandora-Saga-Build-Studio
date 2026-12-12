@@ -1094,3 +1094,42 @@ test('optional RU translation bridge cannot stall an otherwise verified D1 Wiki'
   }finally{clearTimeout(keepAlive)}
  }
 });
+
+test('native body retry never pins a failed Wiki snapshot or mixes a successful older dataset',async()=>{
+ for(const retainedSnapshot of ['snapshot-b','snapshot-a']){
+  const runtime={location:{hostname:'bonaqu.github.io'},AbortSignal,AbortController,
+   setTimeout,clearTimeout,console};
+  Function('window',readFileSync(new URL('../pandora-studio-live-read.js',import.meta.url),'utf8'))(runtime);
+  Function('window',source)(runtime);
+  const rows=catalog('streamed current catalog'),reads=new Map();
+  const transport=async url=>{
+   const key=new URL(url).pathname.split('/').pop().replace('.json','');
+   reads.set(key,(reads.get(key)||0)+1);
+   const first=key==='meta'&&reads.get(key)===1;
+   const snapshot=key==='meta'?(first?'snapshot-a':'snapshot-b'):retainedSnapshot;
+   const headers={'x-ps-catalog':'d1','x-ps-catalog-snapshot':snapshot};
+   if(first)return new Response(new ReadableStream({start(controller){
+    controller.error(new TypeError('Connection dropped after headers'));
+   }}),{status:200,headers});
+   return new Response(JSON.stringify(rows[key]),{status:200,headers});
+  };
+  const pending=runtime.PandoraWikiCatalog.load({api:'https://worker.example',strict:true,
+   fetcher:(url,options,config)=>runtime.PandoraStudioLiveRead.get(url,options,
+    {...config,fetcher:transport,pause:async()=>{}})
+  });
+  if(retainedSnapshot==='snapshot-b'){
+   const result=await pending;
+   assert.equal(result.source,'d1');
+   assert.equal(result.snapshot,'snapshot-b',
+    'Failed snapshot-a body must not enter the accepted snapshot Set');
+   assert.equal(result.data.items[1].name,'streamed current catalog');
+   assert.equal(reads.get('meta'),2);
+   assert.ok([...reads].every(([key,count])=>key==='meta'||count===1),
+    'Healthy sibling datasets must not be downloaded again');
+  }else{
+   await assert.rejects(pending,/версия опубликованного каталога изменилась/,
+    'A retried snapshot-b body cannot mix with accepted snapshot-a data');
+   assert.equal(reads.get('meta'),2);
+  }
+ }
+});

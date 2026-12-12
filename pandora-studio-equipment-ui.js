@@ -218,9 +218,16 @@ function summary(record,icon,kind='item',context=null){
     text:context?.copyLabel?.('outfitNote',ru,en)||tr(ru,en)});
    context?.editLabel?.(note,'outfitNote',ru,en);
    wrap.append(note);}
- if(record.desc){const desc=el('p',{class:'stage-rich-desc',
-  text:presenter?.description(record.desc)||record.desc});
-  if(kind==='item')desc.dataset.editKey='itemdesc.'+record.id;
+ if(record.desc){
+  const descriptionContext=kind==='item'?presenter?.itemDescriptionContext?.(record,locale):null;
+  const desc=el('p',{class:'stage-rich-desc',
+   text:presenter?.description(record.desc,descriptionContext)||record.desc});
+  desc._sourceDescription=record.desc;
+  desc._itemDescriptionContext=descriptionContext;
+  if(kind==='item'){
+   if(english){desc.dataset.ownerRecord='item:'+record.id;desc.dataset.ownerField='descEn'}
+   else desc.dataset.editKey='itemdesc.'+record.id;
+  }
   wrap.append(desc);
  }
  if(kind==='item'&&Array.isArray(context?.souls)&&context.souls.length){

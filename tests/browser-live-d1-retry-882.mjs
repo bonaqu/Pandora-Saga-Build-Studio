@@ -22,7 +22,30 @@ export async function runLiveD1Retry882Smoke(browser,base){
   'access-control-expose-headers':'X-PS-Catalog-Snapshot,X-PS-Catalog',
   'x-ps-catalog':'d1','x-ps-catalog-snapshot':'f5-retry-882-a'
  };
- await ctx.addInitScript(()=>localStorage.setItem('ps-build-lang','ru'));
+ await ctx.addInitScript(()=>{
+  localStorage.setItem('ps-build-lang','ru');
+  // Native Fetch resolves on headers; a later body failure must be retried
+  // before the app shows its blocking error. Use actual browser Responses
+  // and ReadableStreams while all upstream traffic remains local fixtures.
+  const request=window.fetch.bind(window),failed=new Set();
+  window.__psRetryBodyFailures=0;window.__psRetryBodyReads={};
+  window.__psRetryBootErrors=0;
+  new MutationObserver(records=>{
+   if(records.some(record=>record.target.id==='startupOverlay'&&
+    record.target.dataset.state==='error'))window.__psRetryBootErrors++;
+  }).observe(document,{subtree:true,attributes:true,attributeFilter:['data-state']});
+  window.fetch=async(...args)=>{
+   const response=await request(...args);
+   const path=new URL(String(args[0]),location.href).pathname;
+   if(!response.ok||!['/api/catalog/items.json','/api/overrides'].includes(path))return response;
+   window.__psRetryBodyReads[path]=(window.__psRetryBodyReads[path]||0)+1;
+   if(failed.has(path))return response;
+   failed.add(path);window.__psRetryBodyFailures++;
+   return new Response(new ReadableStream({start(controller){
+    controller.error(new TypeError('Simulated network failure after response headers'));
+   }}),{status:response.status,headers:response.headers});
+  };
+ });
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=req.url(),method=req.method();
   if(url.startsWith(publicOrigin+'/'))return relayLocalAsset(route,base+url.slice(publicOrigin.length));
@@ -77,6 +100,14 @@ export async function runLiveD1Retry882Smoke(browser,base){
   for(let i=0;i<4;i++)await page.reload({waitUntil:'domcontentloaded'});
   await ready();
   assert.equal(await page.evaluate(()=>document.querySelector('main').inert),false);
+  const bodyRecovery=await page.evaluate(()=>({failures:window.__psRetryBodyFailures,
+   reads:window.__psRetryBodyReads,errors:window.__psRetryBootErrors}));
+  assert.equal(bodyRecovery.failures,2,'Exercise real native body failures for catalog and overrides');
+  assert.ok(bodyRecovery.reads['/api/catalog/items.json']>=2);
+  assert.ok(bodyRecovery.reads['/api/overrides']>=3,
+   'Retried owner copy still needs its separate final checkpoint');
+  assert.equal(bodyRecovery.errors,0,
+   'Bounded transport retries must recover a dropped body before showing the startup error');
   assert.match(await page.locator('#catalogStatus').innerText(),/навыков/);
   assert.ok(transient>=2,'Several transient D1/transport failures must be exercised');
   assert.ok((reads.get('meta')||0)>=2,
@@ -97,7 +128,7 @@ export async function runLiveD1Retry882Smoke(browser,base){
   await page.locator('#startupOverlay[data-state="error"]').waitFor({
    state:'visible',timeout:50000
   });
-  assert.match(await page.locator('#startupTitle').innerText(),/Нет подключения/);
+  assert.match(await page.locator('#startupTitle').innerText(),/Не удалось загрузить игровые данные/);
   assert.equal(await page.evaluate(()=>document.querySelector('main').inert),true);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(
    'ps-build-studio.v1')).level),35);

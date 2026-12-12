@@ -82,9 +82,11 @@ async function get(url,options={},config={}){
  const pause=config.pause||defaultPause;
  const attempts=config.attempts??3;
  const timeoutMs=config.timeoutMs??12000;
+ const validateResponse=config.validateResponse;
  if(typeof url!=='string'||!url||typeof fetcher!=='function'||
   typeof pause!=='function'||!Number.isInteger(attempts)||attempts<1||attempts>3||
   !Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>30000||
+  validateResponse!=null&&typeof validateResponse!=='function'||
   options?.body!=null||options?.method&&String(options.method).toUpperCase()!=='GET')
   throw Error('Invalid read-only request');
  const parent=options?.signal||null;
@@ -113,11 +115,36 @@ async function get(url,options={},config={}){
   // Retrying it would conceal the defect and multiply unnecessary D1 reads.
   if(!response||typeof response.ok!=='boolean')
    throw Error('Invalid public GET response');
-  // An explicitly exhausted D1 Free quota cannot recover during the
-  // following 350ms/700ms retries. Preserve the original body for callers.
-  const quota=response.status===503&&await untilAbort(
-   ()=>observeQuotaFailure(response,signal),signal
-  );
+  // Reject source/snapshot contracts before consuming a potentially stalled
+  // body. This callback is outside the transport catch: a validation error,
+  // including TypeError, must never be treated as a recoverable connection.
+  if(response.ok&&validateResponse)validateResponse(response);
+  // fetch() resolves on headers. Buffer a separate native response branch so
+  // a dropped or stalled body is still part of this bounded GET attempt.
+  // Return the ORIGINAL unconsumed Response with its exact final headers;
+  // callers retain JSON parsing and structural validation. Malformed JSON
+  // therefore never causes a retry, nor can a later body hide a new snapshot.
+  const bodyCopy=response.ok&&response.body&&typeof response.clone==='function'?
+   response.clone():null;
+  if(bodyCopy&&typeof bodyCopy.arrayBuffer!=='function')
+   throw Error('Invalid public GET body reader');
+  let quota=false;
+  try{
+   // An explicitly exhausted D1 Free quota cannot recover during the
+   // following 350ms/700ms retries. Preserve the original body for callers.
+   if(response.status===503)quota=await untilAbort(
+    ()=>observeQuotaFailure(response,signal),signal
+   );
+   if(bodyCopy)await untilAbort(()=>bodyCopy.arrayBuffer(),signal);
+  }catch(error){
+   // Native stream failures are transport errors; arbitrary adapter/contract
+   // exceptions are not. Parent cancellation always wins over a fresh retry.
+   if(parent?.aborted)throw abortReason(parent);
+   if(!clock.aborted&&!['TypeError','AbortError'].includes(error?.name))throw error;
+   if(attempt===attempts)throw error;
+   await pauseRetry(attempt*350,parent,pause);
+   continue;
+  }
   if(signal.aborted)throw signal.reason||Error('Read-only request aborted');
   if(quota||response.ok||!transient.has(response.status)||attempt===attempts)
    return response;

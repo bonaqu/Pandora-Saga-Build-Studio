@@ -24,7 +24,7 @@ test('startup error hides raw backend exceptions and offers working UI actions',
   page.startupError(new Error('internal D1 override ID 12345 secret-token'));
   assert.equal(page.overlay.dataset.state,'error');
   assert.doesNotMatch(page.status.textContent,/D1|12345|secret-token/i);
-  assert.match(page.status.textContent,lang==='en'?/Could not verify current game data/:/Не удалось проверить актуальные игровые данные/);
+  assert.match(page.status.textContent,lang==='en'?/Could not retrieve or verify current game data/:/Не удалось получить или проверить актуальные игровые данные/);
   assert.equal(page.overlay['aria-label'],lang==='en'?'Game data unavailable':'Игровые данные недоступны');
  }
  assert.match(html,/id="startupRetry"/);
