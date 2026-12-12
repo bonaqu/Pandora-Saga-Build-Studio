@@ -272,9 +272,9 @@ function forthSnapshotAtGrade(itemForth,id,grade){
 // Published item descriptions specify elemental conditions for these
 // particular numeric Forth rows. Keep the raw catalog/inspection API intact:
 // only the equipped-character computation uses this contextual view.
-// Keep authoritative Forth amounts/thresholds, except that a disputed
-// description threshold may conservatively require the intersection of both
-// sources. This is a model, never a proof of live server application.
+// Keep current Forth amounts and thresholds. An owner-confirmed boundary
+// resolves ambiguous description wording without rewriting raw source data.
+// This does not establish unverified final server arithmetic or stacking.
 // Ordinary vs magical gem type is not inferred where descriptions do not
 // distinguish it; a wrong/missing element never qualifies.
 const ELEMENT_GATED_FORTH=Object.freeze({
@@ -290,9 +290,9 @@ const ELEMENT_GATED_FORTH=Object.freeze({
  2852:{element:'fire',codes:['EP_INTELIGENCE_CONST']},
  2855:{element:'poison',codes:['EP_BUFF_TOHIT_SCALE','EP_BADEFFECT_TIME_CAST_SCALE']},
  2857:{element:'rainbow',codes:['EP_ELEMENT_DAMAGE_SCALE']},
- // RU/EN descriptions require Light and >7; current and historical Forth
- // starts at 7. Only +8..+10 agrees with both; keep raw +7 inspectable.
- 17033:{slot:'shield',element:'light',minGrade:8,codes:['EP_CAST_HEAL_LIFE_SCALE']}
+ // Current Forth starts at 7; the owner confirmed +7 and above on 2026-12-12.
+ // Preserve the Light condition and raw RU/EN prose; see the shield audit.
+ 17033:{slot:'shield',element:'light',minGrade:7,codes:['EP_CAST_HEAL_LIFE_SCALE']}
 });
 function matchingElementGem(gemSelections,slot,itemId,grade,element){
  if(!Array.isArray(gemSelections))return false;

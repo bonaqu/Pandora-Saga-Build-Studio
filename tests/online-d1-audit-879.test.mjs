@@ -17,9 +17,9 @@ test('a tentative D1 boot never commits migrated character data before source ve
  assert.match(loader,/if\(commit\)persist\(\)/);
  assert.match(loader,/window\.PandoraWikiCatalog\.validateCharacterCatalog\(data\)/);
  assert.match(loader,/if\(commit\)persist\(\)/);
- assert.match(loader,/ensureEnglishCatalog\(\{persistReconciled:commit\}\)/);
+ assert.match(loader,/ensureEnglishCatalog\(\{persistReconciled:commit,signal\}\)/);
  const english=portion('async function ensureEnglishCatalog(', 'async function loadCatalog(');
- assert.match(english,/applyGameLocale\(\{persistReconciled\}\)/);
+ assert.match(english,/applyGameLocale\(\{persistReconciled:pending.persistReconciled\}\)/);
  const overrides=portion('async function readStartupOverrides(', "$('originTabs').onclick");
  assert.match(overrides,/applyPlannerOverride\(/);
  assert.match(overrides,/invalidateWikiCatalog\(\)/);
@@ -177,7 +177,7 @@ test('Wiki and character loaders both reject split D1 snapshots before all JSON 
  const parse=wiki.indexOf('const payload=await untilCancelled(()=>response.json(),signal)');
  assert.ok(parse>=0&&wiki.indexOf('if(snapshots.size!==1)')<parse,
   'Wiki must reject mixed D1 snapshots before its bounded JSON body parsing');
- assert.match(wiki,/const response=await untilCancelled\(\(\)=>fetcher\(url,init\),signal\)/,
+ assert.match(wiki,/const response=await untilCancelled\(\(\)=>fetcher\(url,init,\s*\{validateResponse:validateSource\}\),signal\)/,
   'Both D1 fetch and JSON body reader must obey cancellation');
  assert.match(wiki,/if\(signal\?\.aborted\)throw signal\.reason/);
 });

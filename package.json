@@ -47,5 +47,5 @@
     "souls:link-audit": "node scripts/audit-os-soul-skill-links.mjs",
     "skills:prereq-audit": "node scripts/audit-os-skill-prerequisites.mjs"
   },
-  "pandoraRelease": "2026.12.08.1126"
+  "pandoraRelease": "2026.12.12.1126"
 }

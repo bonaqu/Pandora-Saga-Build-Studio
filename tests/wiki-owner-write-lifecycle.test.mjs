@@ -158,6 +158,29 @@ const itemWrite=extract('async function saveWikiItemField(','\nasync function sa
 const undoWrite=extract('async function undoOwnerEdit(','\nasync function showOverrideManager(');
 const ownerBusyGuard=extract('function ownerSaveInFlight(){','\nfunction ownerCanStartAdminOperation(');
 
+test('owner catalog refresh updates the visible editor after the Wiki dock was closed',async()=>{
+ const definition=extract('async function refreshOwnerCatalog(','\nfunction applyPlannerOverride(');
+ for(const open of [false,true]){
+  const calls={wikiLoad:0,wikiRender:0,editorRender:0,locale:[]};
+  const refresh=Function('window','override','catalogSource','applyPlannerOverride',
+   'invalidateWikiCatalog','applyGameLocale','$','loadWiki','wikiRenderSelected',
+   'render','updateAdminHint','showStudioToast',
+   'let ownerWikiRefreshId=0;const activeTab="wiki",wikiRenderedRoot={isConnected:true};\n'+
+   definition+'\nreturn refreshOwnerCatalog;')(
+    {PandoraLevelProgression:{KEY:'levels'}},{},{items:{}},()=>{},()=>{},
+    options=>calls.locale.push(options),
+    id=>id==='detailPanel'?{classList:{contains:name=>name==='is-open'&&open}}:null,
+    async()=>{calls.wikiLoad++},()=>{calls.wikiRender++},()=>{calls.editorRender++},
+    ()=>{},message=>assert.fail(message));
+  await refresh({persistReconciled:false});
+  assert.equal(calls.editorRender,open?0:1,
+   'A connected but closed Wiki must not prevent the visible item Properties refreshing');
+  assert.equal(calls.wikiLoad,open?1:0);
+  assert.equal(calls.wikiRender,open?1:0);
+  assert.deepEqual(calls.locale,[{redraw:false,persistReconciled:false}]);
+ }
+});
+
 test('item save keeps its busy state until the new Wiki item index is ready',async()=>{
  const state=environment();
  const instance=Function('catalogSource','officialEnglish','window',

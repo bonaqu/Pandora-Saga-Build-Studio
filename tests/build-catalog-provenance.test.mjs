@@ -32,7 +32,8 @@ function core(fetcher){
  return new Function('window','fetch','AbortSignal','API','catalogLoadVersion',
   coreCode+'\nreturn loadCatalog;')(window,fetcher,AbortSignal,'https://worker.invalid',0);
 }
-const englishCode=cut('async function ensureEnglishCatalog({persistReconciled=true}={}){',
+const englishDeclarations=cut('let englishCatalogPending=', 'async function ensureEnglishCatalog(');
+const englishCode=cut('async function ensureEnglishCatalog(',
  'async function loadCatalog({archive=false,commit=true,signal=null}={})');
 const locales=['items','skills','monsters','souls','classes'];
 function english(fetcher,archive=false){
@@ -40,11 +41,11 @@ function english(fetcher,archive=false){
  const window={PandoraStudioOnlineGate:gateHost.PandoraStudioOnlineGate,
   PandoraStudioLiveRead:{get:(url,opts)=>fetcher(url,opts)}};
  return new Function('window','fetch','AbortSignal','API','catalogSource',
-  'catalogArchived','officialEnglish','officialEnglishSnapshot',
-  'activeCatalogSnapshot','englishCatalogPending','lang','applyGameLocale',
-  englishCode+'\nreturn ensureEnglishCatalog;')(
-   window,fetcher,AbortSignal,'https://worker.invalid',catalog,archive,null,null,
-   archive?null:'ps-test-snapshot',null,'ru',()=>{});
+  'catalogArchived','officialEnglish',
+  'activeCatalogSnapshot','lang','applyGameLocale',
+  englishDeclarations+englishCode+'\nreturn ensureEnglishCatalog;')(
+   window,fetcher,AbortSignal,'https://worker.invalid',catalog,archive,null,
+   archive?null:'ps-test-snapshot','ru',()=>{});
 }
 const response=({kind='d1',snapshot='ps-test-snapshot',data={}}={})=>({
  ok:true,status:200,
@@ -104,4 +105,122 @@ test('explicit offline English archive bypasses D1 origin but validates locale c
 test('confirmed English provenance still requires the active D1 snapshot',async()=>{
  const loader=english(async()=>response({kind:'d1',snapshot:'ps-other'}));
  await assert.rejects(loader(),/Версия английского перевода не совпадает/);
+});
+
+
+function englishGenerationFixture(fetcher){
+ const counts=Object.fromEntries(locales.map(key=>[key,0]));
+ const window={PandoraStudioOnlineGate:gateHost.PandoraStudioOnlineGate,
+  PandoraStudioLiveRead:{get:fetcher}};
+ return Function('window','API','fetch','AbortSignal','counts',`
+  let catalogSource={meta:{localeCounts:{en:counts}}},catalogArchived=false,
+   officialEnglish=null,activeCatalogSnapshot='snapshot-a',lang='en';
+  const applied=[],persistence=[];
+  const applyGameLocale=options=>{
+   applied.push(officialEnglishSnapshot);persistence.push(options.persistReconciled);
+  };
+  ${englishDeclarations}${englishCode}
+  return {ensureEnglishCatalog,replace:snapshot=>{
+   activeCatalogSnapshot=snapshot;officialEnglish=null;officialEnglishSnapshot=null;
+  },read:()=>({officialEnglish,officialEnglishSnapshot,applied,persistence})};
+ `)(window,'https://worker.invalid',fetcher,AbortSignal,counts);
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const englishData=()=>({locale:'en',...Object.fromEntries(locales.map(key=>[key,{}]))});
+
+test('new English snapshot replaces pending old work without accepting its late response',async()=>{
+ const calls=[];
+ const runtime=englishGenerationFixture((_url,options)=>new Promise(resolve=>{
+  calls.push({signal:options.signal,resolve});
+ }));
+ const first=runtime.ensureEnglishCatalog().then(value=>({value}),error=>({error}));
+ await tick();
+ runtime.replace('snapshot-b');
+ const second=runtime.ensureEnglishCatalog().then(value=>({value}),error=>({error}));
+ await tick();
+ try{
+  assert.equal(calls.length,2,'A new snapshot must request its own English catalog');
+  assert.equal(calls[0].signal.aborted,true,'Obsolete English transfer is cancelled');
+  assert.ok((await first).error,'Discarded work must not complete as a valid empty catalog');
+  const same=runtime.ensureEnglishCatalog();
+  await tick();
+  assert.equal(calls.length,2,'Old finally must not clear the newer pending request');
+  calls[1].resolve(response({snapshot:'snapshot-b',data:englishData()}));
+  assert.deepEqual((await second).value,englishData());
+  assert.deepEqual(await same,englishData());
+  calls[0].resolve(response({snapshot:'snapshot-a',data:englishData()}));
+  await tick();
+  assert.equal(runtime.read().officialEnglishSnapshot,'snapshot-b');
+  assert.deepEqual(runtime.read().applied,['snapshot-b']);
+ }finally{
+  for(const [index,call] of calls.entries())call.resolve(response({
+   snapshot:index?'snapshot-b':'snapshot-a',data:englishData()
+  }));
+  await Promise.all([first,second]);
+ }
+});
+
+test('boot cancellation releases pending English work and immediate same-snapshot retry owns it',async()=>{
+ const controller=new AbortController(),calls=[];
+ const runtime=englishGenerationFixture((_url,options)=>new Promise(resolve=>{
+  calls.push({signal:options.signal,resolve});
+ }));
+ const first=runtime.ensureEnglishCatalog({signal:controller.signal})
+  .then(value=>({value}),error=>({error}));
+ await tick();
+ controller.abort(Error('Old startup cancelled'));
+ const second=runtime.ensureEnglishCatalog().then(value=>({value}),error=>({error}));
+ await tick();
+ try{
+  assert.equal(calls[0].signal.aborted,true,'Overall boot signal must reach English reads');
+  assert.equal(calls.length,2,'An aborted pending promise must not poison an immediate retry');
+  assert.match((await first).error?.message||'',/Old startup cancelled/);
+  const same=runtime.ensureEnglishCatalog();
+  await tick();
+  assert.equal(calls.length,2);
+  calls[1].resolve(response({snapshot:'snapshot-a',data:englishData()}));
+  assert.deepEqual((await second).value,englishData());
+  assert.deepEqual(await same,englishData());
+  assert.equal(runtime.read().officialEnglishSnapshot,'snapshot-a');
+  assert.deepEqual(runtime.read().applied,['snapshot-a']);
+ }finally{
+  for(const call of calls)call.resolve(response({snapshot:'snapshot-a',data:englishData()}));
+  await Promise.all([first,second]);
+ }
+});
+
+
+test('same-snapshot English waiters obey their own abort and retain the strictest persistence intent',async()=>{
+ for(const firstPersists of [true,false]){
+  const controller=new AbortController(),calls=[];
+  const runtime=englishGenerationFixture((_url,options)=>new Promise(resolve=>{
+   calls.push({signal:options.signal,resolve});
+  }));
+  const first=runtime.ensureEnglishCatalog({persistReconciled:firstPersists})
+   .then(value=>({value}),error=>({error}));
+  await tick();
+  const second=runtime.ensureEnglishCatalog({persistReconciled:!firstPersists,
+   signal:controller.signal}).then(value=>({value}),error=>({error}));
+  await tick();
+  controller.abort(Error('Shared English waiter cancelled'));
+  let timeout;
+  try{
+   const outcome=await Promise.race([second,new Promise(resolve=>{
+    timeout=setTimeout(()=>resolve({waiting:true}),40);
+   })]);
+   assert.match(outcome.error?.message||'',/Shared English waiter cancelled/,
+    'An aborted waiter must not await or accept a response for another caller');
+   assert.equal(calls.length,1,'Compatible same-snapshot consumers share one transfer');
+   assert.equal(calls[0].signal.aborted,false,
+    'Cancelling one waiter must preserve the request still needed by another caller');
+   calls[0].resolve(response({snapshot:'snapshot-a',data:englishData()}));
+   assert.deepEqual((await first).value,englishData());
+   assert.deepEqual(runtime.read().persistence,[false],
+    'A nonpersisting startup intent must not be weakened by a shared consumer');
+  }finally{
+   clearTimeout(timeout);
+   for(const call of calls)call.resolve(response({snapshot:'snapshot-a',data:englishData()}));
+   await Promise.all([first,second]);
+  }
+ }
 });

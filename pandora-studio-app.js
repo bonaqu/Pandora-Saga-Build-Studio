@@ -97,15 +97,15 @@ function startupError(error){
  startupOverlay.hidden=false;startupOverlay.classList.remove('is-finished');
  startupOverlay.dataset.state='error';startupOverlay.dataset.language=lang;
  startupOverlay.setAttribute('aria-label',lang==='en'?'Game data unavailable':'Игровые данные недоступны');
- setBootCopy('startupTitle','Нет подключения к игровым данным','Game data connection unavailable');
+ setBootCopy('startupTitle','Не удалось загрузить игровые данные','Game data could not be loaded');
  setBootCopy('startupMicro','Для запуска необходим проверенный каталог игры.',
   'A verified game catalog is required to start.');
  const timedOut=error?.name==='TimeoutError'||error?.name==='AbortError';
  $('startupStatus').textContent=lang==='en'?
   timedOut?'Game data loading took too long. Retry the connection; your saved builds are preserved.':
-   'Could not verify current game data. Check your connection and retry.':
+   'Could not retrieve or verify current game data. Retry the connection; your saved builds are preserved.':
   timedOut?'Загрузка игровых данных затянулась. Повтори подключение — сохранённые билды не удаляются.':
-   'Не удалось проверить актуальные игровые данные. Проверь соединение и повтори попытку.';
+   'Не удалось получить или проверить актуальные игровые данные. Повтори попытку — сохранённые билды не удаляются.';
  focusStartupRetry();
  scheduleOnlineRetry();
 }
@@ -2415,6 +2415,14 @@ function itemWithOverrides(rec){
  const slots=typeof val==='string'&&/^[0-3]$/.test(val)?Number(val):rec.soulslot;
  return {...rec,name:editableValue('item.'+rec.id,rec.name),
   desc:editableValue('itemdesc.'+rec.id,rec.desc),soulslot:slots};
+}
+function itemDescriptionContext(record,locale=lang){
+ const id=record?.id,patch=window.PandoraStudioItemOwnerEditor.ownPatch(override,id);
+ const field=locale==='en'?'descEn':'desc',legacy=override['itemdesc.'+id];
+ const authored=Object.hasOwn(patch,field)||
+  (locale==='en'?Object.hasOwn(record||{},'descEn'):
+   typeof legacy==='string'&&Boolean(legacy.trim()));
+ return {itemId:id,slot:record?.slot,kind:record?.kind,authored};
 }
 function equippedRecord(slot){
 const value=state.equipment[slot];
@@ -6211,8 +6219,11 @@ function renderWikiWithSource(root,initialSourceError=null){
     // Treat the game description as plain text plus verified item references.
     // Never inject game-provided markup into innerHTML.
     description._sourceDescription=text;
+    description._itemDescriptionContext=type==='item'?
+     window.PandoraItemPresentation.itemDescriptionContext(described,lang):null;
     const lookup=key=>wikiData.items?.[key]?dataName('item',key):null;
-    for(const segment of window.PandoraItemPresentation.descriptionSegments(text,lookup,lang)){
+    for(const segment of window.PandoraItemPresentation.descriptionSegments(
+     text,lookup,lang,description._itemDescriptionContext)){
      if(segment.type==='item'&&segment.exists)
       description.append(wikiLink(segment.text,'item',segment.id));
      else description.append(document.createTextNode(segment.text));
@@ -13335,7 +13346,7 @@ function wikiOwnerText(node,type,id,field,{multiline=false}={}){
   onCommit:next=>{
    const raw=source&&/^(?:desc|descEn|blurbRu)$/.test(field)?
     window.PandoraItemPresentation.restoreReferences(next,source,
-     key=>wikiData?.items?.[key]?dataNameForEditor(key):null,lang):next;
+     key=>wikiData?.items?.[key]?dataNameForEditor(key):null,lang,node._itemDescriptionContext):next;
    return type==='item'||type==='chest'?
     saveWikiItemField(id,field,raw):saveWikiRecordField(type,id,field,raw);
   }});
@@ -13447,9 +13458,11 @@ function inlineWikiText(el){
  // "0/2" denotes occupied/available in this equipped copy, not its
  // source default. Keep physical copy and authored catalog independent.
  const raw=slotMatch?String(itemWithOverrides(defaultItem).soulslot??''):
+  desc&&typeof el._sourceDescription==='string'?el._sourceDescription:
   source?String(source[desc?'desc':'name']??''):el.textContent;
  const lookup=key=>dataNameForEditor(key);
- const value=desc?window.PandoraItemPresentation.descriptionText(raw,lookup,lang):raw;
+ const descriptionContext=el._itemDescriptionContext||null;
+ const value=desc?window.PandoraItemPresentation.descriptionText(raw,lookup,lang,descriptionContext):raw;
  editWikiValue(el,value,{
   type:slotMatch?'number':desc?'textarea':'text',min:0,max:slotMatch?3:100000,
   integer:Boolean(slotMatch),strictInteger:Boolean(slotMatch),
@@ -13476,7 +13489,7 @@ function inlineWikiText(el){
     await refreshOwnerCatalog();return;
    }
    if(matched)return saveWikiItemField(matched[2],desc?'desc':'name',
-    desc?window.PandoraItemPresentation.restoreReferences(next,raw,lookup,lang):next);
+    desc?window.PandoraItemPresentation.restoreReferences(next,raw,lookup,lang,descriptionContext):next);
    if(!next||next.length>(desc?2000:240))throw Error('Некорректная длина текста');
    const previous=activeOverride(key);
    await apiRequest('/api/admin/override',{key,value:next});
@@ -14028,33 +14041,54 @@ function applyGameLocale({redraw=true,persistReconciled=true}={}){
 // selects, displays, or falls back to an archived game catalog.
 let activeCatalogSnapshot=null,catalogLoadVersion=0;
 let englishCatalogPending=null,officialEnglishSnapshot=null;
-async function ensureEnglishCatalog({persistReconciled=true}={}){
+async function ensureEnglishCatalog({persistReconciled=true,signal:parent=null}={}){
+ if(parent?.aborted)throw parent.reason||Error('English catalog request cancelled');
  if(!catalogSource)throw Error('Сначала требуется каталог игры');
  if(officialEnglish&&officialEnglishSnapshot===activeCatalogSnapshot)return officialEnglish;
- if(englishCatalogPending)return englishCatalogPending;
- const snapshot=activeCatalogSnapshot;
- const source=catalogArchived?'./data/os/strings.en.json':API+'/api/catalog/stringsEn.json';
- englishCatalogPending=(async()=>{
-  const signal=AbortSignal.timeout(30000);
+ const snapshot=activeCatalogSnapshot,archive=catalogArchived;
+ if(englishCatalogPending?.snapshot===snapshot&&englishCatalogPending.archive===archive&&
+  !englishCatalogPending.signal.aborted){
+  // Sharing bytes must not discard a joining startup's stricter save policy
+  // or its cancellation. An aborted waiter leaves other consumers intact.
+  const pending=englishCatalogPending;
+  if(!persistReconciled)pending.persistReconciled=false;
+  return window.PandoraStudioOnlineGate.untilAbort(()=>pending.promise,parent);
+ }
+ // A retried boot may already own a newer D1 snapshot while an older EN
+ // read is still pending. Never deduplicate across those generations, and
+ // never let the obsolete finally clear its replacement's pending pointer.
+ englishCatalogPending?.controller.abort(Error('English catalog snapshot superseded'));
+ const controller=new AbortController();
+ const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000),
+  ...(parent?[parent]:[])]);
+ const pending={snapshot,archive,controller,signal,persistReconciled,promise:null};
+ englishCatalogPending=pending;
+ const source=archive?'./data/os/strings.en.json':API+'/api/catalog/stringsEn.json';
+ const expected=catalogSource.meta?.localeCounts?.en||{};
+ pending.promise=(async()=>{
+  const validateSource=response=>{
+   if(!archive&&response.headers.get('x-ps-catalog')!=='d1')
+    throw Error('Английский каталог: источник D1 не подтверждён');
+   if(!archive&&response.headers.get('x-ps-catalog-snapshot')!==snapshot)
+    throw Error('Версия английского перевода не совпадает с текущей D1');
+  };
   const response=await window.PandoraStudioOnlineGate.untilAbort(()=>
-   (catalogArchived?fetch:window.PandoraStudioLiveRead.get)(source,
-    {cache:'no-cache',signal}),signal);
+   (archive?fetch:window.PandoraStudioLiveRead.get)(source,
+    {cache:'no-cache',signal},{validateResponse:validateSource}),signal);
   if(!response.ok)throw Error('Английский каталог: HTTP '+response.status);
-  if(!catalogArchived&&response.headers.get('x-ps-catalog')!=='d1')
-   throw Error('Английский каталог: источник D1 не подтверждён');
-  if(!catalogArchived&&response.headers.get('x-ps-catalog-snapshot')!==snapshot)
-   throw Error('Версия английского перевода не совпадает с текущей D1');
-  const data=await window.PandoraStudioOnlineGate.untilAbort(()=>response.json(),signal),
-   expected=catalogSource?.meta?.localeCounts?.en||{};
+  validateSource(response);
+  const data=await window.PandoraStudioOnlineGate.untilAbort(()=>response.json(),signal);
   if(data.locale!=='en'||['items','skills','monsters','souls','classes'].some(
      key=>Object.keys(data[key]||{}).length!==Number(expected[key])))
    throw Error('Английский каталог неполон или не совпадает с версией игры');
-  if(snapshot!==activeCatalogSnapshot)return null;
+  if(signal.aborted)throw signal.reason||Error('English catalog request cancelled');
+  if(snapshot!==activeCatalogSnapshot||archive!==catalogArchived||englishCatalogPending!==pending)
+   throw Error('English catalog snapshot superseded');
   officialEnglish=data;officialEnglishSnapshot=snapshot;
-  if(lang==='en')applyGameLocale({persistReconciled});
+  if(lang==='en')applyGameLocale({persistReconciled:pending.persistReconciled});
   return data;
- })().finally(()=>{englishCatalogPending=null});
- return englishCatalogPending;
+ })().finally(()=>{if(englishCatalogPending===pending)englishCatalogPending=null});
+ return pending.promise;
 }
 async function loadCatalog({archive=false,commit=true,signal=null}={}){
  // A future caller cannot re-enable the retired public archive path even by
@@ -14069,6 +14103,19 @@ async function loadCatalog({archive=false,commit=true,signal=null}={}){
  const snapshots=new Set();
  const entries=await window.PandoraStudioLiveRead.mapLimit(names,3,async (name,_index,batchSignal)=>{
   const read=archive?fetch:window.PandoraStudioLiveRead.get;
+  // Check headers before the transport buffers a native response body, but
+  // only accept its snapshot after the complete body has arrived. A failed
+  // first body must not pin the next attempt to an unaccepted generation.
+  const validateSource=response=>{
+   if(archive)return null;
+   if(response.headers.get('x-ps-catalog')!=='d1')
+    throw Error('Игровой каталог '+name+': источник D1 не подтверждён');
+   const snapshot=response.headers.get('x-ps-catalog-snapshot');
+   if(!snapshot)throw Error('Игровой каталог '+name+': не подтверждена версия D1');
+   if(snapshots.size&&!snapshots.has(snapshot))
+    throw Error('В ходе загрузки изменилась версия каталога Cloudflare D1');
+   return snapshot;
+  };
   // One broken/corrupt D1 dataset cancels its sibling downloads. Local
   // fixtures retain their same isolated archive-only handling.
   const requestSignal=AbortSignal.any([batchSignal,AbortSignal.timeout(30000)]);
@@ -14076,15 +14123,13 @@ async function loadCatalog({archive=false,commit=true,signal=null}={}){
   // body even if a custom fetch adapter ignores its AbortSignal.
   const response=await window.PandoraStudioOnlineGate.untilAbort(
    ()=>read(base+'/'+name+'.json',{
-    cache:archive?'default':'no-cache',signal:requestSignal}),requestSignal);
+    cache:archive?'default':'no-cache',signal:requestSignal},
+    {validateResponse:validateSource}),requestSignal);
   if(!response.ok)throw Error(name+' HTTP '+response.status);
   if(!archive){
    // Confirm both the published snapshot and its D1 origin for every
    // character-calculation dataset, not just Wiki and admin review.
-   if(response.headers.get('x-ps-catalog')!=='d1')
-    throw Error('Игровой каталог '+name+': источник D1 не подтверждён');
-   const snapshot=response.headers.get('x-ps-catalog-snapshot');
-   if(!snapshot)throw Error('Игровой каталог '+name+': не подтверждена версия D1');
+   const snapshot=validateSource(response);
    snapshots.add(snapshot);
    if(snapshots.size!==1)
     throw Error('В ходе загрузки изменилась версия каталога Cloudflare D1');
@@ -14123,6 +14168,7 @@ async function loadCatalog({archive=false,commit=true,signal=null}={}){
     (item.nameEn||officialEnglish?.items?.[id]?.n||item.name):item.name;
   return typeof label==='string'&&label.trim()?label.trim():null;
  },()=>lang);
+ window.PandoraItemPresentation.setDescriptionContextResolver?.(itemDescriptionContext);
  officialEnglish=null;officialEnglishSnapshot=null;
   const oldToOS={1:'slash',2:'thrust',3:'brush',4:'blow',5:'defense',7:'archery',8:'alchemy',9:'assassin',10:'trap',11:'warding',13:'benevolence',14:'blessing',15:'exorcism',16:'hymn',18:'element',19:'embody',20:'darkness',21:'charm',23:'race',24:'riding'};
   // Legacy builds may contain numeric branch IDs alongside modern default
@@ -14148,7 +14194,7 @@ async function loadCatalog({archive=false,commit=true,signal=null}={}){
   if(!window.PandoraGameNavigation.all.has(state.branch))state.branch='slash';
   if(!pathGroupTouched)
    selectedSkillGroup=window.PandoraGameNavigation.branchGroup(state.branch)?.id||'melee';
- if(lang==='en')await ensureEnglishCatalog({persistReconciled:commit});
+ if(lang==='en')await ensureEnglishCatalog({persistReconciled:commit,signal});
  if(signal?.aborted)throw signal.reason||Error('Загрузка каталога отменена');
  if(version!==catalogLoadVersion)return;
 
@@ -14168,10 +14214,14 @@ async function refreshOwnerCatalog({persistReconciled=true}={}){
  const generation=++ownerWikiRefreshId;
  invalidateWikiCatalog();
  if(catalogSource)applyGameLocale({redraw:false,persistReconciled});
- if(activeTab==='wiki'&&wikiRenderedRoot?.isConnected){
+ // Closing the dock keeps its cached Wiki root connected. Refresh the
+ // visible character editor in that case, including equipped Properties.
+ if(activeTab==='wiki'&&wikiRenderedRoot?.isConnected&&
+   $('detailPanel')?.classList.contains('is-open')){
   try{
    await loadWiki();
-   if(generation===ownerWikiRefreshId&&activeTab==='wiki'&&wikiRenderedRoot?.isConnected)
+   if(generation===ownerWikiRefreshId&&activeTab==='wiki'&&wikiRenderedRoot?.isConnected&&
+     $('detailPanel')?.classList.contains('is-open'))
     wikiRenderSelected?.();
   }catch(error){
    if(generation===ownerWikiRefreshId)

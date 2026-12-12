@@ -19,20 +19,20 @@ function character(grade,gemSelections=[],forth=itemForth,record=shield,extras=[
 }
 const withoutHeal={...itemForth,17033:Object.fromEntries(Object.entries(itemForth[17033])
  .map(([grade,rows])=>[grade,rows.filter(e=>e.func!=='EP_CAST_HEAL_LIFE_SCALE')]))};
-test('Light Shield descriptions and Forth expose a disputed +7 boundary, not a proven server rule',()=>{
+test('Light Shield retains raw descriptions and the current Forth +7 source tier',()=>{
  assert.equal(shield.slot,'shield');
  assert.match(shield.desc,/самоцвета света больше, чем 7, восстановление ОЗ увеличивается на 10%/i);
  assert.match(en.items[17033].d,/Light Gem is greater than 7, HP recovery is increased by 10%/i);
  assert.deepEqual(itemForth[17033],{'7':[{func:'EP_CAST_HEAL_LIFE_SCALE',a:10,b:0}]});
  assert.equal(C.sourceEffects('item:17033',shield,7,itemForth).filter(e=>e.func==='EP_CAST_HEAL_LIFE_SCALE').length,1);
 });
-test('253 shield gem and grade vectors retain only the source-agreed modeled contribution',()=>{
+test('253 shield gem and grade vectors apply the owner-confirmed +7 Light threshold',()=>{
  const before=JSON.stringify(itemForth);let count=0;
  for(let grade=0;grade<=10;grade++){
   const light=gem(grade);
   const cases=[
    ...elements.flatMap(element=>['physical','magical'].map(type=>
-    [element+'/'+type,[gem(grade,element,type)],element==='light'&&grade>=8])),
+    [element+'/'+type,[gem(grade,element,type)],element==='light'&&grade>=7])),
    ['none',[],false],
    ['stale grade',[{...light,grade:(grade+1)%11}],false],
    ['wrong item',[{...light,itemId:16001}],false],
@@ -40,7 +40,7 @@ test('253 shield gem and grade vectors retain only the source-agreed modeled con
    ['wrong type',[gem(grade,'light','unknown')],false],
    ['duplicate',[light,gem(grade,'fire')],false],
    ['two light',[light,light],false],
-   ['other slot',[light,{...light,slot:'head',itemId:11001}],grade>=8],
+   ['other slot',[light,{...light,slot:'head',itemId:11001}],grade>=7],
    ['null gem',[{...light,gem:null}],false]
   ];
   for(const [name,gems,active] of cases){

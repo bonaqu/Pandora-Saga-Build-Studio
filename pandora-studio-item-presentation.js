@@ -49,9 +49,28 @@ function displayName(record,fallback,lang='ru'){
  return name&&!/^\d{1,20}$/.test(name)?name:unnamed;
 }
 let defaultItemLookup=null,defaultLanguage=()=> 'ru';
+let resolveDescriptionContext=null;
 function setReferenceResolver(lookup,language){
  defaultItemLookup=typeof lookup==='function'?lookup:null;
  defaultLanguage=typeof language==='function'?language:()=> 'ru';
+}
+function setDescriptionContextResolver(resolve){
+ resolveDescriptionContext=typeof resolve==='function'?resolve:null;
+}
+const itemDescriptionContext=(record,lang=defaultLanguage())=>
+ resolveDescriptionContext?.(record,lang)||null;
+function confirmedItemDescription(source,context){
+ // Owner-confirmed +7 boundary, also present in current OS itemForth.
+ // Rewrite only this exact source clause for this exact shield identity.
+ // Source data and explicitly authored owner descriptions remain untouched.
+ if(typeof source!=='string'||context?.itemId!==17033||
+  context.slot!=='shield'||context.kind!=='HORSE_SHIELD'||context.authored!==false)
+  return source;
+ return source.replace(
+  'Если уровень усовершенствования с помощью самоцвета света больше, чем 7, восстановление ОЗ увеличивается на 10%.',
+  'Если уровень усовершенствования с помощью самоцвета света 7 или выше, восстановление ОЗ увеличивается на 10%.')
+  .replace('If the enhancement level with a Light Gem is greater than 7, HP recovery is increased by 10%.',
+   'If the enhancement level with a Light Gem is 7 or higher, HP recovery is increased by 10%.');
 }
 function formattedDescription(s){
  if(typeof s!=='string')return '';
@@ -84,8 +103,8 @@ function formattedDescription(s){
 
 // Description references are game data, never raw HTML. Resolve only records
 // that actually exist in the chosen catalog; unresolved IDs stay non-clickable.
-function descriptionSegments(source, lookupItem, lang='ru'){
- const formatted=formattedDescription(source),segments=[];
+function descriptionSegments(source, lookupItem, lang='ru',context=null){
+ const formatted=formattedDescription(confirmedItemDescription(source,context)),segments=[];
  const reference=/<item\b([^>]*)>/gi;
  let offset=0,match;
  while((match=reference.exec(formatted))){
@@ -101,20 +120,21 @@ function descriptionSegments(source, lookupItem, lang='ru'){
  if(offset<formatted.length)segments.push({type:'text',text:formatted.slice(offset)});
  return segments.length?segments:[{type:'text',text:formatted}];
 }
-const descriptionText=(source,lookupItem,lang='ru')=>
- descriptionSegments(source,lookupItem,lang).map(piece=>piece.text).join('');
+const descriptionText=(source,lookupItem,lang='ru',context=null)=>
+ descriptionSegments(source,lookupItem,lang,context).map(piece=>piece.text).join('');
 // Plain-text tooltips also resolve references; they must never show raw tags.
-const description=source=>descriptionText(source,defaultItemLookup,defaultLanguage());
+const description=(source,context=null)=>
+ descriptionText(source,defaultItemLookup,defaultLanguage(),context);
 
 // Convert visible item names back to source tokens only when an administrator
 // edits the description. Ambiguous names are never silently bound to an ID.
-function restoreReferences(edited,source,lookupItem,lang='ru'){
+function restoreReferences(edited,source,lookupItem,lang='ru',context=null){
  let result=String(edited);
  // No visual text changed: keep every original authored <br>, <b> and
  // <item N> reference verbatim. Searching visible item names otherwise
  // falsely rejects even an unchanged description with repeated links.
- if(result===descriptionText(source,lookupItem,lang))return String(source);
- const references=descriptionSegments(source,lookupItem,lang)
+ if(result===descriptionText(source,lookupItem,lang,context))return String(source);
+ const references=descriptionSegments(source,lookupItem,lang,context)
   .filter(part=>part.type==='item'&&part.exists);
  const word=char=>/[\p{L}\p{N}_]/u.test(char||'');
  const wholeMatches=(text,name)=>{
@@ -202,6 +222,6 @@ function fieldHint(key,lang='ru',overrides={}){
   defaults[0],defaults[1])?.[locale];
  return typeof saved==='string'&&saved.trim()?saved:defaults[lang==='en'?1:0];
 }
-root.PandoraItemPresentation=Object.freeze({kind,fieldLabel,fieldHint,fieldHintKey,slotLabel,description,descriptionSegments,descriptionText,restoreReferences,setReferenceResolver,displayName,
+root.PandoraItemPresentation=Object.freeze({kind,fieldLabel,fieldHint,fieldHintKey,slotLabel,description,descriptionSegments,descriptionText,restoreReferences,setReferenceResolver,setDescriptionContextResolver,itemDescriptionContext,displayName,
  kindOptions:(lang='ru')=>Object.entries(lang==='en'?namesEn:names).map(([value,label])=>({value,label}))});
 })(typeof window==='undefined'?globalThis:window);

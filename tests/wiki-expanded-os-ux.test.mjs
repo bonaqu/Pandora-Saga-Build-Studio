@@ -121,9 +121,9 @@ test('wiki imagery uses canonical item/skill icons and neutral glyphs for image-
  assert.match(app,/PandoraItemPresentation.slotLabel\(slot,lang\)/);
  assert.match(app,/class:'wiki-category-symbol'/);
  assert.match(css,/\.wiki-list-glyph/);
- assert.match(book,/presenter\?\.description\(record\.desc\)/);
+ assert.match(book,/presenter\?\.description\(record\.desc,descriptionContext\)/);
  assert.match(book,/presenter\?\.description\(soul\.desc\)/);
- assert.match(app,/PandoraItemPresentation\.descriptionSegments\(text,lookup,lang\)/);
+ assert.match(app,/PandoraItemPresentation\.descriptionSegments\(\s*text,lookup,lang,description\._itemDescriptionContext\)/);
 });
 test('wiki shows localized game class names and consistent source labels',()=>{
  const app=read('pandora-studio-app.js');

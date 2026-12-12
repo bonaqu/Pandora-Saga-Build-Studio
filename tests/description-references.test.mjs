@@ -37,6 +37,74 @@ test('regular equipment tooltip text also uses the live item name without HTML c
  assert.doesNotMatch(text,/<item|<br|300001/);
 });
 
+const shieldContext={itemId:17033,slot:'shield',kind:'HORSE_SHIELD',authored:false};
+const shieldEnglish=JSON.parse(read('data/os/strings.en.json')).items['17033'].d;
+test('confirmed Light Shield +7 threshold is shared by RU/EN descriptions without changing source',()=>{
+ const original=JSON.stringify(items['17033']);
+ for(const [lang,source,expected] of [
+  ['ru',items['17033'].desc,/самоцвета света 7 или выше, восстановление ОЗ/],
+  ['en',shieldEnglish,/Light Gem is 7 or higher, HP recovery/]
+ ]){
+  const visible=presenter.descriptionText(source,lookup,lang,shieldContext);
+  assert.match(visible,expected);
+  assert.equal(visible,presenter.descriptionSegments(source,lookup,lang,shieldContext)
+   .map(part=>part.text).join(''));
+  assert.equal(presenter.restoreReferences(visible,source,lookup,lang,shieldContext),source,
+   'An unchanged owner editor must roundtrip to the byte-exact raw source');
+ }
+ assert.equal(JSON.stringify(items['17033']),original);
+});
+
+test('threshold display correction never rewrites another item, changed source or authored copy',()=>{
+ const source=items['17033'].desc,plain=presenter.descriptionText(source,lookup,'ru');
+ for(const context of [null,{...shieldContext,itemId:17034},
+  {...shieldContext,kind:'FOOT_SHIELD'},{...shieldContext,slot:'weapon'},
+  {...shieldContext,authored:true},{...shieldContext,authored:undefined}])
+  assert.equal(presenter.descriptionText(source,lookup,'ru',context),plain);
+ for(const changed of [source.replace('больше, чем 7','больше, чем 8'),
+  source.replace('увеличивается на 10%','увеличивается на 11%')])
+  assert.equal(presenter.descriptionText(changed,lookup,'ru',shieldContext),
+   presenter.descriptionText(changed,lookup,'ru'));
+ const linked=source+'<br>Награда: <item 300001>.<br><br>';
+ const visible=presenter.descriptionText(linked,lookup,'ru',shieldContext);
+ assert.match(visible,/самоцвета света 7 или выше/);
+ assert.equal(presenter.restoreReferences(visible,linked,lookup,'ru',shieldContext),linked);
+});
+
+test('real owner description context preserves explicit RU/EN overrides and unrelated fields',()=>{
+ const host={};vm.runInNewContext(read('pandora-studio-item-owner-editor.js'),{window:host});
+ const app=read('pandora-studio-app.js'),from=app.indexOf('function itemDescriptionContext('),
+  to=app.indexOf('function equippedRecord(',from);
+ assert.ok(from>=0&&to>from);
+ const factory=Function('window','override','lang',app.slice(from,to)+'\nreturn itemDescriptionContext;');
+ const shield=items['17033'],ru=shield.desc,en=shieldEnglish;
+ for(const [overrides,ruAuthored,enAuthored] of [
+  [{},false,false],
+  [{'itemdesc.17033':ru},true,false],
+  [{'itemedit.17033':JSON.stringify({desc:ru})},true,false],
+  [{'itemedit.17033':JSON.stringify({descEn:en})},false,true],
+  [{'itemedit.17033':JSON.stringify({desc:ru,descEn:en})},true,true],
+  [{'itemedit.17033':JSON.stringify({name:'Имя владельца'})},false,false],
+  [{'itemdesc.17034':ru},false,false]
+ ]){
+  const before=JSON.stringify(overrides),resolve=factory(host,overrides,'ru');
+  presenter.setDescriptionContextResolver(resolve);
+  for(const [lang,source,authored] of [['ru',ru,ruAuthored],['en',en,enAuthored]]){
+   const context=presenter.itemDescriptionContext(shield,lang);
+   assert.equal(context.authored,authored);
+   const visible=presenter.descriptionText(source,lookup,lang,context);
+   assert.equal(visible===presenter.descriptionText(source,lookup,lang),authored);
+   assert.equal(presenter.restoreReferences(visible,source,lookup,lang,context),source);
+  }
+  assert.equal(JSON.stringify(overrides),before,'Presentation cannot alter owner patches');
+ }
+ const explicitEnglish={...shield,descEn:en};
+ assert.equal(presenter.itemDescriptionContext(explicitEnglish,'en').authored,true);
+ presenter.setDescriptionContextResolver(null);
+ assert.equal(presenter.itemDescriptionContext(shield,'ru'),null,
+  'Missing authoring context must not activate a display correction');
+});
+
 test('unresolved or malicious game markers never become links or evaluated markup',()=>{
  const parts=presenter.descriptionSegments('Item <item 999999999>. <img src=x onerror=alert(1)>',lookup,'en');
  assert.equal(parts.find(x=>x.type==='item').exists,false);
@@ -81,7 +149,7 @@ test('server metadata checksum drift is not a game change, but level caps are',(
 
 test('description UI avoids raw HTML injection and still retains in-place owner editing',()=>{
  const app=read('pandora-studio-app.js'),css=read('pandora-studio-theme.css');
- assert.match(app,/descriptionSegments\(text,lookup,lang\)/);
+ assert.match(app,/descriptionSegments\(\s*text,lookup,lang,description\._itemDescriptionContext\)/);
  assert.match(app,/description\.append\(wikiLink\(segment\.text,'item',segment\.id\)\)/);
  assert.match(app,/description\.append\(document\.createTextNode\(segment\.text\)\)/);
  assert.match(app,/visibleNodes=\[\.\.\.node\.childNodes\]/);
