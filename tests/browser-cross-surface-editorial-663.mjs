@@ -105,6 +105,7 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   assert.equal(wikiBindings.placeholder.key,'searchPlaceholder');
   assert.equal(wikiBindings['aria-label'].key,'searchAria');
   await wikiInput.evaluate(node=>{window.__copyWikiSearch=node});
+  await page.locator('.wiki-owner-tools>summary').click();
   const wikiPanel=page.locator('#detailContent .studio-owner-interface-editor:not(.wiki-filter-labels-editor)');
   await wikiPanel.locator('summary').click();
   // The encyclopedia grows new editorial keys across releases. Require its

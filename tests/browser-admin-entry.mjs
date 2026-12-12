@@ -1693,6 +1693,15 @@ export async function runAdminEntrySmoke(browser,base){
   await chooseWikiChapter('item');
   const wikiSearch=page.locator('input[name="pandora-studio-encyclopedia-filter"]');
   await wikiSearch.waitFor({state:'visible'});
+  // The owner drawer deliberately stays open across navigation. Collapse
+  // its floating body before opening the chapter's inline tools underneath;
+  // this preserves permission and lets both tools and entries receive clicks.
+  assert.equal(await edge.getAttribute('aria-expanded'),'true');
+  await edge.click();
+  assert.equal(await edge.getAttribute('aria-expanded'),'false');
+  const wikiOwnerTools=page.locator('.wiki-owner-tools');
+  if(!await wikiOwnerTools.evaluate(node=>node.open))
+   await wikiOwnerTools.locator(':scope > summary').click();
   const speedCheck=page.locator('.wiki-speed-check');
   await speedCheck.waitFor({state:'visible'});
   await speedCheck.click();
@@ -1705,11 +1714,6 @@ export async function runAdminEntrySmoke(browser,base){
   // Search-name overrides can change while a mock catalog refreshes. This
   // journey checks keyboard item editing, not a particular temporary name.
   await wikiSearch.fill('');
-  // The owner panel intentionally stays open across navigation. A user may
-  // hide it to reach wiki entries covered by the floating panel; the admin
-  // editing permission stays enabled when only the drawer is collapsed.
-  assert.equal(await edge.getAttribute('aria-expanded'),'true');
-  await edge.click();
   assert.equal(await edge.getAttribute('aria-expanded'),'false');
   const firstItem=page.locator('.wiki-list [data-wiki-record]').first();
   await firstItem.waitFor({state:'visible',timeout:20000});
