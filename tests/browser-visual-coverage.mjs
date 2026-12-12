@@ -39,10 +39,15 @@ export async function runVisualCoverageSmoke(browser,base){
     const groups={};
     const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*
      Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+    // display:contents keeps semantic DOM grouping while its controls become
+    // siblings in the parent's rendered row. Include those real boxes instead
+    // of silently dropping them from the overlap audit with the boxless group.
+    const layoutChildren=group=>[...group.children].flatMap(el=>
+     getComputedStyle(el).display==='contents'?layoutChildren(el):[el]);
     for(const selector of targets){
      const group=document.querySelector(selector);
      if(!group||!isVisible(group))continue;
-     const children=[...group.children].filter(isVisible).map(el=>({
+     const children=layoutChildren(group).filter(isVisible).map(el=>({
       label:(el.textContent||el.getAttribute('aria-label')||'').trim().slice(0,60),
       rect:el.getBoundingClientRect(),tag:el.tagName
      }));
@@ -51,7 +56,7 @@ export async function runVisualCoverageSmoke(browser,base){
       const a=children[i],b=children[j];
       const area=overlap(a.rect,b.rect);
       // A decorated badge and a control can share pixels intentionally,
-      // but two direct interactive siblings should not paint over each other.
+      // but two interactive layout siblings should not paint over each other.
       if(area>30&&['BUTTON','INPUT','SELECT'].includes(a.tag)&&
         ['BUTTON','INPUT','SELECT'].includes(b.tag))
        collisions.push([a.label,b.label,Math.round(area)]);
@@ -94,6 +99,9 @@ export async function runVisualCoverageSmoke(browser,base){
    },selectors);
    assert.ok(info.globalOverflow<=14,
     prefix+' '+label+': page overflow '+JSON.stringify(info));
+   if(selectors.includes('.wiki-browser-toolbar'))
+    assert.ok(info.groups['.wiki-browser-toolbar'],
+     prefix+' '+label+': the visible browser toolbar must be measured');
    for(const [key,g] of Object.entries(info.groups)){
     // The mobile chapter row is deliberately scrollable WITHIN its width.
     // Global page overflow is still forbidden by the assertion above.
@@ -167,8 +175,15 @@ export async function runVisualCoverageSmoke(browser,base){
     const target=page.locator('[data-wiki-chapter="'+name+'"]').first();
     await target.click();
     await page.locator('#detailPanel.is-open').waitFor({state:'visible'});
-    await examine('wiki-'+name,['.wiki-controls','.wiki-skill-toolbar','.wiki-categories',
-     '.wiki-effect-toolbar','.wiki-honor-rank-filters','.detail-title']);
+    // The workbench stays open while a chapter's lazy styles/module load.
+    // Audit its completed controls and content, not that loading placeholder.
+    await page.locator('[data-wiki-chapter="'+name+'"][aria-pressed="true"]')
+     .waitFor({state:'visible'});
+    await page.locator('.wiki-browser-toolbar').waitFor({state:'visible'});
+    if(name==='honor')await page.locator('.wiki-page .wiki-honor-title')
+     .waitFor({state:'visible',timeout:20000});
+    await examine('wiki-'+name,['.wiki-controls','.wiki-browser-toolbar','.wiki-categories',
+     '.wiki-search-row','.wiki-equipment-view','.wiki-honor-rank-filters','.detail-title']);
     // Capture the real opened record too. A list-only screenshot can miss
     // overlapping item properties, metadata chips and in-card actions.
     const record=page.locator('#detailPanel .wiki-list [data-wiki-record]:visible').first();
