@@ -6108,15 +6108,16 @@ function renderWikiWithSource(root,initialSourceError=null){
   // A wide grid becomes a narrow list beside the article. Its old scroll
   // offset no longer identifies the same row. Reveal only a freshly opened
   // record; history and locale restoration retain their own saved positions.
-  if(revealSelection)requestAnimationFrame(()=>{
-   if(!root.isConnected||layout.dataset.wikiView!=='article'||
-    wikiSelection.type!==type||wikiSelection.id!==id)return;
+  // Read the new layout now: a deferred reveal could override a subsequent
+  // user scroll and hide the list's Back to top control before it is clicked.
+  if(revealSelection){
    const selected=browse.querySelector('[data-wiki-record][aria-current="page"]');
-   if(!selected)return;
-   const rowBounds=selected.getBoundingClientRect(),listBounds=browse.getBoundingClientRect();
-   if(rowBounds.top<listBounds.top||rowBounds.bottom>listBounds.bottom)
-    browse.scrollTop+=rowBounds.top-listBounds.top-8;
-  });
+   if(selected){
+    const rowBounds=selected.getBoundingClientRect(),listBounds=browse.getBoundingClientRect();
+    if(rowBounds.top<listBounds.top||rowBounds.bottom>listBounds.bottom)
+     browse.scrollTop+=rowBounds.top-listBounds.top-8;
+   }
+  }
   // The destination is the real origin, which may belong to another chapter.
   // A neutral label avoids falsely promising a category-specific destination.
   detail.append(wikiBackButton());
