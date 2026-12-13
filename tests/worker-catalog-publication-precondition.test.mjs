@@ -93,8 +93,9 @@ test('read-only capabilities disclose required catalog precondition',async()=>{
  });
  assert.equal(response.status,200);
  const flags=await response.json();
- assert.equal(flags.codeRelease,'0.361.0');
+ assert.equal(flags.codeRelease,'0.362.0');
  assert.equal(flags.catalogPublishCASRequired,true);
+ assert.equal(flags.catalogBackupCASGuard,true);
  assert.equal(flags.catalogProvenanceCors,true);
  assert.equal(flags.catalogSnapshotCache,true);
  assert.equal(flags.catalogCacheSingleFlight,true);

@@ -8,7 +8,7 @@ const client=read('scripts/check-live-connections.mjs');
 const worker=read('worker/index.js');
 
 test('readonly readiness probe uses current Worker owner editor capability marker',()=>{
- assert.match(worker,/codeRelease:'0\.361\.0'/);
+ assert.match(worker,/codeRelease:'0\.362\.0'/);
  assert.ok(worker.includes("'bilingual-item-text'"));
  assert.ok(worker.includes("adminD1WriteCheck:'catalog-and-overrides'"));
  assert.ok(worker.includes('catalogSourceFailover:true'));
@@ -16,6 +16,8 @@ test('readonly readiness probe uses current Worker owner editor capability marke
  assert.ok(worker.includes('sourceInstancesArray:true'));
  assert.ok(worker.includes('sourceFullProbe:true'));
  assert.ok(worker.includes('catalogPublishCASRequired:true'));
+ assert.ok(worker.includes('catalogBackupCASGuard:true'));
+ assert.ok(client.includes('payload?.catalogBackupCASGuard===true'));
  assert.ok(worker.includes('catalogProvenanceCors:true'));
  assert.ok(worker.includes('catalogSnapshotCache:true'));
  assert.ok(worker.includes('catalogCacheSingleFlight:true'));

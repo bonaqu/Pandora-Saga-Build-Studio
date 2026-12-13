@@ -60,6 +60,7 @@ export async function runItemHoverDelaySmoke(browser,base){
   await page.waitForFunction(()=>/\d+ навыков · \d+ предметов · \d+ душ/.test(
    document.querySelector('#catalogStatus')?.textContent||''),null,{timeout:20000});
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
   await page.locator('.wiki-equipment-type').waitFor({state:'visible'});
   await page.locator('.wiki-list [data-wiki-record]').first().click();
   await page.waitForURL(/#wiki\/item\/1$/);

@@ -143,17 +143,21 @@
 
   // Administrator-only review. UI selection is never a D1 write.
   // The Worker validates the auth token and the expected active snapshot.
-  async function open({request, apiBase, modal, h, afterPublish, getHero=()=>null,
+  async function open({request, apiBase, modal, h, afterCommit=()=>{},afterPublish, getHero=()=>null,
     lang='ru',canEdit=false,copyLabel,editLabel:bindEditor,
     bindCopy:bindAccessibleCopy,createCopyEditor,canCommit=()=>true}) {
     const tr=(ru,en)=>lang==='en'?en:ru;
+    let busy=false;
     const actionQueue=createReviewActionQueue();
     const cancelPending=()=>actionQueue.cancel();
     // Every editor, including a separate hover hint, cancels any queued UI
     // action before creating its editable control. Preserve its callbacks.
     const editLabel=typeof bindEditor==='function'?(node,key,ru,en,callbacks={})=>
       bindEditor(node,key,ru,en,{...callbacks,onStarted:()=>{
-        cancelPending();callbacks.onStarted?.();
+        // The global touch editor can call this after its long-press timer,
+        // without a dblclick or keyboard event reaching this view's guard.
+        if(busy||node.closest?.('[inert]'))return false;
+        cancelPending();return callbacks.onStarted?.();
       }}):null;
     // Reports only confirmed source identity and availability. A source
     // preview is NOT a verified combat result on the live game server.
@@ -407,8 +411,29 @@
       throw Error('Catalog review modules are missing');
 
     const view = h('div', {class:'os-sync'});
-    if(canEdit)view.addEventListener('pointerdown',event=>
-      actionQueue.cancelOutside(event.target),true);
+    if(canEdit){
+      const draft=()=>view.querySelector('.wiki-inline-input,.wiki-inline-select,[data-owner-text-field]');
+      const guardAction=event=>{
+        actionQueue.cancelOutside(event.target);
+        if(draft()&&!event.target.closest?.('.wiki-inline-input,.wiki-inline-select,[data-owner-text-field]')&&
+          event.target.closest?.('button,input,select,summary')){
+          // Intercept before focus moves: clicking an update must not turn
+          // an unfinished caption into an accidental blur/CAS save.
+          event.preventDefault();event.stopImmediatePropagation();permitMutation();
+        }
+        if(busy&&event.target.closest?.('.os-sync-hint-pencil,.os-sync-secondary-pencil')){
+          event.preventDefault();event.stopImmediatePropagation();
+        }
+      };
+      view.addEventListener('pointerdown',guardAction,true);
+      view.addEventListener('click',guardAction,true);
+      for(const type of ['dblclick','keydown'])view.addEventListener(type,event=>{
+        if(busy&&(type==='dblclick'||['F2','Enter'].includes(event.key))&&
+          !event.target.closest?.('.wiki-inline-input,.wiki-inline-select,[data-owner-text-field]')){
+          event.preventDefault();event.stopImmediatePropagation();
+        }
+      },true);
+    }
     const intro = h('div',{class:'os-sync-intro'},[
       authored('strong',{},'title','Обновление игрового каталога','Game catalog updates'),
       authored('p',{},'introExplanation',
@@ -435,6 +460,7 @@
       text:'Скачать выбранное для GitHub',disabled:true});
     const publish = h('button', {type:'button',class:'button-action primary',
       text:'Применить выбранные изменения',disabled:true});
+    const retryReadback=h('button',{type:'button',class:'button-action os-sync-retry-readback',hidden:true});
     const testWrite = h('button',{type:'button',class:'button-action',
       text:'Проверить сохранение правок',
       disabled:false});
@@ -454,6 +480,8 @@
     const overview=h('div',{class:'os-sync-overview'});
     const summary = h('div', {class:'os-sync-summary',role:'status'});
     const sourceBanner=h('p',{class:'os-sync-source-banner',hidden:true});
+    // Transport/integrity facts are never editable authorial copy.
+    const sourceEvidenceBanner=h('p',{class:'os-sync-source-evidence muted',hidden:true});
     const status = h('p', {class:'os-sync-status',role:'status'});
     const backupBanner=h('p',{class:'os-sync-backup-banner','aria-live':'polite',hidden:true});
     // Only fixed authorial status copy is editable; dynamic progress,
@@ -676,12 +704,15 @@
     if(clearControl!==clearSearch)clearControl.classList.add('os-sync-search-clear-editor');
     searchField.insertBefore(clearControl,
      searchField.querySelector('.os-sync-secondary-pencil'));
-    view.append(intro,actions,sourceBanner,summary,status,backupBanner,diagnostic,progress,
+    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,summary,status,
+      action(retryReadback,'retryReadback','Проверить публикацию повторно','Recheck published catalog'),backupBanner,diagnostic,progress,
       filters,overview,searchField,results);
     for(const element of [filters,overview,searchField,results])element.hidden=true;
 
     let baseline = null, upstream = null, legacy = null, legacyRows = null, mode = null;
-    let activeSnapshot = null, changes = [], chosen = new Set(), busy = false;
+    let activeSnapshot = null, changes = [], chosen = new Set();
+    let reviewStale=false,pendingReadback=null;
+    const notifiedCommits=new Set(),installedSnapshots=new Set();
     let publishing=false,riskApprovalFingerprint='',impactCache=null;
     let formattingCount=0,verifiedRussian=[],localInstances=null;
     let expanded = new Set(), full = new Set(), expandedDetails=new Set(),
@@ -1032,6 +1063,8 @@
         }
       }
       publish.disabled=!ready||!acknowledged||preview?.validation?.ok!==true;
+      publish.disabled||=reviewStale;
+      retryReadback.disabled=busy||!pendingReadback;
       exportButton.disabled = !ready;
       github.disabled = busy || !githubReady || !publishedSnapshot;
       testWrite.disabled = busy;
@@ -1568,6 +1601,8 @@
          'Comparing an archived snapshot, NOT the current game server. Publishing may restore older values.');
       diagnostic.hidden=true;diagnosticText.textContent='';
       baseline=null;upstream=null;legacy=null;legacyRows=null;activeSnapshot=null;
+      reviewStale=false;
+      sourceEvidenceBanner.hidden=true;sourceEvidenceBanner.textContent='';
       changes=[];chosen=new Set();riskApprovalFingerprint='';riskApproval.checked=false;
       expanded=new Set();full=new Set();
       expandedDetails.clear();expandedReferences.clear();searchCache.clear();
@@ -1585,7 +1620,10 @@
       try {
         const next={},old={};
         let readCount=0;
-        await mapLimited(importer.files,async name=>{
+        // Pin source metadata before any record files. A metadata response
+        // racing the first record requests cannot attest those older records.
+        if(from==='server'){next.meta=await sourceFile('meta','server');readCount=1}
+        await mapLimited(importer.files.filter(name=>from!=='server'||name!=='meta'),async name=>{
           next[name]=await sourceFile(name,from);
           const done=++readCount;
           status.textContent=(from==='server'?
@@ -1594,16 +1632,39 @@
             ' · '+done+tr(' из ',' of ')+importer.files.length;
           progress.value=Math.round(45*done/importer.files.length);
         });
-        // Reject mixed upstream snapshots if the server changes during 17-file retrieval.
-        if(from==='server') {
-          const finalMeta=await sourceFile('meta','server');
-          if(!review.equal(next.meta,finalMeta))
-            throw Error(tr('Игровой каталог обновился во время проверки. Повтори сверку.','Game data changed during comparison. Run the check again.'));
-        }
         const locales=await fetch('./data/localization/legacy-approved.v1.json',{cache:'no-store'});
         if (!locales.ok) throw Error(tr('Утверждённый архив перевода недоступен','The approved translation archive is unavailable'));
         const approved=await locales.json();
-        importer.normalize(next,approved); // Reject incomplete live source before review.
+        if(from==='server'){
+          const evidence=importer.inspectSource(next,approved);
+          // A manifest, including valid-looking partial fingerprints, does
+          // not attest all 17 JSON values. Always require a second complete
+          // value comparison; do not manufacture upstream hashes or change
+          // strict publication validation.
+          let rechecked=0;
+          await mapLimited(importer.files.filter(name=>name!=='meta'),async name=>{
+            const repeated=await sourceFile(name,'server');
+            if(!review.strictEqual(next[name],repeated))
+              throw Error(tr('Данные игры изменились при повторной проверке: ',
+                'Game data changed during the second read: ')+name);
+            status.textContent=tr('Повторно проверяю файлы игры · ',
+              'Rechecking game files · ')+(++rechecked)+'/'+importer.files.length;
+          });
+          const finalMeta=await sourceFile('meta','server');
+          if(!review.strictEqual(next.meta,finalMeta))
+            throw Error(tr('Игровой каталог обновился во время проверки. Повтори сверку.','Game data changed during comparison. Run the check again.'));
+          if(evidence.derivedCounts.length||evidence.derivedLocaleCounts.length||!evidence.hasFingerprints){
+            sourceEvidenceBanner.textContent=tr(
+              'Источник не публикует часть прежних метаданных. Количества измерены по полученным JSON; исходные сведения и отсутствующие контрольные суммы не подменялись. ',
+              'The source omits some older metadata. Counts were measured from the received JSON; original metadata and missing fingerprints were not replaced. ')+
+              tr(
+                'Повторное чтение подтвердило одинаковые значения всех 17 файлов. ',
+                'A second read confirmed identical values in all 17 files. ')+
+              tr('Отсутствие записи в открытом источнике не доказывает её удаление из игры. Удаления и потеря известных свойств требуют отдельной проверки.',
+                'An absent public record does not prove removal from the game. Removals and loss of known properties require separate review.');
+            sourceEvidenceBanner.hidden=false;
+          }
+        }else importer.normalize(next,approved);
         const versions=new Set();
         let compared=0;
         await mapLimited(importer.files,async name=>{
@@ -1635,7 +1696,12 @@
           .filter(key=>oldSha[key]!==newSha[key]).length;
         const onlyTechnicalMeta=review.metadataOnlyTechnical(old.meta,next.meta);
         metaStatusDetail.hidden=false;
-        metaStatusDetail.textContent=fingerprintCount
+        metaStatusDetail.textContent=!next.meta?.sha
+          ?tr('Игровой источник не предоставил контрольные суммы файлов. ',
+              'The game source did not provide file fingerprints. ')+
+           (from==='server'?tr('Проверено повторное чтение всех 17 файлов.',
+                              'All 17 files were read and compared twice.'):'')
+          :fingerprintCount
           ?tr('Сведения об источнике: контрольные суммы ',
               'Source integrity: checksums for ')+fingerprintCount+
            tr(' файлов изменились. Это не означает изменения характеристик. Хэши используются для проверки целостности и не предлагаются к публикации как игровые данные.',
@@ -1794,15 +1860,34 @@
       void tick();
     }
 
+    async function notifyCommitted(snapshot){
+      if(!notifiedCommits.has(snapshot)){
+        status.textContent=tr('D1 приняла публикацию. Проверяю все разделы на сайте…',
+          'D1 accepted publication. Checking every public dataset…');
+        // A production app can move these runtime-only controls into its
+        // blocking reload gate. The stale review remains inert, while a
+        // failed public check still has an accessible read-only recovery.
+        await afterCommit({snapshot,status,retryReadback});notifiedCommits.add(snapshot);
+      }
+    }
     async function verifyPublishedForPlayers(snapshot,expected){
-      await afterPublish();
-      return verifyPublishedSnapshot(apiBase,snapshot,expected,fetch,lang);
+      // Block stale public UI as soon as the server commit is known. Local
+      // catalog/index installation happens only after the FULL readback.
+      await notifyCommitted(snapshot);
+      const check=await verifyPublishedSnapshot(apiBase,snapshot,expected,fetch,lang);
+      if(!installedSnapshots.has(snapshot)){
+        await afterPublish();installedSnapshots.add(snapshot);
+      }
+      return check;
     }
 
     // The public release and GitHub fallback are distinct: a failed backup
     // never implies that an already-published D1 snapshot was rolled back.
     async function finalizePublication(snapshot,expected,{superseded=false,recovered=false}={}){
       let check;
+      pendingReadback={snapshot,expected,superseded,recovered};
+      status.textContent=tr('D1 приняла публикацию. Проверяю все разделы на сайте…',
+        'D1 accepted publication. Checking every public dataset…');
       try {
         check=await verifyPublishedForPlayers(snapshot,expected);
       }catch(error){
@@ -1812,8 +1897,10 @@
           String(error.message||error)+tr(
           ' Проверь текущую версию перед повтором. Это не означает откат D1. Серверное задание GitHub-резерва сохранено.',
           ' Check the active version before retrying. This does not mean D1 rolled back. GitHub backup job is persisted on the server.');
+        retryReadback.hidden=false;
         return;
       }
+      pendingReadback=null;retryReadback.hidden=true;
       // One simple success; the durable GitHub backup has independent status.
       status.textContent=tr('✓ Каталог обновлён. Проверено разделов: ',
        '✓ Catalog updated. Datasets verified: ')+
@@ -1828,6 +1915,15 @@
       }
       startBackupTracking(snapshot);
     }
+    retryReadback.onclick=async()=>{
+      // Public GETs remain usable inside the production reload gate and
+      // after an owner token expires. A local installation still applies
+      // its own pending-draft guard through afterPublish.
+      if(busy||!pendingReadback)return;
+      const {snapshot,expected,...options}=pendingReadback;
+      setBusy(true);
+      try{await finalizePublication(snapshot,expected,options)}finally{setBusy(false)}
+    };
 
     function prepare() {
       const syncFormatting=mode==='server'&&formattingToggle.checked&&formattingCount>0;
@@ -2000,7 +2096,10 @@
         // connection. The Worker commits a durable backup job atomically,
         // with background retries if GitHub is unavailable.
         const current=await request('/api/admin/catalog/status',{});
-        if (current.active!==activeSnapshot) throw Error(tr('D1 обновлена после проверки. Сверь данные заново.','D1 changed after comparison. Run the comparison again.'));
+        if (current.active!==activeSnapshot){
+          reviewStale=true;
+          throw Error(tr('D1 обновлена после проверки. Сверь данные заново.','D1 changed after comparison. Run the comparison again.'));
+        }
         await request('/api/admin/catalog/initialize',{});
         const snapshot='ps-'+crypto.randomUUID().replaceAll('-','');
         publishingSnapshot=snapshot;
@@ -2028,6 +2127,10 @@
         }
         const result=await request('/api/admin/catalog/publish',{
           snapshot,extraCounts:prepared.extraCounts,expectedActive:activeSnapshot});
+        if(result?.ok!==true||result.active!==snapshot)
+          throw Error(tr('Сервер не подтвердил подготовленный снимок каталога',
+            'The server did not confirm the staged catalog snapshot'));
+        await notifyCommitted(result.active);
         // A read-back confirms the active version; an ambiguous response is
         // never treated as rollback or as proof of up-to-date player data.
         let confirmed=false,superseded=false;
@@ -2041,6 +2144,7 @@
         refreshActions();
         await finalizePublication(result.active,staged.combined,{superseded});
       }catch(error){
+        if(error.httpStatus===409)reviewStale=true;
         // A lost publish response is ambiguous: inspect D1 before any retry.
         if(publishingSnapshot){
           try{
@@ -2157,8 +2261,8 @@
       refreshActions();
     }).catch(()=>{githubReady=false;refreshActions()});
 
-    live.onclick=()=>{root.PandoraGuideTooltip?.dismiss();compare('server')};
-    archive.onclick=()=>{root.PandoraGuideTooltip?.dismiss();compare('archive')};
+    live.onclick=()=>{if(busy||!permitMutation())return;root.PandoraGuideTooltip?.dismiss();compare('server')};
+    archive.onclick=()=>{if(busy||!permitMutation())return;root.PandoraGuideTooltip?.dismiss();compare('archive')};
     formattingToggle.addEventListener('change',refreshActions);
     russianToggle.addEventListener('change',refreshActions);
     acceptAll.onclick=()=>{

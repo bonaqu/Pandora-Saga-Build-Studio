@@ -71,6 +71,7 @@ export async function runEffectItemsSmoke(browser,base){
   await page.locator('#dockClose').click();
   await page.locator('#locale [data-locale="en"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="utility"]').click();
   await page.locator('.wiki-effect-type').waitFor({state:'visible'});
   assert.equal(await page.locator('.wiki-effect-type option:checked').innerText(),'Other usable items');
   await page.locator('.wiki-effect-type').selectOption('other');
@@ -130,6 +131,27 @@ export async function runEffectItemsSmoke(browser,base){
   assert.equal(await publicMonster.locator('[data-owner-interface-key="loot"]').first().innerText(),
    (monsterLang==='en'?'Dropped items':'Выпадающие предметы')+' · '+
     await publicMonster.locator('.wiki-loot-chip').count());
+  await page.goto(base+'/#wiki/item/50001',{waitUntil:'domcontentloaded'});
+  const coyote=page.locator('.wiki-source-group[data-source-group="sourceMonsters"] .wiki-source-token')
+   .filter({has:page.locator('a.wiki-source-primary[href^="#wiki/monster/11101/"]')});
+  await coyote.waitFor({state:'visible',timeout:20000});
+  assert.equal(await coyote.locator('.wiki-source-chance').innerText(),'20%');
+  assert.ok(await coyote.locator('.wiki-source-location').count()>=2,
+   'The monster row keeps all confirmed source locations next to its chance');
+  assert.equal(await page.locator('.wiki-source-group[data-source-group="sourceMonsters"] '+
+   'a.wiki-source-primary[href^="#wiki/chest/"]').count(),0,
+   'Independent chest probabilities stay outside the monster-drop group');
+  const touch=await coyote.locator('a').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height));
+  assert.ok(touch.every(height=>height>=39),'Source and map links are comfortable phone touch targets');
+  await page.setViewportSize({width:1280,height:900});
+  const sourceColumns=await coyote.evaluate(node=>{
+   const box=selector=>node.querySelector(selector).getBoundingClientRect();
+   const name=box('.wiki-source-primary'),chance=box('.wiki-source-chance'),places=box('.wiki-source-locations');
+   return {nameLeft:name.left,nameRight:name.right,chanceLeft:chance.left,chanceRight:chance.right,placesLeft:places.left};
+  });
+  assert.ok(sourceColumns.chanceLeft>=sourceColumns.nameRight&&
+   sourceColumns.placesLeft>=sourceColumns.chanceRight,
+  'Desktop sources align monster, exact chance and locations in separate columns');
   assert.deepEqual(errors,[]);
   console.log('Chromium effect items passed: negative/cure/positive/recovery/other, crafting, RU/EN and responsive');
  }finally{await context.close()}

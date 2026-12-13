@@ -245,12 +245,12 @@ test('nested trade and map searches use the same order-independent token matchin
 });
 test('all-class gear stays compact while restricted classes are readable on demand',()=>{
  const app=read('pandora-studio-app.js'),css=read('pandora-studio-theme.css');
- assert.match(app,/const renderClassEligibility=\(keys,isItem=false\)=>/);
+ assert.match(app,/const renderClassEligibility=\(keys,isItem=false,target=detail\)=>/);
  assert.match(app,/jobKeys\.every\(id=>keys\.includes\(id\)\)/);
  assert.match(app,/class:'wiki-class-all'/);
  assert.match(app,/class:'wiki-allowed-classes'/);
  assert.doesNotMatch(app,/h\('details',\{class:'wiki-allowed-classes'\}/);
- assert.match(app,/detail\.append\(h\('div',\{class:'wiki-allowed-classes'\}/);
+ assert.match(app,/target\.append\(h\('div',\{class:'wiki-allowed-classes'\}/);
  assert.match(app,/renderClassEligibility\(Object\.keys\(rec\.classes\|\|\{\}\)/);
  assert.match(app,/renderClassEligibility\(Object\.keys\(rec\.classes\|\|\{\}\)/);
  assert.match(css,/\.wiki-class-all\{/);
@@ -320,7 +320,7 @@ test('skills expose hover preview, and book uses branded checkboxes and source-b
 test('Wiki filter labels share one semantic D1 layer without modifying filter IDs or exposing editor controls to players',()=>{
  const source=read('pandora-studio-app.js');
  const start=source.indexOf(' const wikiFilterCopyRows=[];');
- const end=source.indexOf(' const outsidePickers=new Set();',start);
+ const end=source.indexOf(' const catalogCopyRows=[',start);
  assert.ok(start>=0&&end>start,'The shared Wiki filter renderer must exist');
  const captured=new Map();
  const h=(tag,props)=>({tag,...props,options:[],append(node){this.options.push(node)}});

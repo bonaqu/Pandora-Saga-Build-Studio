@@ -36,9 +36,10 @@ export async function runWikiInsightsLazy1090Smoke(browser,base){
   assert.equal(await page.evaluate(()=>window.PandoraWikiInsightsLoader?.ready?.()),false);
   await page.locator('#nav [data-tab="wiki"]').click();
   const panel=page.locator('#detailContent .wiki-page');
-  const retry=panel.getByRole('button',{name:'Повторить загрузку'});
+  const home=page.locator('#detailContent .wiki-home');
+  const retry=home.getByRole('button',{name:'Повторить загрузку'});
   await retry.waitFor({state:'visible',timeout:25000});
-  assert.match(await panel.innerText(),/Данные вики недоступны/);
+  assert.match(await home.innerText(),/Данные вики недоступны/);
   assert.equal(requests.length,1,'First Wiki entry must request missing module exactly once');
   assert.equal(await page.locator('#startupOverlay').isVisible(),false,
    'An optional Wiki script error may not restart the verified D1 startup gate');
@@ -46,6 +47,7 @@ export async function runWikiInsightsLazy1090Smoke(browser,base){
    'Optional script error must leave Wiki navigation available');
   assert.equal(await page.evaluate(()=>window.PandoraWikiInsightsLoader.ready()),false);
   await retry.click();
+  await page.locator('[data-wiki-chapter="item"]:enabled').click();
   await page.locator('#detailContent .wiki-list [data-wiki-record]').first()
    .waitFor({state:'visible',timeout:30000});
   assert.equal(requests.length,2,'Retry must request just the missing source module');

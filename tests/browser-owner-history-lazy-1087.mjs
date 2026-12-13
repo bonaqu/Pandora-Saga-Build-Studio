@@ -132,10 +132,12 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   await page.keyboard.press('Escape');
   await page.locator('.owner-manager').waitFor({state:'hidden',timeout:10000});
   await page.locator('#ownerDock .owner-dock-primary').click();
-  await page.locator('.wiki-list [data-wiki-record]').first().waitFor({state:'visible'});
+  await page.locator('.wiki-home').waitFor({state:'visible'});
   // The drawer can remain open while reading. Collapse it only to choose
   // the source article with a physical click, then keep it open for RU/EN.
   await handle.click();
+  await page.locator('.wiki-categories [data-wiki-chapter="item"]').click();
+  await page.locator('.wiki-list [data-wiki-record]').first().waitFor({state:'visible'});
   const wikiSearch=page.locator('.wiki-search-row input[type="search"]');
   await wikiSearch.fill('Огненный');
   const chosen=page.locator('.wiki-list [data-wiki-record="1862"]');
@@ -161,6 +163,14 @@ export async function runOwnerHistoryLazy1087Smoke(browser,base){
   });
   assert.ok(sourcePosition.browse>0||sourcePosition.article>0||sourcePosition.inner>0,
    'The regression starts at a genuinely scrolled reader position');
+  // Scroll persistence is coalesced. Capture the settled entry before
+  // language work so its own delayed save is not mistaken for navigation.
+  await page.waitForFunction(position=>{
+   const saved=history.state?.psWikiPosition;
+   return saved&&saved.inner===position.inner&&saved.browse===position.browse&&
+    saved.article===position.article;
+  },sourcePosition);
+  sourcePosition.historyState=await page.evaluate(()=>history.state);
   holdEnglishFailure=true;
   await ownerEn.click();
   await page.waitForFunction(()=>document.querySelector('#ownerLanguage')?.getAttribute('aria-busy')==='true');

@@ -48,12 +48,13 @@ test('no refinement for jewelry and cloak in model and action handlers',()=>{
  assert.match(plan,/new Set\(\['weapon','shield','head','body','gloves','legs','feet'\]\)/);
  assert.match(app,/if\(!plan\.canRefine\(key\)\)return/);
 });
-test('reload only restores wiki when active tab is wiki and hash is explicit',()=>{
+test('reload restores the visible Wiki view and closing clears its history marker',()=>{
  const app=get('pandora-studio-app.js');
  assert.match(app,/history\.replaceState\(history.state/);
  assert.match(app,/navigationType==='reload'/);
  assert.match(app,/bootView.tab==='wiki'&&bootView.open===false/);
- assert.match(app,/if\(activeTab==='wiki'&&location.hash.startsWith\('#wiki\/'\)\)/);
+ assert.match(app,/if\(activeTab==='wiki'\)\s*history\.replaceState\(\{\.\.\.history\.state,psWikiHome:false,psWikiList:null/);
+ assert.match(app,/bootView\.wikiHomeOpen===true\|\|visibleList/);
 });
 test('repainting refinement preserves in-panel scroll position',()=>{
  const app=get('pandora-studio-app.js');

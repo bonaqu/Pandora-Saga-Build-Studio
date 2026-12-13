@@ -122,6 +122,11 @@ try{
   ' Snapshot-bound D1 public catalog cache (24h / single-flight) — '+
   (snapshotCacheReady?'confirmed on deployed Worker':
    'Worker catalog cache capability not yet deployed or not confirmed'));
+ const backupCASReady=deployed&&Number(release?.[1]||0)>=362&&
+  payload?.catalogBackupCASGuard===true;
+ console.log((backupCASReady?'OK  ':'WARN')+' Catalog backup CAS guard — '+
+  (backupCASReady?'Worker 0.362.0+ queues backups only for committed snapshots':
+   'reviewed Worker 0.362.0 publication guard is not yet confirmed'));
 
  const adminD1Ready=deployed&&Number(release?.[1]||0)>=354&&
   payload?.adminD1WriteCheck==='catalog-and-overrides';

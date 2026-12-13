@@ -57,8 +57,9 @@ test('PvP map names are ordinary reversible wiki links; ranks share compact styl
  assert.match(view,/anchor\.classList\.add\('wiki-honor-war-link','wiki-entity-reference'\)/);
  assert.match(css,/\.wiki-page \.wiki-honor-list \.wiki-entity-reference\.wiki-link/);
  assert.doesNotMatch(css,/\/\* Location names themselves open the canonical map page/);
- assert.match(css,/\.wiki-honor-rank-head\{display:contents\}/);
- assert.match(css,/grid-template-columns:34px minmax\(0,1fr\)/);
+ assert.match(css,/\.wiki-honor-rank-head\{display:flex/);
+ assert.match(css,/\.wiki-honor-rank-columns,\.wiki-honor-rank\{/);
+ assert.match(view,/class:'wiki-honor-rank-list',role:'table'/);
  assert.match(css,/filter:grayscale\(1\) sepia\(1\)/);
  assert.doesNotMatch(view,/is-moon/);
  assert.doesNotMatch(css,/\.wiki-honor-rank\.is-moon/);

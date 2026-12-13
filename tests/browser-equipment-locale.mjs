@@ -18,11 +18,12 @@ export async function runEquipmentLocaleSmoke(browser,base){
   assert.equal(await page.locator('#nav [data-tab="equipment"]').count(),0);
   assert.equal(await page.locator('#nav [data-tab="character"]').count(),0);
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
   const picker=page.locator('.wiki-equipment-type'),rows=page.locator('.wiki-list .wiki-link');
   await picker.waitFor({state:'visible',timeout:20000});
   await rows.first().waitFor({state:'visible',timeout:20000});
   assert.equal(await picker.inputValue(),'equipment');
-  assert.equal((await rows.first().innerText()).trim(),firstRu);
+  assert.equal((await rows.first().locator('.wiki-catalog-row-name').innerText()).trim(),firstRu);
   // Back to the origin list, Forward to the linked record, and explicit Back.
   const originalHash=await page.evaluate(()=>location.hash);
   await rows.first().click();
@@ -78,10 +79,11 @@ export async function runEquipmentLocaleSmoke(browser,base){
   assert.equal(await page.locator('#nav [data-tab="wiki"].active').count(),0);
   await page.locator('#locale [data-locale="en"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
   await page.locator('.wiki-equipment-type').waitFor({state:'visible'});
   assert.equal(await page.locator('#locale [data-locale="en"]').getAttribute('aria-pressed'),'true');
   assert.equal(await picker.locator('option[value="ring"]').innerText(),'Rings');
-  assert.equal((await rows.first().innerText()).trim(),firstEn);
+  assert.equal((await rows.first().locator('.wiki-catalog-row-name').innerText()).trim(),firstEn);
   const wikiSearch=page.locator('.wiki-controls input[type="search"]');
   await wikiSearch.click();
   // Search the original RU name while the wiki is displaying official EN.
@@ -89,13 +91,13 @@ export async function runEquipmentLocaleSmoke(browser,base){
   await wikiSearch.fill(firstRu+' '+firstEn);
   const crossLocale=page.locator('.wiki-list [data-wiki-record="1"]');
   await crossLocale.waitFor({state:'visible',timeout:20000});
-  assert.equal((await crossLocale.innerText()).trim(),firstEn,
+  assert.equal((await crossLocale.locator('.wiki-catalog-row-name').innerText()).trim(),firstEn,
    'EN wiki must find the exact source item by its original Russian name');
   await wikiSearch.fill('Kris');
   await page.waitForFunction(()=>
    [...document.querySelectorAll('.wiki-list [data-wiki-record]')]
     .some(node=>node.textContent?.includes('Kris')),{timeout:20000});
-  assert.equal(await rows.first().innerText(),'Kris',
+  assert.equal(await rows.first().locator('.wiki-catalog-row-name').innerText(),'Kris',
    'English item name finds the true translated item');
   await wikiSearch.click();
   await wikiSearch.fill('');
@@ -112,10 +114,11 @@ export async function runEquipmentLocaleSmoke(browser,base){
   await page.locator('#dockClose').click();
   await page.locator('#locale [data-locale="ru"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
   await page.locator('.wiki-equipment-type').waitFor({state:'visible'});
   assert.equal(await picker.locator('option[value="ring"]').innerText(),'Кольца');
   await picker.selectOption('equipment');
-  assert.equal((await rows.first().innerText()).trim(),firstRu);
+  assert.equal((await rows.first().locator('.wiki-catalog-row-name').innerText()).trim(),firstRu);
   await page.locator('.wiki-eligibility-filter').selectOption('now');
   await page.locator('.wiki-controls input[type="search"]').click();
   await page.locator('.wiki-controls input[type="search"]').fill('Корсет для мирины');
@@ -198,8 +201,9 @@ export async function runEquipmentLocaleSmoke(browser,base){
   // source roll number to support exact item-acquisition navigation.
   await page.goto(base+'/#wiki/chest/51003',{waitUntil:'domcontentloaded'});
   await page.locator('.wiki-chest-listed-100 .wiki-chest-reward').first().waitFor({state:'visible',timeout:20000});
-  assert.equal(await page.locator('.wiki-chest-listed-100 .wiki-chest-reward').count(),5,
-   'Five separate 100% source rows are grouped only visually');
+  assert.equal(await page.locator('.wiki-chest-listed-100 .wiki-chest-reward, '+
+   '.wiki-chest-progression .wiki-chest-reward').count(),5,
+   'All five source rows remain present: the next chest moves beside the heading');
   assert.equal(await page.locator('.wiki-chest-group').count(),0,
    'Single 100%-listed rolls do not waste space as standalone sections');
   assert.match(await page.locator('.wiki-chest-collection-head').innerText(),/100%/);

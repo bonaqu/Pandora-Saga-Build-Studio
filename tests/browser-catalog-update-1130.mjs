@@ -1,0 +1,371 @@
+import assert from 'node:assert/strict';
+import {createCatalogD1Fixture,importer,review,readLegacy,INITIAL,API,PASSWORD}
+ from './helpers/catalog-d1-fixture.mjs';
+import {relayLocalAsset} from './helpers/local-asset-relay.mjs';
+
+// Real browser clicks -> actual Worker auth/import/publication/SQL/readback.
+// Only external transport and game JSON are isolated. No production request,
+// D1 binding, token, GitHub write or catalogue file modification is possible.
+export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=null,evidenceDirectory=null,publicGate=false}={}){
+ const ownerMonster=JSON.stringify({name:'Авторский Квеллис 1130',nameEn:'Owner Quellis 1130'});
+ const ownerItem=JSON.stringify({name:'Авторская Спата 1130',nameEn:'Owner Gladius 1130'});
+ const fixture=createCatalogD1Fixture({overrides:{
+  'wikiedit.monster.600':ownerMonster,'itemedit.1':ownerItem
+ }});
+ const source=structuredClone(sourceSnapshot||fixture.catalog);
+ // Observed official metadata shape (13 December 2026): all other data
+ // remains a bounded, reproducible fixture, not an approved source import.
+ if(!sourceSnapshot){
+  source.meta={baseLocale:'ru',locales:['ru','en'],branchLabels:source.meta.branchLabels};
+  source.items['1'].name='Спата: источник 1130';
+  source.monsters['600'].level=17;
+  delete source.skills['500000001'];
+  source.unison={};source.expertise={};delete source.tables.weaponPlus;
+ }
+ const sourceReads=new Map(),apiCalls=[],errors=[];
+ let changingSource=!sourceSnapshot,failReadback=true,losePublishReply=true;
+ let sourceGate=null,releaseSource=null;
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async input=>{
+  const url=new URL(typeof input==='string'?input:input.url);
+  assert.ok(['pandorasaga-os.com','www.pandorasaga-os.com'].includes(url.hostname),
+   'Worker must never send a fixture request to another service');
+  const name=url.pathname.replace(/^\/gamedata\//,'').replace(/\.json$/,'');
+  assert.ok(importer.files.includes(name),'Only known official source files are read');
+  sourceReads.set(name,(sourceReads.get(name)||0)+1);
+  if(sourceGate)await sourceGate;
+  const data=structuredClone(source[name]);
+  if(changingSource&&name==='items'&&sourceReads.get(name)===2)data['1'].name+=' transient';
+  return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
+ };
+ const context=await browser.newContext({viewport:{width:1440,height:1000},hasTouch:true});
+ // Match production's secure context: crypto.randomUUID is unavailable on
+ // an arbitrary HTTP test hostname, even though localhost qualifies.
+ const origin=publicGate?'https://pandora-catalog-publication.test':base;
+ await context.route('**/*',async route=>{
+  const request=route.request(),url=request.url(),path=new URL(url).pathname;
+  if(url.startsWith(origin+'/')||url.startsWith(base+'/')){
+   const localURL=url.startsWith(origin+'/')?base+url.slice(origin.length):url;
+   if(path.endsWith('/pandora-os-catalog-workbench.js')){
+    const response=await route.fetch({url:localURL}),code=await response.text();
+    // Observe callback order/counts without replacing any app operation.
+    return route.fulfill({response,body:code+`\n{
+     const original=window.PandoraOSCatalogWorkbench;
+     window.__catalogCallbacks={commit:0,install:0};
+     window.PandoraOSCatalogWorkbench=Object.freeze({...original,
+      open:options=>original.open({...options,
+       afterCommit:async value=>{window.__catalogCallbacks.commit++;return options.afterCommit(value)},
+       afterPublish:async()=>{window.__catalogCallbacks.install++;return options.afterPublish()}
+      })});
+    }`});
+   }
+   if(publicGate&&url.startsWith(origin+'/'))return relayLocalAsset(route,localURL);
+   return route.continue();
+  }
+  if(!url.startsWith(API+'/'))return route.abort();
+  const method=request.method(),headers={
+   'access-control-allow-origin':'*',
+   'access-control-allow-headers':'Content-Type,Authorization',
+   'access-control-allow-methods':'GET,POST,OPTIONS',
+   'access-control-expose-headers':'X-PS-Catalog-Snapshot,X-PS-Catalog'};
+  if(method==='OPTIONS')return route.fulfill({status:204,headers});
+  apiCalls.push({path,method});
+  if(failReadback&&fixture.active()!==INITIAL&&path==='/api/catalog/drops.json')
+   return route.fulfill({status:503,headers,contentType:'application/json',
+    body:JSON.stringify({error:'Isolated incomplete public readback'})});
+  const response=await fixture.handle(new Request(url,{
+   method,headers:{...request.headers(),Origin:'https://bonaqu.github.io'},
+   ...(method==='GET'?{}:{body:request.postData()})
+  }));
+  if(path==='/api/admin/catalog/publish'&&response.ok&&losePublishReply){
+   losePublishReply=false;return route.abort('failed');
+  }
+  return route.fulfill({status:response.status,
+   headers:{...Object.fromEntries(response.headers),...headers},body:await response.text()});
+ });
+ const page=await context.newPage();
+ const touch=await context.newCDPSession(page);
+ const longPress=async target=>{
+  const box=await target.boundingBox();assert.ok(box);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{
+   x:box.x+box.width/2,y:box.y+box.height/2}]});
+  await page.waitForTimeout(540); // The actual owner long-press threshold is 460 ms.
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ };
+ page.on('pageerror',error=>errors.push(error.message));
+ const catalogWrites=()=>apiCalls.filter(row=>
+  /^\/api\/admin\/catalog\/(?:initialize|batch|publish)$/.test(row.path));
+ const publishCalls=()=>apiCalls.filter(row=>row.path==='/api/admin/catalog/publish');
+ const check=()=>page.locator('.os-sync-main-check');
+ const publish=()=>page.locator('#os-sync-copy-publishButton');
+ const waitCompared=()=>page.waitForFunction(()=>
+  /Сверка завершена/.test(document.querySelector('.os-sync-status')?.textContent||'')&&
+  !document.querySelector('.os-sync-main-check')?.disabled,null,{timeout:60000});
+ const openPanel=async()=>{
+  const toggle=page.locator('#ownerDock [data-owner-collapse]');
+  if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+  await page.locator('#ownerDock .owner-dock-catalog').click();
+  await check().waitFor({state:'visible',timeout:30000});
+ };
+ const rejectFullReplacement=async()=>{
+  const confirmation=page.waitForEvent('dialog');
+  await page.locator('#os-sync-copy-acceptEveryButton').click();
+  await (await confirmation).accept();
+  const approval=page.locator('.os-sync-risk-approval input');
+  if(await approval.isVisible())await approval.check();
+  assert.equal(await publish().isDisabled(),true,
+   'Even acknowledged full replacement cannot publish a source missing verified model data');
+  assert.equal(catalogWrites().length,0);
+ };
+ try{
+  await page.goto(origin+'/#wiki/monster/600',{waitUntil:'domcontentloaded'});
+  // Localhost boots from its development fixture. The explicit public Retry
+  // installs the real D1 fixture and owner overrides through the normal gate.
+  if(!publicGate)await page.evaluate(()=>document.querySelector('#startupRetry')?.click());
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  await page.waitForFunction(()=>document.querySelector('.wiki-page')?.textContent
+   .includes('Авторский Квеллис 1130'),null,{timeout:30000});
+  await page.locator('.wiki-categories [data-wiki-chapter="monster"]').click();
+  const wikiSearch=page.locator('.wiki-controls input[type="search"]');
+  await wikiSearch.click();await wikiSearch.fill('Авторский Квеллис 1130');
+  const minLevel=page.locator('[data-catalog-filter="minLevel"]');
+  const maxLevel=page.locator('[data-catalog-filter="maxLevel"]');
+  await minLevel.fill('16');await maxLevel.fill('20');
+  assert.equal(await page.locator('.wiki-list [data-wiki-record="600"]').count(),0,
+   'The previous level 15 does not match the requested 16–20 range');
+  await minLevel.fill('10');
+  await page.locator('.wiki-list [data-wiki-record="600"]').click();
+  assert.match(await page.locator('.wiki-list [data-wiki-record="600"] .wiki-catalog-meta').innerText(),/15/);
+  await page.locator('.wiki-page .wiki-monster-stats').waitFor({state:'visible',timeout:30000});
+  assert.match(await page.locator('.wiki-page').innerText(),/Авторский Квеллис 1130/);
+  assert.equal(await page.locator('#ownerDock').count(),0,'Guest never sees catalogue/editor controls');
+  assert.equal(catalogWrites().length,0);
+  const verifyUpdatedCatalogFilters=async()=>{
+   assert.equal(await minLevel.inputValue(),'10','Publication keeps the selected minimum level');
+   assert.equal(await maxLevel.inputValue(),'20','Publication keeps the selected maximum level');
+   assert.match(await page.locator('.wiki-list [data-wiki-record="600"] .wiki-catalog-meta').innerText(),/17/,
+    'The mounted row reflects the newly verified snapshot');
+   await minLevel.fill('16');
+   assert.equal(await page.locator('.wiki-list [data-wiki-record="600"]').count(),1,
+    'The updated level 17 now matches the same 16–20 range');
+   await page.locator('.wiki-list [data-wiki-record="600"]').click();
+  };
+  await page.keyboard.press('Control+Alt+Shift+P');
+  await page.locator('input[placeholder="Пароль администратора"]').fill(PASSWORD);
+  await page.locator('.modal').getByRole('button',{name:'Войти',exact:true}).click();
+  await page.locator('#ownerDock').waitFor({state:'visible',timeout:15000});
+  await openPanel();
+  console.log('Catalogue1130 browser: authenticated owner opened the real review');
+
+  const title=page.locator('.os-sync-intro [data-owner-copy-id="title"]');
+  await title.focus();await title.press('F2');
+  const draft=page.locator('.os-sync-intro .wiki-inline-input');
+  await draft.fill('Несохранённый заголовок 1130');
+  await check().click();
+  assert.equal(await draft.innerText(),'Несохранённый заголовок 1130');
+  assert.equal(await draft.evaluate(node=>document.activeElement===node),true);
+  assert.equal(sourceReads.size,0,'Checking must not blur-save an active owner draft');
+  assert.equal(apiCalls.filter(row=>row.path==='/api/admin/override').length,0);
+  await draft.press('Escape');
+  await longPress(title);
+  await draft.waitFor({state:'visible'});
+  await draft.press('Escape');
+
+  if(sourceSnapshot){
+   // Optional audit of separately retrieved official bytes. A live-source
+   // audit is comparison-only; the test's synthetic update is the only
+   // input ever permitted to reach publication below.
+   await check().click();await waitCompared();
+   assert.equal(sourceReads.size,17);
+   for(const name of importer.files)assert.equal(sourceReads.get(name),2,name);
+   assert.equal(catalogWrites().length,0);
+   assert.equal(fixture.active(),INITIAL);
+   assert.equal(await page.locator('.os-sync-record input:checked').count(),0);
+   await rejectFullReplacement();
+   assert.deepEqual(errors,[]);
+   if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/current-source-review.png'});
+   console.log('Chromium1130 current-source read-only review: '+await page.locator('.os-sync-summary').innerText());
+   return;
+  }
+
+  // An unrelated single fingerprint must not bypass full stable-file
+  // checking even when all declared counts are correct. Hold the first real source
+  // request long enough to exercise a trusted touch gesture while busy.
+  const measured=importer.inspectSource(source,readLegacy());
+  source.meta.counts=measured.counts;source.meta.localeCounts=measured.localeCounts;
+  source.meta.sha={'partial-fixture.csv':'0123456789abcdef'};
+  sourceGate=new Promise(resolve=>{releaseSource=resolve});
+  await check().click();
+  await page.waitForFunction(()=>document.querySelector('.os-sync-main-check')?.disabled===true);
+  await longPress(title);
+  assert.equal(await draft.count(),0,'Long press must not open a draft during source refresh');
+  assert.equal(apiCalls.filter(row=>row.path==='/api/admin/override').length,0);
+  releaseSource();releaseSource=null;sourceGate=null;
+  await page.waitForFunction(()=>
+   /Сверка не завершена/.test(document.querySelector('.os-sync-status')?.textContent||''),
+   null,{timeout:60000});
+  assert.match(await page.locator('.os-sync-diagnostics').textContent(),/повторной проверке: items/);
+  assert.equal(catalogWrites().length,0,'Changed source during the second read must abort before staging');
+  assert.equal(fixture.active(),INITIAL);
+
+  changingSource=false;delete source.meta.sha;delete source.meta.counts;
+  delete source.meta.localeCounts;sourceReads.clear();
+  await check().click();await waitCompared();
+  console.log('Catalogue1130 browser: changing source rejected, stable reduced source compared');
+  assert.equal(sourceReads.size,17);
+  for(const name of importer.files)assert.equal(sourceReads.get(name),2,name+' needs two full reads');
+  assert.match(await page.locator('.os-sync-source-evidence').innerText(),/одинаковые значения всех 17 файлов/);
+  assert.equal(await page.locator('.os-sync-record input:checked').count(),0);
+  assert.equal(catalogWrites().length,0,'Review and source comparison remain read-only');
+  await rejectFullReplacement();
+  await page.locator('#os-sync-copy-declineAllButton').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.os-sync-record input:checked').length===0);
+  await page.locator('[data-game-dataset="items"]>summary strong').click();
+  await page.locator('[data-game-dataset="monsters"]>summary strong').click();
+  await page.getByRole('checkbox',{name:/Выбрать изменение Спата: источник 1130/}).check();
+  await page.getByRole('checkbox',{name:/Выбрать изменение Квеллис/}).check();
+  const risk=page.locator('.os-sync-risk-approval input');
+  if(await risk.isVisible())await risk.check();
+  await page.waitForFunction(()=>document.querySelector('#os-sync-copy-publishButton')?.disabled===false,
+   null,{timeout:30000});
+  let dialog=page.waitForEvent('dialog');
+  await publish().click();await (await dialog).dismiss();
+  assert.equal(catalogWrites().length,0,'Canceling final confirmation must write no catalog records');
+  dialog=page.waitForEvent('dialog');
+  await publish().click();await (await dialog).accept();
+  console.log('Catalogue1130 browser: publication confirmation accepted');
+  await page.waitForFunction(()=>/D1 приняла публикацию.*не пройдена|Не удалось завершить обновление/.test(
+   document.querySelector('.os-sync-status')?.textContent||''),null,{timeout:90000});
+  assert.equal(await page.locator('.os-sync-retry-readback').isVisible(),true);
+  console.log('Catalogue1130 browser: confirmed transaction committed; failed public readback offered retry');
+  const installed=fixture.active();
+  assert.notEqual(installed,INITIAL);
+  assert.match(await page.locator('.os-sync-status').innerText(),/D1 приняла публикацию.*не пройдена/);
+  assert.deepEqual(await page.evaluate(()=>window.__catalogCallbacks),{commit:1,install:0},
+   'Lost response recovery may gate once; a failed public readback must never install local data');
+  assert.equal(publishCalls().length,1);
+  assert.equal(fixture.backup(installed).state,'pending');
+  if(publicGate){
+   await page.locator('#startupOverlay').waitFor({state:'visible'});
+   assert.equal(await page.evaluate(()=>document.querySelector('#modalRoot').inert),true,
+    'The production gate must keep the stale import modal inert');
+   assert.equal(await page.evaluate(()=>document.querySelector('main').inert),true);
+   assert.equal(await page.locator('#startupOverlay .os-sync-retry-readback').count(),1,
+    'The read-only retry must be reachable inside the production gate');
+   assert.equal(await page.locator('#startupOverlay .os-sync-retry-readback').evaluate(node=>
+    Boolean(node.closest('[inert]'))),false);
+   assert.equal(await page.locator('#startupOverlay .os-sync-action-edit-host').count(),0,
+    'The gate must not expose an owner caption editor');
+   assert.match(await page.locator('#startupCatalogPublication').innerText(),/не пройдена/);
+   assert.doesNotMatch(await page.locator('#startupStatus').innerText(),/verified|проверен/i,
+    'Accepted commit must not masquerade as verified public data');
+   assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.wiki-monster-stat')]
+    .find(row=>/Уровень/.test(row.textContent))?.querySelector('strong')?.textContent),'15',
+    'Failed public readback must not replace the previously installed Wiki');
+   await page.setViewportSize({width:390,height:844});
+   const retryBox=await page.locator('#startupOverlay .os-sync-retry-readback').boundingBox();
+   assert.ok(retryBox&&retryBox.x>=0&&retryBox.x+retryBox.width<=390&&
+    retryBox.y>=0&&retryBox.y+retryBox.height<=844,
+    'Failed-publication recovery must remain reachable on a phone viewport');
+   if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/failed-catalog-production-gate-mobile.png'});
+   await page.setViewportSize({width:1440,height:1000});
+  }
+  failReadback=false;
+  await page.locator('.os-sync-retry-readback').click();
+  await page.waitForFunction(()=>
+   /Каталог обновлён.*17\/17/.test(document.querySelector('.os-sync-status')?.textContent||''),
+   null,{timeout:60000});
+  assert.deepEqual(await page.evaluate(()=>window.__catalogCallbacks),{commit:1,install:1});
+  assert.equal(publishCalls().length,1,'Retry readback is not a second catalog publication');
+  if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+
+   (publicGate?'/verified-catalog-production-gate.png':'/verified-catalog-publication.png')});
+  assert.equal(fixture.active(),installed);
+  assert.equal(fixture.sqlite.prepare('SELECT value FROM overrides WHERE key=?').get('wikiedit.monster.600').value,ownerMonster);
+  assert.equal(fixture.sqlite.prepare('SELECT value FROM overrides WHERE key=?').get('itemedit.1').value,ownerItem);
+  const rawItem=await fixture.request('/api/catalog/items.json').then(response=>response.json());
+  assert.equal(rawItem['1'].name,source.items['1'].name,'Source name and effective owner name stay separate');
+  const retained=await fixture.request('/api/catalog/skills.json').then(response=>response.json());
+  assert.deepEqual(retained['500000001'],fixture.catalog.skills['500000001'],
+   'Unselected curated records omitted from the source survive a selective update');
+  const retainedTables=await fixture.request('/api/catalog/tables.json').then(response=>response.json());
+  assert.deepEqual(retainedTables.weaponPlus,fixture.catalog.tables.weaponPlus);
+  if(publicGate){
+   assert.equal(await page.evaluate(()=>document.querySelector('main').inert),true,
+    'A successful public check still requires the explicit draft-preserving reload');
+   await page.locator('#startupRetry').click();
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await page.waitForFunction(()=>[...document.querySelectorAll('.wiki-monster-stat')]
+    .some(row=>/Уровень/.test(row.textContent)&&row.querySelector('strong')?.textContent==='17'),
+    null,{timeout:30000});
+   assert.equal(await page.evaluate(()=>document.querySelector('main').inert),false);
+   assert.match(await page.locator('.wiki-page').innerText(),/Авторский Квеллис 1130/);
+   assert.match(await page.locator('.wiki-list [data-wiki-record="600"]').innerText(),/Авторский Квеллис 1130/);
+   await verifyUpdatedCatalogFilters();
+   assert.equal(publishCalls().length,1,'Safe reload must not repeat publication');
+   assert.deepEqual(errors,[]);
+   console.log('Chromium1130 production-origin gate: actual Worker + SQLite commit, stale modal inert, failed readback status and retry reachable, exactly one commit, 17/17 verification, explicit reload installs new Wiki with owner overlays');
+   return;
+  }
+  await page.locator('.modal button.close').click();
+  await page.waitForFunction(()=>[...document.querySelectorAll('.wiki-monster-stat')]
+   .some(row=>/Уровень/.test(row.textContent)&&row.querySelector('strong')?.textContent==='17'),
+   null,{timeout:30000});
+  assert.match(await page.locator('.wiki-page').innerText(),/Авторский Квеллис 1130/);
+  assert.match(await page.locator('.wiki-list [data-wiki-record="600"]').innerText(),/Авторский Квеллис 1130/,
+   'An already-open Wiki list must rebuild against the new snapshot and owner overlay');
+  await verifyUpdatedCatalogFilters();
+  await page.locator('#ownerDock [data-owner-locale="en"]').click();
+  await page.waitForFunction(()=>document.querySelector('.wiki-page')?.textContent
+   .includes('Owner Quellis 1130'),null,{timeout:30000});
+  assert.match(await page.locator('.wiki-list [data-wiki-record="600"]').innerText(),/Owner Quellis 1130/);
+  await page.locator('#ownerDock [data-owner-locale="ru"]').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='ru'&&
+   document.querySelector('.wiki-page')?.textContent.includes('Авторский Квеллис 1130'));
+
+  source.items['1'].name='Спата: следующее обновление 1130';
+  sourceReads.clear();await openPanel();await check().click();await waitCompared();
+  await page.locator('[data-game-dataset="items"]>summary strong').click();
+  await page.getByRole('checkbox',{name:/Выбрать изменение Спата: следующее обновление 1130/}).check();
+  if(await risk.isVisible())await risk.check();
+  await page.waitForFunction(()=>document.querySelector('#os-sync-copy-publishButton')?.disabled===false,
+   null,{timeout:30000});
+  const current=structuredClone(fixture.catalog);
+  current.items['1'].name='Спата: источник 1130';current.monsters['600'].level=17;
+  const peer='ps-browser-1130-newer';fixture.seed(peer,importer.normalize(current,readLegacy()));
+  const writesBefore=catalogWrites().length;
+  dialog=page.waitForEvent('dialog');await publish().click();await (await dialog).accept();
+  await page.waitForFunction(()=>/D1 обновлена после проверки/.test(
+   document.querySelector('.os-sync-status')?.textContent||''),null,{timeout:30000});
+  assert.equal(fixture.active(),peer);
+  assert.equal(catalogWrites().length,writesBefore,'Stale review stops before any staging writes');
+  assert.equal(await publish().isDisabled(),true);
+  await page.locator('.modal button.close').click();
+  // Normal article searches and permanent owner selects are not drafts.
+  // Reopening the catalog from these articles must still permit a check.
+  for(const [type,id,query] of [['npc','53','кольцо'],['map','2005102','Квеллис']]){
+   await page.evaluate(hash=>{location.hash=hash},'#wiki/'+type+'/'+id);
+   const articleSearch=page.locator('.wiki-page .wiki-inline-search').first();
+   await articleSearch.waitFor({state:'visible',timeout:30000});
+   await articleSearch.fill(query);
+   if(type==='npc')assert.ok(await page.locator('.wiki-page .wiki-trade-limit-select').count()>0);
+   sourceReads.clear();await openPanel();await check().click();await waitCompared();
+   assert.equal(sourceReads.size,17,type+' article controls must not block source comparison');
+   assert.equal(catalogWrites().length,writesBefore);
+   assert.equal(apiCalls.filter(row=>row.path==='/api/admin/override').length,0);
+   await page.locator('.modal button.close').click();
+   assert.equal(await articleSearch.innerText(),query,'Comparison keeps the article search value');
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Chromium1130 catalogue: real Worker + local SQLite, draft retained, changing reduced source rejected, 17 double reads, cancel/no writes, confirmed CAS + lost response + failed readback recovery, owner overlays, live Wiki refresh, stale review blocked');
+ }catch(error){
+  const state=await page.evaluate(()=>({status:document.querySelector('.os-sync-status')?.textContent,
+   wiki:document.querySelector('.wiki-page')?.textContent?.slice(0,600),
+   overlay:document.querySelector('#startupOverlay')?.textContent?.slice(0,600)})).catch(()=>null);
+  throw new Error(error.message+'; catalogue state='+JSON.stringify(state)+
+   '; active='+fixture.active()+'; recent API='+JSON.stringify(apiCalls.slice(-8))+
+   '; page errors='+JSON.stringify(errors),{cause:error});
+ }finally{
+  releaseSource?.();
+  await context.close();globalThis.fetch=originalFetch;fixture.close();
+ }
+}

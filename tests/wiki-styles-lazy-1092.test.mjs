@@ -51,8 +51,8 @@ test('1092: current mounted Wiki gate keeps old/source D1 integrity and safe ret
  for(const regex of [
   /const wikiStyleGeneration=\+\+wikiStyleViewGeneration/,
   /if\(activeTab!=='wiki'\)\{contents\[activeTab\]\(content\);return;\}/,
-  /return styles\.ensure\(\{honor:wikiSelection\.type==='honor'\}\)/,
-  /const sourcePending=wikiSelection\.type!=='honor'&&!wikiIndex\?/,
+  /return styles\.ensure\(\{honor:!wikiHomeOpen&&wikiSelection\.type==='honor'\}\)/,
+  /const sourcePending=\(wikiHomeOpen\|\|wikiSelection\.type!=='honor'\)&&!wikiIndex\?/,
   /if\(!isCurrent\(\)\)return/,
   /wikiStyleGeneration===wikiStyleViewGeneration/,
   /const isCurrent=\(\)=>wikiStyleGeneration===wikiStyleViewGeneration&&\s*activeTab==='wiki'&&content\.isConnected/,

@@ -108,7 +108,7 @@ test('pre-publication blockers cannot be bypassed by English localization',()=>{
   'Monster source and level-table check: ',
   'Published D1 translation count changed during review'
  ])assert.ok(workbench.includes(label),label);
- assert.match(workbench,/return verifyPublishedSnapshot\(apiBase,snapshot,expected,fetch,lang\)/);
+ assert.match(workbench,/await verifyPublishedSnapshot\(apiBase,snapshot,expected,fetch,lang\)/);
  assert.match(workbench,/const modelCheck=safety\.check\(combined\)/);
  assert.match(workbench,/review\.auditSelection\(baseline,upstream,combined,chosen,importer\.files/);
 });

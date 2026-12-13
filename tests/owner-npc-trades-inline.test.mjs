@@ -64,11 +64,11 @@ test('NPC save normalization preserves a live limit even when another field is e
  assert.match(source,/recipe\.limit!=null\?\{limit:\{n:Number\(recipe\.limit\.n\),period:recipe\.limit\.period\}\}/);
 });
 
-test('40 NPC trade copy captions use stable D1 RU/EN and preserve real limits',()=>{
+test('41 NPC trade copy captions use stable D1 RU/EN and preserve real limits',()=>{
  const app=readFileSync(new URL('pandora-studio-app.js',root),'utf8');
  const body=app.slice(app.indexOf('const wikiNpcTradeRows='),app.indexOf('const wikiChestDisplayRows='));
  const rows=[...body.matchAll(/^ \["([^"]+)","([^"]+)","([^"]+)"\],?$/gm)];
- assert.equal(rows.length,40);
+ assert.equal(rows.length,41);
  assert.equal(new Set(rows.map(x=>x[1])).size,rows.length);
  const env={window:{}};
  vm.runInNewContext(readFileSync(new URL('pandora-studio-honor-guide.js',root),'utf8'),env);

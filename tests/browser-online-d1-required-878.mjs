@@ -128,6 +128,7 @@ export async function runOnlineD1Required878Smoke(browser,base){
   // second time. The remaining six must still come from the SAME D1 snapshot.
   const beforeWiki=catalogPaths.length;
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
   await page.locator('#detailContent .wiki-list [data-wiki-record]').first()
    .waitFor({state:'visible',timeout:30000});
   const wikiRequests=catalogPaths.slice(beforeWiki)

@@ -56,7 +56,7 @@ test('full Chromium exercises real on-demand script, 404 recovery, caching and n
  assert.match(read('tests/browser-smoke.mjs'),/wiki-insights-lazy-1090/);
  for(const pattern of [
   /assert\.equal\(requests\.length,0/,
-  /const retry=panel\.getByRole\('button',\{name:'Повторить загрузку'\}\)/,
+  /const retry=home\.getByRole\('button',\{name:'Повторить загрузку'\}\)/,
   /assert\.equal\(requests\.length,1/,
   /await retry\.click\(\)/,
   /assert\.equal\(requests\.length,2/,

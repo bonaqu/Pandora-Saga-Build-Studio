@@ -81,5 +81,5 @@ test('no admin publication or D1 writes introduced in source review renderer',()
  const editor=readFileSync(new URL('pandora-os-catalog-workbench.js',base),'utf8');
  assert.doesNotMatch(human,/\/api\/admin\/catalog\/(publish|batch)/);
  assert.match(editor,/const safe=change=>!describe\(change\)\.uncertain && !describe\(change\)\.service/);
- assert.match(editor,/live\.onclick=\(\)=>\{root\.PandoraGuideTooltip\?\.dismiss\(\);compare\('server'\)\}/);
+ assert.match(editor,/live\.onclick=\(\)=>\{if\(busy\|\|!permitMutation\(\)\)return;root\.PandoraGuideTooltip\?\.dismiss\(\);compare\('server'\)\}/);
 });

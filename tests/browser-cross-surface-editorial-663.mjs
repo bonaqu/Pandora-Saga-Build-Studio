@@ -95,6 +95,7 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
 
   // The encyclopedia remains open after admin login. The top nav is hidden
   // inside the workbench, so never attempt to click a hidden active tab.
+  await chooseWikiChapter('item');
   const wikiInput=page.locator('input[name="pandora-studio-encyclopedia-filter"]');
   await wikiInput.waitFor({state:'visible'});
   // Encyclopedia search is intentionally readonly until a real pointer
@@ -106,7 +107,8 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   assert.equal(wikiBindings['aria-label'].key,'searchAria');
   await wikiInput.evaluate(node=>{window.__copyWikiSearch=node});
   await page.locator('.wiki-owner-tools>summary').click();
-  const wikiPanel=page.locator('#detailContent .studio-owner-interface-editor:not(.wiki-filter-labels-editor)');
+  const wikiPanel=page.locator('#detailContent .studio-owner-interface-editor')
+   .filter({has:page.locator('[data-owner-copy-section="wiki-ui"][data-owner-copy-id="searchPlaceholder"]')});
   await wikiPanel.locator('summary').click();
   // The encyclopedia grows new editorial keys across releases. Require its
   // original seven independent controls, verify newer dynamic keys and reject
@@ -151,7 +153,7 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   await chestPanel.locator('summary').click();
   const chestKeys=await chestPanel.locator('[data-owner-copy-id]').evaluateAll(
    nodes=>nodes.map(node=>node.dataset.ownerCopyId));
-  assert.equal(chestKeys.length,38,'All chest captions belong to one owner panel');
+  assert.equal(chestKeys.length,43,'All chest captions belong to one owner panel');
   assert.equal(new Set(chestKeys).size,chestKeys.length,'No duplicate chest editor rows');
   assert.ok(chestKeys.includes('soulSlotsPrefix'),
    'New Soul slots caption must have independent owner D1 CAS edit key');
@@ -198,8 +200,8 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   await itemPanel.locator('summary').click();
   const itemCopyKeys=await itemPanel.locator('.studio-owner-interface-row [data-owner-copy-id]')
    .evaluateAll(nodes=>nodes.map(node=>node.dataset.ownerCopyId));
-  assert.equal(itemCopyKeys.length,29);
-  assert.equal(new Set(itemCopyKeys).size,29);
+  assert.equal(itemCopyKeys.length,33);
+  assert.equal(new Set(itemCopyKeys).size,itemCopyKeys.length);
   const originalItemValues=await item.locator('.item-fields').innerText();
   await edit('wiki.item.text','obtainHeading','Где добывается');
   assert.equal(await item.locator('[data-owner-interface-key="obtainHeading"]')
@@ -225,7 +227,7 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   await npcPanel.locator('summary').click();
   const npcKeys=await npcPanel.locator('.studio-owner-interface-row [data-owner-copy-id]')
    .evaluateAll(nodes=>nodes.map(node=>node.dataset.ownerCopyId));
-  assert.equal(npcKeys.length,40);
+  assert.equal(npcKeys.length,41);
   assert.equal(new Set(npcKeys).size,npcKeys.length);
   const offersBefore=await npc.locator('.wiki-trade-card').count();
   const searchNpcTrades=npc.locator('.wiki-inline-search[role="textbox"]');
@@ -323,12 +325,14 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   const atlasPanel=atlas.locator('.studio-owner-interface-editor')
    .filter({has:page.locator('[data-owner-copy-section="wiki.map.text"]')});
   await atlasPanel.locator('summary').click();
-  assert.equal(await atlasPanel.locator('[data-owner-copy-id]').count(),58);
+  assert.equal(await atlasPanel.locator('[data-owner-copy-id]').count(),60);
   const atlasCount=await atlas.locator('.wiki-map-monsters .wiki-entry').count();
   assert.ok(atlasCount>0);
   await edit('wiki.map.text','monsters','Обитатели локации');
-  assert.match(await atlas.locator('[data-owner-interface-key="monsters"]').innerText(),
+  assert.match(await atlas.locator('h4[data-owner-interface-key="monsters"]').innerText(),
    /^Обитатели локации · \d+/);
+  assert.equal(await atlas.locator('span[data-owner-interface-key="monsters"]').innerText(),
+   'Обитатели локации','The section shortcut and heading share the same saved caption');
   await edit('wiki.map.text','tags','Метки локации');
   assert.equal(await atlas.locator('.wiki-map-tag-section h4').innerText(),'Метки локации');
   assert.equal(await atlas.locator('.wiki-map-monsters .wiki-entry').count(),atlasCount);
@@ -543,6 +547,7 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   if(await page.locator('#dockClose').isVisible())await page.locator('#dockClose').click();
   await page.locator('#locale [data-locale="en"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await chooseWikiChapter('item');
   await wikiInput.waitFor({state:'visible'});
   assert.equal(await wikiInput.getAttribute('placeholder'),'Search by name');
   // Encyclopedia and chest editors may coexist: target the exact Wiki

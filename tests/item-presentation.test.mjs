@@ -113,12 +113,12 @@ test('actual RU/EN game source keeps terminal breaks from items and souls',()=>{
  assert.equal(p.description(en.items['2841'].d).endsWith('\n\n'),true);
 });
 
-test('29 Wiki item presentation captions reuse D1 bilingual CAS without editing data',()=>{
+test('33 Wiki item presentation captions reuse D1 bilingual CAS without editing data',()=>{
  const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8');
  const scope=app.slice(app.indexOf('const wikiItemDisplayRows='),app.indexOf('const equipmentCopy='));
  const rows=[...scope.matchAll(/^ \["([^"]+)","([^"]+)","([^"]+)"\],?$/gm)];
- assert.equal(rows.length,29);
- assert.equal(new Set(rows.map(row=>row[1])).size,29);
+ assert.equal(rows.length,33);
+ assert.equal(new Set(rows.map(row=>row[1])).size,33);
  const sandbox={window:{}};
  vm.runInNewContext(readFileSync(new URL('../pandora-studio-honor-guide.js',import.meta.url),'utf8'),sandbox);
  for(const [key,ru,en] of [

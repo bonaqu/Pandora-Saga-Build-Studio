@@ -2269,8 +2269,7 @@ export async function runUIContentInlineSmoke(browser,base){
    ?.textContent==='📜 Изменённый русский текст',null,{timeout:15000});
 
   await wiki.click();
-  const category=page.locator('[data-wiki-chapter="item"]');
-  if(await category.count())await chooseWikiChapter('item');
+  await chooseWikiChapter('item');
   const search=page.locator('input[name="pandora-studio-encyclopedia-filter"]');
   // The UI intentionally guards this search against password-manager autofill.
   // Real pointer focus unlocks readonly before typing.
@@ -2399,9 +2398,11 @@ export async function runUIContentInlineSmoke(browser,base){
   // counts are game data. Verify direct editing on the real owner surface.
   await page.locator('#dockClose').click();
   await wiki.click();
+  // Fresh openings show the Encyclopedia home. Enter the actual chapter
+  // before using its search and owner-editable article controls.
+  await chooseWikiChapter('honor');
   await search.click();
   await search.fill('');
-  await chooseWikiChapter('honor');
   const honorPane=page.locator('.wiki-page');
   // Honor owner actions retain native Enter/Space behavior, with F2 and
   // double-click editing only their caption using the existing D1/CAS path.
@@ -3475,8 +3476,8 @@ export async function runUIContentInlineSmoke(browser,base){
    'Live numeric count text nodes retain their values and identities');
   if(!await wikiOwnerTools.evaluate(node=>node.open))
    await wikiOwnerTools.locator(':scope > summary').click();
-  const summaryEditor=page.locator(
-   '#detailContent .studio-owner-interface-editor:not(.wiki-filter-labels-editor)');
+  const summaryEditor=page.locator('#detailContent .studio-owner-interface-editor')
+   .filter({has:page.locator('[data-owner-copy-section="wiki-ui"][data-owner-copy-id="resultsShown"]')});
   await summaryEditor.locator('summary').click();
   const summaryCaption=summaryEditor.locator('[data-owner-copy-id="resultsShown"]');
   assert.equal(await summaryCaption.textContent(),'Найдено:',

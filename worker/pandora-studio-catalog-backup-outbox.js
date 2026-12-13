@@ -10,7 +10,12 @@ const safe=r=>({unchanged:r?.unchanged===true,
  number:Number.isSafeInteger(r?.number)?r.number:null});
 export function queueBackupStatement(env,snapshot,now=Date.now()){
  if(!valid(snapshot))throw Error('Invalid backup snapshot');
- return env.DB.prepare("INSERT INTO catalog_backup_jobs(snapshot,state,attempts,next_attempt_at,lease_until,updated_at) VALUES(?,'pending',0,?,0,?)").bind(snapshot,now,now);
+ // This statement immediately follows the pointer CAS in the same D1
+ // transaction. A zero-change CAS is a conflict, not a publication: it must
+ // not enqueue a backup for a snapshot that never became active.
+ return env.DB.prepare("INSERT INTO catalog_backup_jobs(snapshot,state,attempts,next_attempt_at,lease_until,updated_at) "+
+  "SELECT ?,'pending',0,?,0,? WHERE changes()=1 AND EXISTS "+
+  '(SELECT 1 FROM catalog_current WHERE id=1 AND snapshot=?)').bind(snapshot,now,now,snapshot);
 }
 export async function getBackupJob(env,snapshot){
  if(!valid(snapshot))return null;

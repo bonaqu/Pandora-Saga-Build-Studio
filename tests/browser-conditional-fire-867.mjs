@@ -203,6 +203,9 @@ async function runLightShield(browser,base){
   await page.locator('#dockClose').click();
   await page.locator('#locale [data-locale="ru"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
+  await page.locator('.wiki-equipment-type').selectOption('shield');
+  await page.locator('[data-wiki-record="17033"]').click();
   await wiki.waitFor({state:'visible'});
   assert.match(await wiki.innerText(),/самоцвета света 7 или выше/);
   const rawRussian=await wiki.evaluate(node=>node._sourceDescription);
@@ -231,6 +234,9 @@ async function runLightShield(browser,base){
   await panel.locator('.stage-picker-head > button').click();
   await page.locator('#locale [data-locale="en"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
+  await page.locator('.wiki-equipment-type').selectOption('shield');
+  await page.locator('[data-wiki-record="17033"]').click();
   await wiki.waitFor({state:'visible'});
   await unchangedBlur(wiki);
   await page.locator('#dockClose').click();
@@ -262,6 +268,9 @@ async function runLightShield(browser,base){
    'An explicit English Properties edit targets descEn only');
   await panel.locator('.stage-picker-head > button').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
+  await page.locator('.wiki-equipment-type').selectOption('shield');
+  await page.locator('[data-wiki-record="17033"]').click();
   await wiki.waitFor({state:'visible'});
   assert.equal(await wiki.evaluate(node=>node._sourceDescription),authored);
   assert.match(await wiki.innerText(),/Light Gem is greater than 7/,
@@ -270,6 +279,9 @@ async function runLightShield(browser,base){
   await page.locator('#dockClose').click();
   await page.locator('#locale [data-locale="ru"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
+  await page.locator('.wiki-equipment-type').selectOption('shield');
+  await page.locator('[data-wiki-record="17033"]').click();
   await wiki.waitFor({state:'visible'});
   assert.match(await wiki.innerText(),/самоцвета света 7 или выше/);
   assert.equal(await wiki.evaluate(node=>node._sourceDescription),rawRussian,

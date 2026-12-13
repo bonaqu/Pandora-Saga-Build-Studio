@@ -1850,6 +1850,8 @@ export async function runAdminEntrySmoke(browser,base){
   await closeWorkbench();
   await page.locator('#locale [data-locale="en"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await chooseWikiChapter('npc');
+  await page.locator('[data-wiki-record="astir-npc-kingdom-claris"]').click();
   const enHeading=page.locator('.wiki-page h3[data-owner-field="nameEn"]');
   await enHeading.waitFor({state:'visible',timeout:15000});
   await enHeading.dblclick();

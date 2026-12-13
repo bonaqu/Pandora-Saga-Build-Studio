@@ -246,6 +246,7 @@
 .wiki-catalog-return{flex:0 0 auto;border-color:#bf945a;background:#49311d;font-weight:650}
 .wiki-catalog-return>.ps-ui-icon{width:16px;height:16px;flex-shrink:0}
 .wiki-page>.wiki-catalog-return{display:inline-flex;margin:0 0 15px 8px;min-height:31px}
+.wiki-page>.wiki-catalog-return[hidden]{display:none!important}
 /* A neighbouring icon must not move Back below the card's padded top edge. */
 .wiki-page>:is(.wiki-return-button,.wiki-catalog-return){vertical-align:top}
 .wiki-list-panel{
@@ -442,6 +443,22 @@
 .wiki-page .wiki-source-token .wiki-link{
  overflow-wrap:anywhere;
 }
+.wiki-page .wiki-source-flow{display:grid;gap:12px;width:100%}
+.wiki-source-group{min-width:0}
+.wiki-page .wiki-source-group-heading{margin:0 0 5px;color:#cdb48f;font:600 11px/1.4 Manrope,Arial,sans-serif}
+.wiki-source-rows{display:grid;gap:5px}
+.wiki-page .wiki-source-token{width:100%;margin:0;padding:5px 8px}
+.wiki-page .wiki-source-monster{
+ display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1.25fr);
+ align-items:center;column-gap:10px;row-gap:2px;
+}
+.wiki-source-monster>.wiki-source-primary{grid-column:1;grid-row:1}
+.wiki-source-monster>.wiki-source-chance{grid-column:2;grid-row:1;justify-self:start;white-space:nowrap}
+.wiki-source-monster>.wiki-source-locations{grid-column:3;grid-row:1 / span 2;display:flex;gap:2px 8px}
+.wiki-source-monster>.wiki-source-meta{grid-column:1 / span 2}
+.wiki-source-monster>.wiki-owner-remove{grid-column:2;justify-self:end}
+.wiki-page .wiki-source-token .wiki-link{margin:0;min-height:32px;line-height:1.35}
+.wiki-page .wiki-source-token .wiki-source-location{font-size:11px}
 /* Monsters — make stat cells and clickable locations feel like one system. */
 .wiki-page .wiki-monster-stat,.wiki-page .wiki-monster-resist{
  border-color:#765938;background:linear-gradient(140deg,#302219,#201811);
@@ -458,6 +475,14 @@
 .wiki-page .wiki-map-monsters .wiki-mob-row:focus-within{
  border-color:#c99e65;background:#3d2a1c;
 }
+.wiki-map-jumps{display:flex;flex-wrap:wrap;gap:6px;clear:both;margin:7px 0 12px}
+.wiki-map-jump{display:inline-flex;align-items:center;min-height:34px;padding:6px 9px;
+ border:1px solid #80613d;border-radius:4px;background:#302217;color:#ebc99a;
+ font:600 11px/1.4 Manrope,Arial,sans-serif;cursor:pointer}
+.wiki-map-jump small{font-variant-numeric:tabular-nums;white-space:pre}
+.wiki-map-jump:hover{background:#46301e;border-color:#c49c64}
+.wiki-map-jump:focus-visible{outline:2px solid #e6bd80;outline-offset:2px}
+.wiki-map-anchor-target{scroll-margin-top:12px}
 /* NPC exchanges — existing item/tool links stay functional and editable. */
 .wiki-page .wiki-trade-card{
  border-radius:6px;border-color:#7e613d;
@@ -468,6 +493,32 @@
 .wiki-page .wiki-trade-currency{
  font-variant-numeric:tabular-nums;
 }
+.wiki-trade-columns,.wiki-page .wiki-trade-card{
+ display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.5fr) minmax(100px,.65fr);
+ gap:8px 12px;align-items:start;
+}
+.wiki-trade-columns{margin-top:9px;padding:0 9px;color:#baa184;font-size:10px}
+.wiki-page .wiki-trade-list{gap:5px;margin-top:5px}
+.wiki-page .wiki-trade-card{padding:8px 9px}
+.wiki-trade-card>.wiki-trade-output{grid-column:1;grid-row:1;gap:4px;min-width:0}
+.wiki-trade-card>.wiki-trade-costs{grid-column:2;grid-row:1;min-width:0}
+.wiki-page .wiki-trade-card>.wiki-trade-limit{grid-column:3;grid-row:1;margin:0;font-size:10px}
+.wiki-trade-card>.wiki-trade-sellers{grid-column:1 / -1}
+.wiki-trade-card:not(.is-owner) .wiki-trade-output>small,
+.wiki-trade-card:not(.is-owner) .wiki-recipe-mats>small,
+.wiki-trade-card:not(.is-owner) .wiki-trade-limit>small{display:none}
+.wiki-trade-costs .wiki-recipe-mats{gap:3px 6px;margin:0}
+.wiki-trade-costs .wiki-owner-mat{margin:0;padding:0;gap:3px;min-width:0;background:none;border:0}
+.wiki-trade-costs .wiki-trade-cost{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px}
+.wiki-trade-card .wiki-link{margin:0;min-width:0;overflow-wrap:anywhere;line-height:1.4}
+.wiki-trade-material-details{flex-basis:100%;min-width:0}
+.wiki-trade-material-details>summary{display:flex;gap:4px;align-items:center;width:max-content;
+ max-width:100%;min-height:28px;cursor:pointer;font-size:10px;color:#ceb28b;list-style:none}
+.wiki-trade-material-details>summary::-webkit-details-marker{display:none}
+.wiki-trade-material-details>summary svg{width:12px;height:12px;flex-shrink:0}
+.wiki-trade-material-details[open]>summary svg{transform:rotate(180deg)}
+.wiki-trade-material-details[open]>.wiki-owner-mat{display:flex;margin-bottom:3px}
+.wiki-trade-material-details>summary:focus-visible{outline:2px solid #e6bd80;outline-offset:2px}
 /* Chests — reward link focus/hover and odds stay high-contrast. */
 .wiki-page .wiki-chest-board .wiki-chest-reward:focus-within{
  border-color:#dfb176;box-shadow:0 0 0 1px #d2a16662;
@@ -475,6 +526,19 @@
 .wiki-page .wiki-chest-board .wiki-chest-reward .wiki-link:focus-visible{
  outline:2px solid #efc687;outline-offset:2px;
 }
+.wiki-chest-progression{clear:both;margin:8px 0 12px}
+.wiki-chest-steps{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px}
+.wiki-chest-step{display:flex;flex:1 1 155px;flex-direction:column;gap:3px;min-width:0;
+ padding:7px 9px;border-left:2px solid #725738;background:#231a12;border-radius:3px}
+.wiki-chest-step.is-current{border-left-color:#d5ad71;background:#3a291a}
+.wiki-chest-step-label{color:#c3a47e;font-size:10px}
+.wiki-chest-step>strong{font-size:11px;line-height:1.4;color:#f0d2a2}
+.wiki-chest-step-level{color:#bba88a;font-size:10px;order:3}
+.wiki-chest-step .wiki-link{margin:0;min-height:30px;font-size:11px;overflow-wrap:anywhere}
+.wiki-chest-step .wiki-chest-reward{padding:0;border:0;background:none;min-width:0}
+.wiki-chest-step .wiki-chest-reward-main{min-width:0}
+.wiki-chest-step .wiki-chest-guaranteed-roll{margin:2px 0;font-size:9px;color:#bca07b}
+.wiki-chest-step .wiki-chest-options{display:flex;flex-wrap:wrap;gap:4px;padding:3px 0}
 /* Skills and souls — compact distinct data surfaces, never fake links. */
 .wiki-page .wiki-prerequisite .wiki-link:focus-visible,
 .wiki-page .wiki-recipe-npcs .wiki-link:focus-visible,
@@ -488,10 +552,35 @@
  border-radius:5px;border-color:#97734b;
  background:linear-gradient(130deg,#40301e,#261b14);
 }
+.wiki-skill-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;
+ margin:9px 0 12px;clear:both}
+.wiki-skill-metric{display:flex;flex-direction:column;gap:4px;min-width:0;
+ padding:7px 9px;border-bottom:1px solid #735438;background:#281c13;border-radius:3px}
+.wiki-skill-metric dt{color:#c0a789;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.wiki-skill-metric dd{margin:0;color:#f2d3a2;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+.wiki-skill-learning{margin:9px 0 14px;padding:9px 0;border-top:1px solid #6c5134;border-bottom:1px solid #6c5134}
+.wiki-skill-learning>h4{margin:0 0 7px}
+.wiki-skill-learning .wiki-allowed-classes>h4{margin:7px 0 5px;font-size:14px}
+.wiki-skill-learning .wiki-skill-learning-fields{margin:0 0 6px}
+.wiki-skill-learning>p{font-size:11px;color:#c6af8b;margin:7px 0}
 @media(max-width:780px){
  .wiki-page>h4:not(.wiki-location-list-heading){gap:6px;font-size:16px}
  .wiki-page .wiki-entity-flow{gap:6px}
  .wiki-page .wiki-entity-flow .wiki-link{min-height:36px}
+ .wiki-page .wiki-source-monster{grid-template-columns:minmax(0,1fr) 64px}
+ .wiki-source-monster>.wiki-source-locations{grid-column:1 / -1;grid-row:auto}
+ .wiki-page .wiki-source-token .wiki-link{min-height:40px}
+ .wiki-trade-columns{display:none}
+ .wiki-page .wiki-trade-card{grid-template-columns:minmax(0,1fr);gap:4px;padding:8px}
+ .wiki-trade-card>.wiki-trade-output{grid-column:1;grid-row:1}
+ .wiki-trade-card>.wiki-trade-costs{grid-column:1;grid-row:2}
+ .wiki-page .wiki-trade-card>.wiki-trade-limit{grid-column:1;grid-row:3}
+ .wiki-trade-card .wiki-link{min-height:32px;display:inline-flex;align-items:center}
+ .wiki-trade-material-details>summary{min-height:36px}
+ .wiki-skill-metrics{grid-template-columns:minmax(0,1fr);gap:2px}
+ .wiki-skill-metric{flex-direction:row;align-items:center;justify-content:space-between;padding:6px 8px}
+ .wiki-skill-metric dd{flex-shrink:0}
+ .wiki-map-jump{min-height:40px}
 }
 @media(prefers-reduced-motion:reduce){
  .wiki-page .wiki-entity-flow .wiki-link,
@@ -685,6 +774,51 @@
  color:#d5b68b;font-size:11px;font-weight:600;line-height:1.35;
 }
 
+/* Catalog facts stay part of the existing record link in both List and Grid.
+   Full width remains a separate preference; no metadata changes navigation. */
+.wiki-list-panel{container-type:inline-size}
+.wiki-list .wiki-catalog-row-copy{display:grid;gap:4px;min-width:0;flex:1 1 auto}
+.wiki-list .wiki-catalog-row-name{font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.wiki-list .wiki-catalog-meta{
+ display:flex;flex-wrap:wrap;gap:3px 9px;min-width:0;
+ color:#c6b393;font-size:10px;font-weight:400;line-height:1.5;
+ font-variant-numeric:tabular-nums;
+}
+.wiki-list .wiki-catalog-fact{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.wiki-list .wiki-catalog-place{flex:1 1 140px}
+.wiki-list .wiki-catalog-effect{display:block;flex:1 1 100%;overflow-wrap:anywhere}
+.wiki-list .wiki-catalog-compatibility{display:block;flex:1 1 100%;color:#dfc795}
+/* A narrow Grid card must grow past its 96px minimum for wrapped names and
+   complete source effects; its content must never spill into the next row. */
+.wiki-list.wiki-gear-grid>.wiki-link{height:max-content}
+.wiki-list.wiki-gear-grid .wiki-catalog-row-copy{width:100%;align-content:start}
+.wiki-list.wiki-gear-grid .wiki-catalog-meta{justify-content:center;text-align:center}
+.wiki-catalog-level-range{
+ display:flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0;
+ color:#d5ba91;font:500 11px/1.35 Manrope,Arial,sans-serif;
+}
+.wiki-catalog-level-range input{
+ width:62px;min-width:0;max-width:100%;min-height:36px;padding:7px 6px;
+ font:500 11px/1.35 Manrope,Arial,sans-serif;
+}
+.wiki-browser-toolbar select.wiki-catalog-filter{min-width:105px;max-width:245px}
+.wiki-catalog-toggle,.wiki-catalog-filter-reset{
+ flex:0 0 auto;min-height:36px;padding:7px 9px;border:1px solid #80613d;
+ border-radius:3px;background:#281e14;color:#dec39d;
+ font:500 11px/1.35 Manrope,Arial,sans-serif;cursor:pointer;
+}
+.wiki-catalog-toggle.chosen{border-color:#d4ad71;background:#503822;color:#fff0d2}
+.wiki-catalog-toggle:hover,.wiki-catalog-filter-reset:hover{border-color:#e4ba7e;background:#44301e}
+.wiki-catalog-toggle:focus-visible,.wiki-catalog-filter-reset:focus-visible,
+.wiki-catalog-level-range input:focus-visible{outline:2px solid #f3c580;outline-offset:2px}
+@container(max-width:420px){
+ .wiki-list .wiki-catalog-secondary{display:none}
+}
+@media(max-width:780px){
+ .wiki-list .wiki-catalog-secondary{display:none}
+ .wiki-browser-toolbar select.wiki-catalog-filter{flex:1 1 135px;min-width:0;max-width:100%}
+}
+
 /* Read-only per-reward Soul/refinement metadata; no inferred item capacity. */
 .wiki-chest-variant-filter{
  display:inline-flex;flex-direction:column;justify-content:center;gap:3px;
@@ -740,3 +874,59 @@
  text-decoration-color:#b78c54;text-decoration-thickness:1px;text-underline-offset:3px;
  font:inherit}
 .wiki-description .wiki-link:hover,.wiki-description .wiki-link:focus-visible{color:#ffe2a4}
+
+/* The Encyclopedia opens at its own chapter index. Reading and catalog views
+   continue to use their existing scroll containers after a deliberate choice. */
+.wiki-home{width:100%;max-width:1320px;margin:clamp(8px,2.4vh,24px) auto 24px}
+.wiki-home-heading{display:flex;align-items:flex-start;gap:18px;margin:0 0 26px;
+ padding:0 0 22px;border-bottom:1px solid #7e5d3870}
+.wiki-home-heading>.ps-ui-icon{width:42px;height:42px;flex-shrink:0;color:#d4ad71}
+.wiki-home-heading h3{margin:0 0 9px;color:#edcf96;font:600 clamp(21px,2.2vw,29px)/1.2 Georgia,serif}
+.wiki-home-heading p{margin:0;max-width:76ch;color:#bda888;font-size:13px;line-height:1.75}
+.wiki-home-chapters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;
+ overflow:visible;white-space:normal;margin:0;padding:0}
+.wiki-home-chapters>.wiki-category-line{display:flex;min-width:0}
+.wiki-home-chapters .wiki-category-line>[data-wiki-chapter]{
+ display:grid;grid-template-columns:minmax(0,1fr) 18px;grid-template-rows:auto 1fr;
+ align-items:start;gap:11px 8px;min-width:0;width:100%;min-height:145px;margin:0;
+ padding:20px 17px;border:1px solid #745437;border-radius:4px;text-align:left;
+ white-space:normal;color:#e3c18d;background:linear-gradient(145deg,#32251b,#1c1712);
+ box-shadow:inset 0 1px #b58b4826;cursor:pointer;
+ transition:background .16s,border-color .16s,box-shadow .16s
+}
+.wiki-home-chapters .wiki-category-text{grid-column:1;align-self:start;font-size:15px;line-height:1.45;font-weight:650}
+.wiki-home-description{grid-column:1/-1;grid-row:2;color:#b6a387;font-size:12px;line-height:1.65}
+.wiki-home-chapters [data-wiki-chapter]>.ps-ui-icon{grid-column:2;grid-row:1;width:17px;height:17px;
+ margin-top:3px;color:#ba8d53;transition:transform .16s}
+.wiki-home-chapters .wiki-category-line>[data-wiki-chapter]:hover{
+ border-color:#c49b63;background:linear-gradient(145deg,#453021,#271d15);box-shadow:inset 0 1px #d2ae6c40}
+.wiki-home-chapters [data-wiki-chapter]:hover>.ps-ui-icon{transform:translateX(3px)}
+.wiki-home-chapters .wiki-category-line>[data-wiki-chapter]:focus-visible{
+ outline:2px solid #f3c580;outline-offset:3px}
+.wiki-home-chapters [data-wiki-chapter]:disabled{opacity:.55;cursor:default}
+.wiki-home-return{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;
+ min-height:36px;padding:7px 10px;border:1px solid #977144;border-radius:3px;
+ color:#d5b888;background:#281e15;font:600 11px/1.35 Manrope,Arial,sans-serif;cursor:pointer}
+.wiki-home-return>.ps-ui-icon{width:16px;height:16px;flex-shrink:0}
+.wiki-home-return:hover{color:#ffe0a6;border-color:#d4ad71;background:#3b2b1c}
+.wiki-home-return:focus-visible{outline:2px solid #f3c580;outline-offset:2px}
+.wiki-home-source-error{margin:0 0 18px;padding:15px;border:1px solid #a36943;border-radius:4px}
+#detailContent:has(>.wiki-home){scrollbar-gutter:stable;overscroll-behavior:contain}
+@media(max-width:1200px){
+ .wiki-home-chapters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .wiki-home-chapters .wiki-category-line>[data-wiki-chapter]{min-height:115px;padding:15px}
+}
+@media(max-width:560px){
+ .wiki-home{margin-top:5px}
+ .wiki-home-heading{gap:12px;margin-bottom:16px;padding-bottom:15px}
+ .wiki-home-heading>.ps-ui-icon{width:30px;height:30px}
+ .wiki-home-heading p{font-size:12px}
+ .wiki-home-chapters{gap:8px}
+ .wiki-home-chapters .wiki-category-line>[data-wiki-chapter]{min-height:136px;padding:12px 10px;gap:8px 4px}
+ .wiki-home-chapters .wiki-category-text{font-size:12px}
+ .wiki-home-description{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+ .wiki-home-chapters .wiki-category-line>[data-wiki-chapter],
+ .wiki-home-chapters [data-wiki-chapter]>.ps-ui-icon{transition:none}
+}

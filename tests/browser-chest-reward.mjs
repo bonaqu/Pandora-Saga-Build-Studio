@@ -44,11 +44,26 @@ export async function runChestRewardLayoutSmoke(browser,base){
   await verify('ru');
   // Five individually guaranteed rewards preserve their actual OS roll
   // indices even when moved from groups into the compact assured grid.
-  const guaranteedRolls=page.locator('.wiki-chest-assured-grid .wiki-chest-guaranteed-roll');
+  const guaranteedRolls=page.locator('.wiki-chest-assured-grid .wiki-chest-guaranteed-roll, '+
+   '.wiki-chest-progression .wiki-chest-guaranteed-roll');
   assert.deepEqual((await guaranteedRolls.allInnerTexts()).sort(),
    ['Розыгрыш 1','Розыгрыш 2','Розыгрыш 3','Розыгрыш 4','Розыгрыш 5']);
   assert.ok(await page.locator('.wiki-chest-assured-grid .wiki-chest-reward').count()>1,
    'The real scout chest should display its 100%-listed rewards');
+  const chain=page.locator('.wiki-chest-progression');
+  assert.equal(await chain.locator('[aria-current="step"]').count(),1);
+  assert.match(await chain.locator('[aria-current="step"]').innerText(),/15/);
+  const next=chain.locator('.is-next a.wiki-link');
+  assert.equal(await next.count(),1,'The source-linked next class chest is near the heading');
+  const nextHref=await next.getAttribute('href');
+  assert.equal(await page.locator('.wiki-chest-board a.wiki-link[href="'+nextHref+'"]').count(),0,
+   'The next-chest reward is moved, not duplicated in the contents');
+  assert.equal(await chain.locator('.is-next .wiki-reward-percent').innerText(),'100%');
+  const origin=await page.evaluate(()=>location.hash);
+  await next.click();await page.waitForFunction(hash=>location.hash!==hash,origin);
+  await page.locator('.wiki-page > .wiki-return-button').click();
+  await page.waitForFunction(hash=>location.hash===hash,origin);
+  await chain.waitFor({state:'visible'});
   // Synthetic two-reward view using real chest card DOM and production CSS:
   // auto-fit used to widen both to half the board. auto-fill must reserve
   // all eligible tracks, even when later track positions stay empty.
@@ -79,7 +94,8 @@ export async function runChestRewardLayoutSmoke(browser,base){
   await page.locator('#locale [data-locale="en"]').click();
   await openChest();
   await verify('en');
-  assert.deepEqual((await page.locator('.wiki-chest-assured-grid .wiki-chest-guaranteed-roll')
+  assert.deepEqual((await page.locator('.wiki-chest-assured-grid .wiki-chest-guaranteed-roll, '+
+   '.wiki-chest-progression .wiki-chest-guaranteed-roll')
    .allInnerTexts()).sort(),
    ['Roll 1','Roll 2','Roll 3','Roll 4','Roll 5']);
   // Source NPC chest 52002 includes real gold-only reward ranges (no item
@@ -299,7 +315,8 @@ export async function runChestRewardLayoutSmoke(browser,base){
    .filter({has:page.locator('a[href^="#wiki/chest/51005/"]')});
   assert.equal(await aliasedReward.count(),1);
   await aliasedReward.locator('a[href^="#wiki/chest/51005/"]').click();
-  const actualAlias=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden])');
+  const actualAlias=page.locator('.wiki-chest-board .wiki-chest-reward:not([hidden]), '+
+   '.wiki-chest-progression .wiki-chest-reward:not([hidden])');
   assert.equal(await actualAlias.count(),5,
    'Level-up chests retain all independent guaranteed rewards');
   assert.equal(await page.locator('.wiki-chest-filter-reset').count(),0,
