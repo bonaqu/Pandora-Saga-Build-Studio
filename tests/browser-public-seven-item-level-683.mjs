@@ -20,7 +20,7 @@ page.on('pageerror',error=>errors.push(error.message));
 try{
  await page.goto(SITE,{waitUntil:'domcontentloaded',timeout:60000});
  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:60000});
- await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='49'&&
+ await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='49'&&
   document.querySelectorAll('.equipment-slot').length===14,
   null,{timeout:45000});
  // Invoke the deployed (not a test-mocked) game rules against the real
@@ -62,7 +62,7 @@ try{
  await page.locator('#level').evaluate(node=>{
   node.value='50';node.dispatchEvent(new Event('input',{bubbles:true}));
  });
- await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='50'&&
+ await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='50'&&
   !document.querySelector('.equipment-slot[data-slot-index="8"]')?.classList.contains('unavailable'),
   null,{timeout:30000});
  assert.ok(await ring.evaluate(node=>node.classList.contains('equipped')),

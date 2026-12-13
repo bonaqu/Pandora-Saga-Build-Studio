@@ -748,8 +748,8 @@ export function buildEditorialDefaultsManifest(){
  const raceRows=runInNewContext('('+raceMatch[1]+')',{},{
   filename:'originRacePortraitAriaRows',timeout:5000
  });
- const expectedRace=['racePortraitPreviousAria','racePortraitNextAria',
-  'racePortraitChooseAria'];
+ const expectedRace=['racePortraitPreviewAria','raceGenderGroupAria',
+  'racePortraitChooseAria','raceArtworkEditAria'];
  if(!Array.isArray(raceRows)||raceRows.length!==expectedRace.length||
   raceRows.map(row=>row[0]).sort().join('|')!==expectedRace.sort().join('|'))
   throw Error('Origin race portrait source keys changed: review migration');
@@ -760,6 +760,26 @@ export function buildEditorialDefaultsManifest(){
    key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
   append(id,'ru',ru,'origin-race-portrait-aria');
   append(id,'en',en,'origin-race-portrait-aria');
+ }
+
+ // Compact Origin selection labels keep source defaults separate from live
+ // race, gender, class and level values. This plans defaults without writing D1.
+ const originSelectionMatch=app.match(
+  /const originSelectionCopyRows=Object\.freeze\((\[[\s\S]*?\])\);/);
+ if(!originSelectionMatch)throw Error('Missing Origin selection source defaults');
+ const originSelectionRows=runInNewContext('('+originSelectionMatch[1]+')',{},
+  {filename:'originSelectionCopyRows',timeout:5000});
+ const expectedOriginSelection=['racePreviewPrefix','raceFemaleLabel','raceMaleLabel',
+  'summaryLevelSuffix'];
+ if(!Array.isArray(originSelectionRows)||originSelectionRows.length!==expectedOriginSelection.length||
+  originSelectionRows.map(row=>row[0]).sort().join('|')!==expectedOriginSelection.sort().join('|'))
+  throw Error('Origin selection source keys changed: review source inventory');
+ for(const [key,ru,en] of originSelectionRows){
+  if(typeof ru!=='string'||!ru.trim()||typeof en!=='string'||!en.trim())
+   throw Error('Missing bilingual Origin selection copy');
+  const id='guideedit.book.origin.'+key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
+  append(id,'ru',ru,'origin-selection');
+  append(id,'en',en,'origin-selection');
  }
 
  // Racial passive authorial words are separate from source skill identities,
@@ -1344,6 +1364,7 @@ export function buildEditorialDefaultsManifest(){
     'repairAllocationConfirm','repairAllocationSaveError','repairAllocationChanged',
     'levelBudgetPrefix',
     'totalCaption','bonusSuffix','vitalsLoadingAria','holdStepAria',
+    'attributeCaption','baseCaption','nextCostPrefix','pointsSuffix','allocationFootnote',
     'decreaseAria','increaseAria','excludeBonusesAria','baseAria',
     'pointsAria','knownBonusesAria','costAria','maximumAria']]
  ];

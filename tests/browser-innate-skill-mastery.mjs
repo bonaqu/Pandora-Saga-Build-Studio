@@ -21,14 +21,15 @@ export async function runInnateSkillMasterySmoke(browser,base){
   assert.equal(await skillSearch.evaluate(el=>el.readOnly),false,
    'Standard Chromium search is editable; idle readOnly applies only in Yandex Browser');
 
-  for(let i=0;i<6;i++)await page.locator('#raceGrid .race-slide-arrow.next').click();
-  assert.match(await page.locator('#raceGrid .race-slide-frame img').getAttribute('alt'),/Энкиду/);
-  await page.locator('#raceGrid .race-slide-select').click();
+  await page.locator('[data-race-preview="4"]').click();
+  assert.equal(await page.locator('#raceGrid').getAttribute('data-preview-race'),'4');
+  assert.match(await page.locator('[data-race-preview="4"] img').getAttribute('alt'),/Энкиду/);
+  await page.locator('#originRaceConfirm').click();
   await page.locator('[data-origin-tab="class"]').click();
   await page.locator('#classGrid .class-wizard-choice').first().click(); // Warrior path
   await page.locator('#classGrid .class-current-select').click(); // Warrior itself
   assert.match(await page.locator('#activeJob').innerText(),/Воин/);
-  assert.equal(await page.locator('#levelOut').innerText(),'1');
+  assert.equal(await page.locator('#originLevelNumber').inputValue(),'1');
   assert.equal(await page.locator('#pathAutoMastery').isChecked(),true,
    'A fresh build must auto-fill green mastery by default');
   assert.equal(await page.locator('.path-owner-pencil').count(),0,
@@ -161,7 +162,7 @@ export async function runInnateSkillMasterySmoke(browser,base){
   await page.locator('#level').evaluate(el=>{
    el.value='4';el.dispatchEvent(new Event('input',{bubbles:true}));
   });
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='4');
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='4');
   const investPlus=page.locator('.path-point-group:not(.path-point-mastery) .path-point-increment');
   await investPlus.click();
   assert.equal(await page.locator('[data-branch-control="slash:potential-number"]').inputValue(),'1',

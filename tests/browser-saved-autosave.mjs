@@ -46,12 +46,12 @@ export async function runSavedAutosaveSmoke(browser,base){
   await page.locator('[data-origin-tab="stats"]').click();
   const input=page.locator('#level');await input.focus();
   await input.press('ArrowRight'); // Genuine trusted keyboard action, no Save click.
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='46');
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='46');
   await page.waitForTimeout(900);
   assert.equal(online.get(id).data.level,45,'An edit must not silently overwrite D1');
   assert.equal(writes.length,0);
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='46');
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='46');
   await page.locator('#nav [data-tab="builds"]').click();
   await page.getByRole('button',{name:'Перезаписать'}).click();
   assert.equal(writes.length,0,'Opening the inline confirmation must not write to D1');

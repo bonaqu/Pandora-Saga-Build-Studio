@@ -170,7 +170,11 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
      '#pathResetPoints','#pathSkillSearch','#pathSkillStatus',
      '[data-branch-control="archery:potential-number"]',
      '[data-branch-control="archery:mastery-number"]',
-     '#originStats .origin-stat-input','.hero-actions button',
+     '#originTabs [data-origin-tab]','#originLevelNumber','#level',
+     '#originStats .origin-stat-input','#originStats .stat-step-decrement',
+     '#originStats .stat-step-increment','[data-race-preview]',
+     '[data-race-gender]','#originRaceConfirm','#originPassives .origin-passive',
+     '#classGrid button','.hero-actions button',
      '.equipment-rail .equipment-slot','#pathResetConfirm button'];
     const controls=important.flatMap(selector=>[...document.querySelectorAll(selector)]
      .filter(isShown).map(node=>{
@@ -184,7 +188,10 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
      fullWidth:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),
      scrollY,rootOverflow:getComputedStyle(document.documentElement).overflowY,
      bodyOverflow:getComputedStyle(document.body).overflowY,
-     panels,controls,portrait:rect(document.querySelector('.portrait-frame')),
+     panels,controls,origin: [...document.querySelectorAll('[data-origin-section]')]
+      .filter(isShown).map(node=>({tab:node.dataset.originSection,scrollTop:node.scrollTop,
+       overflow:node.scrollHeight-node.clientHeight})),
+     portrait:rect(document.querySelector('.portrait-frame')),
      heroFit:getComputedStyle(document.querySelector('#hero')).objectFit};
    });
    rows.push({screen:'compact-home-'+locale+'-'+label,...geometry});
@@ -202,6 +209,22 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
      assert.ok(control.top>=control.panelTop-1&&control.bottom<=control.panelBottom+1,
       `${locale}/${label}: ${control.selector} is outside its panel`);
      assert.ok(control.hit,`${locale}/${label}: ${control.selector} is clipped or covered`);
+    }
+    assert.equal(geometry.controls.filter(control=>
+     control.selector==='.equipment-rail .equipment-slot').length,14,
+     `${locale}/${label}: all fourteen actual equipment slots must remain visible`);
+    for(const origin of geometry.origin){
+     assert.ok(origin.overflow<=1,
+      `${locale}/${label}: Origin ${origin.tab} requires ${origin.overflow}px local scroll`);
+     assert.equal(origin.scrollTop,0,`${locale}/${label}: Origin must not retain hidden scroll`);
+     if(origin.tab==='stats'){
+      assert.equal(geometry.controls.filter(control=>
+       control.selector==='#originStats .origin-stat-input').length,6);
+      assert.equal(geometry.controls.filter(control=>
+       /#originStats \.stat-step-(decrement|increment)/.test(control.selector)).length,12);
+     }
+     if(origin.tab==='race')assert.equal(geometry.controls.filter(control=>
+      control.selector==='[data-race-preview]').length,6);
     }
     assert.ok(geometry.portrait.height>=300&&geometry.portrait.width>=300,
      `${locale}/${label}: fit must preserve a useful portrait size`);
@@ -336,9 +359,14 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     await fit('900-expanded-milestones');
     await milestone.locator('summary').click();
    }
-   for(const tab of ['race','class','stats']){
-    await page.locator('[data-origin-tab="'+tab+'"]').click();
-    await fit('900-origin-'+tab);
+   for(const height of [850,900]){
+    await page.setViewportSize({width:1920,height});
+    for(const tab of ['race','class','stats']){
+     await page.locator('[data-origin-tab="'+tab+'"]').click();
+     await fit(height+'-origin-'+tab);
+     await page.screenshot({path:`artifacts/layout/clear-origin-${locale}-${height}-${tab}.png`,
+      fullPage:false,animations:'disabled'});
+    }
    }
    await page.locator('#pathSkillsTab').click();
    await page.locator('#pathSkillGallery .path-skill-card').first().waitFor({state:'visible'});

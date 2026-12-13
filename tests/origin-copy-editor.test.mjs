@@ -201,34 +201,40 @@ test('#390 race gallery exposes source-authored bilingual ARIA without changing 
  const source=app.match(/const originRacePortraitAriaRows=Object\.freeze\((\[[\s\S]*?\])\);/);
  assert.ok(source,'The live gallery needs one closed source registry');
  const rows=Function('return '+source[1])();
- assert.deepEqual(rows,[
-  ['racePortraitPreviousAria','Предыдущий портрет','Previous portrait'],
-  ['racePortraitNextAria','Следующий портрет','Next portrait'],
+ assert.equal(rows.length,4);
+ assert.equal(new Set(rows.map(row=>row[0])).size,4);
+ assert.deepEqual([...rows].sort((a,b)=>a[0].localeCompare(b[0])),[
+  ['racePortraitPreviewAria','Посмотреть','Preview'],
+  ['raceGenderGroupAria','Образ героя','Character portrait'],
+  ['raceArtworkEditAria','Изменить изображение','Edit artwork'],
   ['racePortraitChooseAria','Выбрать','Choose']
- ]);
+ ].sort((a,b)=>a[0].localeCompare(b[0])));
  const manifest=(await import('../scripts/plan-editorial-d1-defaults.mjs'))
   .buildEditorialDefaultsManifest();
- assert.equal(manifest.stats.cohorts['origin-race-portrait-aria'],6);
+ assert.equal(manifest.stats.cohorts['origin-race-portrait-aria'],8);
  for(const [key,ru,en] of rows){
   const id='guideedit.book.origin.'+
    key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
-  assert.deepEqual(manifest.records.filter(r=>r.recordKey===id)
-   .map(r=>r.field).sort(),['en','ru']);
-  assert.equal(manifest.records.find(r=>r.recordKey===id&&r.field==='ru').value,ru);
-  assert.equal(manifest.records.find(r=>r.recordKey===id&&r.field==='en').value,en);
+  // New UI fallbacks do not rewrite the installed immutable 0.948 snapshot.
+  const archived=manifest.records.filter(r=>r.recordKey===id);
+  if(key==='racePortraitChooseAria'){
+   assert.deepEqual(archived.map(r=>r.field).sort(),['en','ru']);
+   assert.equal(archived.find(r=>r.field==='ru').value,ru);
+   assert.equal(archived.find(r=>r.field==='en').value,en);
+  }else assert.deepEqual(archived,[],key+' must remain a new source fallback until its own reviewed migration');
   assert.equal(guide.validOverride('book.origin.'+
    key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),
    JSON.stringify({ru:'Проверка',en:'Accessibility check'})),true);
   assert.equal(ru,ru.trim(),'No invisible spaces in editable RU: '+key);
   assert.equal(en,en.trim(),'No invisible spaces in editable EN: '+key);
  }
- const start=app.indexOf('function renderRaces(){'),
+ const start=app.indexOf('function renderRaces('),
   end=app.indexOf('const CLASS_PARENT_FALLBACK',start);
  const carousel=app.slice(start,end);
- assert.match(carousel,/bindOwnerInterfaceText\(img,'origin','racePortraitChooseAria'/);
+ assert.match(carousel,/const select=bindOwnerInterfaceText\(h\('button',\{id:'originRaceConfirm'[\s\S]*?'origin','racePortraitChooseAria'/);
  assert.match(carousel,/'aria-label',' '\+raceName\+sexSuffix/);
- assert.match(carousel,/'racePortraitPreviousAria'/);
- assert.match(carousel,/'racePortraitNextAria'/);
+ assert.match(carousel,/'racePortraitPreviewAria'/);
+ assert.match(carousel,/'raceGenderGroupAria'/);
  assert.match(app,/ownerInterfaceEditor\('origin',originRacePortraitAriaRows/);
  assert.doesNotMatch(carousel,/img\.setAttribute\('aria-label'/);
  for(const unsafe of ['race-name','race-gender','portrait-index','race-image-url'])

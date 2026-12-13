@@ -281,17 +281,18 @@ async function main(){
   }));
   throw Error('Editor bootstrap failed: '+JSON.stringify({state,errors,failedRequests})+'; '+error.message);
  }
- assert.equal(await page.locator('#levelOut').textContent(),'1');
+ assert.equal(await page.locator('#originLevelNumber').inputValue(),'1');
  assert.equal(await page.locator('#level').getAttribute('max'),'55');
  assert.equal(await page.locator('#stageAttributes').isHidden(),true);
- assert.match(await page.locator('#raceGrid .race-slide-select').innerText(),/Выбрать эту расу/);
+ assert.match(await page.locator('#originRaceConfirm').innerText(),/Выбрать эту расу/);
  assert.equal(await page.locator('#classGrid .class-wizard-selected').count(),0);
  assert.match(await page.locator('#activeJob').innerText(),/Выберите профессию/);
  assert.match(await page.locator('#originStatSummary').innerText(),/Бюджет уровня: 0/);
  // Select the same Elf/Cleric fixture explicitly; the fresh hero no longer
  // silently commits either choice on initial load.
- for(let i=0;i<3;i++)await page.locator('#raceGrid .race-slide-arrow.next').click();
- await page.locator('#raceGrid .race-slide-select').click();
+ await page.locator('[data-race-preview="1"]').click();
+ await page.locator('[data-race-gender="0"]').click();
+ await page.locator('#originRaceConfirm').click();
  await page.locator('[data-origin-tab="class"]').click();
  await page.locator('#classGrid .class-wizard-choice').nth(2).click(); // Acolyte
  await page.locator('#classGrid .class-wizard-choice').first().click(); // Priest
@@ -792,10 +793,10 @@ async function main(){
  await page.locator('#level').evaluate(el=>{
   el.value='55';el.dispatchEvent(new Event('input',{bubbles:true}));
  });
- assert.equal(await page.locator('#levelOut').textContent(),'55');
+ assert.equal(await page.locator('#originLevelNumber').inputValue(),'55');
  assert.match(await page.locator('#budgetState').innerText(),/134/);
  await page.reload({waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='55',
+ await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='55',
   null,{timeout:30000});
  assert.equal(await page.locator('#level').inputValue(),'55');
 
@@ -808,7 +809,7 @@ async function main(){
   'Guest must not see a saved-build creation form');
  assert.match(await signInGate.innerText(),/Мои билды — в аккаунте/);
  await page.locator('#dockClose').click();
- assert.equal(await page.locator('#levelOut').textContent(),'55',
+ assert.equal(await page.locator('#originLevelNumber').inputValue(),'55',
   'Opening the sign-in gate must not discard the local character draft');
  await page.locator('#locale [data-locale="en"]').click();
  await page.waitForFunction(()=>document.documentElement.lang==='en',null,{timeout:20000});

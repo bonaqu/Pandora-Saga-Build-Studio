@@ -57,7 +57,9 @@ test('race selection and equipped portrait stay distinct on narrow viewports',()
  for(const media of ['@media(max-width:790px)','@media(max-width:460px)',
   '@media(min-width:791px) and (max-width:1200px)'])
   assert.ok(css.includes(media),media);
- assert.match(css,/\.workspace>.left \.race-slide-frame\{max-height:205px/);
+ assert.match(css,/\.origin-race-grid\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.origin-race-card img\{[^}]*object-fit:contain/);
+ assert.doesNotMatch(css,/\.race-slide-frame\{/);
  assert.match(css,/\.workspace>.stage \.portrait-frame>img#hero\{[\s\S]*?object-fit:contain/);
 });
 

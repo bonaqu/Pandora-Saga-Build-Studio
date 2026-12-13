@@ -414,13 +414,13 @@ export async function runSavedBuildEnglishSmoke(browser,base){
   assert.equal(await page.locator('#workspace').getAttribute('aria-label'),
    'Character planner workspace');
   assert.equal(await page.locator('#raceGrid').getAttribute('aria-label'),
-   'Race portrait carousel');
-  assert.match(await page.locator('#raceGrid img').getAttribute('aria-label'),/^Choose /);
-  assert.doesNotMatch(await page.locator('#raceGrid img').getAttribute('alt'),/Человек|мужчина|женщина/);
-  assert.equal(await page.locator('#raceGrid .race-slide-arrow.previous').getAttribute('aria-label'),
-   'Previous portrait');
-  assert.equal(await page.locator('#raceGrid .race-slide-arrow.next').getAttribute('aria-label'),
-   'Next portrait');
+   'Race selection');
+  assert.match(await page.locator('[data-race-preview]').first().getAttribute('aria-label'),/^Preview /);
+  assert.match(await page.locator('#originRaceConfirm').getAttribute('aria-label'),/^Choose /);
+  assert.doesNotMatch(await page.locator('[data-race-preview] img').first().getAttribute('alt'),/Человек|мужчина|женщина/);
+  assert.equal(await page.locator('[data-race-preview]').count(),6);
+  assert.equal(await page.locator('.origin-race-sex-controls').getAttribute('aria-label'),
+   'Character portrait');
   assert.equal(await page.locator('#pathSkillSearch').getAttribute('aria-label'),'Search skills');
   assert.equal(await page.locator('#pathSkillStatus').getAttribute('aria-label'),'Skill filter');
   await page.locator('[data-origin-tab="stats"]').click();

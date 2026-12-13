@@ -44,7 +44,7 @@ export async function runCloudSaveFailureSmoke(browser,base){
   await page.locator('[data-origin-tab="stats"]').click();
   await page.locator('#level').focus();
   await page.locator('#level').press('ArrowRight');
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='46');
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='46');
   await page.locator('#nav [data-tab="builds"]').click();
   await page.getByRole('button',{name:'Перезаписать'}).click();
   await page.getByRole('button',{name:'Подтвердить перезапись'}).click();

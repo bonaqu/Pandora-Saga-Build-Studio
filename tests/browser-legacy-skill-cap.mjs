@@ -17,7 +17,7 @@ export async function runLegacySkillCapSmoke(browser,base){
  page.on('pageerror',error=>errors.push(error.message));
  try{
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='45'&&
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='45'&&
    document.querySelector('#catalogStatus')?.textContent?.includes('предметов'),
    null,{timeout:20000});
   await page.locator('[data-path-group="melee"]').click();
@@ -35,7 +35,7 @@ export async function runLegacySkillCapSmoke(browser,base){
   assert.equal(await page.locator('[data-path-branch="slash"] .count').innerText(),'8 / 0');
   assert.equal(await page.locator('[data-branch-control="slash:potential-number"]').inputValue(),'8');
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='45',
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='45',
    null,{timeout:20000});
   // The current category may reopen automatically from session navigation.
   if(await page.locator('[data-path-branch="slash"]').count()===0)

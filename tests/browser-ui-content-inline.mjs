@@ -485,7 +485,12 @@ export async function runUIContentInlineSmoke(browser,base){
   const raceCaption=page.locator('#originPanelRace [data-origin-copy-static="race"]');
   await raceCaption.waitFor({state:'visible',timeout:15000});
   assert.equal((await raceCaption.innerText()).trim(),'Раса');
-  const raceAltBefore=await page.locator('#raceGrid img').getAttribute('alt');
+  const raceAlts=()=>page.locator('#raceGrid [data-race-preview] img')
+   .evaluateAll(images=>images.map(image=>image.getAttribute('alt')));
+  const raceAltBefore=await raceAlts();
+  assert.equal(raceAltBefore.length,6,'The source race grid must contain all six portraits');
+  assert.ok(raceAltBefore.every(alt=>typeof alt==='string'&&alt.trim()),
+   'Each source portrait must retain a nonempty race/gender description');
   await raceCaption.dblclick();
   const raceInput=raceCaption.locator('[data-owner-text-field]');
   await raceInput.waitFor({state:'visible'});
@@ -496,7 +501,8 @@ export async function runUIContentInlineSmoke(browser,base){
    'Выбор расы · QA',null,{timeout:15000});
   assert.equal(JSON.parse(values['guideedit.book.origin.race-heading']).ru,
    'Выбор расы · QA');
-  assert.equal(await page.locator('#raceGrid img').getAttribute('alt'),raceAltBefore);
+  assert.deepEqual(await raceAlts(),raceAltBefore,
+   'Editing the Origin heading must preserve every source race/gender description');
   const originalHeroAlt=await page.locator('#hero').getAttribute('alt');
   // A wizard's stage caption is source-authored but its class ID, selected
   // profession and branch route are not. Keep the real navigation button.
@@ -529,7 +535,8 @@ export async function runUIContentInlineSmoke(browser,base){
     ?.textContent==='Направление героя · QA',null,{timeout:15000});
   assert.equal(JSON.parse(values['guideedit.book.origin.step-direction']).ru,
    'Направление героя · QA');
-  assert.equal(await page.locator('#raceGrid img').getAttribute('alt'),raceAltBefore);
+  assert.deepEqual(await raceAlts(),raceAltBefore,
+   'Editing a class-stage caption must preserve all six source portraits');
   // The generic owner text editor trims strings on CAS. Source profession
   // names must NOT become adjacent to an edited prefix after that trim.
   const selectedBanner=page.locator('#classGrid .class-wizard-selected');

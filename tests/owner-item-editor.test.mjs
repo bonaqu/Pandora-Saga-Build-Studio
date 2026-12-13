@@ -94,7 +94,14 @@ test('all data-edit targets and runtime module loader are present',()=>{
  assert.match(app,/itemEditor\.effectOptions\(wikiData\.items,rec,lang\)/);
  assert.match(app,/PandoraStudioItemOwnerEditor\.applyItems/);
  assert.match(app,/data-lpignore/);
- assert.match(app,/data-edit-key.*item/);
+ const capture=app.match(/document\.addEventListener\('click',event=>\{\s*if\(!adminEditing[\s\S]*?\},\s*true\);/)?.[0];
+ assert.ok(capture,'The delegated owner capture handler must exist');
+ assert.match(capture,/event\.target\.closest\('\[data-edit-key\]'\)/);
+ const operators=capture.replace(/\s+/g,'');
+ const itemBypass="if(/^(?:item|itemdesc|itemslots|skill|skilldesc)\\./.test(editable.dataset.editKey))return;";
+ assert.ok(operators.includes(itemBypass),'Source item/skill fields bypass the generic artwork editor');
+ assert.ok(operators.indexOf(itemBypass)<operators.indexOf('editor(editable)'),
+  'Item bypass must run before the generic visual editor action');
  assert.match(html,/pandora-studio-item-owner-editor\.js\?v=/);
  assert.match(html,/pandora-studio-item-owner-editor\.css\?v=/);
 });

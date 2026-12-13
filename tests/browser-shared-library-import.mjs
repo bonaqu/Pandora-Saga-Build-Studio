@@ -106,7 +106,7 @@ export async function runSharedLibraryImportSmoke(browser,base){
    assert.equal(uploads.find(row=>row.entry.id===entry.id)?.entry.createdAt,entry.createdAt,
     'The explicitly uploaded copy keeps the locally persisted creation date');
   }
-  assert.equal(await page.locator('#levelOut').textContent(),'1',
+  assert.equal(await page.locator('#originLevelNumber').inputValue(),'1',
    'Importing builds must not replace the current working character');
   assert.deepEqual(nativeDialogs,[],'No native alert during shared library import');
   assert.deepEqual(errors,[]);

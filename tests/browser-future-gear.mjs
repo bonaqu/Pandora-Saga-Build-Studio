@@ -36,7 +36,7 @@ export async function runFutureGearSmoke(browser,base){
   await page.locator('#level').evaluate(el=>{
    el.value='53';el.dispatchEvent(new Event('input',{bubbles:true}));
   });
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='53'&&
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='53'&&
    !document.querySelector('.equipment-slot[data-slot-index="0"].unavailable'),null,{timeout:20000});
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
   assert.equal(saved.equipment[0].id,422);

@@ -59,7 +59,7 @@ export async function runDraftPersistenceWarningSmoke(browser,base){
    });
    await page.locator('#level').press('ArrowRight');
    await warning.waitFor({state:'detached'});
-   const current=Number(await page.locator('#levelOut').textContent());
+   const current=Number(await page.locator('#originLevelNumber').inputValue());
    const saved=await page.evaluate(()=>JSON.parse(
     localStorage.getItem('ps-build-studio.v1')||'null'));
    assert.equal(saved.level,current,

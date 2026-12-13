@@ -94,5 +94,5 @@ test('loading overlay is bilingual even before scripts run and old quick compari
  assert.match(html,/<span data-boot-en>Loading game data…<\/span>/);
  assert.doesNotMatch(app,/function compareSnapshots\(/);
  assert.match(app,/PandoraBuildComparison\.compactResults\(/);
- assert.match(app,/Portrait of '\+races\[i\]\[1\]/);
+ assert.match(app,/img\.onerror=\(\)=>\{img\.onerror=null;img\.alt=lang==='en'\?\s*'Portrait of '\+race\[1\]\+' is currently unavailable':\s*'Изображение '\+race\[0\]\+' временно недоступно'/);
 });

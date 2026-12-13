@@ -862,7 +862,8 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
  const sourceOnlyStatsKeys=new Set([
   'invalidAllocationHelp','repairAllocation','repairAllocationTitle',
   'repairAllocationHelp','repairAllocationConfirm','repairAllocationSaveError',
-  'repairAllocationChanged'
+  'repairAllocationChanged','attributeCaption','baseCaption','nextCostPrefix',
+  'pointsSuffix','allocationFootnote'
  ]);
  const sourceOnlyWikiKeys=new Set(['widthAria','widthSplit','widthFull','catalogReturn',
   'chaptersReturn','homeTitle','homeIntro','homeItem','homeUtility','homeMonster',
@@ -873,7 +874,7 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
  const sets=[
   ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',34,68],
   ['skillUiCopyRows','skill-ui','skill-controls-authorial',2,4],
-  ['statsUiCopyRows','stats-ui','hero-stats-authorial',23,46]
+  ['statsUiCopyRows','stats-ui','hero-stats-authorial',28,56]
  ];
  for(const [name,section,cohort,count,rowsExpected] of sets){
   const match=app.match(new RegExp('const '+name+
@@ -905,7 +906,7 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
   }
  }
  assert.deepEqual(reviewedSourceOnly.sort(),[...sourceOnlyStatsKeys].sort(),
-  'All seven recovery identities must remain in the reviewed source inventory');
+  'All recovery and clear-tab stat identities must remain in the reviewed source inventory');
  assert.deepEqual(reviewedWikiSourceOnly.sort(),[...sourceOnlyWikiKeys].sort(),
   'All seventeen navigation/home identities are source-only; the installed snapshot stays unchanged');
  assert.match(app,/ownerInterfaceEditor\('wiki-ui',wikiCoreCopyRows/);

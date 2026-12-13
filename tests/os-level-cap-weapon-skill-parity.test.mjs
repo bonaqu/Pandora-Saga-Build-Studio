@@ -15,7 +15,7 @@ test('level 55 remains available for planning while current game metadata report
  assert.equal(tables.levelCap,50,'server metadata stays authentic');
  const html=read('index.html'),app=read('pandora-studio-app.js');
  assert.match(html,/id="level"[^>]*max="55"[^>]*value="1"/);
- assert.match(html,/Уровень героя<\/span> <strong id="levelOut">1/);
+ assert.match(html,/id="originLevelNumber"[^>]*type="number"[^>]*min="1"[^>]*max="55"[^>]*value="1"/);
  assert.match(app,/function fresh\(\)\{return\{race:null,gender:0,job:null,level:1,/);
  assert.match(app,/state\.level=Math\.max\(1,Math\.min\(window\.PandoraLevelProgression\.maxLevel\(\),/);
  assert.match(app,/original\.level>\(window\.PandoraLevelProgression\?\.CEILING\?\?55\)/);

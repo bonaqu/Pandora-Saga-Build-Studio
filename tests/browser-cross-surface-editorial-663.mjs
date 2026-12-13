@@ -373,11 +373,11 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
    const target=page.locator(selector);
    assert.ok(await target.getAttribute('data-guide-hint'),
     'A real hint target must expose independent hover help: '+selector);
-   const beforeLevel=await page.locator('#levelOut').innerText();
+   const beforeLevel=await page.locator('#originLevelNumber').inputValue();
    await edit(section,key,newCopy);
    assert.equal(await target.getAttribute('data-guide-hint'),newCopy);
    assert.equal(await target.getAttribute('aria-description'),newCopy);
-   assert.equal(await page.locator('#levelOut').innerText(),beforeLevel);
+   assert.equal(await page.locator('#originLevelNumber').inputValue(),beforeLevel);
   }
   assert.equal(writes.filter(write=>/(origin|equipment|path)\.hint-/.test(write.key)).length,5);
   assert.equal(await hints.count(),2,'Saves must not duplicate hint panels');
