@@ -2631,9 +2631,9 @@ export async function runInlineMilestonesSmoke(browser,base){
   // correct profession before inspecting the source-backed prayer track.
   await page.locator('#originRaceConfirm').click();
   await page.locator('[data-origin-tab="class"]').click();
-  await page.locator('#classGrid .class-wizard-choice').nth(2).click(); // Acolyte
-  await page.locator('#classGrid .class-wizard-choice').first().click(); // Priest
-  await page.locator('#classGrid .class-wizard-choice').first().click(); // Cleric
+  await page.locator('[data-class-root="ACOLYTE"]').click(); // Acolyte branch
+  await page.locator('[data-class-preview="CLERIC"]').click(); // Preview Cleric
+  await page.locator('#originClassApply').click(); // Explicitly commit Cleric
   assert.match(await page.locator('#activeJob').innerText(),/Клирик/);
   // A brand-new level-1 hero has no allocatable mastery points. Set the
   // planning level to 45 before exercising a real 0 -> 1 -> 2 allocation.

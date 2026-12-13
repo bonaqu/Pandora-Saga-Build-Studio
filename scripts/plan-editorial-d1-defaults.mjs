@@ -740,6 +740,40 @@ export function buildEditorialDefaultsManifest(){
   append(id,'en',en,'origin-class-wizard-aria');
  }
 
+ // The approved whole-branch chooser adds authorial labels and short role
+ // summaries. These are source defaults only; this plan never writes D1.
+ const classTreeInventories=[
+  ['originClassTreeCopyRows',['classTreeLegendPreview','classTreeLegendChosen',
+   'classPreviewLabel','classPreviewUnapplied','classDescriptionFallback',
+   'classCatalogLoading'],'origin-class-tree'],
+  ['originClassTreeAriaRows',['classRootGroupAria','classTreeGroupAria',
+   'classOpenBranchAria','classPreviewAria','classPreviewSelectedAria'],
+   'origin-class-tree-aria'],
+  ['originClassDescriptionRows',[
+   'Warrior','Gladiator','Juggernaut','Dragoon','Knight','General','Paladin',
+   'Scout','Archer','Sniper','Predator','Agent','Assassin','Disturbance',
+   'Acolyte','Priest','Cleric','Enchanter','Ascetic','Monk','Exorcist',
+   'Mage','Wizard','Warlock','Conjurer','Darkroar','Jester','Calamity'
+  ].map(id=>'classDescription'+id),'origin-class-description']
+ ];
+ for(const [registry,expected,family] of classTreeInventories){
+  const match=app.match(new RegExp('const '+registry+'=Object\\.freeze\\((\\[[\\s\\S]*?\\])\\);'));
+  if(!match)throw Error('Missing whole-branch class copy registry: '+registry);
+  const rows=runInNewContext('('+match[1]+')',{}, {filename:registry,timeout:5000});
+  if(!Array.isArray(rows)||rows.length!==expected.length||
+   rows.map(row=>row[0]).sort().join('|')!==[...expected].sort().join('|'))
+   throw Error('Whole-branch class source inventory changed: '+registry);
+  for(const row of rows){
+   if(!Array.isArray(row)||row.length!==3)
+    throw Error('Invalid class tree authorial row: '+registry);
+   const [key,ru,en]=row;
+   if(typeof ru!=='string'||!ru.trim()||typeof en!=='string'||!en.trim())
+    throw Error('Missing bilingual class tree copy: '+key);
+   const id='guideedit.book.origin.'+key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
+   append(id,'ru',ru,family);append(id,'en',en,family);
+  }
+ }
+
  // Race-gallery accessible action words are owner-authored; race names,
  // gender variants, artwork sources and preview indices are NOT D1 defaults.
  const raceMatch=app.match(

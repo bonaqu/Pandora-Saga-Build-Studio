@@ -38,16 +38,20 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   assert.ok(loadedStyles.includes('pandora-studio-owner-inline-ui.css'),
    'Owner pencil stylesheet must be loaded as a separate CSS resource: '+JSON.stringify(loadedStyles));
   await page.locator('[data-origin-tab="class"]').click();
-  const wizardSteps=page.locator('.class-wizard-progress .class-wizard-step');
-  assert.equal(await wizardSteps.count(),3,'Profession wizard has exactly three steps');
-  const wizardGeometry=await wizardSteps.evaluateAll(rows=>rows.map(row=>{
-   const rect=row.getBoundingClientRect(),label=row.lastElementChild?.getBoundingClientRect();
-   return {top:Math.round(rect.top),bottom:Math.round(rect.bottom),
-    labelCenter:label?Math.round(label.top+label.height/2):null};
+  const roots=page.locator('[data-class-root]');
+  assert.equal(await roots.count(),4,'All four profession directions are visible');
+  const rootGeometry=await roots.evaluateAll(rows=>rows.map(row=>{
+   const rect=row.getBoundingClientRect();return{top:Math.round(rect.top),
+    bottom:Math.round(rect.bottom),left:Math.round(rect.left),width:Math.round(rect.width)};
   }));
-  assert.ok(wizardGeometry.every(row=>row.top===wizardGeometry[0].top&&
-   row.bottom===wizardGeometry[0].bottom&&row.labelCenter===wizardGeometry[0].labelCenter),
-   'Direction, Profession and Specialization stay aligned: '+JSON.stringify(wizardGeometry));
+  assert.equal(rootGeometry[0].top,rootGeometry[1].top,'The first two roots share a row');
+  assert.equal(rootGeometry[2].top,rootGeometry[3].top,'The last two roots share a row');
+  assert.equal(rootGeometry[0].width,rootGeometry[1].width);
+  assert.equal(rootGeometry[2].width,rootGeometry[3].width);
+  assert.ok(rootGeometry[2].top>=rootGeometry[0].bottom,
+   'The two compact direction rows do not overlap');
+  assert.equal(await page.locator('[data-class-preview]').count(),7,
+   'The selected direction shows the complete source branch');
   const armor=page.locator('.equipment-slot[data-slot-index="3"]');
   const pants=page.locator('.equipment-slot[data-slot-index="5"]');
   assert.match(await armor.getAttribute('class'),/equipped/);

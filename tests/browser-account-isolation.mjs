@@ -47,9 +47,9 @@ export async function runAccountLibraryIsolationSmoke(browser,base){
   await page.locator('[data-origin-tab="race"]').click();
   await page.locator('#originRaceConfirm').click();
   await page.locator('[data-origin-tab="class"]').click();
-  await page.locator('#classGrid .class-wizard-step').first().click();
-  await page.locator('#classGrid .class-wizard-choice').first().click();
-  await page.locator('#classGrid .class-current-select').click();
+  await page.locator('[data-class-root="WARRIOR"]').click();
+  await page.locator('[data-class-preview="WARRIOR"]').click();
+  await page.locator('#originClassApply').click();
   await page.waitForFunction(()=>{
    const hero=JSON.parse(localStorage.getItem('ps-build-studio.v1')||'{}');
    return hero.race===0&&hero.job===0&&hero.level===1;

@@ -15,15 +15,15 @@ test('active build is highlighted independently from compare checkboxes',()=>{
  assert.match(app,/compareIds\.includes\(b\.id\)/);
 });
 
-test('profession stage navigation supports revisiting prior and selected future stages',()=>{
+test('profession branch navigation keeps preview distinct and restores native control focus',()=>{
  const app=read('pandora-studio-app.js'),css=read('pandora-studio-theme.css');
- assert.match(app,/const stageTargets=\[null,navigationPath\[0\]\?\.key\|\|null,navigationPath\[1\]\?\.key\|\|null\]/);
- assert.match(app,/attrs\.onclick=\(\)=>\{/);
- assert.match(app,/if\(available&&adminEditing&&adminToken\)ownerCaptionActionGuard\(step,caption\)/);
+ assert.match(app,/jobPathKey=row\.key;renderJobs\('\[data-class-root=/);
+ assert.match(app,/jobPathKey=node\.key;/);
+ assert.match(app,/renderJobs\('\[data-class-preview=/);
+ assert.match(app,/if\(adminEditing&&adminToken\)ownerCaptionActionGuard\(apply,applyCaption\)/);
  assert.doesNotMatch(app,/if\(adminEditing&&adminToken&&event\.target\?\.closest\?\.\('\[data-origin-copy-key\]'\)\)return/);
- assert.match(app,/jobPathKey=stageTargets\[i\];renderJobs\(\);saveView\(\)/);
- assert.match(app,/const onChosenRoute=!path\.length\|\|path\.every/);
- assert.match(css,/\.class-wizard-step:is\(button\):focus-visible/);
+ assert.match(app,/grid\.querySelector\(focusSelector\)\|\|grid\.querySelector\('#originClassApply'\)/);
+ for(const name of ['root','node','apply'])assert.match(css,new RegExp('\\.origin-class-'+name+':focus-visible'));
  assert.doesNotMatch(app,/Специализация выбрана\. Можно вернуться/);
 });
 

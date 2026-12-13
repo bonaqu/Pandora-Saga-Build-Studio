@@ -584,11 +584,11 @@ async function checkSelfSelectionTransitions(browser,base){
    await page.locator('#stagePicker input[type="search"]').fill(items[String(id)].name);
    await page.locator('#stagePicker [data-stage-choice="'+id+'"]').click();await openBook();
   };
-  const selectProfession=async indices=>{
+  const selectProfession=async key=>{
    await page.locator('[data-origin-tab="class"]').click();
-   await page.locator('#classGrid .class-wizard-step').first().click();
-   for(const index of indices)await page.locator('#classGrid .class-wizard-choice').nth(index).click();
-   await page.locator('#classGrid .class-current-select').click();await openBook();
+   await page.locator('[data-class-root="WARRIOR"]').click();
+   await page.locator('[data-class-preview="'+key+'"]').click();
+   await page.locator('#originClassApply').click();await openBook();
   };
   try{
    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
@@ -663,12 +663,12 @@ async function checkSelfSelectionTransitions(browser,base){
    await setAllowed(true);await assertState(true);
    if(spec.item){await removeEquipment(0);await assertState(false);await equip(0,spec.item);await assertState(true)}
    if(spec.key==='combatRage'){
-    await selectProfession([0]);await assertState(false); // Warrior lacks the Gladiator skill.
-    await selectProfession([0,0]);await assertState(true);
+    await selectProfession('WARRIOR');await assertState(false); // Warrior lacks the Gladiator skill.
+    await selectProfession('GLADIATOR');await assertState(true);
    }
    if(spec.id===100058001){
-    await selectProfession([0]);await assertState(false);
-    await selectProfession([0,0,0]);await assertState(true);
+    await selectProfession('WARRIOR');await assertState(false);
+    await selectProfession('JUGGERNAUT');await assertState(true);
    }
    // Check the retained unavailable row at both narrow layouts before removing it.
    await setAllowed(false);await assertState(false);

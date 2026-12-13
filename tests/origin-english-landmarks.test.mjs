@@ -32,7 +32,7 @@ test('important static player landmarks and controls are translated on RU/EN cha
 
 test('EN race cards, preview and confirmation descriptions follow source race/gender',()=>{
  const begin=app.indexOf('function originRaceSexSuffix(');
- const end=app.indexOf('function renderJobs(){',begin);
+ const end=app.indexOf('function renderJobs(',begin);
  assert.ok(begin>=0&&end>begin);
  const races=app.slice(begin,end);
  assert.match(races,/const raceName=races\[i\]\[lang==='en'\?1:0\]/);

@@ -125,9 +125,9 @@ test('#390 Workbench H2 is independent of the dynamic tab and supports RU/EN CAS
  assert.match(app,/if\(node\.id==='detailTitle'\)/);
 });
 
-test('#390 13 class-wizard authorial keys support direct bilingual CAS and versioned defaults',async()=>{
+test('#390 historical class copy preserves bilingual CAS and immutable versioned defaults',async()=>{
  const registry=app.match(/const originClassWizardCopyRows=Object\.freeze\((\[[\s\S]*?\])\);/);
- assert.ok(registry,'One reviewed source registry for the actual class wizard');
+ assert.ok(registry,'Previously installed owner keys retain their reviewed source registry');
  const rows=Function('return '+registry[1])();
  assert.equal(rows.length,13);
  assert.equal(new Set(rows.map(row=>row[0])).size,13);
@@ -147,14 +147,11 @@ test('#390 13 class-wizard authorial keys support direct bilingual CAS and versi
   assert.doesNotMatch(ru,/Цверг|Мирина|Энкиду|Кролль|Эльф|Человек/,
    'Never put a source race name inside authorial defaults');
  }
- assert.match(app,/const stepNames=originClassWizardCopyRows\.slice\(0,3\)/);
- assert.match(app,/originCopyLabel\(back,'classBack'/);
- assert.match(app,/originCopyLabel\(all,'classAllDirections'/);
- assert.match(app,/originCopyLabel\(statusLabel,'classChosen'/);
- assert.match(app,/originCopyLabel\(statusLabel,'classChoose'/);
- assert.match(app,/ownerCaptionActionGuard\(choice,statusLabel\)/);
- assert.match(app,/class:'class-wizard-source-name',text:selectedProfession\.name/);
- assert.match(app,/class:'class-wizard-source-name',text:current\.name/);
+ assert.match(app,/originCopyLabel\(h\('small'\),'classChosen'/);
+ assert.match(app,/originCopyLabel\(h\('span'\),'classCurrent'\+\(same\?'Chosen':'Choose'\)/);
+ assert.match(app,/ownerCaptionActionGuard\(apply,applyCaption\)/);
+ assert.match(app,/class:'origin-class-source-name',text:'✓ '\+preview\.name\+' · '/);
+ assert.match(app,/class:'origin-class-source-name',text:preview\.name/);
  assert.doesNotMatch(app,/originCopyLabel\(h\('span'\),'className'/);
 });
 
@@ -179,22 +176,50 @@ test('#390 class wizard accessibility has six independent original RU/EN D1 fiel
   assert.equal(ru,ru.trim(),'ARIA RU phrase must be safely trimmed: '+key);
   assert.equal(en,en.trim(),'ARIA EN phrase must be safely trimmed: '+key);
  }
- assert.match(app,/bindOwnerInterfaceText\(choice,'origin',ariaKey,ariaRu,ariaEn,'aria-label'/);
- assert.match(app,/selectedOnPath\?' '\+selectedProfession\.name:'',node\.name\+' — '\)/);
- assert.match(app,/ownerInterfaceEditor\('origin',originClassWizardAriaRows/);
+ assert.match(app,/bindOwnerInterfaceText\(node,'origin',row\[0\],row\[1\],row\[2\]/);
+ assert.match(app,/isCurrent\?'classPreviewSelectedAria':'classPreviewAria',row\.name\+' — '\)/);
+ assert.match(app,/ownerInterfaceEditor\('origin',\[\.\.\.originClassTreeAriaRows/);
+ assert.match(app,/originClassWizardAriaRows\.filter\(row=>row\[0\]==='classSelectClassAria'\)/);
  assert.match(app,/refreshVisibleOwnerCopy\(recordKey\)/);
  assert.match(app,/key\.startsWith\('book\.origin\.'\)\)refreshVisibleOriginCopy/);
 });
 
-test('#390 a single stage caption click navigates while a double click edits',()=>{
- const begin=app.indexOf('function renderJobs(){');
+test('#390 Apply caption keeps single-click action and double-click owner editing separate',()=>{
+ const begin=app.indexOf('function renderJobs(');
  const end=app.indexOf('let workbenchReturnFocus',begin);
  assert.ok(begin>0&&end>begin);
- const wizard=app.slice(begin,end);
- assert.doesNotMatch(wizard,/if\(adminEditing&&adminToken&&event\.target\?\.closest\?\.\('\[data-origin-copy-key\]'\)\)return/);
- assert.match(wizard,/if\(available&&adminEditing&&adminToken\)ownerCaptionActionGuard\(step,caption\)/);
- assert.match(wizard,/jobPathKey=stageTargets\[i\];renderJobs\(\);saveView\(\)/);
+ const picker=app.slice(begin,end);
+ assert.doesNotMatch(picker,/if\(adminEditing&&adminToken&&event\.target\?\.closest\?\.\('\[data-origin-copy-key\]'\)\)return/);
+ assert.match(picker,/if\(adminEditing&&adminToken\)ownerCaptionActionGuard\(apply,applyCaption\)/);
+ assert.match(picker,/onclick:\(\)=>selectJob\(preview\.i\)/);
  assert.match(app,/if\(!event\.detail\)\{/);
+});
+
+test('all 28 authorial profession descriptions support independent RU/EN CAS without rewriting the archived seed',async()=>{
+ const source=app.match(/const originClassDescriptionRows=Object\.freeze\((\[[\s\S]*?\])\);/);
+ assert.ok(source,'Current whole-branch chooser has one reviewed description registry');
+ const rows=Function('return '+source[1])();
+ const classes=JSON.parse(read('data/os/classes.json'));
+ const expected=Object.keys(classes).map(key=>'classDescription'+key[0]+key.slice(1).toLowerCase()).sort();
+ assert.deepEqual(rows.map(row=>row[0]).sort(),expected);
+ assert.equal(new Set(rows.map(row=>row[0])).size,28);
+ const manifest=(await import('../scripts/plan-editorial-d1-defaults.mjs')).buildEditorialDefaultsManifest();
+ assert.equal(manifest.stats.cohorts['origin-class-description'],56);
+ for(const [key,ru,en] of rows){
+  const field='origin.'+key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
+  assert.equal(guide.validOverride('book.'+field,JSON.stringify({ru,en})),true);
+  assert.deepEqual(manifest.records.filter(row=>row.recordKey==='guideedit.book.'+field),[],
+   'New source fallbacks cannot silently mutate the installed migration: '+key);
+  assert.equal(guide.field({},field,ru,en).ru,ru);
+  assert.equal(guide.field({},field,ru,en).en,en);
+  const partial={['guideedit.book.'+field]:JSON.stringify({ru:'Новая роль героя'})};
+  assert.equal(guide.field(partial,field,ru,en).ru,'Новая роль героя');
+  assert.equal(guide.field(partial,field,ru,en).en,en,'A partial RU override preserves the English role');
+  for(const value of [ru,en]){
+   assert.equal(value,value.trim());assert.ok(value.length>12&&value.length<=120);
+   assert.doesNotMatch(value,/\d|Пределы мастерства|Mastery limits/);
+  }
+ }
 });
 
 test('#390 race gallery exposes source-authored bilingual ARIA without changing game identity',async()=>{

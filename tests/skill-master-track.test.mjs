@@ -111,11 +111,17 @@ test('group headers are toggleable and can be completely collapsed',()=>{
 
 test('new job selects a usable group without deleting previous invested points',()=>{
  const app=read('pandora-studio-app.js');
- assert.match(app,/function selectJob\(index\)/);
- assert.match(app,/selectedSkillGroup=null;inlineBranchId=null/);
- assert.match(app,/pathGroupTouched=false;selectedSkill=null/);
- assert.match(app,/selectJob\(current\.i\)/);
- assert.match(app,/selectJob\(node\.i\)/);
+ const start=app.indexOf('function selectJob(index){'),pickerStart=app.indexOf('function renderJobs(',start);
+ const end=app.indexOf('let workbenchReturnFocus',pickerStart);
+ assert.ok(start>0&&pickerStart>start&&end>pickerStart);
+ const select=app.slice(start,pickerStart),picker=app.slice(pickerStart,end);
+ assert.match(select,/selectedSkillGroup=null;inlineBranchId=null/);
+ assert.match(select,/pathGroupTouched=false;selectedSkill=null/);
+ assert.doesNotMatch(select,/state\.(points|mastery|stats|equipment)\s*=/,
+  'Changing profession must retain existing allocations and gear');
+ assert.equal((picker.match(/selectJob\(/g)||[]).length,1,
+  'Opening a branch or preview cannot commit the profession');
+ assert.match(picker,/id:'originClassApply'[\s\S]*?onclick:\(\)=>selectJob\(preview\.i\)/);
  assert.match(app,/!pathGroupTouched&&catalog\.classes\?\.\[jobKeys\[state\.job\]\]/);
  assert.match(app,/\.sort\(\(a,b\)=>b\.total-a\.total\)/);
 });

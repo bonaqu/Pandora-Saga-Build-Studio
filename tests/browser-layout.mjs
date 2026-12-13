@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
 
 export async function runLayoutAudit(browser,base){
@@ -123,6 +124,20 @@ export async function runLayoutAudit(browser,base){
 // editor open, and checks the actual document and accessible panel contents.
 export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
  await mkdir('artifacts/layout',{recursive:true});
+ const longRoles={
+  ru:'Подробное авторское описание профессии для проверки свободного места, переноса строк и доступности кнопки выбора. '.repeat(3).trim(),
+  en:'A longer authorial profession description checks available space, readable wrapping and the accessible Apply control. '.repeat(3).trim()
+ };
+ for(const value of Object.values(longRoles))assert.ok(value.length>300&&value.length<=360);
+ // Localhost boots the archived catalog and deliberately skips public
+ // /api/overrides. Install a verified, isolated editorial fixture through
+ // the real reader; owner CAS is exercised by ui-content-inline instead.
+ const roleDefaults={schema:1,release:'0.1.0',records:Object.entries(longRoles)
+  .sort(([a],[b])=>a.localeCompare(b)).map(([field,value])=>({
+   recordKey:'guideedit.book.origin.class-description-calamity',field,value
+  }))};
+ const roleDigest=createHash('sha256').update(JSON.stringify(roleDefaults)).digest('hex');
+ Object.assign(roleDefaults,{sha256:roleDigest,snapshot:roleDefaults.release+'-'+roleDigest.slice(0,16)});
  const draft={race:1,gender:0,job:10,level:50,name:'Compact home regression',
   points:{archery:36,alchemy:8,assassin:0,trap:21,warding:5,riding:49},
   mastery:{archery:35},masteryFormat:2,masteryAuto:true,
@@ -245,6 +260,9 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
   try{
    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   assert.equal(await page.evaluate(payload=>
+    window.PandoraEditorialDefaults.installVerified(payload,payload.snapshot),roleDefaults),true,
+    'Long role text must reach the real verified editorial reader before measuring its layout');
    await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
    assert.equal(await page.locator('html').getAttribute('lang'),locale);
    await openArchery();
@@ -364,6 +382,34 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     for(const tab of ['race','class','stats']){
      await page.locator('[data-origin-tab="'+tab+'"]').click();
      await fit(height+'-origin-'+tab);
+     if(tab==='class'){
+      const before=await current();
+      assert.equal(await page.locator('[data-class-root]').count(),4);
+      assert.equal(await page.locator('[data-class-preview]').count(),7);
+      await page.locator('[data-class-root="MAGE"]').click();
+      await page.locator('[data-class-preview="CALAMITY"]').click();
+      await page.waitForFunction(expected=>document.querySelector('.origin-class-description')?.textContent===expected,
+       longRoles[locale],{timeout:15000});
+      await fit(height+'-profession-long-description');
+      const description=page.locator('.origin-class-description');
+      assert.equal(await description.evaluate(node=>node.scrollWidth<=node.clientWidth),true,
+       locale+': a complete long owner description wraps within the preview');
+      const textAccess=await description.evaluate(node=>{
+       node.scrollTop=node.scrollHeight;
+       return{overflow:node.scrollHeight-node.clientHeight,end:node.scrollTop,
+        mode:getComputedStyle(node).overflowY};
+      });
+      if(textAccess.overflow>1){
+       assert.ok(['auto','scroll'].includes(textAccess.mode),locale+': long text remains scrollable, not clipped');
+       assert.ok(textAccess.end>=textAccess.overflow-1,locale+': the end of the complete description remains reachable');
+       await fit(height+'-profession-description-end');
+      }
+      await description.evaluate(node=>{node.scrollTop=0});
+      assert.deepEqual(await current(),before,'Browsing a long profession description is read-only');
+      await page.locator('[data-class-root="SCOUT"]').click();
+      await page.locator('[data-class-preview="PREDATOR"]').click();
+      await fit(height+'-profession-restored');
+     }
      await page.screenshot({path:`artifacts/layout/clear-origin-${locale}-${height}-${tab}.png`,
       fullPage:false,animations:'disabled'});
     }

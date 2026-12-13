@@ -17,11 +17,15 @@ test('three origin tabs group race+racial passive, class, level+stats',()=>{
  assert.match(html,/id="originStats"/);
  assert.match(code,/function renderOriginTabs\(/);
 });
-test('class wizard traverses parent genealogy with back button',()=>{
+test('whole profession branch reads genealogy and commits only through explicit Apply',()=>{
  const app=get('pandora-studio-app.js');
- assert.match(app,/jobPathKey=parentOf\(jobPathKey\)/);
- assert.match(app,/const next=records.filter\(x=>x.parent===\(jobPathKey\|\|null\)\)/);
- assert.match(app,/jobPathKey=node.key;selectJob\(node.i\)/);
+ const start=app.indexOf('function renderJobs('),end=app.indexOf('let workbenchReturnFocus',start);
+ assert.ok(start>0&&end>start);
+ const ui=app.slice(start,end);
+ assert.match(ui,/const previewPath=pathOf\(preview\.key\),root=previewPath\[0\]\|\|preview/);
+ assert.match(ui,/records\.filter\(item=>item\.parent===parent\.key\)/);
+ assert.equal((ui.match(/selectJob\(/g)||[]).length,1,'One explicit commit path for all tiers');
+ assert.match(ui,/id:'originClassApply'[\s\S]*?onclick:\(\)=>selectJob\(preview\.i\)/);
 });
 test('race cards preview and only the explicit confirmation commits a selection',()=>{
  const app=get('pandora-studio-app.js');

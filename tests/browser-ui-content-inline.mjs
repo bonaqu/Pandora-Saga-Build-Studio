@@ -504,92 +504,131 @@ export async function runUIContentInlineSmoke(browser,base){
   assert.deepEqual(await raceAlts(),raceAltBefore,
    'Editing the Origin heading must preserve every source race/gender description');
   const originalHeroAlt=await page.locator('#hero').getAttribute('alt');
-  // A wizard's stage caption is source-authored but its class ID, selected
-  // profession and branch route are not. Keep the real navigation button.
+  // Preview navigation and authorial role copy must never change the hero.
+  const professionSnapshot=await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'));
   await page.locator('#originTabs [data-origin-tab="class"]').click();
-  // Prior owner-mode stage captions swallowed every ordinary single click.
-  // Exercise actual pointer navigation: delayed single click, then an
-  // independent double click that must open the D1 editor instead of routing.
-  const stageProfession=page.locator(
-   '#classGrid button.class-wizard-step [data-origin-copy-key="stepProfession"]');
-  await stageProfession.waitFor({state:'visible',timeout:15000});
-  await stageProfession.click();
-  await page.waitForFunction(()=>Boolean(document.querySelector(
-   '#classGrid .class-wizard-step.current [data-origin-copy-key="stepProfession"]')),
-   null,{timeout:5000});
-  await page.locator(
-   '#classGrid button.class-wizard-step [data-origin-copy-key="stepDirection"]').click();
-  await page.waitForFunction(()=>Boolean(document.querySelector(
-   '#classGrid .class-wizard-step.current [data-origin-copy-key="stepDirection"]')),
-   null,{timeout:5000});
-  const stageCaption=page.locator('#classGrid [data-origin-copy-key="stepDirection"]');
-  await stageCaption.waitFor({state:'visible',timeout:15000});
-  assert.equal((await stageCaption.innerText()).trim(),'Направление');
-  await stageCaption.dblclick();
-  const stageInput=stageCaption.locator('[data-owner-text-field]');
-  await stageInput.waitFor({state:'visible'});
-  await stageInput.fill('Направление героя · QA');
-  await stageInput.press('Tab');
-  await page.waitForFunction(()=>
-   document.querySelector('#classGrid [data-origin-copy-key="stepDirection"]')
-    ?.textContent==='Направление героя · QA',null,{timeout:15000});
-  assert.equal(JSON.parse(values['guideedit.book.origin.step-direction']).ru,
-   'Направление героя · QA');
+  await page.locator('[data-class-root="SCOUT"]').click();
+  await page.locator('[data-class-preview="ARCHER"]').click();
+  // Single-clicking a committed Apply caption works; double-clicking an
+  // uncommitted caption opens the editor without choosing that profession.
+  await page.locator('#originClassApply [data-origin-copy-key="classCurrentChosen"]').click();
+  await page.waitForFunction(()=>document.querySelector('#originClassApply')
+   ?.dataset.ownerCaptionPending!=='1',null,{timeout:5000});
+  await page.locator('[data-class-preview="PREDATOR"]').click();
+  const professionApplyCaption=page.locator('#originClassApply [data-origin-copy-key="classCurrentChoose"]');
+  await professionApplyCaption.dblclick();
+  const professionApplyDraft=professionApplyCaption.locator('[data-owner-text-field]');
+  await professionApplyDraft.waitFor({state:'visible'});
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),professionSnapshot);
+  await professionApplyDraft.press('Escape');
+  await page.waitForFunction(()=>document.querySelector('#originClassApply')
+   ?.dataset.ownerCaptionPending!=='1',null,{timeout:5000});
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),professionSnapshot);
+
+  const professionPreviewCaption=page.locator('#classGrid [data-origin-copy-key="classPreviewLabel"]');
+  await professionPreviewCaption.waitFor({state:'visible',timeout:15000});
+  assert.equal((await professionPreviewCaption.innerText()).trim(),'Просмотр');
+  await professionPreviewCaption.dblclick();
+  const professionPreviewInput=professionPreviewCaption.locator('[data-owner-text-field]');
+  await professionPreviewInput.waitFor({state:'visible'});
+  await saveWikiSourceCopy(professionPreviewInput,'guideedit.book.origin.class-preview-label','Просмотр профессии · QA');
+  assert.equal(JSON.parse(values['guideedit.book.origin.class-preview-label']).ru,'Просмотр профессии · QA');
   assert.deepEqual(await raceAlts(),raceAltBefore,
-   'Editing a class-stage caption must preserve all six source portraits');
-  // The generic owner text editor trims strings on CAS. Source profession
-  // names must NOT become adjacent to an edited prefix after that trim.
-  const selectedBanner=page.locator('#classGrid .class-wizard-selected');
-  const selectedSource=await selectedBanner.locator('.class-wizard-source-name').innerText();
-  const selectedPrefix=selectedBanner.locator(
-   '[data-origin-copy-key="classSelectedPrefix"]');
-  await selectedPrefix.dblclick();
-  const selectedInput=selectedPrefix.locator('[data-owner-text-field]');
-  await selectedInput.waitFor({state:'visible'});
-  await selectedInput.fill('✓ ВЫБРАНО QA:');
-  await selectedInput.press('Tab');
-  await page.waitForFunction(()=>document.querySelector(
-   '#classGrid .class-wizard-selected [data-origin-copy-key="classSelectedPrefix"]')
-    ?.textContent==='✓ ВЫБРАНО QA:',null,{timeout:15000});
-  assert.equal(await selectedBanner.textContent(),'✓ ВЫБРАНО QA: '+selectedSource,
-   'The separator is independent of the trimmed authorial D1 value');
-  assert.equal(JSON.parse(values['guideedit.book.origin.class-selected-prefix']).ru,
-   '✓ ВЫБРАНО QA:');
-  // A collapsed owner-only accessibility inventory edits invisible ARIA
-  // phrasing without adding pencil buttons to every profession card.
+   'Editing a class preview caption must preserve all six source portraits');
+
+  const professionDescriptionKey='guideedit.book.origin.class-description-predator';
+  const professionDescription=page.locator('.origin-class-description[data-origin-copy-key="classDescriptionPredator"]');
+  const professionOriginalRoleRu=await professionDescription.textContent();
+  const professionSource=await page.locator('.origin-class-preview-name').textContent();
+  await professionDescription.dblclick();
+  const professionRoleInput=professionDescription.locator('[data-owner-text-field]');
+  await professionRoleInput.waitFor({state:'visible'});
+  await saveWikiSourceCopy(professionRoleInput,professionDescriptionKey,'Специализация героя · QA');
+  assert.deepEqual(JSON.parse(values[professionDescriptionKey]),{ru:'Специализация героя · QA'});
+  assert.equal(await page.locator('.origin-class-preview-name').textContent(),professionSource,
+   'Source-backed profession identity is independent from editable role copy');
+
+  // Partial RU/EN records merge through actual CAS. Delayed responses and
+  // unrelated language renders must preserve the active exact draft.
+  await page.locator('#locale [data-locale="en"]').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='en');
+  const professionOriginalRoleEn=await professionDescription.textContent();
+  assert.doesNotMatch(professionOriginalRoleEn,/[А-Яа-яЁё]/);
+  await professionDescription.dblclick();
+  const professionRoleEn=professionDescription.locator('[data-owner-text-field]');
+  await professionRoleEn.fill('Hero role · QA');
+  slowWrites.add(professionDescriptionKey);
+  const professionSavedEn=page.waitForResponse(response=>response.url().endsWith('/api/admin/override')&&
+   response.request().postDataJSON()?.key===professionDescriptionKey&&
+   JSON.parse(response.request().postDataJSON()?.value||'{}').en==='Hero role · QA');
+  await professionRoleEn.press('Tab');
+  assert.equal((await professionSavedEn).status(),200);
+  await professionRoleEn.waitFor({state:'detached',timeout:15000});
+  assert.deepEqual(JSON.parse(values[professionDescriptionKey]),{ru:'Специализация героя · QA',en:'Hero role · QA'});
+  await page.locator('#locale [data-locale="ru"]').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='ru');
+  await professionDescription.dblclick();
+  const professionRejectedRole=professionDescription.locator('[data-owner-text-field]');
+  await professionRejectedRole.fill('Незавершённое описание профессии');
+  const professionOriginalEditor=await professionRejectedRole.elementHandle();
+  await page.evaluate(()=>document.querySelector('#locale [data-locale="en"]').click());
+  await page.waitForFunction(()=>document.documentElement.lang==='en');
+  assert.equal(await professionOriginalEditor.evaluate(node=>node.isConnected&&document.activeElement===node),true);
+  assert.equal(await professionRejectedRole.textContent(),'Незавершённое описание профессии');
+  nextConflicts.add(professionDescriptionKey);slowWrites.add(professionDescriptionKey);
+  const professionRejectedSave=page.waitForResponse(response=>response.url().endsWith('/api/admin/override')&&
+   response.request().postDataJSON()?.key===professionDescriptionKey&&
+   JSON.parse(response.request().postDataJSON()?.value||'{}').ru==='Незавершённое описание профессии');
+  await professionRejectedRole.press('Tab');
+  assert.equal((await professionRejectedSave).status(),409);
+  await professionDescription.locator('.ui-content-inline-error').waitFor({state:'visible',timeout:15000});
+  assert.equal(await professionRejectedRole.textContent(),'Незавершённое описание профессии');
+  assert.equal(await professionOriginalEditor.evaluate(node=>node.isConnected),true);
+  assert.deepEqual(JSON.parse(values[professionDescriptionKey]),{ru:'Специализация героя · QA',en:'Hero role · QA'});
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),professionSnapshot);
+  await professionRejectedRole.press('Escape');
+  await professionRejectedRole.waitFor({state:'detached',timeout:15000});
+  await page.waitForFunction(()=>document.querySelector('.origin-class-description')?.textContent==='Hero role · QA',
+   null,{timeout:15000});
+  await professionOriginalEditor.dispose();
+  if(await page.locator('#ownerDock').evaluate(el=>el.classList.contains('owner-dock-collapsed')))
+   await page.locator('#ownerDock [data-owner-collapse]').click();
+  const professionUndoEn=page.waitForResponse(response=>response.url().endsWith('/api/admin/override')&&
+   response.request().postDataJSON()?.key===professionDescriptionKey&&
+   JSON.parse(response.request().postDataJSON()?.value||'{}').en===undefined);
+  await page.locator('#ownerDock [data-owner-undo]').click();
+  assert.equal((await professionUndoEn).status(),200);
+  await page.waitForFunction(expected=>document.querySelector('.origin-class-description')?.textContent===expected,
+   professionOriginalRoleEn,{timeout:15000});
+  assert.deepEqual(JSON.parse(values[professionDescriptionKey]),{ru:'Специализация героя · QA'},
+   'Undo removes only the later English field');
+  await page.locator('#locale [data-locale="ru"]').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='ru');
+  if(!await page.locator('#ownerDock').evaluate(el=>el.classList.contains('owner-dock-collapsed')))
+   await page.locator('#ownerDock [data-owner-collapse]').click();
+
+  // Accessible phrasing remains editable independently from the source name.
   const ariaPanel=page.locator('#ownerOriginClassAria');
   await ariaPanel.waitFor({state:'attached',timeout:15000});
   await ariaPanel.locator('summary').click();
-  const progressAria=ariaPanel.locator('[data-owner-copy-id="classStageNavAria"]');
+  const progressAria=ariaPanel.locator('[data-owner-copy-id="classRootGroupAria"]');
   await progressAria.dblclick();
   const progressInput=progressAria.locator('[data-owner-text-field]');
   await progressInput.waitFor({state:'visible'});
-  await progressInput.fill('Выбор направления · QA');
-  await progressInput.press('Tab');
-  await page.waitForFunction(()=>document.querySelector(
-   '#classGrid .class-wizard-progress')?.getAttribute('aria-label')===
-   'Выбор направления · QA',null,{timeout:15000});
-  assert.equal(JSON.parse(values['guideedit.book.origin.class-stage-nav-aria']).ru,
-   'Выбор направления · QA');
-  const choice=page.locator('#classGrid button.class-wizard-choice').first();
-  const chosenName=await choice.locator('strong').innerText();
-  assert.match(await choice.getAttribute('aria-label'),/ — перейти к специализациям/);
-  const choiceAria=ariaPanel.locator('[data-owner-copy-id="classViewSpecializationsAria"]');
+  await saveWikiSourceCopy(progressInput,'guideedit.book.origin.class-root-group-aria','Выбор направления · QA');
+  assert.equal(await page.locator('.origin-class-roots').getAttribute('aria-label'),'Выбор направления · QA');
+  const choice=page.locator('[data-class-preview="PREDATOR"]');
+  const chosenName=await choice.locator('.origin-class-name').innerText();
+  assert.match(await choice.getAttribute('aria-label'),/ — просмотреть профессию/);
+  const choiceAria=ariaPanel.locator('[data-owner-copy-id="classPreviewAria"]');
   await choiceAria.dblclick();
   const choiceInput=choiceAria.locator('[data-owner-text-field]');
   await choiceInput.waitFor({state:'visible'});
-  await choiceInput.fill('открыть специализации · QA');
-  await choiceInput.press('Tab');
-  await page.waitForFunction(()=>document.querySelector(
-   '#classGrid button.class-wizard-choice')?.getAttribute('aria-label')
-    ?.endsWith(' — открыть специализации · QA'),
-   null,{timeout:15000});
-  assert.equal(await choice.locator('strong').innerText(),chosenName,
-   'Source-backed profession name is never edited through ARIA');
-  assert.equal(await choice.getAttribute('aria-label'),
-   chosenName+' — открыть специализации · QA');
-  assert.equal(JSON.parse(values['guideedit.book.origin.class-view-specializations-aria']).ru,
-   'открыть специализации · QA',
+  await saveWikiSourceCopy(choiceInput,'guideedit.book.origin.class-preview-aria','просмотреть специализацию · QA');
+  assert.equal(await choice.locator('.origin-class-name').innerText(),chosenName);
+  assert.equal(await choice.getAttribute('aria-label'),chosenName+' — просмотреть специализацию · QA');
+  assert.equal(JSON.parse(values['guideedit.book.origin.class-preview-aria']).ru,
+   'просмотреть специализацию · QA',
    'D1 stores only words; a separate, uneditable prefix keeps accessible spacing');
   await page.locator('#nav [data-tab="wiki"]').click();
   const workbenchTitle=page.locator('#detailTitle');
@@ -616,30 +655,26 @@ export async function runUIContentInlineSmoke(browser,base){
    document.querySelector('#detailTitle')?.textContent==='Энциклопедия Pandora Saga',
    null,{timeout:15000});
   assert.equal(Object.hasOwn(values,'guideedit.book.ui.label.workbench-title-wiki'),false);
-  // Undo of both independent ARIA patches must preserve the class picker
-  // nodes, dynamic names, active route and original editor defaults.
+  // Undo both ARIA fields and the remaining RU role/caption independently.
   await page.locator('#ownerDock [data-owner-undo]').click();
-  await page.waitForFunction(()=>document.querySelector(
-   '#classGrid button.class-wizard-choice')?.getAttribute('aria-label')
-    ?.endsWith(' — перейти к специализациям'),null,{timeout:15000});
-  assert.equal(Object.hasOwn(values,'guideedit.book.origin.class-view-specializations-aria'),false);
-  assert.equal(await choice.locator('strong').innerText(),chosenName);
+  await page.waitForFunction(()=>document.querySelector('[data-class-preview="PREDATOR"]')
+   ?.getAttribute('aria-label')?.endsWith(' — просмотреть профессию'),null,{timeout:15000});
+  assert.equal(Object.hasOwn(values,'guideedit.book.origin.class-preview-aria'),false);
+  assert.equal(await choice.locator('.origin-class-name').innerText(),chosenName);
   await page.locator('#ownerDock [data-owner-undo]').click();
-  await page.waitForFunction(()=>document.querySelector(
-   '#classGrid .class-wizard-progress')?.getAttribute('aria-label')===
-   'Этап выбора профессии',null,{timeout:15000});
-  assert.equal(Object.hasOwn(values,'guideedit.book.origin.class-stage-nav-aria'),false);
+  await page.waitForFunction(()=>document.querySelector('.origin-class-roots')
+   ?.getAttribute('aria-label')==='Направление профессии',null,{timeout:15000});
+  assert.equal(Object.hasOwn(values,'guideedit.book.origin.class-root-group-aria'),false);
   await page.locator('#ownerDock [data-owner-undo]').click();
-  await page.waitForFunction(()=>document.querySelector(
-   '#classGrid .class-wizard-selected [data-origin-copy-key="classSelectedPrefix"]')
-    ?.textContent==='✓ Выбрано:',null,{timeout:15000});
-  assert.equal(await selectedBanner.textContent(),'✓ Выбрано: '+selectedSource);
-  assert.equal(Object.hasOwn(values,'guideedit.book.origin.class-selected-prefix'),false);
+  await page.waitForFunction(expected=>document.querySelector('.origin-class-description')?.textContent===expected,
+   professionOriginalRoleRu,{timeout:15000});
+  assert.equal(Object.hasOwn(values,professionDescriptionKey),false);
+  assert.equal(await page.locator('.origin-class-preview-name').textContent(),professionSource);
   await page.locator('#ownerDock [data-owner-undo]').click();
-  await page.waitForFunction(()=>
-   document.querySelector('#classGrid [data-origin-copy-key="stepDirection"]')
-    ?.textContent==='Направление',null,{timeout:15000});
-  assert.equal(Object.hasOwn(values,'guideedit.book.origin.step-direction'),false);
+  await page.waitForFunction(()=>document.querySelector('#classGrid [data-origin-copy-key="classPreviewLabel"]')
+   ?.textContent==='Просмотр',null,{timeout:15000});
+  assert.equal(Object.hasOwn(values,'guideedit.book.origin.class-preview-label'),false);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),professionSnapshot);
   await page.locator('#ownerDock [data-owner-undo]').click();
   await page.waitForFunction(()=>
    document.querySelector('[data-origin-copy-static="race"]')?.textContent==='Раса',

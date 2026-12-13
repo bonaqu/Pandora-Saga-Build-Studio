@@ -26,8 +26,9 @@ export async function runInnateSkillMasterySmoke(browser,base){
   assert.match(await page.locator('[data-race-preview="4"] img').getAttribute('alt'),/Энкиду/);
   await page.locator('#originRaceConfirm').click();
   await page.locator('[data-origin-tab="class"]').click();
-  await page.locator('#classGrid .class-wizard-choice').first().click(); // Warrior path
-  await page.locator('#classGrid .class-current-select').click(); // Warrior itself
+  await page.locator('[data-class-root="WARRIOR"]').click(); // Warrior path
+  await page.locator('[data-class-preview="WARRIOR"]').click(); // Preview Warrior
+  await page.locator('#originClassApply').click(); // Warrior itself
   assert.match(await page.locator('#activeJob').innerText(),/Воин/);
   assert.equal(await page.locator('#originLevelNumber').inputValue(),'1');
   assert.equal(await page.locator('#pathAutoMastery').isChecked(),true,

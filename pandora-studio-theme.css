@@ -388,20 +388,6 @@ a.wiki-link:hover{text-decoration:none}
 .origin-tabs button{font-size:10px;min-width:0;padding:9px 2px;background:#291e14;border:1px solid #765335;color:#d3b78d}
 .origin-tabs button.active{color:#ffe3ac;background:#684627;border-color:#f2c88b}
 [data-origin-section][hidden]{display:none!important}
-.class-wizard-header{display:flex;align-items:center;gap:9px;border-bottom:1px solid #805f3e;padding:6px 1px 9px}
-.class-back{background:#302015;border:1px solid #846340;color:#f0cc98;padding:7px}
-.class-wizard-title{font-size:15px;color:#e8c28c}
-.class-wizard-path{color:#b59d7c;font-size:11px;overflow-wrap:anywhere;padding:7px 0}
-.class-wizard-choices{display:grid;gap:8px;margin:9px 0}
-.class-wizard-choice{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border:1px solid #775735;background:linear-gradient(135deg,#39291c,#1c150f);padding:13px 10px;color:#f1d2a4}
-.class-wizard-choice strong{font-size:14px}
-.class-wizard-choice span{font-size:10px;color:#c4a675;flex-shrink:0}
-.class-wizard-choice:hover{background:#624025;border-color:#e6b879}
-.class-wizard-choice.active{background:linear-gradient(135deg,#34452c,#1d2b1b);border-color:#94c477;color:#d9f2c4}
-.class-current-select{width:100%;background:#43301f;color:#f4d396;border:1px solid #b08c59;padding:10px;margin:6px 0;text-align:left;font-weight:650;border-radius:4px}
-.class-current-select.selected{background:linear-gradient(105deg,#34452b,#20321c);border-color:#9fce80;color:#dcf5c3;box-shadow:inset 3px 0 #a2d17b}
-.class-current-select:focus-visible,.class-wizard-choice:focus-visible,.class-wizard-breadcrumbs button:focus-visible{outline:2px solid #eacb90;outline-offset:2px}
-.class-wizard-hint{color:#c2ab89;font-size:11px;padding:6px}
 
 /* 2026.10.30.40: complete encyclopedia browse with lazy local result paging */
 .wiki-more{width:100%;background:linear-gradient(#604329,#271b11);border:1px solid #ac8051;color:#f5d59a;padding:12px;margin:6px 0;position:sticky;bottom:0;z-index:2}
@@ -451,17 +437,6 @@ a.wiki-link:hover{text-decoration:none}
 .origin-stat-input::-webkit-outer-spin-button,.origin-stat-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .origin-stat-input{-moz-appearance:textfield;appearance:textfield}
 .origin-stat-cap{font-size:9px;color:#b89b78;white-space:nowrap;text-align:right}
-
-.class-wizard-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:8px 0 10px}
-.class-wizard-step{padding:6px 3px;border:1px solid #715334;color:#9e8971;font-size:9px;line-height:1.3;text-align:center}
-.class-wizard-step.current{background:#624427;color:#ffdc9e;border-color:#ebbd79}
-.class-wizard-step.completed{background:#322d1f;color:#d2bb88}
-.class-wizard-step.selected{background:#304629;border-color:#91c47d;color:#d6f1be;font-weight:700}
-.class-wizard-breadcrumbs{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
-.class-wizard-breadcrumbs button{background:#241911;border:1px solid #7c5b38;color:#c9a97c;font-size:10px;padding:5px 7px}
-.class-wizard-breadcrumbs button[aria-current="step"]{background:#594027;color:#f5d49e}
-.class-wizard-breadcrumbs button.selected{border-color:#91c47d;background:#293c24;color:#d6f1be}
-.class-wizard-choice.on-path:not(.active){border-color:#b49b5e}
 
 /* 2026.10.30.45: clean stat editor – essential game values only */
 .stat-brief-vitals{color:#e9c48a;font-size:13px;font-weight:600;padding:5px 0}
@@ -888,29 +863,9 @@ main{padding-top:10px}
  font:700 clamp(21px,1.6vw,26px)/1.15 Georgia,serif;
  color:#ffe0a9;white-space:nowrap;font-variant-numeric:tabular-nums;
 }
-.class-wizard-header{flex-wrap:wrap;gap:5px 9px}
-.class-wizard-title{min-width:0}
-.class-wizard-selected{
- display:inline-flex;align-items:center;max-width:100%;
- padding:3px 7px;border:1px solid #85b46f;
- color:#d3eebc;background:#2c4024;border-radius:4px;
- font:600 10px/1.3 Manrope,Arial,sans-serif;overflow-wrap:anywhere;
-}
-.class-wizard-choice-current{
- color:#c5e5a4!important;font-weight:650;
- flex:1 1 100%;min-width:0;
- white-space:normal;overflow-wrap:anywhere;
-}
-.class-wizard-choice.on-path{flex-wrap:wrap}
-.class-wizard-choice.on-path{
- border-color:#b49b5e;background:linear-gradient(#3f3020,#271c14);
-}
-.class-wizard-choice.on-path.active{border-color:#94c477;background:linear-gradient(135deg,#34452c,#1d2b1b)}
-.class-wizard-choice.active .class-wizard-choice-current{color:#d5f2bf!important}
 @media(max-width:700px){
  .origin-vital{min-height:60px;padding:7px 5px}
  .origin-vital strong{font-size:21px}
- .class-wizard-selected{font-size:10px}
 }
 
 /* 2026.10.31.83 — separate race selection from equipped hero on narrow layouts.
@@ -1178,9 +1133,6 @@ main{padding-top:10px}
 .wiki-soul-traits{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
 .wiki-soul-traits span{padding:5px 9px;border:1px solid #87653f;background:#392617;border-radius:15px;color:#efce9c;font-size:11px}
 .wiki-trade-card[hidden],.wiki-mob-row[hidden]{display:none!important}
-.class-wizard-specialties{flex-basis:100%;font:10px/1.45 Manrope,Arial,sans-serif;color:#c6aa85;margin-top:2px}
-.class-wizard-choice{flex-wrap:wrap}
-.class-wizard-choice strong{flex:1 1 100px}
 .inline-mastery-track input[type=range]{cursor:pointer}
 .branch-row{cursor:pointer}
 .path-milestone-tooltip{display:none;position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);z-index:40;width:min(275px,65vw);max-height:230px;overflow:auto;pointer-events:none;white-space:normal;text-align:left;padding:9px;background:#1d1511;border:1px solid #ddaf72;border-radius:6px;box-shadow:0 10px 26px #000e}
@@ -1939,40 +1891,6 @@ textarea:focus-visible,select:focus-visible{
  .stage-chapter-entry>span{font-size:10px}
  .stage-chapter-entry>strong{font-size:13px}
 }
-
-
-/* 0.389: balanced Origin steps and compact, legible branch controls. */
-.class-wizard-progress{align-items:stretch;gap:5px}
-.class-wizard-progress .class-wizard-step{
- display:grid;grid-template-rows:13px minmax(22px,1fr);
- font-family:inherit;cursor:default;
- align-content:center;justify-items:center;align-items:center;
- min-height:51px;min-width:0;padding:6px 3px;gap:2px;
- border-radius:4px;background:linear-gradient(145deg,#2b2117,#1b1510);
- box-shadow:inset 0 1px 0 #be94621c;
- line-height:1.24;overflow-wrap:anywhere;
-}
-.class-wizard-progress .class-wizard-step>span:first-child{
- display:block;font:700 10px/1 Manrope,Arial,sans-serif;
- color:#b49a76;font-variant-numeric:tabular-nums;
-}
-.class-wizard-progress .class-wizard-step>span:last-child{
- display:grid;place-items:center;min-width:0;max-width:100%;
- font:600 10px/1.22 Manrope,Arial,sans-serif;text-align:center;
-}
-.class-wizard-progress .class-wizard-step:is(button){cursor:pointer}
-.class-wizard-progress .class-wizard-step:is(button):hover{
- border-color:#e8ba79;background:linear-gradient(145deg,#554029,#2b2016)
-}
-.class-wizard-progress .class-wizard-step:is(button):focus-visible{
- outline:2px solid #f1ca8c;outline-offset:2px
-}
-.class-wizard-progress .class-wizard-step.current{
- background:linear-gradient(145deg,#735031,#3d2919);border-color:#dcaf71
-}
-.class-wizard-progress .class-wizard-step.selected{
- background:linear-gradient(145deg,#374d2c,#1d3020);border-color:#97be7e
-}
 .path-point-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,95px),1fr));gap:7px;margin:8px 0 6px}
 .path-point-controls .path-point-group{
  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 35px;
@@ -2006,8 +1924,6 @@ textarea:focus-visible,select:focus-visible{
 .path-point-controls .path-point-group input[type=number]::-webkit-inner-spin-button,
 .path-point-controls .path-point-group input[type=number]::-webkit-outer-spin-button{opacity:.75}
 @media(max-width:420px){
- .class-wizard-progress .class-wizard-step{min-height:54px;padding:5px 2px}
- .class-wizard-progress .class-wizard-step>span:last-child{font-size:9px}
  .path-point-controls{gap:5px}
  .path-point-controls .path-point-group{padding:6px;min-height:62px}
 }
@@ -2521,10 +2437,61 @@ html[lang="en"] .stage-result-tile[data-source-confidence="legacy-model"]>strong
 #originStats .origin-stat-result{min-width:0;text-align:center;font-variant-numeric:tabular-nums}
 #originStats .origin-stat-result strong{font:600 20px/1.2 Georgia,serif;color:#eac48b}
 .origin-stat-footnote{font-size:10px;line-height:1.5;color:#a18d6f;margin:7px 2px 0}
-.origin-clear-tabs .class-wizard-choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.origin-clear-tabs .class-wizard-choice{min-height:75px;padding:10px 7px;gap:6px;align-content:space-between}
-.origin-clear-tabs .class-wizard-choice strong{font:16px/1.25 Georgia,serif;overflow-wrap:anywhere}
 
 @media(min-width:1201px) and (max-height:880px){
  #originStats .origin-stat-row{min-height:49px;padding-block:3px}
+}
+
+/* 0.1134: the approved full profession branch. Preview stays separate from
+   the applied class; descriptions are authorial copy, never game values. */
+.origin-class-browser{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;font:12px/1.4 Manrope,Arial,sans-serif}
+.origin-class-roots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;flex:none}
+.origin-class-root{min-height:32px;min-width:0;padding:5px 7px;border:1px solid #6c5133;border-radius:3px;background:linear-gradient(140deg,#33271c,#211911);color:#cdb48c;font-size:12px;line-height:1.35;overflow-wrap:anywhere;touch-action:manipulation}
+.origin-class-root.is-open{background:#604329;color:#ffe0a6;border-color:#c49b62}
+.origin-class-root.on-route::after{content:" ·";color:#a8cd8e;font-size:18px;line-height:0}
+.origin-class-legend{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 8px;flex:none;color:#a38b6c}
+.origin-class-legend small{font-size:10px;line-height:1.35}
+.origin-class-legend small:last-child{color:#a5c28c}
+.origin-class-tree,.origin-class-children,.origin-class-branch{display:flex;flex-direction:column;gap:4px;min-width:0}
+.origin-class-tree{flex:none}
+.origin-class-children{margin-left:10px;padding-left:9px;border-left:1px solid #70553a}
+.origin-class-node{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;min-height:32px;gap:6px;padding:5px 8px;text-align:left;background:#251c14;border:1px solid #5b442e;border-radius:3px;color:#ceb793;touch-action:manipulation}
+.origin-class-children>.origin-class-node::before,.origin-class-branch>.origin-class-node::before{content:"";position:absolute;left:-10px;top:50%;width:9px;border-top:1px solid #70553a}
+.origin-class-name{min-width:0;font:15px/1.2 Georgia,serif;overflow-wrap:anywhere}
+.origin-class-tier,.origin-class-check{flex:none;font:10px/1.3 Manrope,Arial,sans-serif;color:#958163}
+.origin-class-check{color:#b1d79a}
+.origin-class-node.on-route{border-left:3px solid #8e9b64;padding-left:6px}
+.origin-class-node.is-current{background:#273321;color:#dcedc5}
+.origin-class-node.is-preview{border-color:#e1ba7d;box-shadow:inset 0 0 0 1px #e1ba7d;background-image:linear-gradient(110deg,#8e66351c,transparent)}
+.origin-class-node:hover,.origin-class-root:hover{border-color:#bc9560;background-color:#3a2b1d}
+.origin-class-root:focus-visible,.origin-class-node:focus-visible,.origin-class-apply:focus-visible{outline:2px solid #efd098;outline-offset:2px}
+.origin-class-preview{margin-top:auto;flex:none;min-width:0;padding:9px 8px 8px;border-top:1px solid #735437;border-radius:3px;background:linear-gradient(140deg,#3b2c1f88,#21190f66)}
+.origin-class-preview-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px 7px;margin-bottom:4px;color:#a48d6d;font-size:10px}
+.origin-class-preview-state{font-size:10px;color:#b9a17c}
+.origin-class-preview-state.is-current{color:#b1d79a}
+.origin-class-preview-name{font:600 19px/1.2 Georgia,serif;color:#efc88d;overflow-wrap:anywhere}
+.origin-class-route{margin:4px 0 8px;color:#b29a76;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.origin-class-description{margin:0;color:#d8c09b;font-size:12px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-line}
+.origin-class-apply{display:block;width:100%;min-height:35px;padding:7px 6px;margin-top:10px;border:1px solid #c09a5e;border-radius:3px;background:linear-gradient(#624729,#402e1e);color:#ffe0a6;font:600 12px/1.3 Manrope,Arial,sans-serif;overflow-wrap:anywhere;touch-action:manipulation}
+.origin-class-apply:hover{background:#74532e;border-color:#f0c987}
+.origin-class-apply.is-current{color:#bdd8a7;border-color:#7c9865;background:linear-gradient(#34472a,#23311e)}
+@media(min-width:1201px){
+ .origin-clear-tabs #originPanelClass:not([hidden]){display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:auto;scrollbar-gutter:auto;padding-right:0}
+ .origin-clear-tabs #originPanelClass>.subhead{flex:none}
+ .origin-clear-tabs #classGrid{display:flex;flex-direction:column;flex:1;min-height:0;gap:0;padding:0;overflow:visible}
+ .origin-class-browser{flex:1}
+ .origin-class-preview{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+ .origin-class-preview>:not(.origin-class-description){flex:none}
+ .origin-class-description{flex-shrink:1;min-height:36px;overflow:auto;scrollbar-width:thin}
+}
+@media(min-width:1201px) and (max-height:880px){
+ .origin-class-browser{gap:6px}
+ .origin-class-node{min-height:30px;padding-block:4px}
+ .origin-class-preview{padding:7px 8px}
+ .origin-class-route{margin-bottom:6px}
+ .origin-class-apply{margin-top:8px}
+}
+@media(max-width:1200px){
+ .origin-class-root,.origin-class-node{min-height:38px}
+ .origin-class-preview{margin-top:10px}
 }

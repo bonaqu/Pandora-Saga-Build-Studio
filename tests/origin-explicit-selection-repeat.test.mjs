@@ -46,12 +46,13 @@ test('all 55 level gains match Remaked BPt for both independent pools',()=>{
 });
 
 test('selected specialization has a distinct confirmed state at all three levels',()=>{
- assert.match(app,/const selectedCurrent=Boolean\(current&&state\.job===current\.i\)/);
- assert.match(app,/i===depth&&selectedCurrent\?' selected'/);
- assert.match(app,/class:'class-current-select'\+\(selectedCurrent\?' selected':''\)/);
- assert.match(css,/\.class-current-select\.selected\{/);
- assert.match(css,/\.class-wizard-step\.selected\{/);
- assert.match(css,/\.class-wizard-breadcrumbs button\.selected\{/);
+ assert.match(app,/const isCurrent=row\.key===selected\?\.key,isPreview=row\.key===preview\.key/);
+ assert.match(app,/\(isPreview\?' is-preview':''\)/);
+ assert.match(app,/\(isCurrent\?' is-current':''\)/);
+ assert.match(app,/class:'origin-class-apply'\+\(same\?' is-current':''\)/);
+ assert.match(css,/\.origin-class-node\.is-current/);
+ assert.match(css,/\.origin-class-node\.is-preview/);
+ assert.match(css,/\.origin-class-root\.on-route/);
 });
 
 function fakeClock(){
