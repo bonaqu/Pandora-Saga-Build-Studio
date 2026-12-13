@@ -846,18 +846,20 @@ test('#390 Workbench catalog contains only five mounted hints, with old D1 CAS u
 
 test('#390 current Wiki, Skill and Stats copy is audited without rewriting the installed defaults',()=>{
  const app=read('pandora-studio-app.js');
- // Recovery copy was introduced after the immutable production snapshot.
+ // Recovery/navigation copy was introduced after the immutable production snapshot.
  // Audit its current RU/EN source and existing owner namespace, while keeping
- // all seven identities out of the archived default rows and installation SQL.
+ // all eleven identities out of the archived default rows and installation SQL.
  const sourceOnlyStatsKeys=new Set([
   'invalidAllocationHelp','repairAllocation','repairAllocationTitle',
   'repairAllocationHelp','repairAllocationConfirm','repairAllocationSaveError',
   'repairAllocationChanged'
  ]);
+ const sourceOnlyWikiKeys=new Set(['widthAria','widthSplit','widthFull','catalogReturn']);
+ const reviewedWikiSourceOnly=[];
  const reviewedSourceOnly=[];
  const sql=renderEditorialDefaultsSQL(manifest);
  const sets=[
-  ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',17,34],
+  ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',21,42],
   ['skillUiCopyRows','skill-ui','skill-controls-authorial',2,4],
   ['statsUiCopyRows','stats-ui','hero-stats-authorial',23,46]
  ];
@@ -871,14 +873,15 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
   for(const [key,ru,en] of entries){
    const recordKey='guideedit.book.'+section+'.'+
     key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
-   if(section==='stats-ui'&&sourceOnlyStatsKeys.has(key)){
-    reviewedSourceOnly.push(key);
+   if(section==='stats-ui'&&sourceOnlyStatsKeys.has(key)||
+    section==='wiki-ui'&&sourceOnlyWikiKeys.has(key)){
+    (section==='wiki-ui'?reviewedWikiSourceOnly:reviewedSourceOnly).push(key);
     assert.ok(typeof ru==='string'&&ru.trim()&&typeof en==='string'&&en.trim(),
-     'Recovery defaults must have both source translations: '+key);
+     'Current defaults must have both source translations: '+key);
     assert.equal(manifest.records.some(r=>r.recordKey===recordKey),false,
      'Current source copy cannot alter the installed D1 snapshot: '+recordKey);
     assert.equal(sql.includes(recordKey),false,
-     'Recovery copy is not an implicit D1 migration: '+recordKey);
+     'Current source copy is not an implicit D1 migration: '+recordKey);
     continue;
    }
    assert.equal(manifest.records.filter(r=>r.recordKey===recordKey).length,2,
@@ -891,6 +894,8 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
  }
  assert.deepEqual(reviewedSourceOnly.sort(),[...sourceOnlyStatsKeys].sort(),
   'All seven recovery identities must remain in the reviewed source inventory');
+ assert.deepEqual(reviewedWikiSourceOnly.sort(),[...sourceOnlyWikiKeys].sort(),
+  'All four navigation identities are source-only; the installed snapshot stays unchanged');
  assert.match(app,/ownerInterfaceEditor\('wiki-ui',wikiCoreCopyRows/);
  assert.match(app,/ownerInterfaceEditor\('stats-ui',\s*statsUiCopyRows\.filter/);
  const ariaKeys=['vitalsLoadingAria','holdStepAria','decreaseAria','increaseAria',

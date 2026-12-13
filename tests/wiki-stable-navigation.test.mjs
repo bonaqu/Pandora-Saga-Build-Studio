@@ -6,7 +6,7 @@ test('wiki selects records without recreating list and triggering two hash reren
  const app=read('pandora-studio-app.js');
  assert.match(app,/wikiRenderSelected=\(\{revealSelection=false\}=\{\}\)=>\{/);
  assert.match(app,/draw\(present,revealSelection\)/);
- assert.match(app,/history\.pushState\(\{\.\.\.history\.state,psWikiEntry:true,psWikiPosition:null\}/);
+ assert.match(app,/history\.pushState\(\{\.\.\.history\.state,psWikiEntry:true,psWikiPosition:null,\s*psWikiCatalog:wikiCatalogOrigin\}/);
  assert.match(app,/if\(sameCategory\)wikiRenderSelected\(\{revealSelection:true\}\)/);
  assert.match(app,/const draw=\(detailOnly=false,revealSelected=false\)=>/);
  assert.match(app,/if\(!detailOnly\)browse\.replaceChildren\(\)/);
@@ -54,16 +54,18 @@ test('return navigation captures the previous view and respects direct links',()
 test('wiki keeps history and shows a contextual scroll-to-top in its persistent left list',()=>{
  const app=read('pandora-studio-app.js');
  const css=read('pandora-studio-wiki-polish.css');
- assert.match(app,/function openWikiChapterList\(\)/);
+ assert.match(app,/function openWikiChapterList\(\{chapter=wikiSelection\.type/);
  assert.match(app,/psWikiList:listView/);
  assert.match(app,/else if\(event\.state\?\.psWikiList&&!location\.hash\)/);
  assert.match(app,/detail\.append\(wikiBackButton\(\)\)/);
  assert.doesNotMatch(app,/class:'wiki-page-nav'/);
  assert.doesNotMatch(app,/class:'wiki-nav-button wiki-chapter-list'/);
  assert.match(app,/class:'wiki-list-top'/);
- assert.match(app,/listTop\.hidden=!far/);
+ assert.match(app,/function syncWikiListTop\(browse,button,top=browse\.scrollTop\)/);
+ assert.match(app,/button\.hidden=!far/);
+ assert.match(app,/const updateListTop=\(\)=>syncWikiListTop\(browse,listTop\)/);
  assert.match(app,/listPanel\.append\(browse,listTop\)/);
- assert.match(app,/if\(location\.hash\.startsWith\('#wiki\/'\)\)openWikiChapterList\(\)/);
+ assert.match(app,/openWikiChapterList\(\{chapter:key==='utility'\?'item':key,/);
  assert.doesNotMatch(css,/wiki-page-nav|wiki-nav-button/);
  assert.match(css,/\.wiki-chest-assured-grid/);
  assert.match(css,/prefers-reduced-motion:reduce/);
@@ -110,7 +112,9 @@ test('history captures and restores every wiki chapter, record, search and both 
  assert.match(app,/function restoreWikiFilters\(state,type,id\)/);
  assert.match(app,/function restoreWikiPosition\(state\)/);
  assert.match(app,/scroller\.scrollTo\(\{top:Math\.max\(0,position\.inner\),behavior:'instant'\}\)/);
- assert.match(app,/browse\.scrollTop=Math\.max\(0,position\.browse\)/);
+ assert.match(app,/const top=Math\.max\(0,position\.browse\),button=/);
+ assert.match(app,/if\(button\)syncWikiListTop\(browse,button,top\);\s*browse\.scrollTop=top/,
+  'The in-flow footer is restored before the browser clamps the saved scroll');
  assert.match(app,/restoreWikiPosition\(event\.state\)/);
  assert.doesNotMatch(app,/psWikiHonorScroll|psWikiHonorOrigin/);
 });

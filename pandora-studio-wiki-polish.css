@@ -203,10 +203,11 @@
 
 
 /* Integrated footer: list entries never sit behind navigation controls. */
-/* A ready catalog without a selection is the primary reading surface.
-   Keep article/error/Honor layouts distinct so a failed load still offers Retry. */
+/* Width is an explicit choice, independent of List/Grid. Honor and source
+   errors keep their own surface; a failed load must always offer Retry. */
 .wiki-layout>[hidden]{display:none!important}
-.wiki-layout:is([data-wiki-view="browse"],[data-wiki-view="loading"],[data-wiki-view="error"]){
+.wiki-layout[data-wiki-view="browse"][data-wiki-width="full"],
+.wiki-layout:is([data-wiki-view="loading"],[data-wiki-view="error"]){
  grid-template-columns:minmax(0,1fr)
 }
 #detailContent:has(>.wiki-layout:is([data-wiki-view="browse"],[data-wiki-view="loading"])){
@@ -222,6 +223,31 @@
  max-height:none;min-height:0
 }
 .wiki-empty-result{padding:18px 10px;color:#d4be9a}
+.wiki-layout[data-wiki-view="browse"]>.wiki-selection-prompt{
+ display:flex;flex-direction:column;justify-content:center;align-items:center;
+ min-height:0;padding:24px;border:0;background:none;text-align:center;
+ color:#cbb694;
+}
+.wiki-selection-prompt>.ps-ui-icon{width:38px;height:38px;color:#b38b56;opacity:.8}
+.wiki-selection-prompt>p{max-width:36ch;line-height:1.75;font-size:13px}
+.wiki-browser-toolbar>[hidden]{display:none!important}
+.wiki-width-view{display:flex;flex:0 0 auto;gap:4px;padding-left:9px;border-left:1px solid #6c5135}
+.wiki-width-view>button,.wiki-catalog-return{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:35px;
+ padding:7px 10px;border:1px solid #80613d;border-radius:3px;
+ background:linear-gradient(160deg,#322317,#1c150f);color:#dec39d;
+ font:500 11px/1.35 Manrope,Arial,sans-serif;cursor:pointer;
+}
+.wiki-width-view>button.chosen{border-color:#d4ad71;background:#503822;color:#fff0d2}
+.wiki-width-view>button:hover,.wiki-catalog-return:hover{border-color:#e4ba7e;color:#ffe1ac;background:#44301e}
+.wiki-width-view>button:focus-visible,.wiki-catalog-return:focus-visible{
+ outline:2px solid #f3c580;outline-offset:2px;
+}
+.wiki-catalog-return{flex:0 0 auto;border-color:#bf945a;background:#49311d;font-weight:650}
+.wiki-catalog-return>.ps-ui-icon{width:16px;height:16px;flex-shrink:0}
+.wiki-page>.wiki-catalog-return{display:inline-flex;margin:0 0 15px 8px;min-height:31px}
+/* A neighbouring icon must not move Back below the card's padded top edge. */
+.wiki-page>:is(.wiki-return-button,.wiki-catalog-return){vertical-align:top}
 .wiki-list-panel{
  display:flex;flex-direction:column;
  min-width:0;min-height:0;max-height:650px;
@@ -231,6 +257,18 @@
 .wiki-list-panel>.wiki-list{
  flex:1 1 auto;min-width:0;min-height:0;max-height:none;
  overflow:auto;border:0;background:transparent;
+ scrollbar-gutter:stable;overscroll-behavior:contain;
+}
+.wiki-list-panel>.wiki-list>.wiki-more{position:static}
+/* A wide List keeps horizontal icon/name rows at a readable width. Grid is
+   still the separate, explicitly chosen thumbnail-card presentation. */
+@media(min-width:781px){
+ .wiki-layout[data-wiki-view="browse"][data-wiki-width="full"] .wiki-list:not(.wiki-gear-grid){
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));
+  align-content:start;gap:4px 10px;
+ }
+ .wiki-layout[data-wiki-view="browse"][data-wiki-width="full"] .wiki-list:not(.wiki-gear-grid)>
+ :is(.muted,.wiki-more,.wiki-location-list-heading){grid-column:1/-1}
 }
 .wiki-list-panel>.wiki-list-top{
  display:flex;align-items:center;justify-content:center;gap:7px;
@@ -286,6 +324,9 @@
 @media(max-width:780px){
  .wiki-list-panel{max-height:240px}
  .wiki-list-panel>.wiki-list-top{min-height:32px}
+ .wiki-layout[data-wiki-view="browse"]{grid-template-columns:minmax(0,1fr)}
+ .wiki-layout[data-wiki-view="browse"]>.wiki-selection-prompt,
+ .wiki-browser-toolbar>.wiki-width-view{display:none}
 }
 @media(prefers-reduced-motion:reduce){
  .wiki-list-panel>.wiki-list-top,.wiki-list-panel>.wiki-list .wiki-link,

@@ -78,7 +78,7 @@ test('Soul search can reveal every compatible record without remounting or stale
   'onSoulShown:count=>{stageSoulShown=count;saveView()}',
   'stageSoulQuery=value;stageSoulShown=80;stageSoulScrollTop=0',
   "stageSoulQuery='';stageSoulShown=80;",
-  'soulQuery:stageSoulQuery,soulShown:stageSoulShown,wikiLayout:'
+  'soulQuery:stageSoulQuery,soulShown:stageSoulShown,wikiCatalogWidth'
  ])assert.ok(app.includes(name),name);
  assert.match(app,/bootView\.soulShown>=80&&\s*bootView\.soulShown<=10000\?bootView\.soulShown:80/);
 });

@@ -132,7 +132,7 @@ function saveView(){try{sessionStorage.setItem(VIEW_KEY,JSON.stringify({
  slot:selectedSlot,slotView:stageSlotView,slotOpen:stageSlotPickerOpen,attributes:stageAttributesPage,
   slotQuery:stageSlotQuery,slotShown:stageSlotShown,slotOnlyAvailable:stagePickerOnlyAvailable,
  expandedClasses:[...expandedClassKeys],classTreeTouched,origin:originActive,jobPathKey,pathPage:heroPathPage,
- soulQuery:stageSoulQuery,soulShown:stageSoulShown,wikiLayout:wikiItemLayout,wikiSkillFilter,
+ soulQuery:stageSoulQuery,soulShown:stageSoulShown,wikiCatalogWidth,wikiSkillFilter,
  skillGroup:selectedSkillGroup,expandedBranch:inlineBranchId,groupTouched:pathGroupTouched,
  pathScroll:document.getElementById('skillBranches')?.scrollTop||0
  }))}catch{}}
@@ -181,7 +181,10 @@ function gearIssueLabel(message){
 function fresh(){return{race:null,gender:0,job:null,level:1,branch:3,points:Object.fromEntries(branches.map(b=>[b.id,0])),mastery:{},masteryFormat:2,masteryAuto:true,stats:Object.fromEntries(STATS.map(s=>[s,0])),equipment:{},souls:{},soulOwners:{},socketCapacities:{},refinements:{},gems:{},vitalsBuffs:{guildHp:0,guildMp:0,lifeSign:false},attributeBuffs:{guildAll:0,honorCuriosity:false,mounted:false,proelium:false,proeliumPotency:0,potionEffectsEnabled:false,guildLifeRecovery:0,guildManaRecovery:0,guildHealing:0,guildLevel:0,priestClass:'ENCHANTER',priestEnabled:true,priestSpi:134,priestBlessing:90,priestHymn:30,priestBenevolence:0,priestExorcism:26,allyPeaceSpi:134,allyPeaceHymn:30,allyNaturalLevel:45,allyHealingLevel:45,
  allyHealingSpi:134,allyHealingMastery:41,allyRegeneration:false,
  allyRestoration:false,combatFreeWind:false,nextMagicConcentration:false,priestGratia:false,priestLapisMedio:false,priestEncouragement:false,resistanceSkillIds:[],remakedSkillIds:[]},name:'Новый герой',profile:{guild:'',nation:'',rank:'',about:''},racialPassiveId:null}};
-let state=fresh(),activeTab=bootView.tab==='equipment'?'wiki':(['character','builds','wiki'].includes(bootView.tab)?bootView.tab:'character'),catalog={skills:null,equipment:null,souls:null,classes:null,meta:null,racialPassives:null,live:false},selectedSkill=null,selectedSlot=0,gearMode='equipment',builds=[],override={},adminToken='',adminEditing=false,lang=localStorage.getItem('ps-build-lang')==='en'?'en':'ru',catalogSource=null,officialEnglish=null,approvedSkillIdNames=null,compareIds=[],skillSearch='',skillOnlyAvailable=false,wikiShown=100,selectedSocket=0,characterPanelTab='character',iconManifest=null,wikiData=null,wikiIndex=null,wikiPending=null,wikiSelection={type:'item',id:null,highlight:null},wikiChestRewardFilter={id:null,type:'all',slot:'all',soul:'all',plus:'all',quantity:'all',item:'all',chance:'all',sort:'chance-desc'},wikiSearch='',wikiItemType='equipment',wikiElementFilter='all',wikiEffectFilter='all',wikiSkillFilter=['player','racial','guild','special','variants','other','unknown','all'].includes(bootView.wikiSkillFilter)?bootView.wikiSkillFilter:'player',wikiItemLayout=bootView.wikiLayout==='grid'?'grid':'list',wikiItemEligibility='all';
+let state=fresh(),activeTab=bootView.tab==='equipment'?'wiki':(['character','builds','wiki'].includes(bootView.tab)?bootView.tab:'character'),catalog={skills:null,equipment:null,souls:null,classes:null,meta:null,racialPassives:null,live:false},selectedSkill=null,selectedSlot=0,gearMode='equipment',builds=[],override={},adminToken='',adminEditing=false,lang=localStorage.getItem('ps-build-lang')==='en'?'en':'ru',catalogSource=null,officialEnglish=null,approvedSkillIdNames=null,compareIds=[],skillSearch='',skillOnlyAvailable=false,wikiShown=100,selectedSocket=0,characterPanelTab='character',iconManifest=null,wikiData=null,wikiIndex=null,wikiPending=null,wikiSelection={type:'item',id:null,highlight:null},wikiChestRewardFilter={id:null,type:'all',slot:'all',soul:'all',plus:'all',quantity:'all',item:'all',chance:'all',sort:'chance-desc'},wikiSearch='',wikiItemType='equipment',wikiElementFilter='all',wikiEffectFilter='all',wikiSkillFilter=['player','racial','guild','special','variants','other','unknown','all'].includes(bootView.wikiSkillFilter)?bootView.wikiSkillFilter:'player',wikiItemLayout='list',wikiItemEligibility='all';
+let wikiCatalogWidth=bootView.wikiCatalogWidth==='full'?'full':'split',
+ wikiCatalogOrigin=location.hash.startsWith('#wiki/')&&history.state?.psWikiCatalog&&
+  typeof history.state.psWikiCatalog==='object'?history.state.psWikiCatalog:null;
 // A damaged browser draft must not prevent the independent saved-build library
 // from loading. Keep the original storage untouched for manual recovery.
 function safeStoredBuildRows(value){
@@ -1880,6 +1883,10 @@ const wikiCoreCopyRows=Object.freeze([
   ['viewAria','Вид Энциклопедии','Encyclopedia view','Переключатель вида','View selector'],
   ['viewList','☰ Список','☰ List','Режим списка','List mode'],
   ['viewGrid','▦ Сетка','▦ Grid','Режим сетки','Grid mode'],
+  ['widthAria','Ширина каталога','Catalog width','Ширина каталога','Catalog width'],
+  ['widthSplit','Рядом с карточкой','Beside the entry','Каталог рядом','Catalog beside entry'],
+  ['widthFull','На всю панель','Full panel','Каталог на всю панель','Full panel catalog'],
+  ['catalogReturn','Весь каталог','Full catalog','Вернуться к каталогу','Return to catalog'],
   ['backLabel','← Назад','← Back','Возврат','Back'],
   ['resultsShown','Показано','Showing','Результаты · до числа','Results · before count'],
   ['resultsOf','из','of','Результаты · между числами','Results · between counts'],
@@ -2397,6 +2404,11 @@ function changeTab(tab){
  if(tab!=='wiki'&&location.hash.startsWith('#wiki/'))
   history.replaceState(history.state,'',location.pathname+location.search);
  const previous=activeTab;
+ // Grid is an explicit choice for this visit, never a global opening default.
+ // Re-rendering a locale or restoring browser history does not pass here.
+ if(tab==='wiki'&&(previous!=='wiki'||!$('detailPanel')?.classList.contains('is-open'))){
+  wikiItemLayout='list';wikiCatalogOrigin=null;
+ }
  if(previous==='builds'&&tab!=='builds'){
   newBuildPromptOpen=false;newBuildDraftName=null;
  }
@@ -2946,7 +2958,10 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
    focusHeroBookOpener();
   },
   onPage:name=>{
-   if(!window.PandoraStageAttributes.bookPages.some(([id])=>id===name))return;
+   // An owner caption click may finish after the reader focuses another
+   // label. Re-selecting this same chapter must not replace that focus target.
+   if(stageAttributesPage===name||
+    !window.PandoraStageAttributes.bookPages.some(([id])=>id===name))return;
    stageAttributesPage=name;renderStageAttributes();saveView();
   }
  });
@@ -4563,6 +4578,10 @@ async function loadWiki(){
 }
 // Every navigation entry owns its own source position. Honor, linked items,
 // maps, NPCs and PvP wars all restore through the SAME history mechanism.
+function syncWikiListTop(browse,button,top=browse.scrollTop){
+ const far=top>Math.max(360,browse.clientHeight*.85);
+ button.hidden=!far||browse.scrollHeight<=browse.clientHeight+40;
+}
 function wikiPosition(){
  if(activeTab!=='wiki')return null;
  return{
@@ -4570,18 +4589,30 @@ function wikiPosition(){
   inner:$('detailContent')?.scrollTop||0,
   browse:$('detailContent')?.querySelector('.wiki-list')?.scrollTop||0,
   article:$('detailContent')?.querySelector('.wiki-page')?.scrollTop||0,
-  search:wikiSearch,shown:wikiShown,itemType:wikiItemType,skillFilter:wikiSkillFilter
+  search:wikiSearch,shown:wikiShown,itemType:wikiItemType,skillFilter:wikiSkillFilter,
+  itemLayout:wikiItemLayout,catalogWidth:wikiCatalogWidth,
+  elementFilter:wikiElementFilter,effectFilter:wikiEffectFilter,
+  eligibility:wikiItemEligibility
  };
 }
 function restoreWikiFilters(state,type,id){
  const position=state?.psWikiPosition;
- if(!position||position.chapter!==type||String(position.id??'')!==String(id??''))return;
+ if(!position||position.chapter!==type||String(position.id??'')!==String(id??''))return false;
+ const before=[wikiSearch,wikiShown,wikiItemType,wikiSkillFilter,
+  wikiItemLayout,wikiCatalogWidth,wikiElementFilter,wikiEffectFilter,wikiItemEligibility].join('|');
  if(typeof position.search==='string')wikiSearch=position.search;
  if(Number.isInteger(position.shown)&&position.shown>=100)wikiShown=position.shown;
  if(type==='item'&&typeof position.itemType==='string')
   wikiItemType=position.itemType;
  if(type==='skill'&&Object.hasOwn(window.PandoraWikiSkillFilters.names,
   position.skillFilter||''))wikiSkillFilter=position.skillFilter;
+ if(['list','grid'].includes(position.itemLayout))wikiItemLayout=position.itemLayout;
+ if(['split','full'].includes(position.catalogWidth))wikiCatalogWidth=position.catalogWidth;
+ if(typeof position.elementFilter==='string')wikiElementFilter=position.elementFilter;
+ if(typeof position.effectFilter==='string')wikiEffectFilter=position.effectFilter;
+ if(typeof position.eligibility==='string')wikiItemEligibility=position.eligibility;
+ return before!==[wikiSearch,wikiShown,wikiItemType,wikiSkillFilter,
+  wikiItemLayout,wikiCatalogWidth,wikiElementFilter,wikiEffectFilter,wikiItemEligibility].join('|');
 }
 function restoreWikiPosition(state){
  const position=state?.psWikiPosition;
@@ -4595,15 +4626,28 @@ function restoreWikiPosition(state){
   if(scroller&&Number.isFinite(position.inner))
    scroller.scrollTo({top:Math.max(0,position.inner),behavior:'instant'});
   const browse=scroller?.querySelector('.wiki-list');
-  if(browse&&Number.isFinite(position.browse))
-   browse.scrollTop=Math.max(0,position.browse);
+  if(browse&&Number.isFinite(position.browse)){
+   const top=Math.max(0,position.browse),button=browse.parentElement?.querySelector('.wiki-list-top');
+   // Reserve the footer before assigning scrollTop. Otherwise the browser
+   // clamps a near-bottom position against the taller, footer-less viewport.
+   if(button)syncWikiListTop(browse,button,top);
+   browse.scrollTop=top;
+  }
   const article=scroller?.querySelector('.wiki-page');
   if(article&&Number.isFinite(position.article))
    article.scrollTop=Math.max(0,position.article);
+  if(position.focusId!=null){
+   const row=[...(browse?.querySelectorAll('[data-wiki-record]')||[])].find(
+    node=>node.dataset.wikiRecord===String(position.focusId));
+   row?.focus({preventScroll:true});
+  }
  }));
 }
 function openWiki(type,id,highlight=null){
  const fromPosition=wikiPosition();
+ const fromCatalog=fromPosition&&fromPosition.id==null&&fromPosition.chapter!=='honor'?
+  (wikiCatalogWidth==='full'||window.matchMedia?.('(max-width:780px)').matches?
+   {...fromPosition,catalogWidth:'full',focusId:String(id)}:null):wikiCatalogOrigin;
  const fromView={tab:activeTab,
   open:Boolean($('detailPanel')?.classList.contains('is-open')),
   selection:activeTab==='wiki'?{...wikiSelection}:null,
@@ -4612,7 +4656,8 @@ function openWiki(type,id,highlight=null){
   skillFilter:wikiSkillFilter};
  const sameCategory=activeTab==='wiki'&&wikiSelection.type===type&&
   typeof wikiRenderSelected==='function'&&wikiRenderedRoot?.isConnected&&wikiIndex;
- if(activeTab!=='wiki'||wikiSelection.type!==type){wikiSearch='';wikiShown=100}
+ if(activeTab!=='wiki'||wikiSelection.type!==type){wikiSearch='';wikiShown=100;wikiItemLayout='list'}
+ wikiCatalogOrigin=activeTab==='wiki'?fromCatalog:null;
  wikiSelection={type,id:String(id),highlight:highlight==null?null:String(highlight)};
  activeTab='wiki';
  for(const btn of document.querySelectorAll('[data-tab]'))btn.classList.toggle('active',btn.dataset.tab==='wiki');
@@ -4627,9 +4672,10 @@ function openWiki(type,id,highlight=null){
    location.href);
   // pushState doesn't emit popstate/hashchange. The destination gets its
   // own empty position, filled only when the reader navigates elsewhere.
-  history.pushState({...history.state,psWikiEntry:true,psWikiPosition:null},
+  history.pushState({...history.state,psWikiEntry:true,psWikiPosition:null,
+   psWikiCatalog:wikiCatalogOrigin},
    '',destination);
- }
+ }else history.replaceState({...history.state,psWikiCatalog:wikiCatalogOrigin},'',location.href);
  if(sameCategory)wikiRenderSelected({revealSelection:true});
  else renderDetails();
  $('detailContent').scrollTo({top:0,behavior:'instant'});
@@ -4638,7 +4684,7 @@ function openWiki(type,id,highlight=null){
  // Selecting a record should reveal the requested article without making
  // readers manually scroll past the list. Desktop and history restoration
  // stay unchanged. Keep the navigation guard if another record is selected.
- if(window.matchMedia?.('(max-width: 640px)')?.matches){
+ if(window.matchMedia?.('(max-width: 780px)')?.matches){
   const wanted=String(id);
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
    if(activeTab!=='wiki'||wikiSelection.type!==type||
@@ -4649,18 +4695,23 @@ function openWiki(type,id,highlight=null){
  }
  saveView();
 }
-function openWikiChapterList(){
- const chapter=wikiSelection.type;
+function openWikiChapterList({chapter=wikiSelection.type,itemType=null,fresh=false,position=null}={}){
  if(!['item','monster','map','npc','chest','skill','soul','instance','honor'].includes(chapter))return;
- const listView={type:chapter,itemType:wikiItemType,search:wikiSearch,
-  skillFilter:wikiSkillFilter,shown:wikiShown};
  const previous=history.state&&typeof history.state==='object'?history.state:{};
  // Capture the article position *before* pushing a chapter-list entry.
  // Without this, browser Back returns to the article but loses its scroll.
  history.replaceState({...previous,psWikiPosition:wikiPosition()},'',location.href);
+ if(fresh){wikiSearch='';wikiShown=100;wikiItemLayout='list'}
+ if(itemType!==null)wikiItemType=itemType;
+ if(position)restoreWikiFilters({psWikiPosition:position},chapter,null);
+ const listView={type:chapter,itemType:wikiItemType,search:wikiSearch,
+  skillFilter:wikiSkillFilter,shown:wikiShown,itemLayout:wikiItemLayout,
+  catalogWidth:wikiCatalogWidth,elementFilter:wikiElementFilter,
+  effectFilter:wikiEffectFilter,eligibility:wikiItemEligibility};
+ wikiCatalogOrigin=null;
  // Do not carry the article position onto the newly opened chapter list.
- history.pushState({...previous,psWikiPosition:null,psWikiEntry:false,
-  psWikiList:listView},'',
+ history.pushState({...previous,psWikiPosition:position,psWikiEntry:false,
+  psWikiList:listView,psWikiCatalog:null},'',
   location.pathname+location.search);
  wikiSelection={type:chapter,id:null,highlight:null};
  activeTab='wiki';
@@ -4668,7 +4719,20 @@ function openWikiChapterList(){
   btn.classList.toggle('active',btn.dataset.tab==='wiki');
  renderDetails();
  if(!$('detailPanel')?.classList.contains('is-open'))showWorkbench();
+ if(position)restoreWikiPosition(history.state);
  saveView();
+}
+function returnWikiCatalog(){
+ const origin=wikiCatalogOrigin||wikiPosition();
+ if(!origin)return;
+ openWikiChapterList({chapter:origin.chapter,
+  position:{...origin,id:null,catalogWidth:'full',article:0,
+   inner:wikiCatalogOrigin?origin.inner:0,focusId:origin.focusId??origin.id}});
+}
+function wikiCatalogButton(className){
+ return h('button',{type:'button',class:className,onclick:returnWikiCatalog},[
+  window.PandoraStudioIcons?.create('arrow-left'),
+  bindOwnerInterfaceText(h('span'),'wiki-ui','catalogReturn','Весь каталог','Full catalog')]);
 }
 // One Back action and one neutral label everywhere. The destination depends
 // on the actual history entry, never on the currently displayed record type.
@@ -4721,17 +4785,14 @@ function renderWikiWithSource(root,initialSourceError=null){
  window.PandoraHonorView?.stopObserving?.();
  wikiRenderedRoot=root;
  const browse=h('div',{class:'wiki-list'}),detail=h('article',{class:'wiki-page'});
- // The catalog owns the full width until a record is selected. Its mounted
- // list remains available beside an article and keeps the existing history.
+ // Catalog width is independent of List/Grid. Keep the mounted list beside
+ // an article; a separate catalog action restores the reader's browse context.
  const listPanel=h('div',{class:'wiki-list-panel'});
  const listTop=h('button',{type:'button',class:'wiki-list-top',
   text:lang==='en'?'↑ Back to top':'↑ В начало списка',hidden:true,
   'aria-label':lang==='en'?'Scroll the encyclopedia list to the beginning':
    'Прокрутить список энциклопедии к началу'});
- const updateListTop=()=>{
-  const far=browse.scrollTop>Math.max(360,browse.clientHeight*.85);
-  listTop.hidden=!far||browse.scrollHeight<=browse.clientHeight+40;
- };
+ const updateListTop=()=>syncWikiListTop(browse,listTop);
  listTop.addEventListener('click',()=>{
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   browse.scrollTo({top:0,behavior:reduced?'instant':'smooth'});
@@ -4855,13 +4916,8 @@ function renderWikiWithSource(root,initialSourceError=null){
     key==='item'?wikiSelection.type==='item'&&wikiItemType!=='utility':
     wikiSelection.type===key)),
    onclick:()=>{
-    if(key==='item'||key==='utility'){
-     wikiSelection={type:'item',id:null,highlight:null};
-     wikiItemType=key==='utility'?'utility':'equipment';
-    }else wikiSelection={type:key,id:null,highlight:null};
-    wikiSearch='';wikiShown=100;
-    if(location.hash.startsWith('#wiki/'))openWikiChapterList();
-    else renderDetails();
+    openWikiChapterList({chapter:key==='utility'?'item':key,
+     itemType:key==='utility'?'utility':key==='item'?'equipment':null,fresh:true});
    }},[h('span',{class:'wiki-category-text',text:current})]);
   const line=h('div',{class:'wiki-category-line'},[chapter]);
   if(adminEditing&&adminToken){
@@ -5238,6 +5294,25 @@ function renderWikiWithSource(root,initialSourceError=null){
   view.append(button);
  }
  browserToolbar.append(view);
+ const widthView=h('div',{class:'wiki-width-view',role:'group'});
+ bindOwnerInterfaceText(widthView,'wiki-ui','widthAria',
+  'Ширина каталога','Catalog width','aria-label');
+ for(const [id,key,ru,en]of[['split','widthSplit','Рядом с карточкой','Beside the entry'],
+  ['full','widthFull','На всю панель','Full panel']]){
+  const button=h('button',{type:'button','data-wiki-width':id,onclick:()=>{
+   const listBounds=browse.getBoundingClientRect();
+   const anchor=[...browse.querySelectorAll('[data-wiki-record]')].find(
+    row=>row.getBoundingClientRect().bottom>listBounds.top+10);
+   const offset=anchor?anchor.getBoundingClientRect().top-listBounds.top:0;
+   wikiCatalogWidth=id;setWikiView('browse');
+   if(anchor)browse.scrollTop+=anchor.getBoundingClientRect().top-
+    browse.getBoundingClientRect().top-offset;
+   saveView();
+  }});
+  bindOwnerInterfaceText(button,'wiki-ui',key,ru,en);widthView.append(button);
+ }
+ const catalogReturn=wikiCatalogButton('wiki-catalog-return');catalogReturn.hidden=true;
+ browserToolbar.append(widthView);
  if(ownerToolsBody)ownerToolsBody.append(ownerInterfaceEditor('wiki-ui',wikiCoreCopyRows,'Подписи энциклопедии','Encyclopedia labels'));
  if(wikiFilterCopyRows.length){
   const filterEditor=ownerInterfaceEditor('wiki-ui',wikiFilterCopyRows,
@@ -5249,9 +5324,21 @@ function renderWikiWithSource(root,initialSourceError=null){
  const layout=h('div',{class:'wiki-layout'});
  const setWikiView=state=>{
   if(layout.dataset.wikiView!==state)layout.dataset.wikiView=state;
-  const hideArticle=state==='browse'||state==='loading',hideList=state==='error';
+  layout.dataset.wikiWidth=wikiCatalogWidth;
+  const hideArticle=state==='loading'||state==='browse'&&wikiCatalogWidth==='full',
+   hideList=state==='error';
   if(detail.hidden!==hideArticle)detail.hidden=hideArticle;
   if(listPanel.hidden!==hideList)listPanel.hidden=hideList;
+  detail.classList.toggle('wiki-selection-prompt',state==='browse');
+  widthView.hidden=state!=='browse';catalogReturn.hidden=state!=='article';
+  for(const button of widthView.querySelectorAll('[data-wiki-width]')){
+   const selected=button.dataset.wikiWidth===wikiCatalogWidth;
+   button.classList.toggle('chosen',selected);button.setAttribute('aria-pressed',String(selected));
+  }
+  for(const button of view.querySelectorAll('[data-layout]')){
+   const selected=button.dataset.layout===wikiItemLayout;
+   button.classList.toggle('chosen',selected);button.setAttribute('aria-pressed',String(selected));
+  }
  };
  setWikiView(wikiSelection.type==='honor'?'honor':!wikiIndex?'loading':
   wikiSelection.id==null?'browse':'article');
@@ -6104,7 +6191,13 @@ function renderWikiWithSource(root,initialSourceError=null){
   const id=wikiSelection.id,rec=id==null?null:records?.[id];
   const revealSelection=Boolean(rec&&revealSelected&&layout.dataset.wikiView==='browse');
   setWikiView(rec?'article':'browse');
-  if(!rec)return;
+  if(!rec){
+   const mark=window.PandoraStudioIcons?.create('book');if(mark)detail.append(mark);
+   detail.append(bindOwnerInterfaceText(h('p'),'wiki-ui','selectPrompt',
+    'Выбери запись для просмотра характеристик и связанных источников.',
+    'Select an entry to view its details and sources.'));
+   return;
+  }
   // A wide grid becomes a narrow list beside the article. Its old scroll
   // offset no longer identifies the same row. Reveal only a freshly opened
   // record; history and locale restoration retain their own saved positions.
@@ -6121,6 +6214,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   // The destination is the real origin, which may belong to another chapter.
   // A neutral label avoids falsely promising a category-specific destination.
   detail.append(wikiBackButton());
+  detail.append(catalogReturn);
    if(['monster','map','npc','instance'].includes(type))detail.append(h('span',{class:'wiki-category-symbol','aria-hidden':'true',text:wikiGlyphs[type]}));
    const nameKey=type==='skill'?'skill.'+(rec.branch||'race')+'.'+id:
     ['item','chest'].includes(type)?'item.'+id:null;
@@ -15201,12 +15295,13 @@ window.addEventListener('popstate',event=>{
   if(already)return;
   const same=activeTab==='wiki'&&wikiSelection.type===match[1]&&
    typeof wikiRenderSelected==='function'&&wikiRenderedRoot?.isConnected&&wikiIndex;
-  restoreWikiFilters(event.state,match[1],match[2]);
+  const filtersChanged=restoreWikiFilters(event.state,match[1],match[2]);
+  wikiCatalogOrigin=event.state?.psWikiCatalog||null;
   wikiSelection={type:match[1],id:match[2],highlight:match[3]||null};
   activeTab='wiki';
   for(const btn of document.querySelectorAll('[data-tab]'))
    btn.classList.toggle('active',btn.dataset.tab==='wiki');
-  if(same)wikiRenderSelected();else renderDetails();
+  if(same&&!filtersChanged)wikiRenderSelected();else renderDetails();
   if(!$('detailPanel')?.classList.contains('is-open'))showWorkbench();
   restoreWikiPosition(event.state);
   saveView();
@@ -15214,12 +15309,15 @@ window.addEventListener('popstate',event=>{
   const chapter=event.state.psWikiList;
   if(!['item','monster','map','npc','chest','skill','soul','instance','honor'].includes(chapter.type))return;
   activeTab='wiki';wikiSelection={type:chapter.type,id:null,highlight:null};
+  wikiCatalogOrigin=null;
   wikiSearch=typeof chapter.search==='string'?chapter.search:'';
   wikiShown=Number.isInteger(chapter.shown)&&chapter.shown>=100?chapter.shown:100;
   if(chapter.type==='item'&&typeof chapter.itemType==='string')
    wikiItemType=chapter.itemType;
   if(chapter.type==='skill'&&Object.hasOwn(window.PandoraWikiSkillFilters.names,
    chapter.skillFilter||''))wikiSkillFilter=chapter.skillFilter;
+  restoreWikiFilters({psWikiPosition:{...chapter,chapter:chapter.type,id:null}},chapter.type,null);
+  restoreWikiFilters(event.state,chapter.type,null);
   for(const btn of document.querySelectorAll('[data-tab]'))
    btn.classList.toggle('active',btn.dataset.tab==='wiki');
   renderDetails();
@@ -15232,6 +15330,7 @@ window.addEventListener('popstate',event=>{
   if(previous?.open&&['wiki','builds','character'].includes(previous.tab)){
    activeTab=previous.tab;
    if(previous.tab==='wiki'){
+    wikiCatalogOrigin=event.state?.psWikiCatalog||null;
     if(previous.selection)wikiSelection={...previous.selection};
     wikiSearch=typeof previous.search==='string'?previous.search:'';
     wikiShown=Number.isInteger(previous.shown)&&previous.shown>=100?previous.shown:100;
@@ -15241,6 +15340,7 @@ window.addEventListener('popstate',event=>{
     if(previous.selection?.type==='skill'&&
      Object.hasOwn(window.PandoraWikiSkillFilters.names,
       previous.skillFilter||''))wikiSkillFilter=previous.skillFilter;
+    restoreWikiFilters(event.state,wikiSelection.type,wikiSelection.id);
    }
    for(const btn of document.querySelectorAll('[data-tab]'))
     btn.classList.toggle('active',btn.dataset.tab===activeTab);

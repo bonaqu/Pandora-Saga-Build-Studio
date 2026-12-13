@@ -7,9 +7,11 @@ async function wikiGeometry(page){
   const box=selector=>{
    const node=root.querySelector(selector),rect=node.getBoundingClientRect();
    return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,
-    right:rect.right,bottom:rect.bottom,hidden:node.hidden};
+    right:rect.right,bottom:rect.bottom,hidden:node.hidden,
+    display:getComputedStyle(node).display};
   };
   return {view:root.querySelector('.wiki-layout')?.dataset.wikiView,
+   catalogWidth:root.querySelector('.wiki-layout')?.dataset.wikiWidth,
    layout:box('.wiki-layout'),panel:box('.wiki-list-panel'),
    list:box('.wiki-list'),article:box('.wiki-page'),controls:box('.wiki-controls'),
    selected:root.querySelector('.wiki-list [aria-current="page"]')?
@@ -19,17 +21,27 @@ async function wikiGeometry(page){
    pageWidth:document.documentElement.scrollWidth};
  });
 }
-async function assertBrowse(page,label,{compact=false,populated=true}={}){
+async function assertBrowse(page,label,{compact=false,populated=true,catalogWidth='full'}={}){
  await page.locator('.wiki-layout[data-wiki-view="browse"]')
   .waitFor({state:'visible',timeout:15000});
  const g=await wikiGeometry(page),diagnostic=label+': '+JSON.stringify(g);
  assert.ok(g.layout.width>0,diagnostic);
- assert.ok(g.panel.width>=g.layout.width*.95,
-  'Unselected browser must use at least 95% of the available layout width; '+diagnostic);
- assert.ok(g.list.width>=g.layout.width*.94,diagnostic);
- assert.equal(g.article.hidden,true,'No empty article before a record is selected; '+label);
- assert.equal(g.article.width,0,'Hidden article must not reserve a grid column; '+label);
- assert.equal(g.article.height,0,'Hidden article must not leave a blank mobile panel; '+label);
+ assert.equal(g.catalogWidth,catalogWidth,'Catalog width is independent of list/grid; '+label);
+ const full=g.viewport.width<=780||catalogWidth==='full';
+ if(full){
+  assert.ok(g.panel.width>=g.layout.width*.95,
+   'Explicit full catalog/mobile catalog must use the available width; '+diagnostic);
+  assert.ok(g.list.width>=g.layout.width*.94,diagnostic);
+  assert.equal(g.article.width,0,'Full catalog must not reserve an article column; '+label);
+  assert.equal(g.article.height,0,'Full catalog must not leave a blank mobile panel; '+label);
+ }else{
+  assert.ok(g.panel.width<g.layout.width*.5,'Default desktop catalog remains a sidebar; '+diagnostic);
+  assert.ok(g.article.x>=g.panel.right&&g.article.width>g.panel.width,
+   'Default desktop includes the adjacent reading area; '+diagnostic);
+  await page.locator('.wiki-page.wiki-selection-prompt').waitFor({state:'visible'});
+ }
+ assert.equal(await page.locator('.wiki-page > h3,.wiki-page .wiki-return-button').count(),0,
+  'Opening a catalog does not silently select a record; '+label);
  assert.ok(g.pageWidth<=g.viewport.width+1,'No horizontal document overflow; '+diagnostic);
  if(populated){
   assert.ok(g.list.height>=g.viewport.height*.4,
@@ -47,6 +59,22 @@ async function assertBrowse(page,label,{compact=false,populated=true}={}){
  }
  return g;
 }
+async function assertMode(page,mode,label){
+ assert.equal(await page.locator('.wiki-equipment-view [data-layout="'+mode+'"]')
+  .getAttribute('aria-pressed'),'true',label);
+ assert.equal(await page.locator('.wiki-list').evaluate(node=>node.classList.contains('wiki-gear-grid')),
+  mode==='grid',label+' real list/grid DOM');
+}
+async function assertListPosition(page,expected){
+ await page.waitForFunction(expected=>{
+  const list=document.querySelector('.wiki-list');
+  return list&&Math.abs(list.scrollTop-expected)<=3;
+ },expected,{timeout:10000}).catch(async error=>{
+  const actual=await page.locator('.wiki-list').evaluate(node=>node.scrollTop);
+  error.message+='; expected catalog scroll '+expected+', actual '+actual;
+  throw error;
+ });
+}
 async function assertSidebarSelection(page){
  await page.waitForFunction(()=>{
   const list=document.querySelector('.wiki-list'),row=list?.querySelector('[aria-current="page"]');
@@ -63,6 +91,10 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
  if(captureDir)mkdirSync(captureDir,{recursive:true});
  for(const width of [390,1920])for(const locale of ['ru','en'])for(const owner of [false,true]){
   const context=await browser.newContext({viewport:{width,height:width===390?844:920}});
+  // Reproduce the reported regression: a Grid preference saved by an older
+  // release must not make every newly opened chapter start in Grid.
+  await context.addInitScript(()=>sessionStorage.setItem('ps-studio-navigation.v2',
+   JSON.stringify({tab:'character',open:false,wikiLayout:'grid'})));
   const writes=[],errors=[],label=(owner?'owner':'guest')+'-'+locale+'-'+width;
   await context.route('**/*',route=>{
    const req=route.request(),url=req.url(),method=req.method();
@@ -115,8 +147,31 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
    const first=page.locator('.wiki-list [data-wiki-record]').first();
    await first.waitFor({state:'visible'});
    assert.equal(new URL(page.url()).hash,'','Opening a chapter must not select a record');
-   await capture('initial-list');
-   measurements.push({label,state:'initial-list',...await assertBrowse(page,label,{compact:true})});
+   await assertMode(page,'list','A fresh opening defaults to List even after a saved Grid preference');
+   await capture('initial-split-list');
+   measurements.push({label,state:'initial-split-list',
+    ...await assertBrowse(page,label,{compact:true,catalogWidth:'split'})});
+   if(width>780){
+    assert.equal(await page.locator('[data-wiki-width="split"][aria-pressed="true"]').count(),1);
+    await page.locator('button[data-wiki-width="full"]').click();
+    await assertMode(page,'list','Changing width does not change List/Grid');
+    await assertBrowse(page,label+' explicit full');
+    await page.locator('button[data-wiki-width="split"]').click();
+    await assertBrowse(page,label+' explicit split',{catalogWidth:'split'});
+    await page.locator('button[data-wiki-width="full"]').click();
+   }else{
+    assert.equal(await page.locator('.wiki-width-view').isVisible(),false,
+     'A narrow viewport must not offer two identical catalog widths');
+   }
+   await capture('full-list');
+   measurements.push({label,state:'full-list',...await assertBrowse(page,label,
+    {catalogWidth:width>780?'full':'split'})});
+   if(width>780){
+    const row=await first.boundingBox(),list=await page.locator('.wiki-list').boundingBox();
+    assert.ok(row.width<list.width*.6,
+     'Full List uses readable compact rows instead of stretching one label across the panel');
+    await assertMode(page,'list','Compact full-width rows remain List, not the optional Grid');
+   }
    const ownerTools=page.locator('.wiki-controls details.wiki-owner-tools');
    assert.equal(await ownerTools.count(),owner?1:0,
     'Guest never receives the owner-only editorial and diagnostics group');
@@ -136,14 +191,22 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
     await ownerTools.locator(':scope > summary').click();
     assert.equal(await ownerTools.evaluate(node=>node.open),false);
    }
-   // Both views use the same wide catalog. Choosing a real record restores
-   // desktop master/detail; Back returns to that view without auto-selection.
+   // Width and List/Grid are separate controls. Both navigation actions
+   // restore the intentional catalog state, but generic Back stays one step.
    for(const mode of ['list','grid']){
     const view=page.locator('.wiki-equipment-view [data-layout="'+mode+'"]');
     await view.click();
     assert.equal(await view.getAttribute('aria-pressed'),'true');
-    await assertBrowse(page,label+' '+mode);
-    if(mode==='grid')await capture('initial-grid');
+    const expectedWidth=width>780||mode==='grid'?'full':'split';
+    await assertBrowse(page,label+' '+mode,{catalogWidth:expectedWidth});
+    if(mode==='grid'&&width>780){
+     await page.locator('button[data-wiki-width="split"]').click();
+     await assertMode(page,'grid','Choosing split width does not reset Grid');
+     await assertBrowse(page,label+' split grid',{catalogWidth:'split'});
+     await page.locator('button[data-wiki-width="full"]').click();
+     await assertMode(page,'grid','Choosing full width does not reset Grid');
+    }
+    if(mode==='grid')await capture('full-grid');
     let chosen=first;
     if(mode==='grid'){
      await page.locator('.wiki-list .wiki-more').click();
@@ -161,6 +224,11 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
     assert.equal(new URL(page.url()).hash,'#wiki/item/'+id);
     const selected=await wikiGeometry(page);
     assert.equal(selected.article.hidden,false);
+    assert.equal(await page.locator('.wiki-width-view').isVisible(),false,
+     'The width chooser belongs to the catalog, not the article');
+    const catalogReturn=page.locator('.wiki-catalog-return');
+    await catalogReturn.waitFor({state:'visible'});
+    assert.equal((await catalogReturn.innerText()).trim(),locale==='en'?'Full catalog':'Весь каталог');
     if(width>780){
      assert.ok(selected.panel.width<selected.layout.width*.5,
       'Selected desktop article must restore a compact adjacent browse list');
@@ -174,17 +242,138 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
       const bounds=document.querySelector('.wiki-page')?.getBoundingClientRect();
       return bounds&&bounds.top<innerHeight*.6&&bounds.bottom>70;
      },null,{timeout:15000});
+     const returnBox=await catalogReturn.boundingBox();
+     assert.ok(returnBox&&returnBox.y>=0&&returnBox.y+returnBox.height<=844,
+      'Mobile catalog return is visible immediately, without click auto-scrolling to an offscreen toolbar');
     }
     if(mode==='grid')await capture('selected-article');
     await page.locator('.wiki-page .wiki-return-button').click();
     await page.waitForFunction(()=>!location.hash);
-    await assertBrowse(page,label+' Back from '+mode);
-    assert.equal(await view.getAttribute('aria-pressed'),'true','Back preserves list/grid mode');
-    if(mode==='grid')await page.waitForFunction(expected=>{
-     const list=document.querySelector('.wiki-list');
-     return list&&Math.abs(list.scrollTop-expected)<=3;
-    },browseScroll,{timeout:10000});
+    await assertBrowse(page,label+' Back from '+mode,{catalogWidth:expectedWidth});
+    await assertMode(page,mode,'Back preserves intentional list/grid mode');
+    if(mode==='grid')await assertListPosition(page,browseScroll);
+    // The dedicated action is a real, visible control, not an alias for Back.
+    await page.locator('.wiki-list [data-wiki-record="'+id+'"]').click();
+    await catalogReturn.waitFor({state:'visible'});
+    await catalogReturn.click();
+    await page.waitForFunction(()=>!location.hash);
+    await assertBrowse(page,label+' full catalog action');
+    await assertMode(page,mode,'Explicit catalog return preserves intentional list/grid mode');
+    await page.waitForFunction(id=>document.activeElement?.dataset.wikiRecord===id,id,
+     {timeout:5000});
+    if(mode==='grid'){
+     assert.ok(await page.locator('.wiki-list [data-wiki-record]').count()>140,
+      'Return keeps the expanded catalog instead of truncating it to 100');
+     await assertListPosition(page,browseScroll);
+     await capture('returned-full-grid');
+    }
    }
+   if(owner){
+    const handle=page.locator('#ownerDock [data-owner-collapse]');
+    await handle.click();
+    for(const nextLocale of [locale==='ru'?'en':'ru',locale]){
+     await page.locator('#ownerDock [data-owner-locale="'+nextLocale+'"]').click();
+     await page.waitForFunction(value=>document.documentElement.lang===value,nextLocale);
+     await page.waitForFunction(value=>document.querySelector(
+      '#ownerDock [data-owner-locale="'+value+'"]')?.getAttribute('aria-disabled')==='false',nextLocale);
+     await assertMode(page,'grid','Translation keeps the deliberate Grid choice');
+    }
+    await handle.click();
+    await assertBrowse(page,label+' translated full catalog');
+   }
+   // Choosing another chapter starts List, even while full catalog width is
+   // retained. Exercise every chapter once, plus Soul in every viewport/role.
+   const chapterKeys=width===1920&&locale==='ru'&&!owner?
+    ['utility','monster','map','honor','npc','chest','instance','skill','soul','item']:['soul'];
+   for(const key of chapterKeys){
+    const grid=page.locator('.wiki-equipment-view [data-layout="grid"]');
+    if(await grid.isVisible())await grid.click();
+    await page.locator('[data-wiki-chapter="'+key+'"]').click();
+    await page.locator('[data-wiki-chapter="'+key+'"][aria-pressed="true"]')
+     .waitFor({state:'visible'});
+    if(key==='honor'){
+     await page.locator('.wiki-page .wiki-honor-title').waitFor({state:'visible'});
+     assert.equal(await page.locator('.wiki-width-view').isVisible(),false);
+     continue;
+    }
+    await first.waitFor({state:'visible'});
+    await assertMode(page,'list','New chapter '+key+' defaults to List');
+   }
+   if(width===1920&&locale==='ru'&&!owner){
+    const query=page.locator('.wiki-search-row input[type="search"]');
+    await page.locator('.wiki-equipment-type').selectOption('weapon');
+    await query.fill('о');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.wiki-list [data-wiki-record]')]
+     .every(node=>node.textContent.toLowerCase().includes('о')));
+    await page.locator('.wiki-list .wiki-more').waitFor({state:'visible'});
+    await page.locator('.wiki-list .wiki-more').click();
+    await page.locator('.wiki-equipment-view [data-layout="grid"]').click();
+    const distant=page.locator('.wiki-list [data-wiki-record]').nth(110);
+    await distant.scrollIntoViewIfNeeded();
+    // The in-flow scroll footer reduces the viewport after the scroll event.
+    // Measure the position that the actual click will see, after it is visible.
+    await page.locator('.wiki-list-top').waitFor({state:'visible'});
+    await distant.scrollIntoViewIfNeeded();
+    const originScroll=await page.locator('.wiki-list').evaluate(node=>node.scrollTop);
+    const originCount=await page.locator('.wiki-list [data-wiki-record]').count();
+    assert.ok(originScroll>50&&originCount>110,'Filtered full catalog has real expanded/scroll state');
+    await distant.click();
+    await page.locator('.wiki-catalog-return').click();
+    await page.waitForFunction(()=>!location.hash);
+    assert.equal(await query.inputValue(),'о','Catalog return restores the original query');
+    assert.equal(await page.locator('.wiki-equipment-type').inputValue(),'weapon',
+     'Catalog return restores the original type filter');
+    assert.equal(await page.locator('.wiki-list [data-wiki-record]').count(),originCount);
+    await assertMode(page,'grid','Filtered return keeps the selected Grid');
+    await assertListPosition(page,originScroll);
+    // A cross-linked monster must return to the originating Soul catalog,
+    // rather than the monster chapter that happens to be displayed now.
+    await page.locator('[data-wiki-chapter="soul"]').click();
+    await first.waitFor({state:'visible'});
+    await page.locator('.wiki-equipment-view [data-layout="grid"]').click();
+    const soul=page.locator('.wiki-list [data-wiki-record="101000"]');
+    const soulName=(await soul.innerText()).trim();
+    await query.fill(soulName);
+    await soul.click();
+    await page.locator('.wiki-source-flow .wiki-source-primary').first().click();
+    await page.waitForFunction(()=>location.hash.startsWith('#wiki/monster/'));
+    await page.locator('.wiki-catalog-return').click();
+    await page.waitForFunction(()=>!location.hash);
+    await page.locator('[data-wiki-chapter="soul"][aria-pressed="true"]')
+     .waitFor({state:'visible'});
+    await assertBrowse(page,label+' return from a cross-link');
+    await assertMode(page,'grid','Cross-link return keeps the source catalog mode');
+    assert.equal(await query.inputValue(),soulName);
+    await page.locator('.wiki-search-clear').click();
+    // Starting a different search in split mode is a new browse context.
+    // It must not inherit the full catalog that led to an earlier article.
+    await page.locator('[data-wiki-chapter="item"]').click();
+    await page.locator('[data-wiki-chapter="item"][aria-pressed="true"]')
+     .waitFor({state:'visible'});
+    await query.fill('Спата');
+    await page.locator('.wiki-list [data-wiki-record="1"]').click();
+    await page.locator('.wiki-page h3').waitFor({state:'visible'});
+    await query.fill('Короткий меч');
+    const shortSword=page.locator('.wiki-list [data-wiki-record="21"]');
+    await shortSword.waitFor({state:'visible'});
+    await page.locator('button[data-wiki-width="split"]').click();
+    await shortSword.click();
+    await page.waitForFunction(()=>location.hash==='#wiki/item/21');
+    await page.locator('.wiki-catalog-return').click();
+    await page.waitForFunction(()=>!location.hash);
+    await assertBrowse(page,label+' fresh split query return');
+    assert.equal(await query.inputValue(),'Короткий меч',
+     'A new split query replaces an older full-catalog origin');
+    assert.equal(await page.locator('.wiki-list [data-wiki-record]').count(),1);
+    await page.waitForFunction(()=>document.activeElement?.dataset.wikiRecord==='21');
+    await page.locator('.wiki-search-clear').click();
+   }
+   await page.locator('.wiki-equipment-view [data-layout="grid"]').click();
+   await page.locator('#dockClose').click();
+   await page.locator('#nav [data-tab="wiki"]').click();
+   await first.waitFor({state:'visible'});
+   await assertMode(page,'list','Closing and reopening starts List');
+   await assertBrowse(page,label+' reopened catalog');
    if(width===390){
     const strip=await page.locator('.wiki-controls>.wiki-categories').evaluate(node=>{
      const box=node.getBoundingClientRect();
@@ -227,6 +416,11 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
    await first.waitFor({state:'visible'});
    let lastRecord=first;
    if(width>780){
+    // Return to the long equipment chapter for the distant-record check.
+    await page.locator('[data-wiki-chapter="item"]').click();
+    await page.locator('[data-wiki-chapter="item"][aria-pressed="true"]')
+     .waitFor({state:'visible'});
+    await first.waitFor({state:'visible'});
     await page.locator('.wiki-list .wiki-more').click();
     lastRecord=page.locator('.wiki-list [data-wiki-record]').nth(140);
     await lastRecord.scrollIntoViewIfNeeded();
@@ -264,5 +458,5 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
   }finally{await context.close()}
  }
  if(captureDir)writeFileSync(captureDir+'/geometry.json',JSON.stringify(measurements,null,2)+'\n');
- console.log('Chromium #815 chapter UX: owner/guest RU/EN at 390/1920px; wide list/grid, compact tools, selected article/Back, chapter strip and search ('+(Date.now()-started)+'ms)');
+ console.log('Chromium #815 chapter UX: owner/guest RU/EN at 390/1920px; List default, optional full catalog, independent modes, explicit catalog/history return, filters/scroll, compact tools and search ('+(Date.now()-started)+'ms)');
 }

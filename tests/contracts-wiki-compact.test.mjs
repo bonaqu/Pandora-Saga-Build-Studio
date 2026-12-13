@@ -56,10 +56,12 @@ test('equipment picker changes adjacent slots without equipping and retains leve
 
 test('opening a wiki chapter list captures the departing article scroll and filters',()=>{
  const code=read('pandora-studio-app.js');
- const body=code.slice(code.indexOf('function openWikiChapterList()'),
+ const body=code.slice(code.indexOf('function openWikiChapterList('),
   code.indexOf('function wikiBackButton()'));
  assert.match(body,/history\.replaceState\(\{\.\.\.previous,psWikiPosition:wikiPosition\(\)\}/);
- assert.match(body,/history\.pushState\(\{\.\.\.previous,psWikiPosition:null,psWikiEntry:false/);
+ assert.match(body,/function openWikiChapterList\(\{[^\n]*position=null\}/);
+ assert.match(body,/history\.pushState\(\{\.\.\.previous,psWikiPosition:position,psWikiEntry:false/);
+ assert.match(body,/if\(position\)restoreWikiFilters\(\{psWikiPosition:position\},chapter,null\)/);
  assert.match(code,/restoreWikiFilters\(event\.state,match\[1\],match\[2\]\)/);
  assert.match(code,/restoreWikiPosition\(event\.state\)/);
 });
