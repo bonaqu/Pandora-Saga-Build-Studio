@@ -2958,7 +2958,10 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
    focusHeroBookOpener();
   },
   onPage:name=>{
-   if(!window.PandoraStageAttributes.bookPages.some(([id])=>id===name))return;
+   // An owner caption click may finish after the reader focuses another
+   // label. Re-selecting this same chapter must not replace that focus target.
+   if(stageAttributesPage===name||
+    !window.PandoraStageAttributes.bookPages.some(([id])=>id===name))return;
    stageAttributesPage=name;renderStageAttributes();saveView();
   }
  });

@@ -364,6 +364,24 @@ async function checkResistanceSourceRecovery(browser,base){
    await page.locator('#modalRoot .modal').getByRole('button',{name:'Войти',exact:true}).click();
    await page.locator('#ownerDock').waitFor({state:'visible'});await openBook();
    assert.equal(await reason.getAttribute('data-guide-key'),'buffs.reason.resistanceUnavailable');
+   // Owner caption clicks intentionally defer their tab action by 500ms to
+   // allow double-click editing. Let the setup click finish, then exercise
+   // a second real click on the already-active tab while another caption
+   // receives focus. Crossing the actual timer must not redraw that caption
+   // before its F2 editor starts. Capture it before clicking, so slow test
+   // execution cannot hide replacement by focusing an already-new node.
+   await page.waitForTimeout(550);
+   await reason.evaluate(node=>{window.__resistanceFocusedCaption=node});
+   await page.locator('#stageBookTab_buffs .stage-book-tab-copy').click();
+   await reason.focus();
+   await page.waitForTimeout(550);
+   const activeTabFocus=await reason.evaluate(node=>({
+    connected:window.__resistanceFocusedCaption.isConnected,
+    sameNode:node===window.__resistanceFocusedCaption,
+    focused:document.activeElement===window.__resistanceFocusedCaption
+   }));
+   assert.deepEqual(activeTabFocus,{connected:true,sameNode:true,focused:true},
+    locale+' selecting the active Book tab must not discard a focused caption before F2');
    for(const finish of ['Escape','Enter']){
     if(finish==='Enter')await page.evaluate(skill=>{
      const {target,options}=window.__resistanceBook;
