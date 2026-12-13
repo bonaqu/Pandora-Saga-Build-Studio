@@ -285,7 +285,7 @@ async function main(){
  assert.equal(await page.locator('#level').getAttribute('max'),'55');
  assert.equal(await page.locator('#stageAttributes').isHidden(),true);
  assert.match(await page.locator('#originRaceConfirm').innerText(),/Выбрать эту расу/);
- assert.equal(await page.locator('#classGrid .class-wizard-selected').count(),0);
+ assert.equal(await page.locator('#classGrid [data-class-preview].is-current').count(),0);
  assert.match(await page.locator('#activeJob').innerText(),/Выберите профессию/);
  assert.match(await page.locator('#originStatSummary').innerText(),/Бюджет уровня: 0/);
  // Select the same Elf/Cleric fixture explicitly; the fresh hero no longer
@@ -294,12 +294,13 @@ async function main(){
  await page.locator('[data-race-gender="0"]').click();
  await page.locator('#originRaceConfirm').click();
  await page.locator('[data-origin-tab="class"]').click();
- await page.locator('#classGrid .class-wizard-choice').nth(2).click(); // Acolyte
- await page.locator('#classGrid .class-wizard-choice').first().click(); // Priest
- await page.locator('#classGrid .class-wizard-choice').first().click(); // Cleric
- assert.equal(await page.locator('#classGrid .class-current-select.selected').count(),1);
- assert.equal(await page.locator('#classGrid .class-wizard-step.selected').count(),1);
- assert.match(await page.locator('#classGrid .class-current-select').innerText(),/✓/);
+ await page.locator('[data-class-root="ACOLYTE"]').click(); // Acolyte branch
+ await page.locator('[data-class-preview="CLERIC"]').click(); // Preview Cleric
+ await page.locator('#originClassApply').click(); // Explicitly commit Cleric
+ assert.equal(await page.locator('[data-class-preview="CLERIC"].is-current').count(),1);
+ assert.equal(await page.locator('[data-class-root="ACOLYTE"].on-route').count(),1);
+ assert.equal(await page.locator('#originClassApply').getAttribute('aria-pressed'),'true');
+ assert.match(await page.locator('#originClassApply').innerText(),/✓/);
 
  // A public player sees just the disclosure, not the admin editor button.
  const firstPathHead=page.locator('.right .game-tree-head-row').first();
@@ -526,22 +527,21 @@ async function main(){
  await page.locator('#locale [data-locale="en"][aria-pressed="true"]').waitFor({state:'visible'});
  assert.match(await page.locator('#catalogStatus').innerText(),
   /^Encyclopedia: \d+ skills · \d+ items · \d+ souls$/);
- // The class wizard's accessible names follow the selected language too.
+ // Branch, preview and committed selection have distinct translated accessible names.
  await page.locator('[data-origin-tab="class"]').click();
- assert.equal(await page.locator('#classGrid .class-wizard-progress').getAttribute('aria-label'),
-  'Class selection stages');
- const classCrumbs=page.locator('#classGrid .class-wizard-breadcrumbs');
- await classCrumbs.waitFor({state:'visible'});
- assert.equal(await classCrumbs.getAttribute('aria-label'),
-  'Return to a previous class selection stage');
- await classCrumbs.locator('button').first().click();
- const enChoices=await page.locator('#classGrid .class-wizard-choice').evaluateAll(
+ assert.equal(await page.locator('.origin-class-roots').getAttribute('aria-label'),
+  'Profession direction');
+ assert.equal(await page.locator('.origin-class-tree').getAttribute('aria-label'),
+  'Full profession branch');
+ assert.equal(await page.locator('[data-class-root]').count(),4);
+ const enChoices=await page.locator('[data-class-preview]').evaluateAll(
   nodes=>nodes.map(node=>node.getAttribute('aria-label')));
- assert.ok(enChoices.length>=4,'The class wizard must offer game class routes');
- assert.ok(enChoices.some(label=>label.includes('selected specialization')));
- assert.ok(enChoices.some(label=>label.includes('view specializations')));
+ assert.equal(enChoices.length,7,'The complete Acolyte branch remains available');
+ assert.ok(enChoices.some(label=>label.includes('preview selected profession')));
+ assert.ok(enChoices.some(label=>label.includes('preview profession')));
  assert.equal(enChoices.some(label=>/выбран|специализац|профессию/.test(label)),false,
   'English class accessible names must not mix languages');
+ assert.doesNotMatch(await page.locator('.origin-class-description').innerText(),/[А-Яа-яЁё]/);
  // The Origin area and selected racial passive stay readable in English.
  await page.locator('[data-origin-tab="stats"]').click();
  assert.match(await page.locator('#originStatSummary').innerText(),/Available: 0 \/ 0 · Spent: 0/);

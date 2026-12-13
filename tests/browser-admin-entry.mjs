@@ -107,6 +107,10 @@ export async function runAdminEntrySmoke(browser,base){
    const previous=townOverrides.has(data.key)?townOverrides.get(data.key):null;
    if(data.expectedValue!==previous)
     return json({error:'Mock concurrent edit',code:'OWNER_EDIT_CONFLICT'},409);
+   // The editable subtitle already contains its draft while CAS is pending.
+   // Keep this write in flight so text-only waits cannot count it as saved.
+   if(data.key==='guideedit.book.honor-view.subtitle')
+    await new Promise(resolve=>setTimeout(resolve,350));
    townOverrides.set(data.key,data.value);
    if(data.key.startsWith('acquireedit.')){
     assert.ok(JSON.parse(data.value).some(row=>row.type==='npc'));
@@ -640,6 +644,34 @@ export async function runAdminEntrySmoke(browser,base){
   assert.equal(await edge.getAttribute('aria-expanded'),'true');
   // Honor is directly editable and D1-saving must preserve the encyclopedia
   // scroll position rather than rebuilding the entire workbench from the top.
+  // textContent includes the contenteditable draft before CAS completes.
+  // Wait for this exact write/reset and the server's conditional echo before
+  // checking stored bilingual records or beginning the next Honor edit.
+  const waitForHonorAck=(key,expected)=>{
+   const previous=townOverrides.get(key)??null;
+   const endpoint=expected===null?'/api/admin/reset':'/api/admin/override';
+   return page.waitForResponse(response=>{
+    if(!response.url().endsWith(endpoint)||response.request().method()!=='POST')return false;
+    const request=response.request().postDataJSON();
+    if(request?.key!==key||request.expectedValue!==previous)return false;
+    if(expected===null)return true;
+    let value;try{value=JSON.parse(request.value)}catch{return false}
+    return value&&Object.keys(value).length===Object.keys(expected).length&&
+     Object.entries(expected).every(([field,text])=>value[field]===text);
+   },{timeout:15000}).then(async response=>{
+    assert.equal(response.status(),200,key+' must complete its exact CAS request');
+    const acknowledgement=await response.json();
+    assert.equal(acknowledgement.ok,true);
+    assert.equal(acknowledgement.conditional,true);
+    assert.equal(acknowledgement.key,key);
+    if(expected===null)assert.equal(acknowledgement.deleted,true);
+    else assert.equal(acknowledgement.value,response.request().postDataJSON().value,
+     key+' must echo the exact stored bilingual value');
+   });
+  };
+  const waitForHonorPatch=(key,fields)=>waitForHonorAck(key,{
+   ...JSON.parse(townOverrides.get(key)||'{}'),...fields
+  });
   await chooseWikiChapter('honor');
   const honorPanel=page.locator('.wiki-page');
   await honorPanel.locator('.wiki-honor-rank').first().waitFor({state:'visible'});
@@ -664,8 +696,12 @@ export async function runAdminEntrySmoke(browser,base){
   const subtitleEditor=subtitleCopy.locator('[data-owner-text-field="true"]');
   await subtitleEditor.waitFor({state:'visible'});
   assert.equal(await subtitleEditor.getAttribute('role'),'textbox');
+  const savedSubtitleRu=waitForHonorPatch('guideedit.book.honor-view.subtitle',
+   {ru:'PvP · нации · звания · награды — RU'});
   await subtitleEditor.fill('PvP · нации · звания · награды — RU');
   await subtitleEditor.blur();
+  await savedSubtitleRu;
+  await subtitleEditor.waitFor({state:'detached',timeout:15000});
   await page.waitForFunction(()=>document.querySelector('.wiki-honor-subtitle')?.textContent.includes('— RU'));
   assert.equal(JSON.parse(townOverrides.get('guideedit.book.honor-view.subtitle')).ru,
    'PvP · нации · звания · награды — RU');
@@ -679,19 +715,25 @@ export async function runAdminEntrySmoke(browser,base){
   await monthlyFilter.locator('.wiki-honor-filter-caption').dblclick();
   const monthlyEditor=monthlyFilter.locator('[data-owner-text-field="true"]');
   await monthlyEditor.waitFor({state:'visible'});
+  const savedMonthly=waitForHonorPatch('guideedit.book.honor-view.filter-monthly',
+   {ru:'Месячные звания'});
   await monthlyEditor.fill('Месячные звания');
   // A completed neighboring owner write can remount an editor just as a
   // Playwright locator is resolved. Blur the focused input by keyboard
   // instead of querying for an already-detached element a second time.
   // The subsequent D1 persistence and Undo assertions must still succeed.
   await page.keyboard.press('Tab');
+  await savedMonthly;
+  await monthlyEditor.waitFor({state:'detached',timeout:15000});
   await page.waitForFunction(()=>document.querySelector(
    '[data-honor-filter="monthly"] .wiki-honor-filter-caption')?.textContent==='Месячные звания');
   assert.equal(JSON.parse(townOverrides.get('guideedit.book.honor-view.filter-monthly')).ru,
    'Месячные звания');
   assert.equal(await honorPanel.locator('.wiki-honor-filter.chosen').getAttribute('data-honor-filter'),'all');
   assert.equal(await honorPanel.locator('.wiki-honor-rank:not([hidden])').count(),12);
+  const resetMonthly=waitForHonorAck('guideedit.book.honor-view.filter-monthly',null);
   await page.locator('#ownerDock [data-owner-undo]').click();
+  await resetMonthly;
   await page.waitForFunction(()=>document.querySelector(
    '[data-honor-filter="monthly"] .wiki-honor-filter-caption')?.textContent==='Месячные');
   assert.equal(townOverrides.has('guideedit.book.honor-view.filter-monthly'),false);
@@ -702,8 +744,11 @@ export async function runAdminEntrySmoke(browser,base){
   await chapterRow.locator('.wiki-category-text').dblclick();
   const chapterEditor=chapterRow.locator('[data-owner-text-field="true"]');
   await chapterEditor.waitFor({state:'visible'});
+  const savedHonorChapter=waitForHonorPatch('guideedit.wiki.labels',{chapter_honor_ru:'Честь и ранги'});
   await chapterEditor.fill('Честь и ранги');
   await chapterEditor.press('Tab');
+  await savedHonorChapter;
+  await chapterEditor.waitFor({state:'detached',timeout:15000});
   await page.waitForFunction(()=>document.querySelector(
    '[data-wiki-chapter="honor"] .wiki-category-text')?.textContent==='Честь и ранги');
   assert.equal(JSON.parse(townOverrides.get('guideedit.wiki.labels')).chapter_honor_ru,
@@ -711,8 +756,12 @@ export async function runAdminEntrySmoke(browser,base){
   const gainHeading=honorPanel.locator('#honor-gain .wiki-honor-heading');
   await gainHeading.dblclick();
   const gainEditor=gainHeading.locator('[data-owner-text-field="true"]');
+  const savedHonorGain=waitForHonorPatch('guideedit.wiki.labels',
+   {honor_gain_ru:'Получение и потеря чести — тест'});
   await gainEditor.fill('Получение и потеря чести — тест');
   await gainEditor.press('Tab');
+  await savedHonorGain;
+  await gainEditor.waitFor({state:'detached',timeout:15000});
   await page.waitForFunction(()=>document.querySelector(
    '#honor-gain .wiki-honor-heading')?.textContent==='Получение и потеря чести — тест');
   assert.equal(JSON.parse(townOverrides.get('guideedit.wiki.labels')).honor_gain_ru,
@@ -726,10 +775,13 @@ export async function runAdminEntrySmoke(browser,base){
   assert.equal(await editInput.getAttribute('role'),'textbox');
   assert.equal(await editInput.getAttribute('aria-multiline'),'true');
   const updatedBenefit='Новые предметы в обменнике предметов за честь!';
+  const savedHonorBenefit=waitForHonorPatch('guideedit.honor.rank.8',{benefitRu:updatedBenefit});
   await editInput.fill(updatedBenefit);
   const honorScrollBefore=await page.locator('#detailContent').evaluate(n=>n.scrollTop);
   assert.ok(honorScrollBefore>150,'Scroll restoration test must start below article top');
   await editInput.blur();
+  await savedHonorBenefit;
+  await editInput.waitFor({state:'detached',timeout:15000});
   await page.waitForFunction(expected=>{
    const text=document.querySelector('#honor-rank-8 .wiki-honor-rank-benefit')?.textContent;
    return text===expected;
@@ -755,15 +807,22 @@ export async function runAdminEntrySmoke(browser,base){
   const englishCaption=page.locator('.wiki-honor-subtitle');
   await englishCaption.dblclick();
   const englishEditor=englishCaption.locator('[data-owner-text-field="true"]');
+  const savedSubtitleEn=waitForHonorPatch('guideedit.book.honor-view.subtitle',
+   {en:'PvP · nations · titles · rewards — EN'});
   await englishEditor.fill('PvP · nations · titles · rewards — EN');
   await englishEditor.blur();
+  await savedSubtitleEn;
+  await englishEditor.waitFor({state:'detached',timeout:15000});
   await page.waitForFunction(()=>document.querySelector('.wiki-honor-subtitle')?.textContent.includes('— EN'));
   assert.deepEqual(JSON.parse(townOverrides.get('guideedit.book.honor-view.subtitle')),
    {ru:'PvP · нации · звания · награды — RU',en:'PvP · nations · titles · rewards — EN'});
   // Undo the latest EN edit without refreshing the game catalog, jumping
   // away from Honor, or discarding the independent RU edit.
   const catalogCallsBeforeUndo=calls.filter(value=>value.startsWith('game-source:')).length;
+  const undoneSubtitleEn=waitForHonorAck('guideedit.book.honor-view.subtitle',
+   {ru:'PvP · нации · звания · награды — RU'});
   await page.locator('#ownerDock [data-owner-undo]').click();
+  await undoneSubtitleEn;
   await page.waitForFunction(()=>document.querySelector('.wiki-honor-subtitle')
    ?.textContent==='PvP · nations · titles · rewards');
   assert.deepEqual(JSON.parse(townOverrides.get('guideedit.book.honor-view.subtitle')),
@@ -2631,9 +2690,9 @@ export async function runInlineMilestonesSmoke(browser,base){
   // correct profession before inspecting the source-backed prayer track.
   await page.locator('#originRaceConfirm').click();
   await page.locator('[data-origin-tab="class"]').click();
-  await page.locator('#classGrid .class-wizard-choice').nth(2).click(); // Acolyte
-  await page.locator('#classGrid .class-wizard-choice').first().click(); // Priest
-  await page.locator('#classGrid .class-wizard-choice').first().click(); // Cleric
+  await page.locator('[data-class-root="ACOLYTE"]').click(); // Acolyte branch
+  await page.locator('[data-class-preview="CLERIC"]').click(); // Preview Cleric
+  await page.locator('#originClassApply').click(); // Explicitly commit Cleric
   assert.match(await page.locator('#activeJob').innerText(),/Клирик/);
   // A brand-new level-1 hero has no allocatable mastery points. Set the
   // planning level to 45 before exercising a real 0 -> 1 -> 2 allocation.

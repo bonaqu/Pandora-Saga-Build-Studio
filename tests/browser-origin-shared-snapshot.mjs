@@ -105,7 +105,15 @@ async function runClearOriginTabsRegression(browser,base){
    if(sessionStorage.getItem('origin-clear-seeded'))return;
    sessionStorage.setItem('origin-clear-seeded','1');
    localStorage.setItem('ps-build-lang',locale);
-   if(draft)localStorage.setItem('ps-build-studio.v1',JSON.stringify(draft));
+   if(draft){
+    localStorage.setItem('ps-build-studio.v1',JSON.stringify(draft));
+    const owner='e'.repeat(64);
+    localStorage.setItem('ps-build-library-secret.v1',owner);
+    localStorage.setItem('ps-build-owner-scope.v1','guest:'+owner);
+    localStorage.setItem('ps-build-library.v1',JSON.stringify([
+     {id:'c'.repeat(32),name:'Saved profession fixture',at:99,data:draft}
+    ]));
+   }
   },{locale,draft});
   await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
    route.continue():route.abort());
@@ -121,25 +129,42 @@ async function runClearOriginTabsRegression(browser,base){
   };
   const chooseClass=async(key)=>{
    await page.locator('[data-origin-tab="class"]').click();
-   await page.locator('#classGrid .class-wizard-step').first().click();
    const path=[];
    for(let current=classRecords.find(row=>row.key===key);current;
     current=classRecords.find(row=>row.key===current.parent))path.unshift(current);
-   for(const node of path){
-    const peers=classRecords.filter(row=>row.parent===node.parent);
-    const previous=(await stored())?.job;
-    await page.locator('#classGrid .class-wizard-choice').nth(
-     peers.findIndex(row=>row.key===node.key)).click();
-    const hasChildren=classRecords.some(row=>row.parent===node.key);
-    if(hasChildren)assert.equal((await stored())?.job,previous,
-     locale+': navigating to '+node.key+' must not silently select that class');
-   }
-   const target=classRecords.find(row=>row.key===key);
-   if(classRecords.some(row=>row.parent===key))
-    await page.locator('#classGrid .class-current-select').click();
-   assert.equal((await stored()).job,target.index,locale+': explicit source class '+key);
+   const before=await stored();
+   const savedLibrary=await page.evaluate(()=>localStorage.getItem('ps-build-library.v1'));
+   assert.equal(await page.locator('[data-class-root]').count(),4,
+    locale+': every source direction remains reachable');
+   await page.locator('[data-class-root="'+path[0].key+'"]').click();
+   assert.deepEqual(await stored(),before,
+    locale+': opening '+path[0].key+' is read-only for the complete saved hero');
+   assert.equal(await page.locator('[data-class-preview]').count(),7,
+    locale+': the full direction contains one base, two intermediate and four final classes');
+   const preview=page.locator('[data-class-preview="'+key+'"]');
+   await preview.press(path.length===2?'Space':'Enter');
+   assert.equal(await preview.evaluate(node=>document.activeElement===node),true,
+    locale+': keyboard preview restores focus on its replacement control');
+   assert.deepEqual(await stored(),before,
+    locale+': previewing '+key+' must not silently change class or any saved allocation');
+   const description=page.locator('.origin-class-description');
+   assert.ok((await description.innerText()).trim().length>12,
+    locale+': every profession has an authorial specialization description');
+   assert.doesNotMatch(await description.innerText(),/\d|Пределы мастерства|Mastery limits/,
+    'The preview explains a role instead of dumping numeric mastery caps');
+   assert.equal(await page.locator('[data-class-preview="'+key+'"]')
+    .getAttribute('aria-pressed'),'true',locale+': preview receives its own accessible state');
+   await page.locator('#originClassApply').press(path.length===3?'Space':'Enter');
+   const after=await stored(),target=classRecords.find(row=>row.key===key);
+   assert.equal(after.job,target.index,locale+': explicit source class '+key);
    assert.equal(await page.locator('#originSummary').getAttribute('data-job'),String(target.index));
-   assert.equal(await page.locator('#classGrid .class-current-select').getAttribute('aria-pressed'),'true');
+   assert.equal(await page.locator('#originClassApply').getAttribute('aria-pressed'),'true');
+   assert.equal(await page.locator('[data-class-preview="'+key+'"].is-current').count(),1,
+    'The actual committed profession has a separate current marker');
+   for(const field of [...gearKeys,'stats','points','mastery','masteryAuto','race','gender','level','racialPassiveId'])
+    assert.deepEqual(after[field],before[field],locale+': class change preserves '+field);
+   assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-library.v1')),savedLibrary,
+    locale+': previewing and applying a profession may not mutate the saved build library');
   };
   const sourceStats=()=>page.evaluate(({tables,classes,jobKeys,names})=>{
    const state=JSON.parse(localStorage.getItem('ps-build-studio.v1'));
@@ -197,6 +222,21 @@ async function runClearOriginTabsRegression(browser,base){
      await fresh.assertFit('fresh-'+height+'-'+tab);
     }
    }
+   await page.locator('[data-origin-tab="class"]').click();
+   const blank=await stored();
+   for(const root of classRecords.filter(row=>!row.parent)){
+    await page.locator('[data-class-root="'+root.key+'"]').press('Enter');
+    assert.equal(await page.locator('[data-class-root="'+root.key+'"]')
+     .evaluate(node=>document.activeElement===node),true);
+    assert.equal(await page.locator('[data-class-preview]').count(),7);
+    for(const node of await page.locator('[data-class-preview]').all()){
+     await node.click();
+     assert.deepEqual(await stored(),blank,locale+': a fresh profession preview never saves a hero');
+    }
+    await fresh.assertFit('fresh-class-'+root.key);
+   }
+   assert.equal(await page.locator('[data-class-preview].is-current').count(),0,
+    'An empty hero has no silently committed profession');
    assert.deepEqual(fresh.errors,[]);
   }finally{await fresh.context.close()}
 
@@ -291,12 +331,23 @@ async function runClearOriginTabsRegression(browser,base){
     await filled.assertFit('filled-'+height+'-stats');
    }
    const final=await stored();
+   await page.locator('[data-origin-tab="class"]').click();
+   await page.locator('[data-class-root="MAGE"]').click();
+   await page.locator('[data-class-preview="CALAMITY"]').click();
+   assert.deepEqual(await stored(),final,'A different branch remains preview-only before reload');
    await page.reload({waitUntil:'domcontentloaded'});
    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await page.locator('[data-origin-tab="class"]').click();
    assert.deepEqual(await stored(),final,'The same persisted hero must survive a full reload');
+   assert.equal(await page.locator('[data-class-preview="CALAMITY"].is-preview').count(),1,
+    'The view restores the inspected branch independently from the committed profession');
+   assert.equal(await page.locator('#originClassApply').getAttribute('aria-pressed'),'false');
+   assert.equal(await page.locator('#originSummary').getAttribute('data-job'),
+    String(originJobKeys.indexOf('PREDATOR')));
+   await filled.assertFit('restored-profession-preview');
    assert.deepEqual(filled.errors,[]);
    console.log('Clear Origin passed '+locale+': six previews, explicit commit, gender/passives, '+
-    'all 28 source classes, original equipment, real costs/HP, keyboard/hold and 850/900px bounds');
+    'all 28 explicit class previews, authorial descriptions, original equipment, real costs/HP, keyboard/hold and 850/900px bounds');
   }finally{await filled.context.close()}
  }
 }

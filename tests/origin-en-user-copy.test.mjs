@@ -30,8 +30,8 @@ test('Origin and shared skill previews translate UI controls while preserving ga
  assert.match(code,/const STATS=/);
 });
 
-test('class wizard screen-reader labels follow the same RU/EN owner-copy contract',()=>{
- const start=code.indexOf('function renderJobs(){');
+test('profession branch screen-reader labels follow the same RU/EN owner-copy contract',()=>{
+ const start=code.indexOf('function renderJobs(');
  const end=code.indexOf('let workbenchReturnFocus=',start);
  assert.ok(start>=0&&end>start);
  const ui=code.slice(start,end);
@@ -47,11 +47,19 @@ test('class wizard screen-reader labels follow the same RU/EN owner-copy contrac
   ['classSelectClassAria','выбрать профессию','select class']
  ];
  assert.deepEqual(rows,expected);
- assert.match(ui,/bindOwnerInterfaceText\(h\('div',\{class:'class-wizard-progress'\}\)/);
- assert.match(ui,/'origin','classStageNavAria'/);
- assert.match(ui,/'origin','classBreadcrumbNavAria'/);
- assert.match(ui,/bindOwnerInterfaceText\(choice,'origin',ariaKey,ariaRu,ariaEn,'aria-label'/);
- assert.match(ui,/selectedOnPath\?' '\+selectedProfession\.name:'',node\.name\+' — '/);
- assert.doesNotMatch(ui,/'aria-label':node\.name\+choiceExplanation/);
+ const treeSource=code.match(/const originClassTreeAriaRows=Object\.freeze\((\[[\s\S]*?\])\);/);
+ assert.ok(treeSource,'Current branch has separate bilingual navigation and preview wording');
+ assert.deepEqual(Function('return '+treeSource[1])(),[
+  ['classRootGroupAria','Направление профессии','Profession direction'],
+  ['classTreeGroupAria','Вся ветка профессий','Full profession branch'],
+  ['classOpenBranchAria','открыть направление','open direction'],
+  ['classPreviewAria','просмотреть профессию','preview profession'],
+  ['classPreviewSelectedAria','просмотреть выбранную профессию','preview selected profession']
+ ]);
+ assert.match(ui,/return bindOwnerInterfaceText\(node,'origin',row\[0\],row\[1\],row\[2\]/);
+ assert.match(ui,/'classRootGroupAria'/);assert.match(ui,/'classTreeGroupAria'/);
+ assert.match(ui,/isCurrent\?'classPreviewSelectedAria':'classPreviewAria',row\.name\+' — '/);
+ assert.match(ui,/'origin','classSelectClassAria','выбрать профессию','select class'/);
+ assert.doesNotMatch(ui,/originCopyLabel\([^\n]*row\.name/,'Source class names remain outside authorial records');
 });
 

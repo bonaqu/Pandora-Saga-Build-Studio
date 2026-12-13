@@ -2043,6 +2043,55 @@ const originClassWizardAriaRows=Object.freeze([
  ['classViewSpecializationsAria','перейти к специализациям','view specializations'],
  ['classSelectClassAria','выбрать профессию','select class']
 ]);
+// Whole-branch profession chooser: reviewed UI copy, separate from game data.
+// Historical wizard keys above remain valid for existing owner overrides.
+const originClassTreeCopyRows=Object.freeze([
+ ['classTreeLegendPreview','Рамка — просмотр','Outline — preview'],
+ ['classTreeLegendChosen','✓ — выбрано','✓ — selected'],
+ ['classPreviewLabel','Просмотр','Preview'],
+ ['classPreviewUnapplied','Не применено','Not applied'],
+ ['classDescriptionFallback','Выбери профессию для своего героя.','Choose a profession for your hero.'],
+ ['classCatalogLoading','Профессии появятся после загрузки каталога.','Professions will appear when the catalog loads.']
+]);
+const originClassTreeAriaRows=Object.freeze([
+ ['classRootGroupAria','Направление профессии','Profession direction'],
+ ['classTreeGroupAria','Вся ветка профессий','Full profession branch'],
+ ['classOpenBranchAria','открыть направление','open direction'],
+ ['classPreviewAria','просмотреть профессию','preview profession'],
+ ['classPreviewSelectedAria','просмотреть выбранную профессию','preview selected profession']
+]);
+// Authorial summaries, keyed by stable class identity; numeric mechanics and
+// source class names stay in the catalog. Owner edits use the same RU/EN CAS.
+const originClassDescriptionRows=Object.freeze([
+ ["classDescriptionWarrior","Ближний бой, владение оружием и боевой натиск.","Melee weapons and aggressive close combat."],
+ ["classDescriptionGladiator","Сильные удары оружием и напор в ближнем бою.","Powerful weapon strikes and relentless melee pressure."],
+ ["classDescriptionJuggernaut","Мечи и топоры, сокрушительный натиск.","Sword and axe mastery with overwhelming melee attacks."],
+ ["classDescriptionDragoon","Копья, рывки и бой верхом.","Spears, charges and mounted combat."],
+ ["classDescriptionKnight","Щит, стойкая оборона и защита союзников.","Shield defense and protection for allies."],
+ ["classDescriptionGeneral","Щит, физическая защита и прикрытие союзников.","Shields, physical defense and protection for allies."],
+ ["classDescriptionPaladin","Щит, защита от магии и поддержка союзников.","Shields, protection from magic and support for allies."],
+ ["classDescriptionScout","Стрельба, скрытность и подвижный бой.","Ranged attacks, stealth and mobile combat."],
+ ["classDescriptionArcher","Дальний бой с луком и арбалетом.","Ranged combat with bows and crossbows."],
+ ["classDescriptionSniper","Точные выстрелы из лука и дальний бой.","Precise bow shots and long-range attacks."],
+ ["classDescriptionPredator","Арбалетная стрельба, яды и ремесло.","Crossbow combat, poisons and alchemy."],
+ ["classDescriptionAgent","Скрытность, внезапные атаки и ловушки.","Stealth, surprise attacks and traps."],
+ ["classDescriptionAssassin","Скрытность и смертоносные атаки из засады.","Stealth and deadly attacks from ambush."],
+ ["classDescriptionDisturbance","Ловушки, засады и срыв действий противника.","Traps, ambushes and disruption of enemy actions."],
+ ["classDescriptionAcolyte","Исцеление, благословения и святая магия.","Healing, blessings and holy magic."],
+ ["classDescriptionPriest","Исцеление и благословения для поддержки группы.","Healing and blessings to support the party."],
+ ["classDescriptionCleric","Исцеление, воскрешение и помощь союзникам.","Healing, resurrection and support for allies."],
+ ["classDescriptionEnchanter","Благословения и песнопения для усиления союзников.","Blessings and hymns that strengthen allies."],
+ ["classDescriptionAscetic","Дробящее оружие, экзорцизм и защитная магия.","Blunt weapons, exorcism and protective magic."],
+ ["classDescriptionMonk","Контроль в ближнем бою и атаки по бронированным целям.","Melee control and attacks against heavily defended foes."],
+ ["classDescriptionExorcist","Экзорцизм, защита от стихий и обмен маной.","Exorcism, elemental protection and mana exchange."],
+ ["classDescriptionMage","Стихийные заклинания и ослабление врагов.","Elemental spells and weakening enemies."],
+ ["classDescriptionWizard","Стихийные заклинания и магия воплощения.","Elemental spellcasting and invocation magic."],
+ ["classDescriptionDarkroar","Тёмная магия, яды и ослабление врагов.","Dark magic, poisons and weakening enemies."],
+ ["classDescriptionWarlock","Стихийная магия и мощные атакующие заклинания.","Elemental magic and powerful offensive spells."],
+ ["classDescriptionConjurer","Порталы, магические преграды и воплощение.","Portals, magical barriers and invocation."],
+ ["classDescriptionJester","Проклятия, ослабление и срыв действий врагов.","Curses, weakening and disruption of enemies."],
+ ["classDescriptionCalamity","Тёмная магия, похищение жизни и истощение врагов.","Dark magic, life draining and wearing enemies down."]
+]);
 // Source-only gallery accessibility text: race, gender, and artwork are not
 // owner-editable D1 content.
 const originRacePortraitAriaRows=Object.freeze([
@@ -2205,7 +2254,8 @@ function renderOriginCopyLabels(){
  if(existing?.dataset.originAriaLang===lang)return;
  const wasOpen=Boolean(existing?.open);
  existing?.remove();
- const panel=ownerInterfaceEditor('origin',originClassWizardAriaRows,
+ const panel=ownerInterfaceEditor('origin',[...originClassTreeAriaRows,
+  ...originClassWizardAriaRows.filter(row=>row[0]==='classSelectClassAria')],
   'Доступность выбора профессии','Class selection accessibility');
  if(panel){
   panel.id='ownerOriginClassAria';
@@ -2225,12 +2275,13 @@ function originRaceSexSuffix(index,gender){
    (lang==='en'?' · female':' · женщина')):'';
 }
 function flushOriginPresentation(){
- if(!renderOriginSummary.pending&&!renderRaces.pending)return;
+ if(!renderOriginSummary.pending&&!renderRaces.pending&&!renderJobs.pending)return;
  // Let the existing editor complete its committed caption and Escape focus
  // restoration first. Reconcile only the views that skipped a real update.
  queueMicrotask(()=>{
   if(renderOriginSummary.pending)renderOriginSummary();
   if(renderRaces.pending)renderRaces();
+  if(renderJobs.pending)renderJobs();
  });
 }
 function renderOriginSummary(){
@@ -2395,144 +2446,129 @@ function selectJob(index){
  }
  persist();render();saveView();
 }
-function renderJobs(){
- const grid=$('classGrid');grid.replaceChildren();
- const tr=(ru,en)=>lang==='en'?en:ru;
+function renderJobs(focusSelector=null){
+ const grid=$('classGrid');if(!grid)return;
+ // A class description is ordinary owner copy. Preserve the active editor
+ // through unrelated renders; its existing CAS/Escape completion flushes us.
+ if(grid.querySelector('.wiki-inline-input,[data-owner-text-field],[contenteditable="true"]')){
+  renderJobs.pending=true;return;
+ }
+ renderJobs.pending=false;
+ const active=grid.contains(document.activeElement)?document.activeElement:null;
+ if(!focusSelector&&active){
+  if(active.hasAttribute('data-class-root'))focusSelector='[data-class-root="'+active.dataset.classRoot+'"]';
+  else if(active.hasAttribute('data-class-preview'))focusSelector='[data-class-preview="'+active.dataset.classPreview+'"]';
+  else if(active.id==='originClassApply')focusSelector='#originClassApply';
+  else if(active.dataset.originCopyKey)focusSelector='[data-origin-copy-key="'+active.dataset.originCopyKey+'"]';
+ }
  const records=jobKeys.map((key,i)=>({key,i,name:editableValue('job.'+i,jobs[i]||key),
   parent:catalog.classes?.[key]?.parent??CLASS_PARENT_FALLBACK[key]??null}));
- const byKey=new Map(records.map(x=>[x.key,x]));
- const parentOf=key=>byKey.get(key)?.parent||null;
- // Invalid stored navigation must recover to root, not create a blank panel.
- if(jobPathKey&&!byKey.has(jobPathKey))jobPathKey=null;
- const current=jobPathKey?byKey.get(jobPathKey):null;
- const path=[];
- for(let k=jobPathKey;k&&byKey.has(k);k=parentOf(k))path.unshift(byKey.get(k));
- const depth=Math.min(path.length,2),activeAncestors=new Set();
- const selectedProfession=byKey.get(jobKeys[state.job])||null;
- const selectedCurrent=Boolean(current&&state.job===current.i);
- for(let k=jobKeys[state.job];k&&byKey.has(k);k=parentOf(k))activeAncestors.add(k);
- // Stage headers navigate backward and forward along the chosen profession.
- const chosenRoute=[];
- for(let k=jobKeys[state.job];k&&byKey.has(k);k=parentOf(k))chosenRoute.unshift(byKey.get(k));
- const onChosenRoute=!path.length||path.every((node,i)=>chosenRoute[i]?.key===node.key);
- const navigationPath=onChosenRoute?chosenRoute:path;
- const stageTargets=[null,navigationPath[0]?.key||null,navigationPath[1]?.key||null];
- const progress=bindOwnerInterfaceText(h('div',{class:'class-wizard-progress'}),
-  'origin','classStageNavAria','Этап выбора профессии','Class selection stages','aria-label');
- const stepNames=originClassWizardCopyRows.slice(0,3);
- for(let i=0;i<3;i++){
-  const [key,ru,en]=stepNames[i],available=i===0||Boolean(stageTargets[i]);
-  const attrs={class:'class-wizard-step'+(i===depth?' current':'')+(i<depth?' completed':'')+
-   (i===depth&&selectedCurrent?' selected':''),
-   'aria-current':i===depth?'step':null};
-  if(available){
-   attrs.type='button';
-   attrs.onclick=()=>{
-    jobPathKey=stageTargets[i];renderJobs();saveView();
-   };
+ const byKey=new Map(records.map(row=>[row.key,row]));
+ const pathOf=key=>{
+  const path=[],seen=new Set();
+  for(let next=key;next&&byKey.has(next)&&!seen.has(next);next=byKey.get(next).parent){
+   seen.add(next);path.unshift(byKey.get(next));
   }
-  const step=h(available?'button':'span',attrs);
-  const caption=originCopyLabel(h('span'),key,ru,en);
-  step.append(h('span',{text:(i+1)+'. '}),caption);
-  // One click navigates (after the dblclick window); a real double click
-  // edits the caption. Keyboard/programmatic click remains immediate.
-  if(available&&adminEditing&&adminToken)ownerCaptionActionGuard(step,caption);
-  progress.append(step);
+  return path;
+ };
+ const caption=(key,tag='span')=>{
+  const row=originClassTreeCopyRows.find(item=>item[0]===key);
+  return originCopyLabel(h(tag),row[0],row[1],row[2]);
+ };
+ const aria=(node,key,prefix='',suffix='')=>{
+  const row=originClassTreeAriaRows.find(item=>item[0]===key);
+  return bindOwnerInterfaceText(node,'origin',row[0],row[1],row[2],
+   'aria-label',suffix,prefix);
+ };
+ // jobPathKey already stores view navigation, never the committed profession.
+ // Invalid/old navigation recovers to the selected route or first root.
+ if(jobPathKey&&!byKey.has(jobPathKey))jobPathKey=null;
+ const selected=byKey.get(jobKeys[state.job])||null;
+ const preview=byKey.get(jobPathKey)||selected||records.find(row=>!row.parent)||records[0];
+ const content=h('div',{class:'origin-class-browser'});
+ if(!preview){
+  content.append(caption('classCatalogLoading','p'));
+  grid.replaceChildren(content);return;
  }
- grid.append(progress);
- const top=h('div',{class:'class-wizard-header'});
- if(current){
-  const back=h('button',{type:'button',class:'class-back',onclick:()=>{
-   jobPathKey=parentOf(jobPathKey);renderJobs();saveView();
-  }});
-  originCopyLabel(back,'classBack','← Назад','← Back');
-  top.append(back);
+ const previewPath=pathOf(preview.key),root=previewPath[0]||preview;
+ const selectedPath=new Set(pathOf(selected?.key).map(row=>row.key));
+ const view=node=>{
+  jobPathKey=node.key;
+  renderJobs('[data-class-preview="'+node.key+'"]');saveView();
+ };
+ const roots=aria(h('div',{class:'origin-class-roots',role:'group'}),'classRootGroupAria');
+ for(const row of records.filter(item=>!item.parent)){
+  const button=aria(h('button',{type:'button',
+   class:'origin-class-root'+(row.key===root.key?' is-open':'')+
+    (selectedPath.has(row.key)?' on-route':''),
+   'data-class-root':row.key,'aria-pressed':String(row.key===root.key),
+   onclick:()=>{
+    jobPathKey=row.key;renderJobs('[data-class-root="'+row.key+'"]');saveView();
+   },text:row.name}), 'classOpenBranchAria',row.name+' — ');
+  roots.append(button);
  }
- const classTitle=h('strong',{class:'class-wizard-title',text:current?current.name:
-  originCopy('classPrompt','Выберите направление','Choose a direction')});
- if(!current)originCopyLabel(classTitle,'classPrompt','Выберите направление','Choose a direction');
- top.append(classTitle);
- if(selectedProfession){
-  const selected=h('span',{class:'class-wizard-selected',role:'status'});
-  selected.append(originCopyLabel(h('span'),'classSelectedPrefix','✓ Выбрано:','✓ Selected:'),
-   document.createTextNode(' '),
-   h('span',{class:'class-wizard-source-name',text:selectedProfession.name}));
-  top.append(selected);
- }
- grid.append(top);
- if(path.length){
-  const crumbs=bindOwnerInterfaceText(h('div',{class:'class-wizard-breadcrumbs'}),
-   'origin','classBreadcrumbNavAria','Вернуться на предыдущий уровень',
-   'Return to a previous class selection stage','aria-label');
-  const all=h('button',{type:'button',
-   onclick:()=>{jobPathKey=null;renderJobs();saveView()}});
-  originCopyLabel(all,'classAllDirections','Все направления','All directions');
-  crumbs.append(all);
-  for(const node of path)crumbs.append(h('button',{type:'button',text:node.name,
-   class:selectedProfession?.key===node.key?'selected':'','aria-current':node.key===jobPathKey?'step':null,
-    onclick:()=>{jobPathKey=node.key;renderJobs();saveView()}}));
-  grid.append(crumbs);
- }
- if(path.length){
-  grid.append(h('p',{class:'class-wizard-path',text:path.map(x=>x.name).join(' › ')}));
-  const currentSelect=h('button',{type:'button',
-   class:'class-current-select'+(selectedCurrent?' selected':''),
-   'aria-pressed':String(state.job===current.i),onclick:()=>selectJob(current.i)});
-  const currentCaption=originCopyLabel(h('span'),'classCurrent'+(selectedCurrent?'Chosen':'Choose'),
-   selectedCurrent?'выбрано':'Выбрать',selectedCurrent?'selected':'Choose');
-  if(selectedCurrent)currentSelect.append(
-   h('span',{class:'class-wizard-source-name',text:'✓ '+current.name+' · '}),currentCaption);
-  else currentSelect.append(currentCaption,document.createTextNode(' '),
-   h('span',{class:'class-wizard-source-name',text:current.name}));
-  if(adminEditing&&adminToken)ownerCaptionActionGuard(currentSelect,currentCaption);
-  grid.append(currentSelect);
- }
- const next=records.filter(x=>x.parent===(jobPathKey||null));
- const choices=h('div',{class:'class-wizard-choices'});
- for(const node of next){
-  const hasChildren=records.some(x=>x.parent===node.key);
-  const selectedOnPath=Boolean(hasChildren&&activeAncestors.has(node.key)&&selectedProfession);
-  const statusLabel=h('span',{class:selectedOnPath?
-   'class-wizard-choice-current':'class-wizard-choice-caption'});
-  if(state.job===node.i)originCopyLabel(statusLabel,'classChosen','✓ Выбрано','✓ Selected');
-  else if(selectedOnPath)statusLabel.textContent='✓ '+selectedProfession.name;
-  else if(hasChildren)originCopyLabel(statusLabel,'classSpecializations',
-   'Специализации ›','Specializations ›');
-  else originCopyLabel(statusLabel,'classChoose','Выбрать','Select');
-  const ariaSource=selectedOnPath?originClassWizardAriaRows[2]:
-   state.job===node.i?originClassWizardAriaRows[3]:
-   hasChildren?originClassWizardAriaRows[4]:originClassWizardAriaRows[5];
-  const [ariaKey,ariaRu,ariaEn]=ariaSource;
-  const specialties=Object.entries(catalog.classes?.[node.key]?.branchCaps||{})
-   .filter(([,cap])=>Number(cap)>0).sort((a,b)=>Number(b[1])-Number(a[1]))
-   .slice(0,2).map(([key])=>catalog.meta?.branchLabels?.[key]||key);
-  const choice=h('button',{type:'button',class:'class-wizard-choice'+
-    (state.job===node.i?' active':'')+(activeAncestors.has(node.key)?' on-path':''),
-    'aria-pressed':String(state.job===node.i),
-    onclick:()=>{
-     if(hasChildren){jobPathKey=node.key;renderJobs();saveView();return}
-     jobPathKey=node.key;selectJob(node.i);
-    }},[
-      h('strong',{text:node.name}),statusLabel,
-      ...(specialties.length?[h('small',{class:'class-wizard-specialties',
-       text:specialties.join(' · ')})]:[])
-    ]);
-  // Source name and specialization identity are runtime data, not editable
-  // D1 text. Only the intervening authorial ARIA phrase is owner copy.
-  // The editor trims text before CAS. Keep spaces and punctuation in the
-  // immutable composition, never as fragile leading/trailing D1 characters.
-  bindOwnerInterfaceText(choice,'origin',ariaKey,ariaRu,ariaEn,'aria-label',
-   selectedOnPath?' '+selectedProfession.name:'',node.name+' — ');
-  if(adminEditing&&adminToken&&statusLabel.dataset.originCopyKey)
-   ownerCaptionActionGuard(choice,statusLabel);
-  choices.append(choice);
- }
- grid.append(choices);
- if(!next.length&&current&&!selectedCurrent)
-  grid.append(originCopyLabel(h('p',{class:'class-wizard-hint'}),'classSelectionHint',
-   'Выберите специализацию или вернитесь назад.',
-   'Choose the specialization or go back.'));
+ const legend=h('div',{class:'origin-class-legend'},[
+  caption('classTreeLegendPreview','small'),caption('classTreeLegendChosen','small')
+ ]);
+ const tree=aria(h('div',{class:'origin-class-tree',role:'group'}),'classTreeGroupAria');
+ const visited=new Set();
+ const renderNode=(row,depth)=>{
+  const isCurrent=row.key===selected?.key,isPreview=row.key===preview.key;
+  const button=aria(h('button',{type:'button',
+   class:'origin-class-node'+(isPreview?' is-preview':'')+
+    (isCurrent?' is-current':'')+(selectedPath.has(row.key)?' on-route':''),
+   'data-class-preview':row.key,'aria-pressed':String(isPreview),
+   onclick:()=>view(row)},[
+   h('span',{class:'origin-class-name',text:row.name}),
+   h('small',{class:isCurrent?'origin-class-check':'origin-class-tier',
+    'aria-hidden':'true',text:isCurrent?'✓':String(depth+1)})
+  ]),isCurrent?'classPreviewSelectedAria':'classPreviewAria',row.name+' — ');
+  return button;
+ };
+ const renderChildren=(parent,depth)=>{
+  const box=h('div',{class:'origin-class-children'});
+  for(const row of records.filter(item=>item.parent===parent.key)){
+   if(visited.has(row.key))continue;visited.add(row.key);
+   const branch=h('div',{class:'origin-class-branch'},[renderNode(row,depth)]);
+   const children=renderChildren(row,depth+1);
+   if(children.childElementCount)branch.append(children);
+   box.append(branch);
+  }
+  return box;
+ };
+ visited.add(root.key);tree.append(renderNode(root,0));
+ const descendants=renderChildren(root,1);if(descendants.childElementCount)tree.append(descendants);
+ const same=preview.key===selected?.key;
+ const previewLabel=caption('classPreviewLabel');previewLabel.classList.add('origin-class-preview-caption');
+ const status=same?originCopyLabel(h('small'),'classChosen','✓ Выбрано','✓ Selected'):
+  caption('classPreviewUnapplied','small');
+ status.classList.add('origin-class-preview-state');if(same)status.classList.add('is-current');
+ const descriptionKey='classDescription'+preview.key[0]+preview.key.slice(1).toLowerCase();
+ const descriptionRow=originClassDescriptionRows.find(row=>row[0]===descriptionKey)||
+  originClassTreeCopyRows.find(row=>row[0]==='classDescriptionFallback');
+ const description=originCopyLabel(h('p',{class:'origin-class-description'}),
+  descriptionRow[0],descriptionRow[1],descriptionRow[2]);
+ const details=h('div',{class:'origin-class-preview','data-class-detail':preview.key},[
+  h('div',{class:'origin-class-preview-head'},[previewLabel,status]),
+  h('h3',{class:'origin-class-preview-name',text:preview.name}),
+  h('p',{class:'origin-class-route',text:previewPath.map(row=>row.name).join(' › ')}),
+  description
+ ]);
+ const apply=bindOwnerInterfaceText(h('button',{id:'originClassApply',type:'button',
+  class:'origin-class-apply'+(same?' is-current':''),
+  'aria-pressed':String(same),onclick:()=>selectJob(preview.i)}),
+  'origin','classSelectClassAria','выбрать профессию','select class','aria-label','',preview.name+' — ');
+ const applyCaption=originCopyLabel(h('span'),'classCurrent'+(same?'Chosen':'Choose'),
+  same?'выбрано':'Выбрать',same?'selected':'Choose');
+ if(same)apply.append(h('span',{class:'origin-class-source-name',text:'✓ '+preview.name+' · '}),applyCaption);
+ else apply.append(applyCaption,document.createTextNode(' '),
+  h('span',{class:'origin-class-source-name',text:preview.name}));
+ if(adminEditing&&adminToken)ownerCaptionActionGuard(apply,applyCaption);
+ details.append(apply);content.append(roots,legend,tree,details);
+ grid.replaceChildren(content);
+ if(focusSelector)(grid.querySelector(focusSelector)||grid.querySelector('#originClassApply'))?.focus({preventScroll:true});
 }
+
 let workbenchReturnFocus=null;
 function showWorkbench(){
  const panel=$('detailPanel'),backdrop=$('studioBackdrop');
