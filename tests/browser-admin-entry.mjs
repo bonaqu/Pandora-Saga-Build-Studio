@@ -2758,24 +2758,57 @@ export async function runInlineMilestonesSmoke(browser,base){
   const rect=await range.boundingBox();
   const travel=rect.width-18;
   await page.mouse.move(rect.x+9+points/Number(await range.getAttribute('max'))*travel,rect.y+rect.height/2);
-  await mark.locator('.path-milestone-tooltip').waitFor({state:'visible',timeout:4000});
-  assert.ok((await mark.locator('.path-milestone-preview').count())>=1);
-  assert.ok((await mark.locator('.path-milestone-cost').count())>=1,
-   'Skill hover must expose current source-backed MP cost');
-  assert.match(await mark.locator('.path-milestone-cost').first().innerText(),/Затрат ОМ: [0-9]+/);
+  const describedPreview=async()=>{
+   // The live rich preview moves out of the scrollable branch list. Resolve
+   // its actual accessible relationship, not an assumed descendant or ID.
+   await page.waitForFunction(()=>{
+    const tick=document.querySelector('.path-unlock-notch');
+    return (tick?.getAttribute('aria-describedby')||'').split(/\s+/).some(id=>
+     document.getElementById(id)?.matches('body > .path-milestone-tooltip.path-milestone-floating'));
+   },null,{timeout:4000});
+   const id=await mark.evaluate(tick=>(tick.getAttribute('aria-describedby')||'')
+    .split(/\s+/).find(id=>document.getElementById(id)
+     ?.matches('body > .path-milestone-tooltip.path-milestone-floating')));
+   assert.ok(id,'The focused/hovered tick must describe its body-level preview');
+   const preview=page.locator('[id='+JSON.stringify(id)+']');
+   await preview.waitFor({state:'visible',timeout:4000});
+   assert.equal(await preview.getAttribute('role'),'tooltip');
+   assert.ok((await preview.locator('.path-milestone-preview').count())>=1);
+   assert.ok((await preview.locator('.path-milestone-cost').count())>=1,
+    'Pointer and keyboard previews must retain current source-backed MP cost');
+   assert.match(await preview.locator('.path-milestone-cost').first().innerText(),/Затрат ОМ: [0-9]+/);
+   const visible=await preview.evaluate(element=>{
+    const box=element.getBoundingClientRect();
+    return box.left>=0&&box.top>=0&&box.right<=innerWidth&&box.bottom<=innerHeight;
+   });
+   assert.equal(visible,true,'The rich preview must stay inside the visible viewport');
+   return id;
+  };
+  const pointerPreviewId=await describedPreview();
+  await page.mouse.move(1,1);
+  await page.locator('body > .path-milestone-floating').waitFor({state:'detached'});
+  assert.ok(!(await mark.getAttribute('aria-describedby')||'').split(/\s+/).includes(pointerPreviewId),
+   'Leaving the track must remove its active tooltip relationship');
   const fields=page.locator('.path-point-controls').first();
   await fields.waitFor({state:'visible'});
   assert.deepEqual(await fields.locator('.path-point-group .path-point-name').allTextContents(),
    ['Вложено','Мастерство']);
   const inputHeights=await fields.locator('input[type=number]').evaluateAll(inputs=>
-   inputs.map(input=>Math.round(input.getBoundingClientRect().height)));
-  assert.deepEqual(inputHeights,[35,35],'Both redesigned numeric fields have equal height');
+   inputs.map(input=>input.getBoundingClientRect().height));
+  assert.equal(inputHeights.length,2,'Both precise numeric controls remain present');
+  assert.ok(inputHeights.every(height=>height>=28&&height<=35&&Math.abs(height-inputHeights[0])<=.5),
+   'Both numeric controls must have equal, compact 28–35px height: '+JSON.stringify(inputHeights));
   const controlsPosition=await fields.locator('.path-point-group').evaluateAll(labels=>
    labels.map(label=>({top:Math.round(label.getBoundingClientRect().top),
-    bottom:Math.round(label.getBoundingClientRect().bottom)})));
+    bottom:Math.round(label.getBoundingClientRect().bottom),
+    left:label.getBoundingClientRect().left,right:label.getBoundingClientRect().right})));
   const controlsWidth=await fields.evaluate(el=>el.getBoundingClientRect().width);
-  assert.ok(controlsPosition.every(item=>item.top===controlsPosition[0].top)||
-   controlsWidth<197&&controlsPosition[1].top>controlsPosition[0].top,
+  const [investedPosition,masteryPosition]=controlsPosition;
+  const sameRow=masteryPosition.left>=investedPosition.right-1&&
+   Math.min(investedPosition.bottom,masteryPosition.bottom)>
+    Math.max(investedPosition.top,masteryPosition.top);
+  assert.ok(sameRow||
+   controlsWidth<197&&masteryPosition.top>=investedPosition.bottom-1,
    'Two controls share a row when space allows, and stack otherwise; width '+
    controlsWidth+' positions '+JSON.stringify(controlsPosition));
   // Exercise a genuinely narrow branch editor without changing the viewport
@@ -2783,12 +2816,17 @@ export async function runInlineMilestonesSmoke(browser,base){
   await fields.evaluate(element=>{element.style.width='175px'});
   const narrow=await fields.locator('.path-point-group').evaluateAll(labels=>
    labels.map(label=>({top:Math.round(label.getBoundingClientRect().top),
+    bottom:Math.round(label.getBoundingClientRect().bottom),
     right:label.getBoundingClientRect().right})));
-  assert.ok(narrow[1].top>narrow[0].top,
-   'At constrained widths, both compact controls must wrap cleanly');
+  assert.ok(narrow[1].top>=narrow[0].bottom-1,
+   'At constrained 175px width, both compact controls must wrap cleanly: '+JSON.stringify(narrow));
   await fields.evaluate(element=>{element.style.removeProperty('width')});
-  await mark.focus();
-  await mark.locator('.path-milestone-tooltip').waitFor({state:'visible'});
+  await range.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await mark.evaluate(element=>document.activeElement===element&&element.matches(':focus-visible')),true,
+   'Tab from the slider must visibly focus its first source-backed milestone');
+  assert.equal(await describedPreview(),pointerPreviewId,
+   'Keyboard focus must reuse the original rich preview through aria-describedby');
   const glow=await mark.evaluate(element=>getComputedStyle(element).boxShadow);
   assert.match(glow,/0px 0px 1px 0px/,'Focused skill tick glow radius must be 1px');
   await page.locator('#locale [data-locale="en"]').click();

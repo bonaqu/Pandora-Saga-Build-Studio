@@ -1447,6 +1447,8 @@ function applyOwnerInterfaceEditedValue(section,key,visible){
     if(!editingText)node.textContent=value;
    }else if(['placeholder','aria-label','aria-valuetext','title','aria-description','data-help'].includes(attr)){
     node.setAttribute(attr,value);
+    if(attr==='data-help'&&node.classList.contains('path-help-portal'))
+     window.PandoraGuideTooltip?.attach(node,value);
     if(attr==='placeholder'&&node.getAttribute?.('contenteditable'))
      node.dataset.placeholder=value;
     if(attr==='aria-description'&&node.dataset.guideHint!==undefined)
@@ -13057,6 +13059,8 @@ function refreshVisibleOwnerCopy(recordKey){
     if(!editingText)ownerDockPatchText(node,value);
    }else if(['placeholder','aria-label','aria-valuetext','title','aria-description','data-help'].includes(attr)){
     ownerDockPatchAttr(node,attr,value);
+    if(attr==='data-help'&&node.classList.contains('path-help-portal'))
+     window.PandoraGuideTooltip?.attach(node,value);
     if(attr==='aria-description'&&node.dataset.guideHint!==undefined)
      ownerDockPatchData(node,'guideHint',value);
    }
@@ -15436,23 +15440,6 @@ fetch('./assets/os-icon-manifest.json',{cache:'no-store'}).then(r=>r.ok?r.json()
  }else if(label)label.textContent='Используются игровые изображения';
 }).catch(()=>{const label=$('iconStatus');if(label)label.textContent='Некоторые изображения недоступны'});
 
-// Keep Origin at least as tall as the portrait panel, without stretching it to the taller Hero Path.
-function syncOriginPanelHeight(){
- const origin=document.querySelector('.workspace>.left');
- const stage=document.querySelector('.workspace>.stage');
- if(!origin||!stage)return;
- if(window.innerWidth<1201){
-  origin.style.removeProperty('--character-stage-height');
-  return;
- }
- const height=Math.ceil(stage.getBoundingClientRect().height);
- if(height>0)origin.style.setProperty('--character-stage-height',height+'px');
-}
-window.addEventListener('resize',syncOriginPanelHeight,{passive:true});
-if(typeof ResizeObserver!=='undefined'){
- const portraitStage=document.querySelector('.workspace>.stage');
- if(portraitStage)new ResizeObserver(syncOriginPanelHeight).observe(portraitStage);
-}
 render();
 // A failed/stalled static language map must never pin future start attempts.
 // The entire response (headers + JSON) shares a deadline, even when an adapter
@@ -15943,7 +15930,6 @@ document.addEventListener('visibilitychange',()=>{
  if(localCatalogHost&&document.visibilityState==='visible'&&navigator.onLine)
   resumeCloudLibrary();
 });
-requestAnimationFrame(syncOriginPanelHeight);
 // Main attributes, item effects and formula tables come from the SAME
 // published D1 snapshot as equipment. No local table can overwrite it later.
 restoreWikiHash();

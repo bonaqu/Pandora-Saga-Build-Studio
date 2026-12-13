@@ -5,6 +5,7 @@ export async function runLayoutAudit(browser,base){
  const sizes=[[1366,768],[1920,1080],[2560,1440],[3840,2160],[390,844]];
  const rows=[];
  await mkdir('artifacts/layout',{recursive:true});
+ await runCompactHomeLayoutAudit(browser,base,rows);
  for(const [width,height] of sizes){
   const context=await browser.newContext({viewport:{width,height},
    deviceScaleFactor:1,isMobile:width<500,hasTouch:width<500});
@@ -115,4 +116,268 @@ export async function runLayoutAudit(browser,base){
   }finally{await context.close()}
  }
  await writeFile('artifacts/layout/geometry.json',JSON.stringify(rows,null,2)+'\n');
+}
+
+// The old empty-character screenshots only proved horizontal geometry. The
+// reported regression needs a populated hero with the tallest live branch
+// editor open, and checks the actual document and accessible panel contents.
+export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
+ await mkdir('artifacts/layout',{recursive:true});
+ const draft={race:1,gender:0,job:10,level:50,name:'Compact home regression',
+  points:{archery:36,alchemy:8,assassin:0,trap:21,warding:5,riding:49},
+  mastery:{archery:35},masteryFormat:2,masteryAuto:true,
+  // Saved values are additions to the ELF/SCOUT base [3,5,7,6,6,7],
+  // whereas the screenshot's inputs display [3,49,89,28,6,7].
+  stats:{'Выносливость':0,'Сила':44,'Ловкость':82,'Сноровка':22,'Дух':0,'Интеллект':0},
+  equipment:{0:{id:2422},2:{id:11084},3:{id:12021},4:{id:14008},
+   5:{id:13032},6:{id:15012},11:{id:21004}},
+  refinements:{'0:2422':3},gems:{'0:2422':{type:'physical',element:'ice'}},
+  attributeBuffs:{priestEnabled:false}};
+ for(const locale of ['ru','en']){
+  const context=await browser.newContext({viewport:{width:1920,height:900},deviceScaleFactor:1});
+  await context.addInitScript(({draft,locale})=>{
+   if(sessionStorage.getItem('compact-home-seeded'))return;
+   sessionStorage.setItem('compact-home-seeded','1');
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify(draft));
+   localStorage.setItem('ps-build-lang',locale);
+   sessionStorage.setItem('ps-studio-navigation.v2',JSON.stringify({
+    origin:'stats',skillGroup:'tactics',expandedBranch:'archery',
+    pathPage:'growth',groupTouched:true
+   }));
+  },{draft,locale});
+  await context.route('**/*',route=>route.request().url().startsWith(base+'/')?
+   route.continue():route.abort());
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const current=()=>page.evaluate(()=>{
+   const saved=JSON.parse(localStorage.getItem('ps-build-studio.v1'));
+   return Object.fromEntries(['race','gender','job','level','points','mastery',
+    'masteryFormat','masteryAuto','stats','equipment','souls','soulOwners',
+    'refinements','gems','attributeBuffs','vitalsBuffs'].map(key=>[key,saved[key]]));
+  });
+  const budget=()=>page.locator('#budgetState [data-path-budget-row] strong')
+   .evaluateAll(nodes=>nodes.map(node=>Number(node.textContent)));
+  const fit=async label=>{
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const geometry=await page.evaluate(()=>{
+    const rect=node=>{const r=node.getBoundingClientRect();return{
+     top:r.top,left:r.left,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
+    const isShown=node=>Boolean(node.getClientRects().length)&&getComputedStyle(node).visibility!=='hidden';
+    const containers=['#workspace','.workspace>.left','.workspace>.stage',
+     '.workspace>.right','.hero-actions','footer'];
+    const panels=containers.map(selector=>({selector,...rect(document.querySelector(selector))}));
+    const important=['#pathGrowthTab','#pathSkillsTab','#pathAutoMastery',
+     '#pathResetPoints','#pathSkillSearch','#pathSkillStatus',
+     '[data-branch-control="archery:potential-number"]',
+     '[data-branch-control="archery:mastery-number"]',
+     '#originStats .origin-stat-input','.hero-actions button',
+     '.equipment-rail .equipment-slot','#pathResetConfirm button'];
+    const controls=important.flatMap(selector=>[...document.querySelectorAll(selector)]
+     .filter(isShown).map(node=>{
+      const box=rect(node),panel=rect(node.closest('.panel'));
+      const center=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+      return{selector,...box,panelBottom:panel.bottom,panelTop:panel.top,
+       hit:center===node||node.contains(center),fontSize:parseFloat(getComputedStyle(node).fontSize)};
+     }));
+    return{viewport:{width:innerWidth,height:innerHeight},
+     fullHeight:Math.max(document.documentElement.scrollHeight,document.body.scrollHeight),
+     fullWidth:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),
+     scrollY,rootOverflow:getComputedStyle(document.documentElement).overflowY,
+     bodyOverflow:getComputedStyle(document.body).overflowY,
+     panels,controls,portrait:rect(document.querySelector('.portrait-frame')),
+     heroFit:getComputedStyle(document.querySelector('#hero')).objectFit};
+   });
+   rows.push({screen:'compact-home-'+locale+'-'+label,...geometry});
+   try{
+    assert.ok(geometry.fullHeight<=geometry.viewport.height+1,
+     `${locale}/${label}: home document overflows by ${geometry.fullHeight-geometry.viewport.height}px`);
+    assert.ok(geometry.fullWidth<=geometry.viewport.width+1,
+     `${locale}/${label}: home document must not overflow horizontally`);
+    assert.ok(geometry.scrollY<=1,`${locale}/${label}: an interaction scrolled the whole home page`);
+    for(const mode of [geometry.rootOverflow,geometry.bodyOverflow])assert.ok(!['hidden','clip'].includes(mode),
+     `${locale}/${label}: hiding document overflow cannot stand in for fitting the controls`);
+    for(const panel of geometry.panels)assert.ok(panel.top>=-1&&panel.bottom<=geometry.viewport.height+1,
+     `${locale}/${label}: ${panel.selector} extends outside the viewport (${panel.bottom})`);
+    for(const control of geometry.controls){
+     assert.ok(control.top>=control.panelTop-1&&control.bottom<=control.panelBottom+1,
+      `${locale}/${label}: ${control.selector} is outside its panel`);
+     assert.ok(control.hit,`${locale}/${label}: ${control.selector} is clipped or covered`);
+    }
+    assert.ok(geometry.portrait.height>=300&&geometry.portrait.width>=300,
+     `${locale}/${label}: fit must preserve a useful portrait size`);
+    assert.equal(geometry.heroFit,'contain');
+   }catch(error){
+    await page.screenshot({path:`artifacts/layout/compact-home-${locale}-failure.jpg`,
+     type:'jpeg',quality:80,fullPage:true,animations:'disabled'});
+    await writeFile('artifacts/layout/compact-home-failure.json',JSON.stringify(rows,null,2)+'\n');
+    throw error;
+   }
+  };
+  const openArchery=async()=>{
+   const group=page.locator('[data-path-group="tactics"]');
+   if(await group.getAttribute('aria-expanded')!=='true')await group.click();
+   const branch=page.locator('[data-path-branch="archery"]');
+   if(await branch.getAttribute('aria-expanded')!=='true')await branch.click();
+  };
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   await page.waitForFunction(()=>document.querySelector('#originMp')?.textContent!=='—');
+   assert.equal(await page.locator('html').getAttribute('lang'),locale);
+   await openArchery();
+   const invested=page.locator('[data-branch-control="archery:potential-number"]');
+   const trained=page.locator('[data-branch-control="archery:mastery-number"]');
+   assert.equal(await invested.inputValue(),'36');
+   assert.equal(await trained.inputValue(),'41');
+   assert.deepEqual(await budget(),[0,119,119]);
+   assert.deepEqual(await page.locator('#originStats .origin-stat-input')
+    .evaluateAll(nodes=>nodes.map(node=>Number(node.value))),[3,49,89,28,6,7]);
+   assert.deepEqual((await page.locator('#originStatSummary').innerText()).match(/\d+/g).map(Number),
+    [72,504,432],'The screenshot fixture must retain a valid attribute allocation');
+   await fit('900-initial-expanded');
+   const initialGroups=await page.locator('#skillBranches').evaluate(host=>{
+    const box=host.getBoundingClientRect();return{
+     overflow:host.scrollHeight-host.clientHeight,scrollTop:host.scrollTop,
+     heads:[...host.querySelectorAll('[data-path-group]')].map(node=>{
+      const r=node.getBoundingClientRect();return{id:node.dataset.pathGroup,
+       inside:r.top>=box.top-1&&r.bottom<=box.bottom+1};
+     })};
+   });
+   assert.ok(initialGroups.overflow<=1,
+    locale+': the default 900px automatic-mastery view must show every group without scrolling ('+
+     initialGroups.overflow+'px overflow)');
+   assert.equal(initialGroups.scrollTop,0);
+   assert.equal(initialGroups.heads.length,5);
+   assert.ok(initialGroups.heads.every(group=>group.inside),
+    locale+': every initial group heading must be completely visible');
+
+   // The branch list is now the scroll container. A focused milestone must
+   // escape that clipping ancestor, stay in the viewport, and clean up when
+   // the user dismisses it or replaces the owning branch.
+   const notch=page.locator('.inline-branch-editor .path-unlock-notch').first();
+   await notch.focus();
+   const floating=page.locator('body>.path-milestone-floating');
+   await floating.waitFor({state:'visible',timeout:3000});
+   const tip=await floating.evaluate(node=>{
+    const r=node.getBoundingClientRect();return{left:r.left,top:r.top,
+     right:r.right,bottom:r.bottom,width:r.width,height:r.height,
+     viewportWidth:innerWidth,viewportHeight:innerHeight};
+   });
+   assert.ok(tip.width>100&&tip.height>30&&tip.left>=0&&tip.top>=0&&
+    tip.right<=tip.viewportWidth&&tip.bottom<=tip.viewportHeight,
+    locale+': milestone preview must remain readable inside the viewport');
+   await page.keyboard.press('Escape');
+   await floating.waitFor({state:'detached'});
+   assert.equal(await notch.locator('.path-milestone-tooltip').isHidden(),true,
+    locale+': Escape must not reopen the nested tooltip through :focus styling');
+   await notch.evaluate(node=>node.blur());
+   await notch.focus();
+   await floating.waitFor({state:'visible'});
+   // Programmatic activation intentionally leaves focus on the departing
+   // notch, proving cleanup does not rely only on a pointer-induced blur.
+   await page.locator('[data-path-group="melee"]').evaluate(node=>node.click());
+   await floating.waitFor({state:'detached'});
+   await openArchery();
+
+   // Real minus/plus interactions must preserve the branch budget and leave
+   // focus/controls available; CSS-only success with a clipped input is not enough.
+   const pointGroup=page.locator('.path-point-group:not(.path-point-mastery)');
+   await pointGroup.locator('.path-point-decrement').click();
+   assert.equal(await invested.inputValue(),'35');
+   assert.deepEqual(await budget(),[1,118,119]);
+   await pointGroup.locator('.path-point-increment').click();
+   assert.equal(await invested.inputValue(),'36');
+   assert.deepEqual(await budget(),[0,119,119]);
+   const baseline=await current();
+   const vitals=await page.locator('#originHp,#originMp').allTextContents();
+   await page.locator('#pathResetPoints').click();
+   await page.locator('#pathResetConfirm').waitFor({state:'visible'});
+   await invested.scrollIntoViewIfNeeded();
+   await fit('900-reset-confirmation');
+   await page.locator('#pathResetConfirm .path-reset-cancel').click();
+   assert.deepEqual(await current(),baseline,'Cancelling reset must preserve the populated hero');
+   await page.locator('#pathAutoMastery').uncheck();
+   assert.equal(await trained.isEnabled(),true);
+   assert.equal(await trained.inputValue(),'35');
+   await page.locator('.path-point-mastery .path-point-decrement').click();
+   assert.equal(await trained.inputValue(),'34');
+   assert.deepEqual(await budget(),[0,119,119]);
+   await page.locator('.path-point-mastery .path-point-increment').click();
+   assert.equal(await trained.inputValue(),'35');
+   await fit('900-manual-mastery');
+
+   // One editor, all groups and both mastery modes at the smallest Full HD
+   // content height. Browser chrome consumes the rest of the physical screen.
+   for(const height of [850,900,930,1080]){
+    await page.setViewportSize({width:1920,height});
+    await openArchery();
+    await fit(height+'-manual');
+    await page.locator('#pathAutoMastery').check();
+    assert.equal(await trained.inputValue(),'41');
+    await fit(height+'-automatic');
+    await page.locator('#pathAutoMastery').uncheck();
+    assert.equal(await trained.inputValue(),'35');
+   }
+   await page.setViewportSize({width:1920,height:900});
+   for(const group of ['melee','tactics','prayer','magic','special']){
+    const target=page.locator('[data-path-group="'+group+'"]');
+    if(await target.getAttribute('aria-expanded')!=='true')await target.click();
+    const branch=page.locator('#skillBranches .branch-row:not(:disabled)').first();
+    if(await branch.count()&&await branch.getAttribute('aria-expanded')!=='true')await branch.click();
+    await fit('900-group-'+group);
+   }
+   await openArchery();
+   // The optional milestone list may scroll locally, but reset and the
+   // growth/skills tabs remain in the viewport. No root clipping is allowed.
+   const milestone=page.locator('.inline-branch-editor details');
+   if(await milestone.count()){
+    await milestone.locator('summary').click();
+    await page.locator('[data-branch-control="archery:potential-number"]').scrollIntoViewIfNeeded();
+    await fit('900-expanded-milestones');
+    await milestone.locator('summary').click();
+   }
+   for(const tab of ['race','class','stats']){
+    await page.locator('[data-origin-tab="'+tab+'"]').click();
+    await fit('900-origin-'+tab);
+   }
+   await page.locator('#pathSkillsTab').click();
+   await page.locator('#pathSkillGallery .path-skill-card').first().waitFor({state:'visible'});
+   await fit('900-skills-list');
+   await page.locator('#pathSkillGallery .path-skill-card').first().click();
+   await page.locator('#pathSkillDetails').waitFor({state:'visible'});
+   await fit('900-skills-detail');
+   const skillsPage=page.locator('#pathSkillsPage'),gallery=page.locator('#pathSkillGallery');
+   const more=gallery.locator('.path-show-more');
+   assert.equal(await more.count(),1,'The populated class has another page of skills');
+   const selectedBefore=await gallery.getAttribute('data-selected-skill-id');
+   const countBefore=await gallery.locator('.path-skill-card').count();
+   await more.scrollIntoViewIfNeeded();
+   const scrollBefore=await skillsPage.evaluate(node=>node.scrollTop);
+   assert.ok(scrollBefore>0,'Show more must exercise the actual skills-page scroller');
+   await more.click();
+   assert.ok(await gallery.locator('.path-skill-card').count()>countBefore);
+   assert.equal(await gallery.getAttribute('data-selected-skill-id'),selectedBefore);
+   assert.ok(Math.abs(await skillsPage.evaluate(node=>node.scrollTop)-scrollBefore)<=1,
+    locale+': expanding the same skill list must preserve its scroll position');
+   await gallery.locator('.path-skill-card').last().click();
+   await page.waitForFunction(()=>document.querySelector('#pathSkillsPage').scrollTop<=1);
+   assert.notEqual(await gallery.getAttribute('data-selected-skill-id'),selectedBefore);
+   await fit('900-new-skill-revealed');
+   await page.locator('#pathGrowthTab').click();
+   await openArchery();
+   assert.equal(await invested.inputValue(),'36');
+   assert.equal(await trained.inputValue(),'35');
+   await page.locator('#pathAutoMastery').check();
+   assert.deepEqual(await current(),baseline,
+    locale+': navigation, resizing and restored controls must preserve the actual saved hero');
+   assert.deepEqual(await page.locator('#originHp,#originMp').allTextContents(),vitals,
+    locale+': resizing and navigation must preserve calculated HP/MP');
+   await fit('900-final');
+   await page.screenshot({path:`artifacts/layout/compact-home-${locale}-1920x900.jpg`,
+    type:'jpeg',quality:85,fullPage:false,animations:'disabled'});
+   assert.deepEqual(errors,[],locale+': populated home browser exceptions');
+   console.log(`Compact home layout passed ${locale}: populated Predator50, 1920x850/900/930/1080, `+
+    'all groups/origin tabs, manual/auto mastery, floating milestones, skill scrolling and preserved draft');
+  }finally{await context.close()}
+ }
 }

@@ -79,7 +79,7 @@ test('a quota cooldown never postpones the first lock of an active online-only e
 test('account library never reconnects before a verified D1 checkpoint',()=>{
  const login=portion('onLogin:({register})=>{', 'onRecoveryAcknowledged:');
  assert.match(login,/if\(localCatalogHost\|\|studioLiveReady&&!liveGateReason\)void loadCloudBuilds\(\)/);
- const resume=portion('function resumeCloudLibrary(', 'requestAnimationFrame(syncOriginPanelHeight)');
+ const resume=portion('function resumeCloudLibrary(', "window.addEventListener('online',()=>{");
  assert.match(resume,/if\(!localCatalogHost&&\(!studioLiveReady\|\|liveGateReason\)\)return/);
  const reconnect=portion('function leaveLiveGate()', 'async function checkLiveConnection(');
  assert.match(reconnect,/resumeCloudLibrary\(\{force:true\}\)/);

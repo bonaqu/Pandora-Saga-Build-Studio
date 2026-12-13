@@ -148,9 +148,6 @@ test('milestones are bounded vertical ticks in one shared bar with hover descrip
  assert.match(ui,/track\.addEventListener\('pointermove'/);
 });
 
-test('right Hero Path and skill list use one page scroll, no nested locked panels',()=>{
- const css=read('pandora-studio-theme.css');
- assert.match(css,/\.workspace>\.right\{max-height:none!important;height:auto;overflow:visible!important\}/);
- assert.match(css,/\.right \.branch-list\{max-height:none!important;height:auto;overflow:visible!important/);
- assert.match(css,/\.right \.path-skill-grid\{max-height:none;overflow:visible\}/);
-});
+// The former document-scroll contract is superseded by the approved 0.1132
+// layout. runCompactHomeLayoutAudit verifies actual local scrolling, reachable
+// controls, both skill pages and an unclipped document in real Chromium.

@@ -1075,3 +1075,141 @@ test('requirements use bilingual editable fragments while source numbers and bra
  ]);
  assert.ok(!bound.some(x=>x.key.includes('901235')||x.key.includes('benevolence')));
 });
+
+test('compact automatic mastery keeps the live numeric field and restores manual controls',()=>{
+ const {target,api,range}=fixture('CLERIC','prayer','benevolence');
+ const auto=walk(target).find(node=>node.classList?.contains('path-point-mastery-auto'));
+ assert.ok(auto,'Automatic mastery needs a distinct presentation state');
+ const field=walk(auto).find(node=>node.tag==='input');
+ assert.equal(field.disabled,true);
+ const before=field;
+ range.value='15';range.listeners.input();
+ assert.equal(field.value,'15','The same auto readout follows real allocation changes');
+ assert.equal(walk(auto).find(node=>node.tag==='input'),before);
+ api.state.masteryAuto=false;
+ root.PandoraHeroPath.viewGrowth(target,api);
+ assert.equal(walk(target).some(node=>node.classList?.contains('path-point-mastery-auto')),false);
+ const manual=walk(target).find(node=>node.classList?.contains('path-point-mastery'));
+ assert.equal(walk(manual).find(node=>node.tag==='input').disabled,false);
+ assert.equal(walk(manual).filter(node=>node.tag==='button').length,2);
+ assert.ok(walk(manual).filter(node=>node.tag==='button').every(node=>!node.disabled));
+});
+
+test('skill-page scroll restores after complete details and resets for another selection',()=>{
+ const {api}=fixture('CLERIC','prayer','benevolence');
+ const skill=id=>({id,name:'Skill '+id,classes:{CLERIC:true},learnable:true,
+  branch:'benevolence',charLevel:1,reqs:[]});
+ api.catalogReady=true;api.skillCatalog=[skill(991001),skill(991002)];
+ api.selectedSkill=api.skillCatalog[0];api.query='';api.filter='all';
+ const gallery=new BrowserElement('root'),details=new BrowserElement('details');
+ let currentScroll=0,finalNode=null;
+ const writes=[],page={};
+ gallery.closest=selector=>selector==='#pathSkillsPage'?page:null;
+ Object.defineProperty(page,'scrollTop',{
+  get:()=>currentScroll,
+  set:value=>{
+   const complete=details.children.includes(finalNode);
+   writes.push({value,complete});currentScroll=complete?value:0;
+  }
+ });
+ api.skillWiki=()=>{finalNode=new BrowserElement('button');return finalNode};
+ root.PandoraHeroPath.viewSkills(gallery,details,api);
+ assert.equal(page.scrollTop,0);
+ page.scrollTop=137;
+ root.PandoraHeroPath.viewSkills(gallery,details,api);
+ assert.equal(page.scrollTop,137,'Re-rendering the same selected skill preserves page scroll');
+ api.selectedSkill=api.skillCatalog[1];
+ root.PandoraHeroPath.viewSkills(gallery,details,api);
+ assert.equal(page.scrollTop,0,'The new skill details are revealed at the top');
+ assert.ok(writes.every(row=>row.complete),'Never restore while details are still empty');
+ // Independent lightweight DOM clients keep the existing grid fallback.
+ delete gallery.closest;
+ gallery.querySelector=selector=>walk(gallery).find(node=>
+  selector==='.path-skill-grid'&&node.className==='path-skill-grid')||null;
+ const oldGrid=gallery.querySelector('.path-skill-grid');oldGrid.scrollTop=93;
+ root.PandoraHeroPath.viewSkills(gallery,details,api);
+ assert.equal(gallery.querySelector('.path-skill-grid').scrollTop,93);
+});
+
+test('rich milestone portal preserves nodes and releases listeners after Escape, scroll and removal',()=>{
+ const src=sources['pandora-studio-hero-path.js'];
+ const start=src.indexOf('let activeMilestonePreview='),end=src.indexOf('// Skill markers are sorted',start);
+ assert.ok(start>=0&&end>start);
+ const docListeners=new Map(),winListeners=new Map(),watchers=[],helpCalls=[];
+ const listen=(store,type,fn)=>{if(!store.has(type))store.set(type,new Set());store.get(type).add(fn)};
+ const unlisten=(store,type,fn)=>store.get(type)?.delete(fn);
+ const count=store=>[...store.values()].reduce((sum,set)=>sum+set.size,0);
+ class PortalNode extends BrowserElement{
+  constructor(tag,rect={left:140,right:142,top:200,bottom:212,width:2,height:12}){
+   super(tag);this.parentNode=null;this.rect=rect;
+  }
+  get isConnected(){return this.tag==='body'||Boolean(this.parentNode?.isConnected)}
+  append(...nodes){for(const node of nodes){node.remove();node.parentNode=this;this.children.push(node)}}
+  remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(node=>node!==this);this.parentNode=null}}
+  getClientRects(){return this.isConnected?[this.rect]:[]}
+  getBoundingClientRect(){return this.rect}
+  getAttribute(key){return this.attributes[key]??null}
+  closest(selector){return selector==='#skillBranches'?scroller:null}
+ }
+ const body=new PortalNode('body'),scroller=new PortalNode('scroller',
+  {left:100,right:500,top:100,bottom:800,width:400,height:700});
+ body.append(scroller);
+ const node=()=>{const tick=new PortalNode('tick'),preview=new PortalNode('preview',
+  {left:0,right:280,top:0,bottom:100,width:280,height:100});
+  preview.className='path-milestone-tooltip';tick.append(preview);scroller.append(tick);
+  return{tick,preview};};
+ const a=node(),b=node();
+ class Watcher{
+  constructor(callback){this.callback=callback;this.active=false;watchers.push(this)}
+  observe(){this.active=true}
+  disconnect(){this.active=false}
+  notify(){if(this.active)this.callback([])}
+ }
+ const fakeDocument={body,documentElement:{clientWidth:1000,clientHeight:850},
+  addEventListener:(type,fn)=>listen(docListeners,type,fn),
+  removeEventListener:(type,fn)=>unlisten(docListeners,type,fn)};
+ const fakeRoot={innerWidth:1000,innerHeight:850,
+  addEventListener:(type,fn)=>listen(winListeners,type,fn),
+  removeEventListener:(type,fn)=>unlisten(winListeners,type,fn),
+  PandoraGuideTooltip:{
+   linkDescription:(node,id)=>node.setAttribute('aria-describedby',id),
+   unlinkDescription:node=>node.removeAttribute('aria-describedby'),
+   attach:(node,copy)=>helpCalls.push(copy)
+  }};
+ const portal=Function('root','document','MutationObserver',src.slice(start,end)+
+  ';return{show:showMilestonePreview,dismiss:dismissMilestonePreview,help:attachPointHelp};')(
+  fakeRoot,fakeDocument,Watcher);
+ portal.show(a.tick,a.preview,'focus');
+ assert.equal(a.preview.parentNode,body);
+ assert.equal(a.tick.getAttribute('aria-describedby'),a.preview.id);
+ assert.equal(a.preview.classList.contains('path-milestone-floating'),true);
+ assert.equal(count(docListeners),3);assert.equal(count(winListeners),2);
+ portal.show(b.tick,b.preview,'hover');
+ assert.equal(a.preview.parentNode,a.tick,'Return the original rich subtree, without cloning it');
+ assert.equal(b.preview.parentNode,body);
+ assert.equal(count(docListeners),3);assert.equal(count(winListeners),2);
+ assert.equal(watchers.filter(w=>w.active).length,1);
+ b.tick.remove();watchers.forEach(w=>w.notify());
+ assert.equal(b.preview.parentNode,null,'Detached sources leave no floating preview');
+ assert.equal(count(docListeners)+count(winListeners),0);
+ assert.equal(watchers.filter(w=>w.active).length,0);
+ portal.show(a.tick,a.preview,'focus');
+ let escaped=false;
+ [...docListeners.get('keydown')][0]({key:'Escape',target:a.tick,
+  preventDefault:()=>escaped=true,stopPropagation(){}});
+ assert.equal(escaped,true);assert.equal(a.preview.parentNode,a.tick);
+ assert.equal(a.preview.classList.contains('path-milestone-floating'),false);
+ assert.equal(a.tick.getAttribute('aria-describedby'),null);
+ assert.equal(count(docListeners)+count(winListeners),0);
+ portal.show(a.tick,a.preview,'hover');
+ a.tick.rect={...a.tick.rect,top:70,bottom:82};
+ [...docListeners.get('scroll')][0]();
+ assert.equal(a.preview.parentNode,a.tick,'A marker scrolled out of view closes its preview');
+ assert.equal(count(docListeners)+count(winListeners),0);
+ // Existing owner-bound labels supply their current copy on every opening.
+ const title=new PortalNode('label');title.setAttribute('data-help','Original help');
+ portal.help(title);title.setAttribute('data-help','Updated owner help');
+ title.listeners.pointerenter();
+ assert.deepEqual(helpCalls,['Original help','Updated owner help']);
+ portal.dismiss();
+});

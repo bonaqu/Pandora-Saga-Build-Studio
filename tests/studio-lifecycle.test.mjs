@@ -41,10 +41,23 @@ test('Hero Path group, expanded branch and its scroll position survive update re
 
 test('skill gallery preserves scroll and focus after inspecting an icon',()=>{
  const ui=read('pandora-studio-hero-path.js'),app=read('pandora-studio-app.js');
- assert.match(ui,/const previousScroll=target\.querySelector\?\.\('\.path-skill-grid'\)\?\.scrollTop\|\|0/);
- assert.match(ui,/grid\.scrollTop=previousScroll/);
- assert.match(ui,/'data-skill-id':String\(skill\.id\)/);
- assert.match(app,/querySelector\('\[data-skill-id="/);
+ const start=ui.indexOf('function viewSkills('),end=ui.indexOf('\nroot.PandoraHeroPath=',start);
+ assert.ok(start>0&&end>start,'skill gallery renderer must be present');
+ const renderer=ui.slice(start,end);
+ assert.match(renderer,/const scrollPage=target\.closest\?\.\('#pathSkillsPage'\)\|\|null/);
+ assert.match(renderer,/const previousScroll=\(scrollPage\|\|target\.querySelector\?\.\('\.path-skill-grid'\)\)\?\.scrollTop\|\|0/);
+ const remember=renderer.indexOf('const previousScroll='),clear=renderer.indexOf('target.replaceChildren()');
+ assert.ok(remember>=0&&remember<clear,'capture the active scroll host before clearing its content');
+ assert.match(renderer,/const changedSelection=target\.dataset\.selectedSkillId!==selectedId/);
+ assert.match(renderer,/target\.dataset\.selectedSkillId=selectedId/);
+ const restore=renderer.indexOf('(scrollPage||grid).scrollTop=changedSelection?0:previousScroll;');
+ const lastDetail=renderer.lastIndexOf('details.append('),showMore=renderer.indexOf('target.append(showMore)');
+ assert.ok(lastDetail>=0&&restore>lastDetail,
+  'restore the current scroll, or reveal a new selection, after final detail height is available');
+ assert.ok(showMore>=0&&restore>showMore,
+  'the show-more action must participate in the final scroll height');
+ assert.match(renderer,/'data-skill-id':String\(skill\.id\)/);
+ assert.match(app,/document\.querySelector\('\[data-skill-id="'\+String\(skill\.id\)\+'"\]'\);\s*focus\?\.focus\(\{preventScroll:true\}\)/);
 });
 test('numeric legacy mastery keys get migrated alongside invested branch points',()=>{
  const app=read('pandora-studio-app.js');
