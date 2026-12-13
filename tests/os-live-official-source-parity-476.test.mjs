@@ -378,6 +378,115 @@ test('partial source checks never claim 12-set metadata count verification',asyn
  assert.equal(report.summary.matched,2);
 });
 
+function partialExportAuditFixture(){
+ const local=Object.fromEntries(OFFICIAL_GAMEDATA_SETS.map(name=>[name,
+  JSON.parse(readFileSync(new URL('../data/os/'+name+'.json',import.meta.url),'utf8'))]));
+ const source=structuredClone(local);
+ source.meta={baseLocale:'ru',locales:['ru','en'],branchLabels:local.meta.branchLabels};
+ source.items={'1':{id:1,name:local.items['1'].name,W:local.items['1'].W}};
+ source.skills=Object.fromEntries(Object.entries(source.skills).slice(0,1));
+ source.unison={};source.expertise={};
+ const calls=new Map();
+ const audit=async({unavailable=null,names=OFFICIAL_GAMEDATA_SETS}={})=>
+  auditOfficialOsSnapshot({names,readLocal:async name=>local[name],fetchSource:async name=>{
+   calls.set(name,(calls.get(name)||0)+1);
+   if(name===unavailable)throw Object.assign(Error('Isolated source unavailable'),{reasons:[{}]});
+   return {data:source[name],url:'https://pandorasaga-os.com/gamedata/'+name+'.json',
+    sha256:'d'.repeat(64)};
+  }});
+ return {source,local,calls,audit};
+}
+
+test('full audit adds semantic partial-export diagnostics without reclassifying strict raw drift',async()=>{
+ const {source,local,calls,audit}=partialExportAuditFixture();
+ const before=JSON.stringify(source),stored=JSON.stringify(local);
+ const report=await audit();
+ assert.ok(report.summary.different>0,'Missing source records remain strict raw differences');
+ assert.equal(report.sourceCountConsistency.status,'mismatch','Missing declared counts do not pass the old gate');
+ assert.match(report.datasets.find(row=>row.name==='meta').error,/missing file fingerprints/);
+ assert.equal(report.datasets.find(row=>row.name==='items').sourceSha256,'d'.repeat(64));
+ assert.equal(report.semanticDiagnostics.status,'compared');
+ assert.equal(report.semanticDiagnostics.provisional,true,
+  'Missing declared counts do not certify a complete coherent source revision');
+ assert.match(report.semanticDiagnostics.scope,/omitted records and fields are retained, not revalidated/);
+ assert.equal(report.semanticDiagnostics.actualGameplayChanges,0);
+ assert.equal(report.semanticDiagnostics.unsupportedCount,0);
+ assert.ok(report.semanticDiagnostics.omittedRetained.records>1000);
+ assert.ok(report.semanticDiagnostics.omittedRetained.fields>0);
+ assert.equal(report.semanticDiagnostics.datasets.length,17);
+ assert.deepEqual(report.semanticDiagnostics.emptySourceDatasets.sort(),['expertise','unison']);
+ assert.equal(calls.get('meta'),2);
+ for(const name of OFFICIAL_GAMEDATA_SETS.filter(name=>name!=='meta'))assert.equal(calls.get(name),1);
+ assert.equal(JSON.stringify(source),before);assert.equal(JSON.stringify(local),stored);
+ const markdown=officialSourceSummaryMarkdown(report);
+ assert.match(markdown,/Semantic current-source comparison: compared/);
+ assert.match(markdown,/Supported catalog record\/group changes: 0/);
+ assert.match(markdown,/Unresolved source values\/schemas: 0/);
+ assert.match(markdown,/DRIFT counts raw representation differences/);
+});
+
+test('semantic audit exposes a real supplied value change separately from omitted source coverage',async()=>{
+ const {source,audit}=partialExportAuditFixture();
+ source.items['1'].W++;
+ const report=await audit();
+ assert.equal(report.semanticDiagnostics.status,'compared');
+ assert.equal(report.semanticDiagnostics.actualGameplayChanges,1);
+ assert.equal(report.semanticDiagnostics.unsupportedCount,0);
+ assert.equal(report.semanticDiagnostics.datasets.find(row=>row.name==='items').actualGameplayChanges,1);
+ assert.ok(report.semanticDiagnostics.omittedRetained.records>1000);
+ assert.ok(report.datasets.find(row=>row.name==='items').differences.some(row=>row.path==='1.W'));
+});
+
+test('unsupported and unavailable source values never become a fully compared semantic zero',async()=>{
+ const {source,audit}=partialExportAuditFixture();
+ source.items['1'].W={raw:100};
+ const unresolved=await audit();
+ assert.equal(unresolved.semanticDiagnostics.status,'requires-review');
+ assert.equal(unresolved.semanticDiagnostics.actualGameplayChanges,0);
+ assert.ok(unresolved.semanticDiagnostics.unsupportedCount>0);
+ assert.match(officialSourceSummaryMarkdown(unresolved),/Semantic current-source comparison: requires-review/);
+ const offline=await audit({unavailable:'skills'});
+ assert.equal(offline.summary.unavailable,1);
+ assert.equal(offline.semanticDiagnostics.status,'unavailable');
+ assert.equal(offline.semanticDiagnostics.actualGameplayChanges,null);
+ assert.equal(offline.semanticDiagnostics.unsupportedCount,null);
+ assert.deepEqual(offline.semanticDiagnostics.missingDatasets,['skills']);
+ const subset=await audit({names:['items']});
+ assert.equal(Object.hasOwn(subset,'semanticDiagnostics'),false,
+  'Subset audits keep isolated semantics and do not claim a whole-catalog comparison');
+});
+
+test('semantic zero cannot turn strict CLI raw drift into success; observe keeps its existing exit',()=>{
+ const {source}=partialExportAuditFixture();
+ const directory=mkdtempSync(join(tmpdir(),'pandora-semantic-audit-'));
+ try{
+  writeFileSync(join(directory,'source.json'),JSON.stringify(source));
+  const preload=join(directory,'source-fetch.mjs');
+  writeFileSync(preload,`import {readFileSync} from 'node:fs';
+const source=JSON.parse(readFileSync(new URL('./source.json',import.meta.url),'utf8'));
+globalThis.fetch=async (input,options)=>{
+ const url=new URL(input),name=url.pathname.replace(/^\\/gamedata\\//,'').replace(/\\.json$/,'');
+ if(url.protocol!=='https:'||!['pandorasaga-os.com','www.pandorasaga-os.com'].includes(url.hostname)||
+   options.method!=='GET'||!Object.hasOwn(source,name))throw Error('Unexpected fixture request');
+ return new Response(JSON.stringify(source[name]),{headers:{'content-type':'application/json'}});
+};
+`);
+  for(const [flag,expectedExit] of [['--all',1],['--observe',0]]){
+   const run=spawnSync(process.execPath,['--import',preload,
+    fileURLToPath(new URL('../scripts/audit-official-os-source.mjs',import.meta.url)),flag],
+    {encoding:'utf8',timeout:20000,maxBuffer:2*1024*1024,
+     env:{...process.env,GITHUB_STEP_SUMMARY:''}});
+   assert.equal(run.error,undefined,flag);
+   assert.equal(run.status,expectedExit,flag+' retains its prior exit contract: '+run.stderr);
+   const report=JSON.parse(run.stdout.slice(0,run.stdout.indexOf('\n::')));
+   assert.equal(report.semanticDiagnostics.actualGameplayChanges,0);
+   assert.ok(report.summary.different>0);
+   assert.equal(report.sourceCountConsistency.status,'mismatch');
+   assert.match(run.stdout,/::warning::Source metadata record counts/);
+  }
+ }finally{rmSync(directory,{recursive:true,force:true})}
+});
+
 test('same-length edited notice text also stays diagnostic-only, never an unknown gameplay drift',()=>{
  const upstream={schemaVersion:1,sha:{'skills.csv':'1234567890abcdef'},
   counts:{skills:571},warnings:['old source note','unchanged']};

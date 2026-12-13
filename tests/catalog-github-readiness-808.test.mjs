@@ -33,7 +33,13 @@ test('published D1 result and background GitHub reserve are independent',()=>{
  const end=source.indexOf('    function prepare()',begin);
  const part=source.slice(begin,end);
  assert.ok(begin>=0&&end>begin);
- assert.match(part,/startBackupTracking\(snapshot\)/);
+ const committed=source.slice(source.indexOf('async function notifyCommitted('),
+  source.indexOf('async function verifyPublishedForPlayers('));
+ assert.match(committed,/if\(!notifiedCommits\.has\(snapshot\)\)/);
+ assert.match(committed,/notifiedCommits\.add\(snapshot\);[\s\S]*startBackupTracking\(snapshot\)/,
+  'Track the committed version even when its public readback has not succeeded');
+ assert.doesNotMatch(part,/startBackupTracking\(snapshot\)/,
+  'Readback retries must not restart the same backup polling generation');
  assert.match(part,/Каталог обновлён/);
  assert.doesNotMatch(part,/request\('\/api\/admin\/catalog\/github-pr'/);
  assert.doesNotMatch(part,/request\('\/api\/admin\/catalog\/github-status'/);

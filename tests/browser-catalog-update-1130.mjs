@@ -7,6 +7,8 @@ import {relayLocalAsset} from './helpers/local-asset-relay.mjs';
 // Only external transport and game JSON are isolated. No production request,
 // D1 binding, token, GitHub write or catalogue file modification is possible.
 export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=null,evidenceDirectory=null,publicGate=false}={}){
+ if(!publicGate&&!sourceSnapshot)
+  await runCatalogBackupStatus1131Smoke(browser,base,{evidenceDirectory});
  const ownerMonster=JSON.stringify({name:'Авторский Квеллис 1130',nameEn:'Owner Quellis 1130'});
  const ownerItem=JSON.stringify({name:'Авторская Спата 1130',nameEn:'Owner Gladius 1130'});
  const fixture=createCatalogD1Fixture({overrides:{
@@ -99,7 +101,7 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
  const check=()=>page.locator('.os-sync-main-check');
  const publish=()=>page.locator('#os-sync-copy-publishButton');
  const waitCompared=()=>page.waitForFunction(()=>
-  /Сверка завершена/.test(document.querySelector('.os-sync-status')?.textContent||'')&&
+  /Сверка завершена|Изменений нет|Данные совпадают|Сверка требует внимания|Игровые значения совпадают|Comparison complete|Comparison needs review|No changes|Data matches|Game values match/.test(document.querySelector('.os-sync-status')?.textContent||'')&&
   !document.querySelector('.os-sync-main-check')?.disabled,null,{timeout:60000});
  const openPanel=async()=>{
   const toggle=page.locator('#ownerDock [data-owner-collapse]');
@@ -107,14 +109,19 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   await page.locator('#ownerDock .owner-dock-catalog').click();
   await check().waitFor({state:'visible',timeout:30000});
  };
- const rejectFullReplacement=async()=>{
-  const confirmation=page.waitForEvent('dialog');
-  await page.locator('#os-sync-copy-acceptEveryButton').click();
-  await (await confirmation).accept();
+ const selectOnlyActualChanges=async()=>{
+  const accept=dialog=>dialog.accept();page.on('dialog',accept);
+  try{await page.locator('#os-sync-copy-acceptEveryButton').click();
+   await page.waitForFunction(()=>document.querySelectorAll('.os-sync-record input:checked').length===2);
+  }finally{page.off('dialog',accept)}
   const approval=page.locator('.os-sync-risk-approval input');
   if(await approval.isVisible())await approval.check();
-  assert.equal(await publish().isDisabled(),true,
-   'Even acknowledged full replacement cannot publish a source missing verified model data');
+  assert.equal(await page.locator('.os-sync-record').count(),2,
+   'A partial export proposes only the two actually supplied changes');
+  assert.equal(await page.locator('.os-sync-kind.removed').count(),0,
+   'Missing records, fields and datasets are not selectable deletions');
+  assert.equal(await publish().isDisabled(),false,
+   'Selecting every actual change remains a valid, non-destructive update');
   assert.equal(catalogWrites().length,0);
  };
  try{
@@ -181,10 +188,35 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
    assert.equal(catalogWrites().length,0);
    assert.equal(fixture.active(),INITIAL);
    assert.equal(await page.locator('.os-sync-record input:checked').count(),0);
-   await rejectFullReplacement();
+   assert.equal(await page.locator('.os-sync-record').count(),0,
+    'The real reduced export contains no changed comparable game values');
+   assert.equal(await publish().isDisabled(),true,
+    'An unchanged partial source cannot create a redundant publication');
+   assert.equal(await page.locator('#os-sync-copy-acceptEveryButton').isDisabled(),true);
+   assert.equal(await page.locator('.os-sync-filters').isVisible(),false);
+   assert.match(await page.locator('.os-sync-source-evidence').innerText(),/не предлагаются к удалению/);
    assert.deepEqual(errors,[]);
-   if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/current-source-review.png'});
+   const notice=page.getByRole('button',{name:/^(?:OK|ОК)$/}).last();
+   if(await notice.count()&&await notice.isVisible())await notice.click();
+   if(evidenceDirectory)await page.locator('.modal').screenshot({path:evidenceDirectory+'/current-source-review.png'});
    console.log('Chromium1130 current-source read-only review: '+await page.locator('.os-sync-summary').innerText());
+   await page.locator('.modal button.close').click();
+   await page.locator('#ownerDock [data-owner-locale="en"]').click();
+   await page.waitForFunction(()=>document.documentElement.lang==='en');
+   await openPanel();sourceReads.clear();await check().click();await waitCompared();
+   assert.equal(sourceReads.size,17);
+   for(const name of importer.files)assert.equal(sourceReads.get(name),2,name+' in English');
+   assert.equal(await page.locator('.os-sync-record').count(),0);
+   assert.match(await page.locator('.os-sync-status').innerText(),/No changes|Data matches/);
+   assert.equal(await publish().isDisabled(),true);
+   assert.equal(catalogWrites().length,0);assert.equal(fixture.active(),INITIAL);
+   if(evidenceDirectory)await page.locator('.modal').screenshot({path:evidenceDirectory+'/current-source-review-en.png'});
+   await page.setViewportSize({width:390,height:844});
+   assert.equal(await publish().isDisabled(),true);
+   assert.ok(await page.locator('.os-sync-status').isVisible());
+   if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/current-source-review-mobile-en.png'});
+   assert.deepEqual(errors,[]);
+   console.log('Chromium1131 real official bytes RU/EN: zero gameplay changes, preserved omitted facts, desktop/mobile, zero writes');
    return;
   }
 
@@ -217,7 +249,7 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   assert.match(await page.locator('.os-sync-source-evidence').innerText(),/одинаковые значения всех 17 файлов/);
   assert.equal(await page.locator('.os-sync-record input:checked').count(),0);
   assert.equal(catalogWrites().length,0,'Review and source comparison remain read-only');
-  await rejectFullReplacement();
+  await selectOnlyActualChanges();
   await page.locator('#os-sync-copy-declineAllButton').click();
   await page.waitForFunction(()=>document.querySelectorAll('.os-sync-record input:checked').length===0);
   await page.locator('[data-game-dataset="items"]>summary strong').click();
@@ -245,6 +277,12 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
    'Lost response recovery may gate once; a failed public readback must never install local data');
   assert.equal(publishCalls().length,1);
   assert.equal(fixture.backup(installed).state,'pending');
+  await page.waitForFunction(snapshot=>{
+   const backup=document.querySelector('.os-sync-backup-banner');
+   return backup?.dataset.backupSnapshot===snapshot&&backup.dataset.backupState==='working';
+  },installed,{timeout:10000});
+  assert.doesNotMatch(await page.locator('.os-sync-backup-banner').textContent(),/Каталог обновлён|Catalog updated/i,
+   'A committed version with incomplete public readback has its own backup state, not publication success');
   if(publicGate){
    await page.locator('#startupOverlay').waitFor({state:'visible'});
    assert.equal(await page.evaluate(()=>document.querySelector('#modalRoot').inert),true,
@@ -286,7 +324,7 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   assert.equal(rawItem['1'].name,source.items['1'].name,'Source name and effective owner name stay separate');
   const retained=await fixture.request('/api/catalog/skills.json').then(response=>response.json());
   assert.deepEqual(retained['500000001'],fixture.catalog.skills['500000001'],
-   'Unselected curated records omitted from the source survive a selective update');
+   'Known records omitted from the partial source survive selecting every actual change');
   const retainedTables=await fixture.request('/api/catalog/tables.json').then(response=>response.json());
   assert.deepEqual(retainedTables.weaponPlus,fixture.catalog.tables.weaponPlus);
   if(publicGate){
@@ -368,4 +406,156 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   releaseSource?.();
   await context.close();globalThis.fetch=originalFetch;fixture.close();
  }
+}
+
+// A historical synced backup is read-only evidence about the published
+// snapshot. It must never become the success result of a new comparison.
+export async function runCatalogBackupStatus1131Smoke(browser,base,{evidenceDirectory=null}={}){
+ const fixture=createCatalogD1Fixture(),source=structuredClone(fixture.catalog);
+ fixture.sqlite.prepare("INSERT INTO catalog_backup_jobs(snapshot,state,next_attempt_at,updated_at,result_json) VALUES(?,'done',0,1,?)")
+  .run(INITIAL,JSON.stringify({unchanged:true}));
+ const originalFetch=globalThis.fetch,reads=new Map(),apiCalls=[],errors=[];
+ globalThis.fetch=async input=>{
+  const url=new URL(typeof input==='string'?input:input.url);
+  assert.ok(['pandorasaga-os.com','www.pandorasaga-os.com'].includes(url.hostname));
+  const name=url.pathname.replace(/^\/gamedata\//,'').replace(/\.json$/,'');
+  assert.ok(importer.files.includes(name));
+  reads.set(name,(reads.get(name)||0)+1);
+  return new Response(JSON.stringify(source[name]),{headers:{'content-type':'application/json'}});
+ };
+ const gameWrites=()=>apiCalls.filter(row=>
+  /^\/api\/admin\/catalog\/(?:initialize|batch|publish|github-pr)$/.test(row.path));
+ try{
+  for(const lang of ['ru','en']){
+   source.items['1'].name=fixture.catalog.items['1'].name;
+   const context=await browser.newContext({viewport:{width:1366,height:900}});
+   await context.addInitScript(locale=>localStorage.setItem('ps-build-lang',locale),lang);
+   await context.route('**/*',async route=>{
+    const request=route.request(),url=request.url();
+    if(url.startsWith(base+'/'))return route.continue();
+    if(!url.startsWith(API+'/'))return route.abort();
+    const path=new URL(url).pathname,method=request.method(),headers={
+     'access-control-allow-origin':'*','access-control-allow-headers':'Content-Type,Authorization',
+     'access-control-allow-methods':'GET,POST,OPTIONS',
+     'access-control-expose-headers':'X-PS-Catalog-Snapshot,X-PS-Catalog'};
+    if(method==='OPTIONS')return route.fulfill({status:204,headers});
+    apiCalls.push({path,method});
+    const response=await fixture.handle(new Request(url,{method,
+     headers:{...request.headers(),Origin:'https://bonaqu.github.io'},
+     ...(method==='GET'?{}:{body:request.postData()})}));
+    return route.fulfill({status:response.status,
+     headers:{...Object.fromEntries(response.headers),...headers},body:await response.text()});
+   });
+   const page=await context.newPage();
+   page.on('pageerror',error=>errors.push(error.message));
+   const banner=page.locator('.os-sync-backup-banner');
+   const heading=page.locator('.os-sync-backup-heading');
+   const open=async()=>{
+    const toggle=page.locator('#ownerDock [data-owner-collapse]');
+    if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+    await page.locator('#ownerDock .owner-dock-catalog').click();
+    await page.locator('.os-sync-main-check').waitFor({state:'visible',timeout:20000});
+    await banner.waitFor({state:'visible',timeout:15000});
+   };
+   const compare=async key=>{
+    reads.clear();
+    const started=page.waitForResponse(response=>response.url().endsWith('/api/admin/catalog/source/meta.json'));
+    await page.locator('.os-sync-main-check').click();await started;
+    await page.waitForFunction(()=>!document.querySelector('.os-sync-main-check')?.disabled,
+     null,{timeout:60000});
+    assert.equal(await page.locator('.os-sync-status [data-owner-copy-id="'+key+'"]').count(),1,
+     'Unexpected comparison result: '+await page.locator('.os-sync-status').innerText()+
+     '; diagnostics='+await page.locator('.os-sync-diagnostics').textContent());
+    assert.equal(reads.size,17);
+    for(const name of importer.files)assert.equal(reads.get(name),2,name);
+    assert.equal(await page.locator('#os-sync-copy-publishButton').isDisabled(),true);
+    assert.equal(await page.locator('.os-sync-record input:checked').count(),0);
+    assert.equal(gameWrites().length,0,'A comparison cannot publish or request a new backup');
+    assert.equal(fixture.active(),INITIAL);
+   };
+   try{
+    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+    await page.keyboard.press('Control+Alt+Shift+P');
+    await page.locator('input[placeholder="Пароль администратора"]').fill(PASSWORD);
+    await page.locator('.modal').getByRole('button',{name:'Войти',exact:true}).click();
+    await page.locator('#ownerDock').waitFor({state:'visible',timeout:15000});
+    await open();
+    if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/backup-open-'+lang+'.png'});
+    assert.doesNotMatch(await banner.innerText(),/каталог обновлён|catalog updated/i,
+     'Opening a saved backup status cannot claim a new catalog publication');
+    await compare('comparisonNoChanges');
+    assert.equal(await page.locator('.os-sync-record').count(),0);
+    assert.equal(await page.locator('.os-sync-status').innerText(),lang==='ru'?
+     'Изменений нет. Доступные игровые значения совпадают. Обновление не требуется.':
+     'No changes. The available game values match. No update is needed.');
+    if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/backup-readonly-'+lang+'.png'});
+    assert.doesNotMatch(await banner.innerText(),/каталог обновлён|catalog updated/i,
+     'An already-synced historical backup cannot claim this comparison published anything');
+    const defaultHeading=lang==='ru'?'Резервная копия опубликованного каталога':
+     'Backup of the published catalog';
+    assert.equal(await heading.innerText(),defaultHeading);
+    assert.equal(await banner.getAttribute('data-backup-state'),'synced');
+    if(lang==='ru'){
+     await page.setViewportSize({width:390,height:844});
+     await banner.scrollIntoViewIfNeeded();
+     const geometry=await banner.evaluate(node=>{
+      const rect=node.getBoundingClientRect();return {left:rect.left,right:rect.right,
+       client:node.clientWidth,scroll:node.scrollWidth};
+     });
+     assert.ok(geometry.left>=0&&geometry.right<=391&&geometry.scroll<=geometry.client+1,
+      'The historical backup context and fact must wrap within a phone viewport: '+JSON.stringify(geometry));
+     if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/backup-readonly-mobile.png'});
+     await page.setViewportSize({width:1366,height:900});
+    }
+    source.items['1'].name+=' · source-only change';
+    await compare('comparisonFound');
+    assert.ok(await page.locator('.os-sync-record').count()>0);
+    assert.doesNotMatch(await banner.innerText(),/каталог обновлён|catalog updated/i);
+    assert.equal((await fixture.request('/api/catalog/items.json').then(response=>response.json()))['1'].name,
+     fixture.catalog.items['1'].name,'Nonzero preview leaves the actual published item intact');
+
+    // Polling changes only the server fact. It cannot replace an owner's
+    // unsaved heading, write that draft, or change the comparison outcome.
+    if(lang==='ru'){
+     await page.locator('.modal button.close').click();
+     fixture.sqlite.prepare("UPDATE catalog_backup_jobs SET state='pending' WHERE snapshot=?").run(INITIAL);
+     await open();await page.locator('.os-sync-backup-banner[data-backup-state="working"]').waitFor();
+     await heading.dblclick();
+     const editor=heading.locator('[data-owner-text-field]');
+     await editor.fill('Незавершённое название резервной копии');
+     const original=await editor.elementHandle();
+     const ownerWrites=apiCalls.filter(row=>row.path==='/api/admin/override').length;
+     const polled=page.waitForResponse(response=>response.url().endsWith('/api/admin/catalog/backup-status'),{timeout:15000});
+     fixture.sqlite.prepare("UPDATE catalog_backup_jobs SET state='done' WHERE snapshot=?").run(INITIAL);
+     await polled;await page.locator('.os-sync-backup-banner[data-backup-state="synced"]').waitFor();
+     assert.equal(await original.evaluate(node=>node.isConnected),true);
+     assert.equal(await editor.innerText(),'Незавершённое название резервной копии');
+     assert.equal(apiCalls.filter(row=>row.path==='/api/admin/override').length,ownerWrites);
+     await editor.press('Escape');await original.dispose();
+    }
+    const key='guideedit.book.catalog-sync.backup-published-heading';
+    const value=lang==='ru'?'Копия опубликованных данных · QA':'Published data backup · QA';
+    await heading.dblclick();
+    const editor=heading.locator('[data-owner-text-field]');
+    await editor.fill(value);
+    const saved=page.waitForResponse(response=>response.url().endsWith('/api/admin/override')&&
+     response.request().postDataJSON()?.key===key);
+    await editor.press('Tab');assert.equal((await saved).status(),200);
+    await editor.waitFor({state:'detached',timeout:15000});
+    assert.equal(JSON.parse(fixture.sqlite.prepare('SELECT value FROM overrides WHERE key=?').get(key).value)[lang],value);
+    assert.equal(await heading.innerText(),value);
+    assert.equal(await banner.getAttribute('data-backup-state'),'synced');
+    await page.locator('.modal button.close').click();
+    const undone=page.waitForResponse(response=>response.url().endsWith('/api/admin/reset')&&
+     response.request().postDataJSON()?.key===key);
+    await page.locator('#ownerDock [data-owner-undo]').click();assert.equal((await undone).status(),200);
+    assert.equal(fixture.sqlite.prepare('SELECT value FROM overrides WHERE key=?').get(key),undefined);
+    await open();assert.equal(await heading.innerText(),defaultHeading);
+    assert.equal(gameWrites().length,0);
+    console.log('Chromium1131 '+lang+': historical backup, zero/nonzero read-only comparison, independent owner heading CAS/Undo passed');
+   }finally{await context.close()}
+  }
+  assert.deepEqual(errors,[]);
+ }finally{globalThis.fetch=originalFetch;fixture.close()}
 }

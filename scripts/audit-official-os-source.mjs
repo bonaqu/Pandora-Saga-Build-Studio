@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
+import {runInNewContext} from 'node:vm';
 
 export const OFFICIAL_GAMEDATA_SETS=Object.freeze([
  'meta','classes','skills','items','souls','monsters','drops','maps',
@@ -31,6 +32,46 @@ const sourceRecordCount=(name,data)=>
  name==='trades'?(Array.isArray(data?.trades)?data.trades.length:null):
  (Array.isArray(data)||asObject(data))?count(data):null;
 const deepCopy=value=>structuredClone(value);
+let currentSourceReview;
+
+// Additive diagnostics use the same partial-export adapter as the owner UI.
+// They never replace strict file parity, checksums, coherence checks or exits.
+export function summarizeOfficialSourceSemantics(official,local){
+ const unavailable=(reason,details={})=>({status:'unavailable',reason,
+  actualGameplayChanges:null,omittedRetained:null,unsupportedCount:null,...details});
+ const missingDatasets=OFFICIAL_GAMEDATA_SETS.filter(name=>
+  !asObject(official)||!Object.hasOwn(official,name)||
+  !asObject(local)||!Object.hasOwn(local,name));
+ if(missingDatasets.length)return unavailable('incomplete-datasets',{missingDatasets});
+ try{
+  if(!currentSourceReview){
+   const host={};
+   runInNewContext(readFileSync(new URL('../pandora-os-catalog-review.js',import.meta.url),'utf8'),
+    {window:host},{filename:'pandora-os-catalog-review.js',timeout:1000});
+   currentSourceReview=host.PandoraOSCatalogReview;
+  }
+  const {coverage}=currentSourceReview.prepareCurrentSource(local,official,[...OFFICIAL_GAMEDATA_SETS]);
+  const datasets=OFFICIAL_GAMEDATA_SETS.map(name=>{
+   const row=coverage.datasets[name];
+   return {name,actualGameplayChanges:row.supportedChanges,
+    omittedRetained:{records:row.retainedRecords,fields:row.retainedFields},
+    unsupportedCount:row.unsupported.length};
+  });
+  return {status:coverage.requiresReview?'requires-review':'compared',
+   scope:'compatible supplied values only; omitted records and fields are retained, not revalidated',
+   // Like the owner review, this counts changed catalog records / atomic
+   // groups, including text; it is not a count of numeric balance changes.
+   changeUnit:'supported catalog records or atomic groups, including text',
+   actualGameplayChanges:datasets.reduce((total,row)=>total+row.actualGameplayChanges,0),
+   omittedRetained:{records:coverage.retainedRecords,fields:coverage.retainedFields},
+   matchedCompactSummaries:coverage.matchedSummaries,
+   unsupportedCount:coverage.unsupported.length,
+   emptySourceDatasets:[...coverage.emptyDatasets],datasets};
+ }catch(error){
+  return unavailable('source-schema-not-compared',{
+   error:String(error?.message||error).slice(0,180)});
+ }
+}
 
 export function reconcileOfficialGamedata(name,official,local,{maxDifferences=30}={}){
  if(!safeSets.has(name))throw Error('Unknown official dataset '+String(name));
@@ -191,6 +232,7 @@ export async function auditOfficialOsSnapshot({
   catch{ /* The missing preflight will explicitly fail consistency below. */ }
  }
  const result=Array(names.length),sourceCounts=Array(names.length);
+ const officialValues={},localValues={};
  let next=0;
  await Promise.all(Array.from({length:Math.min(concurrency,names.length)},async()=>{
   while(next<names.length){
@@ -200,6 +242,9 @@ export async function auditOfficialOsSnapshot({
      name==='meta'&&initialMeta?initialMeta:fetchSource(name),
      readLocal(name)
     ]);
+    // Keep received JSON for semantic diagnostics even when strict source
+    // metadata requirements fail. The existing failure remains unchanged.
+    officialValues[name]=remote.data;localValues[name]=local;
     const comparison=reconcileOfficialGamedata(name,remote.data,local);
     if(countableSets.has(name))sourceCounts[index]=sourceRecordCount(name,remote.data);
     result[index]={...comparison,sourceUrl:remote.url,sourceSha256:remote.sha256};
@@ -286,6 +331,10 @@ export async function auditOfficialOsSnapshot({
   signals,
   ...(snapshotConsistency?{snapshotConsistency}:{}),
   ...(sourceCountConsistency?{sourceCountConsistency}:{}),
+  ...(names.length===OFFICIAL_GAMEDATA_SETS.length?{semanticDiagnostics:{
+   ...summarizeOfficialSourceSemantics(officialValues,localValues),
+   provisional:snapshotConsistency?.status!=='stable'||sourceCountConsistency?.status!=='matched'
+  }}:{}),
   datasets:result};
 }
 
@@ -301,12 +350,24 @@ export function officialSourceSummaryMarkdown(report){
    (row.localExtras?.formattedDescriptions??0)+' | '+
    (row.differences?.length??0)+' |';
  }).join('\n');
+ const semantic=report.semanticDiagnostics;
  return ['### Original Pandora Saga OS source vs current Build Studio catalog',
   'Checked: '+report.checkedAt+' · **read-only**, no D1 SQL/write.',
   '| Dataset | Status | Official records | Local records | Local line-break formatting | Differences |',
   '|---|---|---:|---:|---:|---:|',table,
   'Summary: '+JSON.stringify(report.summary),
   'Diagnostic classification: '+JSON.stringify(report.signals||{}),
+  'DRIFT counts raw representation differences; it is not a count of changed gameplay properties.',
+  ...(semantic?[
+   'Semantic current-source comparison: '+semantic.status+
+    (semantic.provisional?' (provisional: source revision not verified).':'.'),
+   'Supported catalog record/group changes: '+(semantic.actualGameplayChanges??'unknown')+
+    ' (includes text; not a numeric-balance count).',
+   'Retained omissions: '+(semantic.omittedRetained?
+    semantic.omittedRetained.records+' records, '+semantic.omittedRetained.fields+' fields':'unknown')+'.',
+   'Unresolved source values/schemas: '+(semantic.unsupportedCount??'unknown')+'.',
+   'Semantic diagnostics cover compatible supplied values only. Omitted records and fields are retained, not revalidated; strict parity and source-coherence gates remain unchanged.'
+  ]:[]),
   ...(report.snapshotConsistency?[
    'Source snapshot double-read: '+report.snapshotConsistency.status+
     ' (a changed or unverified source revision makes individual matches provisional).'
