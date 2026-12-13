@@ -24,13 +24,17 @@ test('#390 all native catalog disclosure captions are versioned without open-sta
  const match=source.match(/const catalogDisclosureCopyRows=Object\.freeze\((\[[\s\S]*?\])\);/);
  assert.ok(match);
  const rows=runInNewContext('('+match[1]+')',{});
- const expected=['archiveSummary','advancedSummary','russianPreviewSummary','diagnosticsSummary','fieldDetailsSummary','rawDetailsSummary'];
+ const expected=['archiveSummary','advancedSummary','russianPreviewSummary','diagnosticsSummary','sourceCoverageSummary','fieldDetailsSummary','rawDetailsSummary'];
  assert.deepEqual(Array.from(rows,row=>String(row[0])).sort(),expected.sort());
- assert.equal(manifest.stats.cohorts['catalog-review-disclosures'],12);
+ assert.equal(manifest.stats.cohorts['catalog-review-disclosures'],14);
  for(const [key,ru,en] of rows){
   const id='guideedit.book.catalog-sync.'+
    key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
   const records=manifest.records.filter(row=>row.recordKey===id);
+  if(key==='sourceCoverageSummary'){
+   assert.equal(records.length,0,'The new runtime caption must not rewrite the installed 0.948.0 defaults snapshot');
+   continue;
+  }
   assert.equal(records.length,2,id);
   assert.equal(records.find(row=>row.field==='ru')?.value,ru);
   assert.equal(records.find(row=>row.field==='en')?.value,en);

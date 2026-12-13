@@ -126,6 +126,485 @@
     return result;
   }
 
+  // The public OS website exports a presentation projection, not the complete
+  // canonical catalogue used by this application. Missing records/fields in
+  // that export are not deletion instructions. Keep this adapter explicit:
+  // archive/full-snapshot changes() and compose() retain their old semantics.
+  const sourceRecordFields={
+    classes:'id name parent baseClass hp mp statCaps branchCaps',
+    skills:'id name skillType element learnable mana cast cooldown motion range rangeFromWeapon aoe branch branchRaw reqs reqLevel charLevel isLevelBased prereq powerStat classes funcs damage weaponUse desc iconId',
+    items:'id name kind slot twoHanded level W PEN range atkspeed AC block plus aura soulslot classes icon effects desc unobtainable',
+    souls:'id name slots icon price effects desc',
+    monsters:'id name level life vit str agi dex spi int warding ac magicProtection resists lvMod',
+    maps:'name mobs',drops:'d s',racialPassives:'raceId key skills',unison:'id members rows'
+  };
+  for(const key of Object.keys(sourceRecordFields))
+    sourceRecordFields[key]=new Set(sourceRecordFields[key].split(' '));
+  const compactStatEffects=Object.freeze({hp:'EP_MAXLIFE_CONST',mp:'EP_MAXMANA_CONST'});
+  const compactAbilityEffects=Object.freeze(['EP_VITARITY_CONST','EP_STRENGTH_CONST',
+    'EP_AGILITY_CONST','EP_DEXTERITY_CONST','EP_SPIRITUAL_CONST','EP_INTELIGENCE_CONST']);
+  const nullableSkillFields=new Set(['element','prereq','damage','weaponUse','powerStat']);
+  const nullableItemFields=new Set(['AC','PEN','W','atkspeed','block','level','range','slot','aura','desc']);
+  const newSourceRequired={
+    classes:'id name parent baseClass hp mp statCaps branchCaps',
+    skills:'id name skillType element learnable mana cast cooldown motion range rangeFromWeapon aoe branch branchRaw reqs reqLevel charLevel isLevelBased prereq powerStat classes funcs damage weaponUse',
+    items:'id name kind slot twoHanded level W PEN range atkspeed AC block plus aura soulslot classes effects',
+    souls:'id name slots price effects',
+    monsters:'id name level life vit str agi dex spi int warding ac magicProtection resists',
+    maps:'name mobs',drops:'d',racialPassives:'raceId key skills',unison:'id members rows'
+  };
+
+  function prepareCurrentSource(previous,raw,sourceFiles){
+    if(!plain(previous)||!plain(raw)||!plain(previous.meta)||!plain(raw.meta)||
+      !Array.isArray(sourceFiles)||!sourceFiles.includes('meta'))
+      throw Error('Incomplete current-source comparison');
+    const unsafe=new Set(['__proto__','prototype','constructor']);
+    const inspect=(value,path='',depth=0)=>{
+      if(!value||typeof value!=='object')return;
+      if(depth>24)throw Error('Current source nesting exceeds safe limit: '+path);
+      for(const [key,child] of Object.entries(value)){
+        if(unsafe.has(key))throw Error('Unsafe current source key: '+path+'.'+key);
+        inspect(child,path?path+'.'+key:key,depth+1);
+      }
+    };
+    inspect(raw);inspect(previous);
+    const coverage={mode:'partial-export',datasets:{},retainedRecords:0,
+      retainedFields:0,matchedSummaries:0,presentationFields:0,emptyDatasets:[],unsupported:[],requiresReview:false};
+    let dataset,stats;
+    const retained=(kind,amount=1)=>{stats[kind]+=amount;coverage[kind]+=amount};
+    const unsupported=(path,reason,before,source)=>{
+      const issue={dataset,path:path.join('.'),reason,
+        ...(before!==undefined?{published:clone(before)}:{}),source:clone(source)};
+      stats.unsupported.push(issue);coverage.unsupported.push(issue);
+      return clone(before);
+    };
+    const finite=value=>typeof value==='number'&&Number.isFinite(value);
+    // Compact hp/mp/abi values name the same base EP_* coefficient a. Only
+    // update a UNIQUE existing effect; an aggregate never authorizes invented
+    // directions, scaling b, condition ranges or a guessed new effect row.
+    const compactStats=(before,source,path,{readOnly=false}={})=>{
+      if(!plain(source)||!Array.isArray(before))
+        return unsupported(path,'compact-stats-without-canonical-effects',before,source);
+      const result=clone(before);
+      for(const [key,value] of Object.entries(source)){
+        const codes=key==='abi'?compactAbilityEffects:
+          compactStatEffects[key]?[compactStatEffects[key]]:null;
+        const numbers=key==='abi'?value:[value];
+        if(!codes||!Array.isArray(numbers)||numbers.length!==codes.length||!numbers.every(finite)){
+          unsupported([...path,key],'unsupported-compact-stat',undefined,value);continue;
+        }
+        codes.forEach((code,index)=>{
+          const matches=result.filter(effect=>plain(effect)&&effect.func===code);
+          const numeric=matches.every(effect=>finite(effect.a));
+          const expected=numeric?matches.reduce((sum,effect)=>sum+effect.a,0):null;
+          if(numeric&&numbers[index]===expected){
+            stats.matchedSummaries++;coverage.matchedSummaries++;return;
+          }
+          if(!readOnly&&matches.length===1&&numeric){matches[0].a=numbers[index];return}
+          unsupported([...path,key,...(key==='abi'?[String(index)]:[])],
+            readOnly?'conflicting-canonical-and-compact-values':'ambiguous-compact-stat-change',
+            expected,numbers[index]);
+        });
+      }
+      // The summary does not carry the remaining canonical effect metadata.
+      retained('retainedFields',before.reduce((n,row)=>n+Object.keys(row||{}).length,0));
+      return result;
+    };
+    const keyedArray=(before,source,path,key,{effects=false,orderSensitive=false}={})=>{
+      if(!Array.isArray(before))before=[];
+      if(!source.length){
+        // Empty public registries carry no removal proof. A supplied empty
+        // per-record effect/requirement list does, however, express a valid
+        // clear in the canonical schema and must remain a visible change.
+        if(effects||key==='branch')return [];
+        retained('retainedRecords',before.length);return clone(before);
+      }
+      const keyOf=row=>plain(row)&&row[key]!=null?String(row[key]):null;
+      if(source.some(row=>keyOf(row)===null))
+        return unsupported(path,'array-record-without-identity',before,source);
+      const result=clone(before),seen=new Set(),matched=[];
+      for(const row of source){
+        const identity=keyOf(row);
+        const candidates=before.map((old,index)=>({old,index})).filter(({old})=>
+          keyOf(old)===identity&&(!effects||row.dir==null||old.dir===row.dir));
+        if(candidates.length>1){
+          unsupported([...path,identity],'ambiguous-array-identity',candidates.map(x=>x.old),row);continue;
+        }
+        const index=candidates[0]?.index;
+        const marker=index===undefined?'new:'+identity+(effects?':'+String(row.dir||''):''):index;
+        if(seen.has(marker))throw Error('Duplicate current source array identity: '+path.join('.')+'/'+identity);
+        seen.add(marker);
+        if(index===undefined){
+          if(effects&&(!plain(row)||typeof row[key]!=='string'||!row[key].trim()||
+            key==='ep'&&(!Array.isArray(row.fv1)||row.fv1.length!==4||!row.fv1.every(finite)||
+              !Array.isArray(row.fv2)||row.fv2.length!==4||!row.fv2.every(finite)||typeof row.dir!=='string')||
+            key==='func'&&(!finite(row.a)||!/^itemForth\./.test(path.join('.'))&&typeof row.dir!=='string'))){
+            unsupported([...path,identity],'incomplete-new-canonical-effect',undefined,row);continue;
+          }
+          const next=merge(undefined,row,[...path,identity]);
+          if(next===undefined)continue;
+          result.push(next);
+          matched.push(result.length-1);
+        }else{
+          result[index]=merge(before[index],row,[...path,identity]);matched.push(index);
+        }
+      }
+      const omitted=before.filter((_,index)=>!seen.has(index));
+      retained('retainedRecords',omitted.length);
+      if(orderSensitive){
+        const reordered=matched.some((index,i)=>i>0&&index<matched[i-1]);
+        if(!omitted.length)return matched.map(index=>result[index]);
+        if(reordered)return unsupported(path,'partial-effect-order-is-ambiguous',before,source);
+      }
+      return result;
+    };
+    const arrayKey=path=>{
+      const name=path.join('.');
+      if(name==='instances'||name==='trades.trades')return 'id';
+      if(name==='chests.boxes'||name==='chests.npc')return 'i';
+      if(name==='tables.forge.rates')return 'plus';
+      if(name==='tables.forge.gemTiers')return 'tier';
+      if(name==='tables.forge.hammers')return 'id';
+      if(name==='tables.zoneDrops')return 'map';
+      if(/^skills\.[^.]+\.reqs$/.test(name))return 'branch';
+      return null;
+    };
+    const isRecordPath=path=>path.length===2&&(!!sourceRecordFields[path[0]]||path[0]==='itemForth')||
+      path.length===3&&path[0]==='strings.en';
+    const requiredNewFields=path=>{
+      const name=path.join('.');
+      if(path.length===2&&newSourceRequired[path[0]])return newSourceRequired[path[0]].split(' ');
+      if(path.length===3&&path[0]==='strings.en')return ['n'];
+      if(/^instances\.[^.]+$/.test(name))return ['id','name','kind','blurb','mobs'];
+      if(/^trades\.trades\.[^.]+$/.test(name))return ['id','i','mats','npc'];
+      if(/^trades\.npcs\.[^.]+$/.test(name))return ['name','maps'];
+      if(/^chests\.boxes\.[^.]+$/.test(name))return ['i','rolls'];
+      if(/^chests\.npc\.[^.]+$/.test(name))return ['i','key','rolls'];
+      if(/^tables\.forge\.rates\.[^.]+$/.test(name))return ['plus','weapon','armor'];
+      if(/^tables\.forge\.gemTiers\.[^.]+$/.test(name))return ['tier','rate','cost'];
+      if(/^tables\.forge\.hammers\.[^.]+$/.test(name))return ['id','effect','limit','factor','role'];
+      if(/^tables\.zoneDrops\.[^.]+$/.test(name))return ['map','rows'];
+      return null;
+    };
+    // Validate known types before entering an object/array merge. Otherwise a
+    // new record has no old scalar to compare against and e.g. W:{raw:100}
+    // could become a publishable value despite not being an attack number.
+    const knownFieldValid=(value,path)=>{
+      const name=path.join('.'),field=path.at(-1),kind=path[0];
+      if(path.length===3&&sourceRecordFields[kind]){
+        if(['name','kind','slot','skillType','element','branch','branchRaw','powerStat',
+          'parent','baseClass','key','aura','icon','desc'].includes(field))
+          return typeof value==='string'&&(field==='desc'||value.trim().length>0);
+        if(['learnable','rangeFromWeapon','isLevelBased','twoHanded','unobtainable'].includes(field))
+          return typeof value==='boolean';
+        if(['effects','funcs','aoe','reqs','weaponUse','slots','mobs','skills','members','rows','d','s'].includes(field))
+          return Array.isArray(value);
+        if(['classes','hp','mp','statCaps','branchCaps','resists','damage'].includes(field))return plain(value);
+        if(field==='id')return kind==='classes'?typeof value==='string'&&value.length>0:
+          Number.isSafeInteger(value)&&value>0;
+        if(kind==='items'&&['AC','PEN','W','atkspeed','block','level','plus','range','soulslot'].includes(field))
+          return Number.isSafeInteger(value)&&value>=0&&!(field==='level'&&value===0)&&
+            !(field==='soulslot'&&value>3);
+        if(kind==='skills'&&['mana','cast','cooldown','motion','range'].includes(field))return finite(value)&&value>=0;
+        if(kind==='skills'&&['reqLevel','charLevel','prereq','iconId'].includes(field))
+          return Number.isSafeInteger(value)&&value>=0;
+        if(kind==='monsters'&&['level','life','vit','str','agi','dex','spi','int','warding','ac','magicProtection','lvMod'].includes(field))
+          return finite(value);
+        if(kind==='souls'&&field==='price'||kind==='racialPassives'&&field==='raceId')
+          return Number.isSafeInteger(value)&&value>=0;
+      }
+      if(/^classes\.[^.]+\.(?:hp|mp|statCaps|branchCaps)\.[^.]+$/.test(name)||
+        /^(?:items|skills)\.[^.]+\.classes\.[^.]+$/.test(name)||
+        /^monsters\.[^.]+\.resists\.[^.]+$/.test(name)||
+        /^(?:items|souls)\.[^.]+\.effects\.[^.]+\.(?:a|b|min|max)$/.test(name)||
+        /^itemForth\.[^.]+\.[^.]+\.[^.]+\.(?:a|b)$/.test(name)||
+        /^skills\.[^.]+\.reqs\.[^.]+\.amount$/.test(name))return finite(value);
+      if(/^skills\.[^.]+\.funcs\.[^.]+\.(?:ep|dir)$/.test(name)||
+        /^skills\.[^.]+\.damage\.kernel$/.test(name)||
+        /^strings\.en\.[^.]+\.[^.]+\.[nd]$/.test(name))return typeof value==='string';
+      if(/^skills\.[^.]+\.damage\.slotIndex$/.test(name))return Number.isSafeInteger(value)&&value>=0;
+      if(/^trades\.trades\.[^.]+\.(?:id|i|exp|gold|honor)$/.test(name))return Number.isSafeInteger(value)&&value>=0;
+      return true;
+    };
+    const plainArrayAllowed=(source,path)=>{
+      const name=path.join('.'),ids=values=>values.every(value=>Number.isSafeInteger(value)&&value>0);
+      if(/^maps\.[^.]+\.mobs$/.test(name)||/^racialPassives\.[^.]+\.skills$/.test(name)||
+        /^unison\.[^.]+\.members$/.test(name)||/^instances\.[^.]+\.mobs$/.test(name)||
+        /^trades\.trades\.[^.]+\.npc$/.test(name))return ids(source);
+      if(/^souls\.[^.]+\.slots$/.test(name))return source.length>0&&
+        source.every(value=>['weapon','shield','head','body','gloves','legs','feet','belt'].includes(value))&&
+        new Set(source).size===source.length;
+      if(name==='meta.locales')return source.every(value=>typeof value==='string'&&value.length>0);
+      if(/^skills\.[^.]+\.weaponUse$/.test(name)||name==='expertise.branchNames')
+        return source.every(value=>typeof value==='string'&&value.trim().length>0)&&new Set(source).size===source.length;
+      if(/^trades\.npcs\.[^.]+\.maps$/.test(name))return ids(source);
+      if(/^skills\.[^.]+\.funcs\.[^.]+\.fv[12]$/.test(name))
+        return source.length===4&&source.every(finite);
+      return false;
+    };
+    const positiveId=value=>Number.isSafeInteger(value)&&value>0;
+    const integerRange=(value,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
+    const chance=value=>finite(value)&&value>=0&&value<=100;
+    const onlyKeys=(row,keys)=>plain(row)&&Object.keys(row).every(key=>keys.includes(key));
+    const optional=(row,key,valid)=>!Object.hasOwn(row,key)||valid(row[key]);
+    const dropRow=(row,special=false)=>onlyKeys(row,['i','p','lo','hi','n','slotAdd','souls',...(special?['t']:[])])&&
+      positiveId(row.i)&&chance(row.p)&&integerRange(row.lo,0,1000)&&integerRange(row.hi,row.lo,1000)&&
+      optional(row,'n',value=>integerRange(value,1,999999))&&optional(row,'slotAdd',value=>integerRange(value,0,3))&&
+      optional(row,'souls',value=>Array.isArray(value)&&value.length<=20&&value.every(pair=>
+        Array.isArray(pair)&&pair.length===2&&positiveId(pair[0])&&chance(pair[1])))&&
+      (!special||typeof row.t==='string'&&row.t.trim().length>0);
+    const materialRow=row=>onlyKeys(row,['i','n'])&&positiveId(row.i)&&integerRange(row.n,1);
+    const chestReward=row=>{
+      if(!plain(row)||!chance(row.p))return false;
+      if(Object.hasOwn(row,'gold'))return onlyKeys(row,['gold','p'])&&Array.isArray(row.gold)&&row.gold.length===2&&
+        integerRange(row.gold[0],0)&&integerRange(row.gold[1],row.gold[0]);
+      return onlyKeys(row,['i','n','p','soul','plus'])&&positiveId(row.i)&&integerRange(row.n,1,999999)&&
+        optional(row,'soul',value=>integerRange(value,0,3))&&optional(row,'plus',value=>integerRange(value,0,10));
+    };
+    const unisonRow=row=>onlyKeys(row,['func','minC','maxC','minL','maxL','a','b'])&&
+      typeof row.func==='string'&&row.func.trim().length>0&&integerRange(row.minC,0)&&integerRange(row.maxC,row.minC)&&
+      integerRange(row.minL,0,10)&&integerRange(row.maxL,row.minL,10)&&['a','b'].every(key=>
+        onlyKeys(row[key],['f','p','c'])&&['f','p','c'].every(coefficient=>finite(row[key][coefficient])));
+    // These are explicitly known record sequences, not a generic array
+    // replacement. Material/reward membership is supplied in full; missing
+    // metadata is retained only when a source identity resolves unambiguously.
+    // Effect conditions, like funcs/effects above, are partial registries.
+    const recordSequence=(before,source,path,{key,variants=[],valid,retainOmitted=false,coefficients=false,unique=false})=>{
+      const old=Array.isArray(before)?before:[],result=[],matches=[],seen=new Set();
+      for(const row of source){
+        if(!plain(row))return unsupported(path,'invalid-canonical-array-row',before,source);
+        const identity=key(row);
+        if(identity==null)return unsupported(path,'array-record-without-identity',before,source);
+        let candidates=old.map((prior,index)=>({prior,index})).filter(({prior})=>key(prior)===identity);
+        if(candidates.length>1)candidates=candidates.filter(({prior})=>variants.every(field=>
+          !Object.hasOwn(row,field)||strictEqual(prior[field],row[field])));
+        const combine=prior=>{
+          const value={...clone(prior),...clone(row)};
+          if(coefficients)for(const field of ['a','b'])if(plain(prior?.[field])&&plain(row[field]))
+            value[field]={...clone(prior[field]),...clone(row[field])};
+          return value;
+        };
+        if(candidates.length>1&&!candidates.every(({prior})=>strictEqual(combine(prior),combine(candidates[0].prior))))
+          return unsupported(path,'ambiguous-array-identity',before,source);
+        const match=candidates[0],value=combine(match?.prior);
+        const marker=match?match.index:'new:'+identity+':'+JSON.stringify(variants.map(field=>row[field]));
+        if((unique||retainOmitted)&&seen.has(marker))
+          return unsupported(path,'duplicate-canonical-array-identity',before,source);
+        if(!valid(value))return unsupported(path,'invalid-or-incomplete-canonical-array-row',before,source);
+        seen.add(marker);matches.push(match?.index);result.push(value);
+        for(const field of Object.keys(match?.prior||{}))if(!Object.hasOwn(row,field))retained('retainedFields');
+      }
+      if(!retainOmitted||!source.length)return result;
+      const combined=clone(old),indices=[];
+      result.forEach((row,index)=>{
+        if(matches[index]===undefined){indices.push(combined.length);combined.push(row)}
+        else{combined[matches[index]]=row;indices.push(matches[index])}
+      });
+      const missing=old.filter((_,index)=>!seen.has(index));
+      retained('retainedRecords',missing.length);
+      if(!missing.length)return result;
+      if(indices.some((index,i)=>i>0&&index<indices[i-1]))
+        return unsupported(path,'partial-effect-order-is-ambiguous',before,source);
+      return combined;
+    };
+    const canonicalArray=(before,source,path)=>{
+      const name=path.join('.');
+      if(/^drops\.[^.]+\.[ds]$/.test(name))return {handled:true,value:recordSequence(before,source,path,{
+        key:row=>positiveId(row?.i)?String(row.i):null,valid:row=>dropRow(row,path.at(-1)==='s'),unique:true})};
+      if(/^trades\.trades\.[^.]+\.mats$/.test(name))return {handled:true,value:recordSequence(before,source,path,{
+        key:row=>positiveId(row?.i)?String(row.i):null,valid:materialRow,unique:true})};
+      if(/^chests\.(?:boxes|npc)\.[^.]+\.rolls$/.test(name)){
+        if(!source.every(Array.isArray))return {handled:true,value:unsupported(path,'invalid-chest-reward-groups',before,source)};
+        const allPrevious=Array.isArray(before)?before.flat():[],issuesBefore=stats.unsupported.length;
+        const groups=source.map((group,index)=>recordSequence(allPrevious,group,[...path,String(index)],{
+          key:row=>Object.hasOwn(row||{},'gold')?'gold':positiveId(row?.i)?'item:'+row.i:null,
+          variants:['gold','n','plus','soul'],valid:chestReward}));
+        if(stats.unsupported.length>issuesBefore)return {handled:true,value:clone(before)};
+        return {handled:true,value:groups};
+      }
+      if(/^unison\.[^.]+\.rows$/.test(name))return {handled:true,value:recordSequence(before,source,path,{
+        key:row=>typeof row?.func==='string'?row.func:null,variants:['minC','maxC','minL','maxL'],
+        valid:unisonRow,retainOmitted:true,coefficients:true})};
+      if(name==='tables.lvModify'||name==='tables.dropModify'){
+        const fields=name==='tables.dropModify'?['diff','mod']:
+          ['diff','atk','def','magicDef','resistRate','magicEffectResist','effectTime','magicProtection'];
+        return {handled:true,value:recordSequence(before,source,path,{
+          key:row=>Number.isSafeInteger(row?.diff)?String(row.diff):null,
+          valid:row=>onlyKeys(row,fields)&&fields.every(field=>finite(row[field])),retainOmitted:true,unique:true})};
+      }
+      return {handled:false};
+    };
+    const merge=(before,source,path)=>{
+      const name=path.join('.'),field=path.at(-1);
+      if(source===null){
+        const nullable=path.length===3&&(
+          path[0]==='skills'&&(nullableSkillFields.has(field)||field==='desc')||
+          path[0]==='items'&&nullableItemFields.has(field)||
+          path[0]==='classes'&&field==='parent')||
+          /^(?:items|souls)\.[^.]+\.effects\.[^.]+\.(?:a|b|exclusive|dir)$/.test(name)||
+          /^itemForth\.[^.]+\.[^.]+\.[^.]+\.(?:a|b)$/.test(name);
+        if(before===null||nullable)return null;
+        return unsupported(path,'unexpected-null',before,source);
+      }
+      if(!knownFieldValid(source,path))
+        return unsupported(path,'invalid-canonical-field-type',before,source);
+      const newRequired=before===undefined?requiredNewFields(path):null;
+      if(newRequired&&(!plain(source)||newRequired.some(key=>!Object.hasOwn(source,key))))
+        return unsupported(path,'incomplete-new-record',before,source);
+      if(path.length===2&&sourceRecordFields[path[0]]&&plain(source)&&Object.hasOwn(source,'id')&&
+        (String(source.id)!==path[1]||path[0]!=='classes'&&
+          (!Number.isSafeInteger(source.id)||source.id<1)))
+        throw Error('Invalid current source record identity: '+name);
+      const identity=Array.isArray(source)?arrayKey(path):null;
+      if(identity){
+        const ids=new Set();
+        for(const row of source){
+          const value=row?.[identity];
+          if(!plain(row)||(identity==='branch'?typeof value!=='string'||!value.trim():
+            !Number.isSafeInteger(value)||value<1)||ids.has(String(value)))
+            throw Error('Invalid or duplicate current source array identity: '+name);
+          ids.add(String(value));
+        }
+      }
+      if(strictEqual(before,source))return clone(before);
+      if(/^itemForth\.[^.]+\.[^.]+$/.test(name)&&plain(source))
+        return compactStats(before,source,path);
+      if(Array.isArray(source)){
+        const canonical=canonicalArray(before,source,path);
+        if(canonical.handled)return canonical.value;
+        if(/^skills\.[^.]+\.aoe$/.test(name)){
+          if(!source.length||source.length>2||!source.every(value=>finite(value)&&value>=0)||
+            source.length<2&&(!Array.isArray(before)||before.length!==2))
+            return unsupported(path,'invalid-or-unresolved-area-tuple',before,source);
+          if(source.length<2)retained('retainedFields',2-source.length);
+          return source.length===2?clone(source):[source[0],before[1]];
+        }
+        const key=arrayKey(path);
+        if(key)return keyedArray(before,source,path,key);
+        if(/^(?:items|souls)\.[^.]+\.effects$/.test(name)||
+          /^itemForth\.[^.]+\.[^.]+$/.test(name))
+          return keyedArray(before,source,path,'func',{effects:true,orderSensitive:true});
+        if(/^skills\.[^.]+\.funcs$/.test(name))
+          return keyedArray(before,source,path,'ep',{effects:true,orderSensitive:true});
+        if(plainArrayAllowed(source,path))return clone(source);
+        // Never reinterpret an unrecognized sequence as an unordered patch.
+        // Its supplied change remains visible as a diagnostic, not as equality.
+        return unsupported(path,'unsupported-array-schema',before,source);
+      }
+      if(plain(source)){
+        if(before!==undefined&&!plain(before))
+          return unsupported(path,'incompatible-object-schema',before,source);
+        const result=clone(before)||{},issuesBefore=stats.unsupported.length;
+        for(const key of Object.keys(before||{}))if(!Object.hasOwn(source,key))
+          retained(isRecordPath([...path,key])?'retainedRecords':'retainedFields');
+        for(const [key,value] of Object.entries(source)){
+          if(path.length===2&&(path[0]==='items'||path[0]==='souls')&&key==='st')continue;
+          if(path.length===2&&path[0]==='skills'&&['page','dmg','hits','adds'].includes(key))continue;
+          if(path.length===2&&sourceRecordFields[path[0]]&&
+            !sourceRecordFields[path[0]].has(key)&&!Object.hasOwn(before||{},key)){
+            unsupported([...path,key],'unknown-canonical-record-field',undefined,value);continue;
+          }
+          const next=merge(before?.[key],value,[...path,key]);
+          if(next!==undefined)result[key]=next;
+        }
+        if(path.length===2&&(path[0]==='items'||path[0]==='souls')&&Object.hasOwn(source,'st')){
+          const effects=compactStats(result.effects,source.st,[...path,'st'],
+            {readOnly:Object.hasOwn(source,'effects')});
+          if(effects!==undefined)result.effects=effects;
+        }
+        if(path.length===2&&path[0]==='skills'){
+          if(Object.hasOwn(source,'funcs')&&plain(before?.damage)&&
+            !(Number.isSafeInteger(source.damage?.slotIndex)&&source.damage.slotIndex>=0)&&result.damage!=null&&
+            Number.isSafeInteger(before.damage.slotIndex)){
+            const index=before.damage.slotIndex,old=before.funcs?.[index],next=result.funcs?.[index];
+            if(!old||!next||old.ep!==next.ep||old.dir!==next.dir){
+              unsupported([...path,'funcs'],'retained-damage-slot-changed',before.funcs,source.funcs);
+              result.funcs=clone(before.funcs);
+            }
+          }
+          if(Object.hasOwn(source,'page')){stats.presentationFields++;coverage.presentationFields++}
+          if(Object.hasOwn(source,'dmg')){
+            const expected=result.damage==null?0:1;
+            if(source.dmg!==expected)unsupported([...path,'dmg'],
+              'compact-damage-flag-needs-full-functions',expected,source.dmg);
+            else{stats.matchedSummaries++;coverage.matchedSummaries++}
+          }
+          if(Object.hasOwn(source,'hits')){
+            const attacks=(result.funcs||[]).filter(row=>row.ep==='EP_PLAYER_ATTACK'&&
+              Array.isArray(row.fv1)&&row.fv1.length===4&&row.fv1.slice(0,3).every(value=>value===0));
+            if(!Number.isSafeInteger(source.hits)||source.hits<1||attacks.length!==1)
+              unsupported([...path,'hits'],'ambiguous-compact-hit-count',undefined,source.hits);
+            else if(Object.hasOwn(source,'funcs')&&attacks[0].fv1[3]!==source.hits)
+              unsupported([...path,'hits'],'conflicting-canonical-and-compact-values',attacks[0].fv1[3],source.hits);
+            else if(attacks[0].fv1[3]===source.hits){stats.matchedSummaries++;coverage.matchedSummaries++}
+            else attacks[0].fv1[3]=source.hits;
+          }
+          if(Object.hasOwn(source,'adds')){
+            const known=new Set((result.funcs||[]).map(row=>row.ep));
+            if(!Array.isArray(source.adds)||source.adds.some(ep=>typeof ep!=='string'||!known.has(ep)))
+              unsupported([...path,'adds'],'compact-effect-name-without-full-function',undefined,source.adds);
+            else{stats.matchedSummaries++;coverage.matchedSummaries++}
+          }
+        }
+        if(path[0]==='instances'&&path.length===2&&before?.blurbRu&&
+          Object.hasOwn(source,'blurb')&&source.blurb!==before.blurb&&!Object.hasOwn(source,'blurbRu'))
+          unsupported([...path,'blurbRu'],'translation-source-changed',before.blurbRu,source.blurb);
+        if(newRequired&&stats.unsupported.length>issuesBefore)
+          return unsupported(path,'invalid-new-record',undefined,source);
+        return result;
+      }
+      if(!['number','string','boolean'].includes(typeof source)||
+        typeof source==='number'&&!Number.isFinite(source)||
+        before!=null&&typeof before!==typeof source)
+        return unsupported(path,'incompatible-value-type',before,source);
+      if(path.length===3&&['name','kind','slot','skillType'].includes(field)&&
+        (typeof source!=='string'||!source.trim()))
+        return unsupported(path,'invalid-canonical-label',before,source);
+      if(path.length===3&&['learnable','rangeFromWeapon','isLevelBased','twoHanded','unobtainable'].includes(field)&&
+        typeof source!=='boolean')
+        return unsupported(path,'invalid-canonical-flag',before,source);
+      if(path.length===3&&path[0]==='items'&&
+        ['AC','PEN','W','atkspeed','block','level','plus','range','soulslot'].includes(field)&&
+        (!Number.isSafeInteger(source)||source<0||field==='level'&&source===0||field==='soulslot'&&source>3))
+        return unsupported(path,'invalid-item-number',before,source);
+      if(path.length===3&&path[0]==='skills'&&
+        (['mana','cast','cooldown','motion','range'].includes(field)&&(!finite(source)||source<0)||
+         ['reqLevel','charLevel'].includes(field)&&(!Number.isSafeInteger(source)||source<0)))
+        return unsupported(path,'invalid-skill-number',before,source);
+      return source;
+    };
+    const snapshot={};
+    for(dataset of sourceFiles){
+      if(!Object.hasOwn(previous,dataset)||!Object.hasOwn(raw,dataset))
+        throw Error('Missing current source dataset: '+dataset);
+      if(dataset==='instances'?!Array.isArray(raw[dataset]):!plain(raw[dataset]))
+        throw Error('Invalid current source dataset: '+dataset);
+      stats={receivedRecords:Object.keys(entries(dataset,raw[dataset])).length,
+        retainedRecords:0,retainedFields:0,matchedSummaries:0,presentationFields:0,
+        supportedChanges:0,emptySource:Object.keys(raw[dataset]).length===0,unsupported:[]};
+      if(stats.emptySource)coverage.emptyDatasets.push(dataset);
+      coverage.datasets[dataset]=stats;
+      if(stats.emptySource&&['classes','items','skills','souls','monsters'].includes(dataset)&&
+        Object.keys(previous[dataset]||{}).length)
+        unsupported([dataset],'empty-required-dataset',undefined,raw[dataset]);
+      snapshot[dataset]=merge(previous[dataset],raw[dataset],[dataset]);
+      stats.supportedChanges=changes(dataset,previous[dataset],snapshot[dataset]).length;
+      if(dataset==='meta'&&metadataOnlyTechnical(previous.meta,snapshot.meta))stats.supportedChanges=0;
+    }
+    // The enriched candidate is a curated projection. It must not claim raw
+    // upstream fingerprints, even when every supplied comparable value agrees.
+    delete snapshot.meta.sha;snapshot.meta.curated=true;
+    snapshot.meta.counts={...snapshot.meta.counts};
+    for(const name of sourceFiles)if(!['meta','strings.en','tables','expertise','chests'].includes(name))
+      snapshot.meta.counts[name]=count(name,snapshot[name]);
+    snapshot.meta.localeCounts={...snapshot.meta.localeCounts,
+      en:{...snapshot.meta.localeCounts?.en}};
+    for(const name of ['items','skills','monsters','souls','classes'])
+      snapshot.meta.localeCounts.en[name]=Object.keys(snapshot['strings.en']?.[name]||{}).length;
+    coverage.requiresReview=coverage.unsupported.length>0;
+    return {snapshot,coverage};
+  }
+
   // Typography-only records are intentionally NOT game changes. A separate
   // explicit owner action may restore authentic source line breaks in D1.
   function withSourceFormatting(before,after,key=''){
@@ -303,6 +782,7 @@
 
   root.PandoraOSCatalogReview = Object.freeze({
     atomicDatasets, labels, id, changes, formattingChanges, compose,
+    prepareCurrentSource,
     sourceMatchedRussianInstances, preserveRussianInstances,
     retainLegacyRows, auditSelection, equal, strictEqual, metadataOnlyTechnical
   });

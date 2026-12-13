@@ -1426,7 +1426,7 @@ export function buildEditorialDefaultsManifest(){
  if(!disclosureSource)throw Error('Missing catalog disclosure caption inventory');
  const disclosureRows=runInNewContext('('+disclosureSource[1]+')',{},{timeout:5000});
  const expectedDisclosure=['archiveSummary','advancedSummary',
-  'russianPreviewSummary','diagnosticsSummary','fieldDetailsSummary','rawDetailsSummary'];
+  'russianPreviewSummary','diagnosticsSummary','sourceCoverageSummary','fieldDetailsSummary','rawDetailsSummary'];
  if(!Array.isArray(disclosureRows)||
   disclosureRows.length!==expectedDisclosure.length||
   disclosureRows.map(r=>r?.[0]).sort().join('|')!==expectedDisclosure.sort().join('|'))

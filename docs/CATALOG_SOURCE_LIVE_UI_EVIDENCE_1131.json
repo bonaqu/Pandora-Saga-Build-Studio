@@ -1,0 +1,635 @@
+{
+  "schemaVersion": 1,
+  "release": "0.1131.0",
+  "startedAt": "2026-12-13T04:26:20.064Z",
+  "finishedAt": "2026-12-13T04:32:05.052Z",
+  "chromium": "140.0.7339.186",
+  "method": "Real headless Playwright Chromium, new public guest context per route/language, browser TLS verification enabled, no fulfilled/mocked server responses or authenticated state",
+  "summary": {
+    "all10RoutesPassed": true,
+    "snapshots": 220,
+    "interactionFetches": 0,
+    "pageErrors": 0,
+    "networkFailures": 0,
+    "blockedWrites": 0
+  },
+  "browserPayloadParity": {
+    "capturedJsonResponses": 155,
+    "allBodiesEqualDirectCapture": true,
+    "different": []
+  },
+  "observedRequestURLs": [
+    "https://pandorasaga-os.com/",
+    "https://pandorasaga-os.com/api/broker/config",
+    "https://pandorasaga-os.com/api/health",
+    "https://pandorasaga-os.com/api/me",
+    "https://pandorasaga-os.com/api/settings",
+    "https://pandorasaga-os.com/gamedata/chests.json",
+    "https://pandorasaga-os.com/gamedata/classes.json",
+    "https://pandorasaga-os.com/gamedata/drops.json",
+    "https://pandorasaga-os.com/gamedata/instances.json",
+    "https://pandorasaga-os.com/gamedata/itemForth.json",
+    "https://pandorasaga-os.com/gamedata/items.json",
+    "https://pandorasaga-os.com/gamedata/maps.json",
+    "https://pandorasaga-os.com/gamedata/meta.json",
+    "https://pandorasaga-os.com/gamedata/monsters.json",
+    "https://pandorasaga-os.com/gamedata/racialPassives.json",
+    "https://pandorasaga-os.com/gamedata/skills.json",
+    "https://pandorasaga-os.com/gamedata/souls.json",
+    "https://pandorasaga-os.com/gamedata/strings.en.json",
+    "https://pandorasaga-os.com/gamedata/tables.json",
+    "https://pandorasaga-os.com/gamedata/trades.json",
+    "https://pandorasaga-os.com/gamedata/unison.json"
+  ],
+  "routes": [
+    {
+      "route": "skills",
+      "language": "ru",
+      "ok": true,
+      "startedAt": "2026-12-13T04:26:20.064Z",
+      "finishedAt": "2026-12-13T04:26:36.314Z",
+      "states": 18,
+      "initialRows": 229,
+      "interactionFetches": 0,
+      "visibleIdsExactlyPage1": true,
+      "filterAndSearchCounts": {
+        "type_All_range_All": 229,
+        "type_All_range_Weapon": 18,
+        "type_All_range_Fixed": 113,
+        "type_Active_range_All": 176,
+        "type_Active_range_Weapon": 18,
+        "type_Active_range_Fixed": 113,
+        "type_Passive_range_All": 31,
+        "type_Passive_range_Weapon": 0,
+        "type_Passive_range_Fixed": 0,
+        "type_Toggle_range_All": 22,
+        "type_Toggle_range_Weapon": 0,
+        "type_Toggle_range_Fixed": 0,
+        "missing_100056001": 0,
+        "missing_100057001": 0,
+        "positive_100000501": 2
+      },
+      "url": "https://pandorasaga-os.com/#skills",
+      "visibleIdCount": 229,
+      "visibleIdSetSha256": "401be2bd0f5a9f4861074fb5456b414982aa8e0df242de33c11f50a956267323",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "skills",
+      "language": "en",
+      "ok": true,
+      "startedAt": "2026-12-13T04:26:36.331Z",
+      "finishedAt": "2026-12-13T04:26:52.431Z",
+      "states": 18,
+      "initialRows": 229,
+      "interactionFetches": 0,
+      "visibleIdsExactlyPage1": true,
+      "filterAndSearchCounts": {
+        "type_All_range_All": 229,
+        "type_All_range_Weapon": 18,
+        "type_All_range_Fixed": 113,
+        "type_Active_range_All": 176,
+        "type_Active_range_Weapon": 18,
+        "type_Active_range_Fixed": 113,
+        "type_Passive_range_All": 31,
+        "type_Passive_range_Weapon": 0,
+        "type_Passive_range_Fixed": 0,
+        "type_Toggle_range_All": 22,
+        "type_Toggle_range_Weapon": 0,
+        "type_Toggle_range_Fixed": 0,
+        "missing_100056001": 0,
+        "missing_100057001": 0,
+        "positive_100000501": 1
+      },
+      "url": "https://pandorasaga-os.com/#skills",
+      "visibleIdCount": 229,
+      "visibleIdSetSha256": "401be2bd0f5a9f4861074fb5456b414982aa8e0df242de33c11f50a956267323",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "drops",
+      "language": "ru",
+      "ok": true,
+      "startedAt": "2026-12-13T04:29:47.333Z",
+      "finishedAt": "2026-12-13T04:30:04.738Z",
+      "states": 13,
+      "initialRows": 180,
+      "interactionFetches": 0,
+      "visibleIdsExactlyRawMonsters": true,
+      "tabRows": {
+        "tab_0": 180,
+        "tab_1": 378,
+        "tab_2": 14,
+        "tab_3": 6,
+        "tab_4": 2
+      },
+      "url": "https://pandorasaga-os.com/#drops",
+      "visibleIdCount": 180,
+      "visibleIdSetSha256": "ffc60ebe6519bc5326295e989e3c063f9600e0396435bee2b65862478f42cd41",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "drops",
+      "language": "en",
+      "ok": true,
+      "startedAt": "2026-12-13T04:30:04.746Z",
+      "finishedAt": "2026-12-13T04:30:19.436Z",
+      "states": 13,
+      "initialRows": 180,
+      "interactionFetches": 0,
+      "visibleIdsExactlyRawMonsters": true,
+      "tabRows": {
+        "tab_0": 180,
+        "tab_1": 378,
+        "tab_2": 14,
+        "tab_3": 6,
+        "tab_4": 2
+      },
+      "url": "https://pandorasaga-os.com/#drops",
+      "visibleIdCount": 180,
+      "visibleIdSetSha256": "ffc60ebe6519bc5326295e989e3c063f9600e0396435bee2b65862478f42cd41",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "trades",
+      "language": "ru",
+      "ok": true,
+      "startedAt": "2026-12-13T04:30:19.447Z",
+      "finishedAt": "2026-12-13T04:30:32.897Z",
+      "states": 5,
+      "initialRows": 212,
+      "interactionFetches": 0,
+      "capped": 13,
+      "url": "https://pandorasaga-os.com/#trades",
+      "visibleIdCount": 212,
+      "visibleIdSetSha256": "707e4068beaa6d7cd5d9d351e52719ee3f432e9f3b7e6112888cb3e50b2a8a4a",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "trades",
+      "language": "en",
+      "ok": true,
+      "startedAt": "2026-12-13T04:30:32.909Z",
+      "finishedAt": "2026-12-13T04:30:47.662Z",
+      "states": 5,
+      "initialRows": 212,
+      "interactionFetches": 0,
+      "capped": 13,
+      "url": "https://pandorasaga-os.com/#trades",
+      "visibleIdCount": 212,
+      "visibleIdSetSha256": "707e4068beaa6d7cd5d9d351e52719ee3f432e9f3b7e6112888cb3e50b2a8a4a",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "chests",
+      "language": "ru",
+      "ok": true,
+      "startedAt": "2026-12-13T04:30:47.679Z",
+      "finishedAt": "2026-12-13T04:31:02.960Z",
+      "states": 7,
+      "initialRows": 45,
+      "interactionFetches": 0,
+      "tabRows": {
+        "tab_0": 45,
+        "tab_1": 12,
+        "tab_2": 33
+      },
+      "url": "https://pandorasaga-os.com/#chests",
+      "visibleIdCount": 45,
+      "visibleIdSetSha256": "35a629897436b6efca28df4630917e355d5e4432570f93e2c2c38400a0865427",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "chests",
+      "language": "en",
+      "ok": true,
+      "startedAt": "2026-12-13T04:31:02.996Z",
+      "finishedAt": "2026-12-13T04:31:16.389Z",
+      "states": 7,
+      "initialRows": 45,
+      "interactionFetches": 0,
+      "tabRows": {
+        "tab_0": 45,
+        "tab_1": 12,
+        "tab_2": 33
+      },
+      "url": "https://pandorasaga-os.com/#chests",
+      "visibleIdCount": 45,
+      "visibleIdSetSha256": "35a629897436b6efca28df4630917e355d5e4432570f93e2c2c38400a0865427",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "calculator",
+      "language": "ru",
+      "ok": true,
+      "startedAt": "2026-12-13T04:31:16.405Z",
+      "finishedAt": "2026-12-13T04:31:41.984Z",
+      "states": 68,
+      "initialRows": 0,
+      "interactionFetches": 0,
+      "classOptions": 28,
+      "raceOptions": 6,
+      "levelRange": {
+        "min": "1",
+        "max": "50",
+        "value": "50"
+      },
+      "classesVisited": 28,
+      "racesVisited": 6,
+      "slotsVisited": 14,
+      "racialIds": [
+        "900010001",
+        "900010002",
+        "900010003",
+        "900020001",
+        "900020002",
+        "900020003",
+        "900030001",
+        "900030002",
+        "900030003",
+        "900040001",
+        "900040002",
+        "900040003",
+        "900050001",
+        "900050002",
+        "900050003",
+        "900060001",
+        "900060002",
+        "900060003"
+      ],
+      "racialCount": 18,
+      "url": "https://pandorasaga-os.com/#calculator",
+      "visibleIdCount": 0,
+      "visibleIdSetSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    },
+    {
+      "route": "calculator",
+      "language": "en",
+      "ok": true,
+      "startedAt": "2026-12-13T04:31:42.013Z",
+      "finishedAt": "2026-12-13T04:32:05.052Z",
+      "states": 66,
+      "initialRows": 0,
+      "interactionFetches": 0,
+      "classOptions": 28,
+      "raceOptions": 6,
+      "levelRange": {
+        "min": "1",
+        "max": "50",
+        "value": "50"
+      },
+      "classesVisited": 28,
+      "racesVisited": 6,
+      "slotsVisited": 14,
+      "racialIds": [
+        "900010001",
+        "900010002",
+        "900010003",
+        "900020001",
+        "900020002",
+        "900020003",
+        "900030001",
+        "900030002",
+        "900030003",
+        "900040001",
+        "900040002",
+        "900040003",
+        "900050001",
+        "900050002",
+        "900050003",
+        "900060001",
+        "900060002",
+        "900060003"
+      ],
+      "racialCount": 18,
+      "url": "https://pandorasaga-os.com/#calculator",
+      "visibleIdCount": 0,
+      "visibleIdSetSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "pageErrorCount": 0,
+      "networkFailureCount": 0,
+      "blockedWriteCount": 0
+    }
+  ],
+  "localeSources": {
+    "base": "ru",
+    "ruStringsInCorePayloads": true,
+    "additionalEnglishURL": "https://pandorasaga-os.com/gamedata/strings.en.json",
+    "stringsRuRequestObserved": false,
+    "localeQueryRequestObserved": false,
+    "guestMeStatus": 401
+  },
+  "settledLanguageSwitch": {
+    "route": "#skills",
+    "responseCompletedBeforeInspection": true,
+    "switchRequests": [
+      {
+        "url": "https://pandorasaga-os.com/gamedata/strings.en.json",
+        "method": "GET"
+      }
+    ],
+    "runtime": {
+      "module": "https://pandorasaga-os.com/assets/index-j-N_EypP.js",
+      "provokeName": "Provoke",
+      "localeRevision": 1
+    },
+    "warmVisibleProvokeCount": 0,
+    "reloadVisibleProvokeCount": 1,
+    "rowCountBefore": 229,
+    "rowCountAfterReload": 229,
+    "scopeNote": "Fresh locale contexts are authoritative for the RU/EN route matrix; settled warm switch can retain old skill names until reload."
+  },
+  "compactStatExample": {
+    "itemId": "1",
+    "ruName": "Спата",
+    "enName": "Gladius",
+    "sourceField": "items[1].st.abi[2]",
+    "sourceValue": 1,
+    "ruObservedAGIBefore": 4,
+    "ruObservedAGIAfter": 5,
+    "enObservedAGIBefore": 4,
+    "enObservedAGIAfter": 5,
+    "enInteractionFetches": 0,
+    "followupFinishedAt": "2026-12-13T04:35:15.837Z",
+    "moduleURL": "https://pandorasaga-os.com/assets/BuildCalculator-CKjiXzMZ.js",
+    "moduleConsumption": [
+      "item.st",
+      "itemForth[itemId][plus]",
+      "soul.st",
+      "skill.hits",
+      "skill.dmg ?? skill.damage"
+    ]
+  },
+  "sourceModuleReceipts": [
+    {
+      "url": "https://pandorasaga-os.com/assets/CharServices-Fv28OaA7.js",
+      "status": 200,
+      "bytes": 13709,
+      "sha256": "6305f4356404f72495d0b527760e0b0519ccce70db643660e1d6cf6047299c84"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/RacialPassives-f2PUfAOM.js",
+      "status": 200,
+      "bytes": 4258,
+      "sha256": "caf03664205d89b5a3c4c163195f8fca446ecf604afa4ecc6bb2dea935e08ac7"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/BuildCalculator-CKjiXzMZ.js",
+      "status": 200,
+      "bytes": 23783,
+      "sha256": "f7bf89909960f0133fc3128e7b0477f6428a1fc34b41ba048ad2659b21188a45"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/ItemTooltip-BMLnrun3.js",
+      "status": 200,
+      "bytes": 2338,
+      "sha256": "c024d9bf6d87f9181022dac3722e520dd6e91b0874ce8275e581baea9a32ce99"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/Skills-CErfeCOO.js",
+      "status": 200,
+      "bytes": 6422,
+      "sha256": "2124559c5ae5b541c0218d66b2b7373d50f37399c86bdaa22fe1f053734cb530"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/Drops-CXEW1W6v.js",
+      "status": 200,
+      "bytes": 20809,
+      "sha256": "b5d911b28d321b0633c82a5753a826caed9acc59f58fc263858c5c6279abfd3c"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/Trades-CHKRfASR.js",
+      "status": 200,
+      "bytes": 4786,
+      "sha256": "605bf7f0f0cf0e38a1003864254dbbca19e735570f56fb8e30f785891ca09405"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/Chests-JeNja12D.js",
+      "status": 200,
+      "bytes": 4844,
+      "sha256": "0ec687a498911fd7dd8223ab28967fc1bb699c970c8b1230d631e42846854a99"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/Enchant-DXCfrsUV.js",
+      "status": 200,
+      "bytes": 10816,
+      "sha256": "1505e2257dd22c2e5432681659dadb7d56a35ab8fca9920ace5232e9847c1f6b"
+    },
+    {
+      "url": "https://pandorasaga-os.com/assets/Broker-DdnV9ryj.js",
+      "status": 200,
+      "bytes": 37901,
+      "sha256": "c377f0a8dea07df631f5ba512d596139b6c145b03f4821fc6de5da6b241db597"
+    }
+  ],
+  "hostParity": {
+    "checkedAt": "2026-12-13T04:26:59.425Z",
+    "sameQuery": "catalog-audit=20261213-live-audit",
+    "allTenStatus200": true,
+    "allFiveHostPairsByteIdentical": true,
+    "responses": [
+      {
+        "host": "pandorasaga-os.com",
+        "name": "meta",
+        "requestedUrl": "https://pandorasaga-os.com/gamedata/meta.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://pandorasaga-os.com/gamedata/meta.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://pandorasaga-os.com/gamedata/meta.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 1077,
+        "sha256": "d3dcac8e07eb7d3285ed6f2c90f3bfeb25e035bf6df6e1ebb8f32cecf01a54b2",
+        "rootKeys": 3
+      },
+      {
+        "host": "pandorasaga-os.com",
+        "name": "items",
+        "requestedUrl": "https://pandorasaga-os.com/gamedata/items.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://pandorasaga-os.com/gamedata/items.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://pandorasaga-os.com/gamedata/items.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 400614,
+        "sha256": "a2980febf60459cfe56f2e4822cb419d64fe821c545d1fe58e8a06d20a7ff6d1",
+        "rootKeys": 886
+      },
+      {
+        "host": "pandorasaga-os.com",
+        "name": "skills",
+        "requestedUrl": "https://pandorasaga-os.com/gamedata/skills.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://pandorasaga-os.com/gamedata/skills.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://pandorasaga-os.com/gamedata/skills.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 156439,
+        "sha256": "c9dc0cb8eac568abcd8a8a7ed0002a4a35bdaebba13f87700e915726e8d5b040",
+        "rootKeys": 247
+      },
+      {
+        "host": "pandorasaga-os.com",
+        "name": "itemForth",
+        "requestedUrl": "https://pandorasaga-os.com/gamedata/itemForth.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://pandorasaga-os.com/gamedata/itemForth.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://pandorasaga-os.com/gamedata/itemForth.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 8418,
+        "sha256": "59e8d20226d76adb61d5c3edde494ff80fc6fd4b7f355a7921f5252a7622c791",
+        "rootKeys": 66
+      },
+      {
+        "host": "pandorasaga-os.com",
+        "name": "expertise",
+        "requestedUrl": "https://pandorasaga-os.com/gamedata/expertise.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://pandorasaga-os.com/gamedata/expertise.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://pandorasaga-os.com/gamedata/expertise.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 2,
+        "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "rootKeys": 0
+      },
+      {
+        "host": "www.pandorasaga-os.com",
+        "name": "meta",
+        "requestedUrl": "https://www.pandorasaga-os.com/gamedata/meta.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://www.pandorasaga-os.com/gamedata/meta.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://www.pandorasaga-os.com/gamedata/meta.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 1077,
+        "sha256": "d3dcac8e07eb7d3285ed6f2c90f3bfeb25e035bf6df6e1ebb8f32cecf01a54b2",
+        "rootKeys": 3
+      },
+      {
+        "host": "www.pandorasaga-os.com",
+        "name": "items",
+        "requestedUrl": "https://www.pandorasaga-os.com/gamedata/items.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://www.pandorasaga-os.com/gamedata/items.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://www.pandorasaga-os.com/gamedata/items.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 400614,
+        "sha256": "a2980febf60459cfe56f2e4822cb419d64fe821c545d1fe58e8a06d20a7ff6d1",
+        "rootKeys": 886
+      },
+      {
+        "host": "www.pandorasaga-os.com",
+        "name": "skills",
+        "requestedUrl": "https://www.pandorasaga-os.com/gamedata/skills.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://www.pandorasaga-os.com/gamedata/skills.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://www.pandorasaga-os.com/gamedata/skills.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 156439,
+        "sha256": "c9dc0cb8eac568abcd8a8a7ed0002a4a35bdaebba13f87700e915726e8d5b040",
+        "rootKeys": 247
+      },
+      {
+        "host": "www.pandorasaga-os.com",
+        "name": "itemForth",
+        "requestedUrl": "https://www.pandorasaga-os.com/gamedata/itemForth.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://www.pandorasaga-os.com/gamedata/itemForth.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://www.pandorasaga-os.com/gamedata/itemForth.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 8418,
+        "sha256": "59e8d20226d76adb61d5c3edde494ff80fc6fd4b7f355a7921f5252a7622c791",
+        "rootKeys": 66
+      },
+      {
+        "host": "www.pandorasaga-os.com",
+        "name": "expertise",
+        "requestedUrl": "https://www.pandorasaga-os.com/gamedata/expertise.json?catalog-audit=20261213-live-audit",
+        "finalUrl": "https://www.pandorasaga-os.com/gamedata/expertise.json?catalog-audit=20261213-live-audit",
+        "steps": [
+          {
+            "url": "https://www.pandorasaga-os.com/gamedata/expertise.json?catalog-audit=20261213-live-audit",
+            "status": 200,
+            "location": null
+          }
+        ],
+        "status": 200,
+        "bytes": 2,
+        "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "rootKeys": 0
+      }
+    ]
+  },
+  "tlsCleanup": {
+    "checkedAt": "2026-12-13T04:42:23.649702+00:00",
+    "alias": "Pandora-1131-Official-Audit-System-CA",
+    "aliasAbsent": true,
+    "exitCode": 255
+  },
+  "limitations": [
+    "No authenticated/admin data or game-client state was inspected.",
+    "No complete hidden/private API claim follows from the observed public routes.",
+    "No pagination request/control was observed in the exercised states; future routes or states may differ.",
+    "Missing IDs in the current website projection do not prove removal from the game server.",
+    "A preliminary English inventory search used a mistaken transliteration; the final equipment example uses exact source name Gladius and confirms item ID1."
+  ],
+  "idSetEncoding": "UTF-8 newline-joined lexicographically sorted unique IDs, without trailing newline; complete DOM/IDs remain in the dated external browser audit archive."
+}

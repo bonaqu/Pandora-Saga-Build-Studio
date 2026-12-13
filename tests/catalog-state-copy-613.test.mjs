@@ -60,14 +60,14 @@ test('catalog security confirmations and runtime failure messages are bilingual,
  for(const russian of [
   'Проверить, работают ли сохранение и удаление правок?',
   'Проверить конфликты правок?',
-  'Каталог обновлён. Резервная копия проверяется; окно можно закрыть.'
+  'Проверяется; окно можно закрыть.'
  ]){
   assert.ok(workbench.includes(russian),russian);
  }
  for(const english of [
   'Verify that saving and deleting edits works?',
   'Check edit conflicts?',
-  'Catalog updated. Backup is being verified; you may close this window.',
+  'Being verified; you may close this window.',
   'Export failed: ','Cannot publish: ','Preparing update · ',
   'D1 write verification failed: ','D1 conflict check failed: ',
   'Could not create PR: ','GitHub backup unavailable: connection required'
@@ -77,6 +77,15 @@ test('catalog security confirmations and runtime failure messages are bilingual,
  assert.match(workbench,/status\.textContent=tr\('Подготавливаю обновление · '/);
  assert.match(workbench,/error\.message/);
  assert.doesNotMatch(workbench,/editorialState\(status,'(?:exportFailure|publishFailure|casFailure|githubFailure)'/);
+ const tracking=workbench.slice(workbench.indexOf('function startBackupTracking('),
+  workbench.indexOf('async function notifyCommitted('));
+ assert.match(tracking,/checking:tr\('Проверяется; окно можно закрыть\.',\s*'Being verified; you may close this window\.'/);
+ assert.match(tracking,/synced:tr\('Сохранена\.','Saved\.'/);
+ assert.match(tracking,/backupState\.textContent=copyByState\[state\]/);
+ assert.doesNotMatch(tracking,/editorialState\(|authored\(|editLabel\(/,
+  'Backup facts remain immutable while their separate heading supports owner editing');
+ assert.doesNotMatch(tracking,/Каталог обновлён|Catalog updated/,
+  'A historical backup status cannot announce a publication in the current review');
 });
 
 test('source failures and publishing risk caveats have bilingual parity',()=>{

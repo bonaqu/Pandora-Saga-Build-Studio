@@ -108,6 +108,7 @@
     ['advancedSummary','Дополнительные инструменты','Additional tools'],
     ['russianPreviewSummary','Посмотреть русские тексты','Preview Russian texts'],
     ['diagnosticsSummary','Технические сведения об ошибке','Technical error details'],
+    ['sourceCoverageSummary','Что не удалось сопоставить','Values that could not be compared'],
     ['fieldDetailsSummary','Посмотреть подробно','View details'],
     ['rawDetailsSummary','Технические сведения (для разработчика)','Technical details (developers)']
   ]);
@@ -482,8 +483,21 @@
     const sourceBanner=h('p',{class:'os-sync-source-banner',hidden:true});
     // Transport/integrity facts are never editable authorial copy.
     const sourceEvidenceBanner=h('p',{class:'os-sync-source-evidence muted',hidden:true});
+    const sourceCoverageList=h('div',{class:'os-sync-source-coverage-list'});
+    const sourceCoverageDetails=h('details',{class:'os-sync-source-coverage',hidden:true},[
+      disclosureCaption('sourceCoverageSummary'),sourceCoverageList
+    ]);
     const status = h('p', {class:'os-sync-status',role:'status'});
-    const backupBanner=h('p',{class:'os-sync-backup-banner','aria-live':'polite',hidden:true});
+    // The durable backup belongs to an already-published snapshot, including
+    // when this panel has only been opened or used for a read-only comparison.
+    // Keep authorial context separate from the server fact so polling never
+    // remounts an owner's active heading draft or reports a new publication.
+    const backupHeading=authored('strong',{class:'os-sync-backup-heading'},'backupPublishedHeading',
+      'Резервная копия опубликованного каталога','Backup of the published catalog');
+    const backupState=h('span',{class:'os-sync-backup-state'});
+    const backupLink=h('span',{class:'os-sync-backup-link'});
+    const backupBanner=h('div',{class:'os-sync-backup-banner','aria-live':'polite',hidden:true},
+      [backupHeading,document.createTextNode(': '),backupState,backupLink]);
     // Only fixed authorial status copy is editable; dynamic progress,
     // server errors, game values and diagnostics remain untouched.
     const editorialState=(target,key,ru,en)=>{
@@ -704,12 +718,13 @@
     if(clearControl!==clearSearch)clearControl.classList.add('os-sync-search-clear-editor');
     searchField.insertBefore(clearControl,
      searchField.querySelector('.os-sync-secondary-pencil'));
-    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,summary,status,
+    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,sourceCoverageDetails,summary,status,
       action(retryReadback,'retryReadback','Проверить публикацию повторно','Recheck published catalog'),backupBanner,diagnostic,progress,
       filters,overview,searchField,results);
     for(const element of [filters,overview,searchField,results])element.hidden=true;
 
     let baseline = null, upstream = null, legacy = null, legacyRows = null, mode = null;
+    let sourceCoverage = null;
     let activeSnapshot = null, changes = [], chosen = new Set();
     let reviewStale=false,pendingReadback=null;
     const notifiedCommits=new Set(),installedSnapshots=new Set();
@@ -1073,7 +1088,7 @@
       reviewSteps.hidden=!reviewing||(!changes.length&&!formattingCount&&!verifiedRussian.length);
       formattingReview.hidden=!reviewing||mode!=='server'||!formattingCount;
       russianReview.hidden=!reviewing||mode!=='server'||!verifiedRussian.length;
-      for(const element of [filters,overview,searchField,results])element.hidden=!reviewing;
+      for(const element of [filters,overview,searchField,results])element.hidden=!reviewing||!changes.length;
       const byKind={
         all:changes.length,added:changes.filter(row=>row.kind==='added').length,
         changed:changes.filter(row=>row.kind==='changed').length,
@@ -1132,7 +1147,7 @@
       setCountPart(summaryParts.unselected,changes.length-selected,hasChanges);
       setCountPart(summaryParts.needsReview,byKind.needsReview,
         hasChanges&&byKind.needsReview>0);
-      summaryEmpty.hidden=hasChanges||!baseline;
+      summaryEmpty.hidden=hasChanges||!baseline||Boolean(sourceCoverage?.requiresReview);
     }
     const checked = change => chosen.has(change.id);
     // Search resolved descriptions and item names without exposing source IDs.
@@ -1601,6 +1616,7 @@
          'Comparing an archived snapshot, NOT the current game server. Publishing may restore older values.');
       diagnostic.hidden=true;diagnosticText.textContent='';
       baseline=null;upstream=null;legacy=null;legacyRows=null;activeSnapshot=null;
+      sourceCoverage=null;sourceCoverageDetails.hidden=true;sourceCoverageList.replaceChildren();
       reviewStale=false;
       sourceEvidenceBanner.hidden=true;sourceEvidenceBanner.textContent='';
       changes=[];chosen=new Set();riskApprovalFingerprint='';riskApproval.checked=false;
@@ -1660,8 +1676,8 @@
               tr(
                 'Повторное чтение подтвердило одинаковые значения всех 17 файлов. ',
                 'A second read confirmed identical values in all 17 files. ')+
-              tr('Отсутствие записи в открытом источнике не доказывает её удаление из игры. Удаления и потеря известных свойств требуют отдельной проверки.',
-                'An absent public record does not prove removal from the game. Removals and loss of known properties require separate review.');
+              tr('Отсутствующие в выгрузке записи и свойства будут сохранены. Сравниваются только переданные значения.',
+                'Records and properties omitted from the export will be retained. Only supplied values are compared.');
             sourceEvidenceBanner.hidden=false;
           }
         }else importer.normalize(next,approved);
@@ -1691,10 +1707,36 @@
         if (versions.size!==1) throw Error(tr('D1 изменилась во время проверки — повтори сверку','D1 changed during comparison — run the check again'));
         const retained=review.retainLegacyRows(await localeResponse.json());
         importer.normalize(old,retained.locales); // Validate D1 itself, not the local backup.
+        // The website exports a partial view of the game, not an authoritative
+        // deletion manifest. Keep raw bytes for the two-read integrity proof;
+        // only schema-aware supplied facts enter the selectable candidate.
+        const preparedSource=from==='server'?review.prepareCurrentSource(old,next,importer.files):null;
+        const candidate=preparedSource?.snapshot||next;
+        sourceCoverage=preparedSource?.coverage||null;
+        if(sourceCoverage){
+          sourceEvidenceBanner.hidden=false;
+          sourceEvidenceBanner.textContent=tr(
+            'Повторное чтение подтвердило одинаковые значения всех 17 файлов. Данные, отсутствующие в выгрузке, сохранены; они не предлагаются к удалению.',
+            'A second read confirmed identical values in all 17 files. Data omitted from the export is retained and is not proposed for removal.');
+          if(sourceCoverage.requiresReview){
+            sourceEvidenceBanner.textContent+=tr(' Не удалось сопоставить часть переданных значений: ',
+              'Some supplied values could not be compared: ')+sourceCoverage.unsupported.length+
+              tr('. Они не включены в изменения; существующие значения сохранены.',
+                '. They are excluded from changes; existing values are retained.');
+            sourceCoverageDetails.hidden=false;
+            for(const issue of sourceCoverage.unsupported){
+              // Source paths/reasons are immutable diagnostics, not editable
+              // authorial captions or executable markup.
+              const reason=tr('Формат или соответствие значения не подтверждены',
+                'The value format or mapping could not be verified');
+              sourceCoverageList.append(h('p',{text:issue.path+' — '+reason+' ('+issue.reason+')'}));
+            }
+          }
+        }
         const oldSha=old.meta?.sha||{},newSha=next.meta?.sha||{};
         const fingerprintCount=[...new Set([...Object.keys(oldSha),...Object.keys(newSha)])]
           .filter(key=>oldSha[key]!==newSha[key]).length;
-        const onlyTechnicalMeta=review.metadataOnlyTechnical(old.meta,next.meta);
+        const onlyTechnicalMeta=review.metadataOnlyTechnical(old.meta,candidate.meta);
         metaStatusDetail.hidden=false;
         metaStatusDetail.textContent=!next.meta?.sha
           ?tr('Игровой источник не предоставил контрольные суммы файлов. ',
@@ -1723,16 +1765,23 @@
           h('strong',{text:row.name+' — '}),document.createTextNode(row.blurbRu)
         ])));
         formattingCount=from==='server'?importer.files.reduce((sum,name)=>
-          sum+review.formattingChanges(name,old[name],next[name]).length,0):0;
+          sum+review.formattingChanges(name,old[name],candidate[name]).length,0):0;
         const findings=importer.files.flatMap(name=>
-          name==='meta'&&onlyTechnicalMeta?[]:review.changes(name,old[name],next[name]));
-        baseline=old;upstream=next;legacy=retained.locales;legacyRows=retained.records;mode=from;
+          name==='meta'&&onlyTechnicalMeta?[]:review.changes(name,old[name],candidate[name]));
+        baseline=old;upstream=candidate;legacy=retained.locales;legacyRows=retained.records;mode=from;
         impactCache=null;
         activeSnapshot=[...versions][0];changes=findings;
+        if(from==='server')editorialState(sourceBanner,'sourceLiveComparedNotice',
+          'Сверка с текущими открытыми данными игры завершена.',
+          'Comparison with the current public game data is complete.');
         const complete=findings.length
           ? ['comparisonFound',
              'Сверка завершена. Ни одно изменение не принято автоматически.',
              'Comparison complete. No changes were selected automatically.']
+          : sourceCoverage?.requiresReview
+           ? ['comparisonPartlyUnsupported',
+              'Сверка требует внимания: часть данных не удалось сопоставить. Распознанных изменений нет; существующие данные оставлены без изменений — смотри подробности.',
+              'Comparison needs review: some values could not be compared. No supported changes; existing data is unchanged — see the details.']
           : formattingCount&&verifiedRussian.length
            ? ['comparisonFormattingAndRussian',
               'Игровые значения совпадают. Можно отдельно сохранить переносы и добавить русские описания.',
@@ -1746,8 +1795,8 @@
                 'Игровые значения совпадают. Можно отдельно добавить проверенные русские описания.',
                 'Game values match. You may separately add verified Russian descriptions.']
              : ['comparisonNoChanges',
-                'Данные совпадают. Публикация не требуется.',
-                'Data matches. No publication is needed.'];
+                'Изменений нет. Доступные игровые значения совпадают. Обновление не требуется.',
+                'No changes. The available game values match. No update is needed.'];
         editorialState(status,...complete);
         render();
       }catch(error) {
@@ -1817,41 +1866,50 @@
 
     // Read-only status of the durable GitHub backup, independent of live D1.
     // Stop polling when the modal is closed; a server Cron owns retry delivery.
-    let backupPollSequence=0;
+    let backupPollSequence=0,backupLinkURL=null;
     function startBackupTracking(snapshot){
       if(!snapshot)return;
       const generation=++backupPollSequence;
+      if(backupBanner.dataset.backupSnapshot!==snapshot){
+        backupBanner.dataset.backupSnapshot=snapshot;
+        backupState.textContent=tr('Статус проверяется…','Checking status…');
+        backupBanner.dataset.backupState='checking';
+        backupLink.replaceChildren();backupLinkURL=null;
+        backupBanner.hidden=false;
+      }
       const tick=async(n=0)=>{
         if(!view.isConnected||generation!==backupPollSequence)return;
         let stage='unavailable',url=null;
         try{
           const response=await request('/api/admin/catalog/backup-status',null);
-          if(!view.isConnected||generation!==backupPollSequence)return;
           stage=response?.snapshot===snapshot?
-            response?.backup?.state||'unavailable':'superseded';
+            response?.backup?.state||'unavailable':
+            typeof response?.snapshot==='string'&&response.snapshot?'superseded':'unavailable';
           url=response?.backup?.url;
         }catch{}
+        if(!view.isConnected||generation!==backupPollSequence)return;
         const copyByState={
-          not_started:tr('Резервная копия ещё не создана.','Backup not created yet.'),
-          working:tr('Каталог обновлён. Резервная копия создаётся автоматически; окно можно закрыть.',
-                     'Catalog updated. Backup is prepared automatically; you may close this window.'),
-          checking:tr('Каталог обновлён. Резервная копия проверяется; окно можно закрыть.',
-                      'Catalog updated. Backup is being verified; you may close this window.'),
-          synced:tr('Готово: каталог обновлён, резервная копия сохранена.',
-                    'Done: catalog updated and backup saved.'),
-          attention:tr('Каталог обновлён, но резервная копия требует внимания. Данные не откатывались.',
-                       'Catalog updated, but the backup needs attention. Data was not rolled back.'),
-          superseded:tr('Уже опубликована другая версия каталога.',
-                        'A newer catalog snapshot has already been published.'),
-          unavailable:tr('Каталог обновлён. Статус копии пока недоступен; проверка повторится автоматически.',
-                         'Catalog updated. Backup status is unavailable; a retry will run automatically.')
+          not_started:tr('Ещё не создана.','Not created yet.'),
+          working:tr('Создаётся автоматически; окно можно закрыть.',
+                     'Being prepared automatically; you may close this window.'),
+          checking:tr('Проверяется; окно можно закрыть.',
+                      'Being verified; you may close this window.'),
+          synced:tr('Сохранена.','Saved.'),
+          attention:tr('Требует внимания. Опубликованные данные не откатывались.',
+                       'Needs attention. Published data was not rolled back.'),
+          superseded:tr('Опубликована другая версия. Открой панель заново для её проверки.',
+                        'Another revision is published. Reopen this panel to check it.'),
+          unavailable:tr('Статус пока недоступен.','Status is currently unavailable.')
         };
-        backupBanner.replaceChildren(document.createTextNode(
-          copyByState[stage]||copyByState.unavailable));
-        if(/^https:\/\/github\.com\/bonaqu\/Pandora-Saga-Build-Studio\/pull\/\d+$/.test(url||'')){
-          backupBanner.append(document.createTextNode(' '),
-            h('a',{href:url,target:'_blank',rel:'noopener noreferrer',
-              text:tr('Подробнее','Details')}));
+        const state=Object.hasOwn(copyByState,stage)?stage:'unavailable';
+        if(backupState.textContent!==copyByState[state])backupState.textContent=copyByState[state];
+        if(backupBanner.dataset.backupState!==state)backupBanner.dataset.backupState=state;
+        const safeURL=/^https:\/\/github\.com\/bonaqu\/Pandora-Saga-Build-Studio\/pull\/\d+$/.test(url||'')?url:null;
+        if(backupLinkURL!==safeURL){
+          backupLinkURL=safeURL;
+          backupLink.replaceChildren(...(safeURL?[document.createTextNode(' '),
+            h('a',{href:safeURL,target:'_blank',rel:'noopener noreferrer',
+              text:tr('Подробнее','Details')})]:[]));
         }
         backupBanner.hidden=false;
         if(!['synced','attention','superseded'].includes(stage)&&n<30)
@@ -1868,6 +1926,9 @@
         // blocking reload gate. The stale review remains inert, while a
         // failed public check still has an accessible read-only recovery.
         await afterCommit({snapshot,status,retryReadback});notifiedCommits.add(snapshot);
+        // The committed version has its own backup job even while public
+        // readback is incomplete. Never keep the previous version's status.
+        startBackupTracking(snapshot);
       }
     }
     async function verifyPublishedForPlayers(snapshot,expected){
@@ -1913,7 +1974,6 @@
         ' A newer revision is already published.');
        return;
       }
-      startBackupTracking(snapshot);
     }
     retryReadback.onclick=async()=>{
       // Public GETs remain usable inside the production reload gate and
@@ -2301,9 +2361,12 @@
     modal(copy('title','Обновление игрового каталога','Game catalog updates'),view,{
      canClose:()=>!publishing
     });
-    // Reopening the admin panel restores real status of the active snapshot.
+    // Reopening restores historical backup evidence. A late initial response
+    // cannot replace tracking started by a newer publication in this panel.
+    const initialBackupGeneration=backupPollSequence;
     request('/api/admin/catalog/backup-status',null).then(data=>{
-      if(view.isConnected&&data?.snapshot)startBackupTracking(data.snapshot);
+      if(view.isConnected&&data?.snapshot&&backupPollSequence===initialBackupGeneration)
+        startBackupTracking(data.snapshot);
     }).catch(()=>{});
   }
 
