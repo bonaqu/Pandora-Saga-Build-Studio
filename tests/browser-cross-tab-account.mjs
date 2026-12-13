@@ -83,7 +83,7 @@ export async function runCrossTabAccountIsolationSmoke(browser,base){
   if(await page.locator('#detailPanel').evaluate(node=>node.classList.contains('is-open')))
    await page.locator('#dockClose').click();
   await page.locator('[data-origin-tab="race"]').click();
-  await page.locator('#raceGrid .race-slide-select').click();
+  await page.locator('#originRaceConfirm').click();
   await page.locator('[data-origin-tab="class"]').click();
   await page.locator('#classGrid .class-wizard-step').first().click();
   await page.locator('#classGrid .class-wizard-choice').first().click();

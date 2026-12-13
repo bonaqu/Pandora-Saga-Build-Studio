@@ -96,7 +96,7 @@ export async function runGuestDraftContinuitySmoke(browser,base){
    await page.waitForFunction(key=>
     localStorage.getItem('ps-build-owner-scope.v1')==='guest:'+key&&
     document.querySelector('#raceGrid')?.children.length>0&&
-    document.querySelector('#levelOut')?.textContent==='27',
+    document.querySelector('#originLevelNumber')?.value==='27',
     guestKey,{timeout:30000});
    if(ownerEdit){
     await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
@@ -253,7 +253,7 @@ export async function runGuestDraftContinuitySmoke(browser,base){
     assert.equal(active.name,currentAccount.name);
     assert.equal(active.level,33);
     assert.equal(active.points.archery,9);
-    assert.equal(await page.locator('#levelOut').textContent(),'33');
+    assert.equal(await page.locator('#originLevelNumber').inputValue(),'33');
    }else{
     for(const property of ['race','job','level','branch','name'])
      assert.equal(active[property],guest[property],property);
@@ -261,7 +261,7 @@ export async function runGuestDraftContinuitySmoke(browser,base){
     assert.equal(active.mastery.archery,8);
     assert.equal(active.stats['Сноровка'],13);
     assert.equal(active.profile.guild,'Guests');
-    assert.equal(await page.locator('#levelOut').textContent(),'27');
+    assert.equal(await page.locator('#originLevelNumber').inputValue(),'27');
    }
    assert.equal(await page.evaluate(()=>
     localStorage.getItem('ps-active-build-id.v1')),null,
@@ -287,7 +287,7 @@ export async function runGuestDraftContinuitySmoke(browser,base){
    }else assert.deepEqual(writes,[],
     'Signing in, registration and choosing the existing draft cannot auto-save');
    if(register){
-    assert.equal(await page.locator('#levelOut').textContent(),'27');
+    assert.equal(await page.locator('#originLevelNumber').inputValue(),'27');
     assert.equal(writes.length,0,'Registration does not auto-upload old or current builds');
    }
    if(link){

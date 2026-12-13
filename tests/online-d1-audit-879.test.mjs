@@ -87,7 +87,7 @@ test('account library never reconnects before a verified D1 checkpoint',()=>{
 
 test('English locale completion cannot override a later D1 offline/changed gate',()=>{
  const handler=portion('async function changeStudioLocale(',
-  "document.addEventListener('click',event=>{if(!adminEditing");
+  "$('locale').onclick=");
  assert.match(handler,/if\(!localCatalogHost&&\(!studioLiveReady\|\|liveGateReason\)\)return/);
  assert.match(handler,/await checkLiveConnection\(\)/);
  assert.match(handler,/if\(liveGateReason\)return/);

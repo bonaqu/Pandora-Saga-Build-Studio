@@ -530,12 +530,12 @@ export async function runAdminEntrySmoke(browser,base){
   assert.equal(await edge.getAttribute('aria-expanded'),'false');
   const captionReady=async (target,value,stage)=>{
    try{await target.waitForFunction(expected=>
-    document.querySelector('.race-slide-select')?.textContent?.trim()===expected,
+    document.querySelector('#originRaceConfirm')?.textContent?.trim()===expected,
     value,{timeout:12000})}
    catch(error){
     const detail=await target.evaluate(()=>({
      lang:document.documentElement.lang,
-     shown:document.querySelector('.race-slide-select')?.textContent,
+     shown:document.querySelector('#originRaceConfirm')?.textContent,
      editor:document.querySelector('.origin-copy-input-slot')?.textContent,
      catalog:document.querySelector('#catalogStatus')?.textContent,
      status:document.querySelector('#startupStatus')?.textContent
@@ -545,7 +545,7 @@ export async function runAdminEntrySmoke(browser,base){
   };
   const originEditor=async (value,stage)=>{
    // #390: direct double-click on the actual visible caption, no extra ✎.
-   await page.locator('.race-slide-select').dblclick();
+   await page.locator('#originRaceConfirm').dblclick();
    const field=page.locator('.origin-copy-input-slot [contenteditable]');
    await field.waitFor({state:'visible'});
    await field.fill(value);
@@ -566,13 +566,13 @@ export async function runAdminEntrySmoke(browser,base){
   await edge.click();
   assert.equal(await edge.getAttribute('aria-expanded'),'true');
   // Undo a bilingual Origin label without remounting the current race picker.
-  await page.evaluate(()=>{window.__qaOriginSelect=document.querySelector('.race-slide-select')});
+  await page.evaluate(()=>{window.__qaOriginSelect=document.querySelector('#originRaceConfirm')});
   const undoOrigin=page.waitForResponse(response=>response.url().endsWith('/api/admin/override')&&
    response.request().postDataJSON()?.key===raceCopy);
   await page.locator('#ownerDock [data-owner-undo]').click();
   await undoOrigin;
   assert.equal(await page.evaluate(()=>
-   window.__qaOriginSelect===document.querySelector('.race-slide-select')),true);
+   window.__qaOriginSelect===document.querySelector('#originRaceConfirm')),true);
   assert.deepEqual(JSON.parse(townOverrides.get(raceCopy)),{ru:'Выбрать расу'});
   await page.locator('#locale [data-locale="en"]').click();
   await captionReady(page,'Choose this race','EN-after-origin-undo');
@@ -2629,7 +2629,7 @@ export async function runInlineMilestonesSmoke(browser,base){
    document.querySelector('#catalogStatus')?.textContent||''),null,{timeout:20000});
   // A blank hero no longer silently starts as a Cleric. Choose the
   // correct profession before inspecting the source-backed prayer track.
-  await page.locator('#raceGrid .race-slide-select').click();
+  await page.locator('#originRaceConfirm').click();
   await page.locator('[data-origin-tab="class"]').click();
   await page.locator('#classGrid .class-wizard-choice').nth(2).click(); // Acolyte
   await page.locator('#classGrid .class-wizard-choice').first().click(); // Priest
@@ -2640,7 +2640,7 @@ export async function runInlineMilestonesSmoke(browser,base){
   await page.locator('#level').evaluate(input=>{
    input.value='45';input.dispatchEvent(new Event('input',{bubbles:true}));
   });
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent?.trim()==='45');
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='45');
   const group=page.locator('[data-path-group="prayer"]');
   if(await group.getAttribute('aria-expanded')!=='true')await group.click();
   const branch=page.locator('[data-path-branch="benevolence"]');

@@ -23,9 +23,11 @@ test('class wizard traverses parent genealogy with back button',()=>{
  assert.match(app,/const next=records.filter\(x=>x.parent===\(jobPathKey\|\|null\)\)/);
  assert.match(app,/jobPathKey=node.key;selectJob\(node.i\)/);
 });
-test('race can be activated from image or button, no disabled selection',()=>{
+test('race cards preview and only the explicit confirmation commits a selection',()=>{
  const app=get('pandora-studio-app.js');
- assert.match(app,/img.addEventListener\('click',chooseRace\)/);
+ assert.match(app,/'data-race-preview':String\(index\)/);
+ assert.match(app,/id:'originRaceConfirm'[\s\S]*?onclick:chooseRace/);
+ assert.doesNotMatch(app,/img.addEventListener\('click',chooseRace\)/);
  assert.doesNotMatch(app,/disabled:chosen/);
 });
 }
@@ -152,10 +154,13 @@ test('shared build names are runtime-only and both actions explain their outcome
  assert.doesNotMatch(app,/class:'shared-personal-name',\s*'data-owner-copy-key'/);
 });
 test('three onboarding steps and equipment tabs have bilingual help',()=>{
- const html=read('index.html'),locale=read('pandora-studio-ui-locale.js');
+ const html=read('index.html'),locale=read('pandora-studio-ui-locale.js'),app=read('pandora-studio-app.js');
  const equipment=read('pandora-studio-equipment-ui.js');
  for(const key of ['originGuide','appearanceGuide','pathGuide']){
-  assert.match(html,new RegExp('data-i18n="'+key+'"'));
+  if(key==='originGuide'){
+   assert.match(html,/id="originSummary"/);
+   assert.match(app,/'data-i18n':'originGuide'/);
+  }else assert.match(html,new RegExp('data-i18n="'+key+'"'));
   assert.match(locale,new RegExp(key+':\\['));
  }
  // The same named dictionary feeds live buttons and the versioned defaults.

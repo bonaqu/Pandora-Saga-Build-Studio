@@ -10,14 +10,15 @@ export async function runOwnerRacialPath648Smoke(browser,base){
   'guideedit.book.ui.label.class-count':JSON.stringify({
    ru:'999 профессий',en:'999 jobs'
   })
- },writes=[],errors=[];
+ },writes=[],resets=[],errors=[];
+ let delayOriginSave=false,resumeOriginSave=null;
  const context=await browser.newContext({viewport:{width:1365,height:850}});
  await context.addInitScript(()=>{
   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
    race:1,gender:0,job:2,level:45,points:{},mastery:{}
   }));
  });
- await context.route('**/*',route=>{
+ await context.route('**/*',async route=>{
   const request=route.request(),url=request.url();
   if(url.startsWith(base+'/'))return route.continue();
   if(!url.startsWith(api+'/'))return route.abort();
@@ -32,12 +33,23 @@ export async function runOwnerRacialPath648Smoke(browser,base){
   if(path==='/api/admin/login')return json({token:'a'.repeat(43),expires:Date.now()+600000});
   if(path==='/api/admin/catalog/test-write')return json({ok:true,readback:true,cleaned:true,
    overrideReadback:true,overrideCleaned:true,activeCatalogUnchanged:true});
+  if(path==='/api/admin/reset'){
+   const data=request.postDataJSON();
+   assert.equal(request.headers().authorization,'Bearer '+'a'.repeat(43));
+   assert.equal(data.expectedValue,Object.hasOwn(values,data.key)?values[data.key]:null);
+   resets.push(data);delete values[data.key];
+   return json({ok:true,key:data.key,deleted:true,conditional:true});
+  }
   if(path==='/api/admin/override'){
    const data=request.postDataJSON();
    assert.equal(request.headers().authorization,'Bearer '+'a'.repeat(43));
    assert.equal(data.expectedValue,Object.hasOwn(values,data.key)?values[data.key]:null);
    writes.push(data);
-   values[data.key]=data.value;
+   if(delayOriginSave&&data.key==='guideedit.book.origin.summary-level-suffix'){
+    delayOriginSave=false;
+    await new Promise(resolve=>{resumeOriginSave=resolve});
+   }
+   if(data.value==null)delete values[data.key];else values[data.key]=data.value;
    return json({ok:true,key:data.key,value:data.value,conditional:true});
   }
   return route.abort();
@@ -187,12 +199,13 @@ export async function runOwnerRacialPath648Smoke(browser,base){
   assert.equal(await passive.getAttribute('aria-label'),
    originalSkillName+' — назначить QA');
   assert.equal(await passive.getAttribute('aria-pressed'),selectedPassive);
-  // Visible Origin portrait accessibility is authorial D1 copy; a carousel
-  // preview must never mutate the hero's source race, gender or game ID.
+  // The six-card preview and explicit confirmation expose owner-authored
+  // accessibility copy, while source identities and the committed hero stay intact.
   const racePanel=page.locator('#ownerOriginRaceAria');
   await racePanel.locator('summary').click();
   assert.equal(await racePanel.locator('.studio-owner-interface-pencil').count(),0);
-  const originalAlt=await page.locator('#raceGrid img').getAttribute('alt');
+  const originalAlt=await page.locator('[data-race-preview="1"] img').getAttribute('alt');
+  const originalChoose=await page.locator('#originRaceConfirm').getAttribute('aria-label');
   const raceBefore=JSON.parse(await page.evaluate(()=>
    localStorage.getItem('ps-build-studio.v1'))).race;
   const editRaceAria=async(key,value)=>{
@@ -203,34 +216,122 @@ export async function runOwnerRacialPath648Smoke(browser,base){
    await field.press('Tab');
    await field.waitFor({state:'detached',timeout:15000});
   };
-  await editRaceAria('racePortraitPreviousAria','Предыдущий облик QA');
-  await savedOverride('guideedit.book.origin.race-portrait-previous-aria',
-   {ru:'Предыдущий облик QA'});
-  assert.equal(await page.locator('#raceGrid .race-slide-arrow.previous')
-   .getAttribute('aria-label'),'Предыдущий облик QA');
+  await editRaceAria('racePortraitPreviewAria','Посмотреть облик QA');
+  await savedOverride('guideedit.book.origin.race-portrait-preview-aria',
+   {ru:'Посмотреть облик QA'});
+  assert.equal(await page.locator('[data-race-preview]').count(),6);
+  for(const label of await page.locator('[data-race-preview]').evaluateAll(nodes=>
+   nodes.map(node=>node.getAttribute('aria-label'))))assert.match(label,/^Посмотреть облик QA /);
   await editRaceAria('racePortraitChooseAria','Выбрать облик QA');
   await savedOverride('guideedit.book.origin.race-portrait-choose-aria',
    {ru:'Выбрать облик QA'});
-  assert.equal(await page.locator('#raceGrid img').getAttribute('alt'),originalAlt,
+  assert.equal(await page.locator('[data-race-preview="1"] img').getAttribute('alt'),originalAlt,
    'Editing accessible copy must not edit the source race/gender');
-  assert.equal(await page.locator('#raceGrid img').getAttribute('aria-label'),
-   'Выбрать облик QA '+originalAlt);
+  assert.equal(await page.locator('#originRaceConfirm').getAttribute('aria-label'),
+   originalChoose.replace(/^Выбрать /,'Выбрать облик QA '));
   const countBeforeCancel=writes.length;
-  await racePanel.locator('[data-owner-copy-id="racePortraitNextAria"]').dblclick();
+  await racePanel.locator('[data-owner-copy-id="raceGenderGroupAria"]').dblclick();
   const canceled=racePanel.locator('[data-owner-text-field]');
   await canceled.fill('Отмена QA');
   await canceled.press('Escape');
   assert.equal(writes.length,countBeforeCancel,'Escape cannot write new CAS');
-  await page.locator('#raceGrid .race-slide-arrow.next').click();
-  assert.equal(await page.locator('#raceGrid .race-slide-arrow.previous')
-   .getAttribute('aria-label'),'Предыдущий облик QA');
-  const nextAlt=await page.locator('#raceGrid img').getAttribute('alt');
-  assert.notEqual(nextAlt,originalAlt);
-  assert.equal(await page.locator('#raceGrid img').getAttribute('aria-label'),
-   'Выбрать облик QA '+nextAlt);
+  await page.locator('[data-race-preview="0"]').click();
+  await page.waitForFunction(()=>document.querySelector('#raceGrid')?.dataset.previewRace==='0');
+  assert.equal(await page.locator('#raceGrid').getAttribute('data-preview-race'),'0');
+  assert.equal(await page.locator('.inline-owner-editor').count(),0,
+   'Clicking the actual card image previews a race instead of opening the owner artwork editor');
+  assert.match(await page.locator('[data-race-preview="0"]').getAttribute('aria-label'),
+   /^Посмотреть облик QA /);
+  assert.equal(await page.locator('.origin-race-sex-controls').getAttribute('aria-label'),
+   'Образ героя','Canceled owner draft must leave the visible source caption intact');
+  assert.match(await page.locator('#originRaceConfirm').getAttribute('aria-label'),
+   /^Выбрать облик QA /);
+  assert.notEqual(await page.locator('#originRaceConfirm').getAttribute('aria-label'),
+   originalChoose.replace(/^Выбрать /,'Выбрать облик QA '));
   assert.equal(JSON.parse(await page.evaluate(()=>
    localStorage.getItem('ps-build-studio.v1'))).race,raceBefore,
    'Preview navigation cannot change the selected race');
+  const writesBeforeArtwork=writes.length;
+  const previewCard=page.locator('[data-race-preview="0"]');
+  await previewCard.focus();await previewCard.press('F2');
+  const artworkEditor=page.getByRole('dialog',{name:'Изменение visual.race.0.f',exact:true});
+  await artworkEditor.waitFor({state:'visible'});
+  assert.match(await artworkEditor.locator('[aria-label="Путь к изображению"]').textContent(),/human_f\.webp/);
+  await artworkEditor.getByRole('button',{name:'Закрыть редактор',exact:true}).click();
+  const imageAction=page.locator('.origin-race-artwork-edit');
+  assert.match(await imageAction.getAttribute('aria-label'),/^Изменить изображение/);
+  await imageAction.click();
+  await artworkEditor.waitFor({state:'visible'});
+  await artworkEditor.getByRole('button',{name:'Закрыть редактор',exact:true}).click();
+  assert.equal(writes.length,writesBeforeArtwork,'Opening and closing the original artwork editor is read-only');
+  assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'))).race,raceBefore);
+
+  // The new compact summary has the same owner CAS contract. A gameplay
+  // repaint must retain its live editor and reconcile the skipped summary
+  // when that editor finishes, including a save which is still in flight.
+  const suffix=page.locator('#originSummary [data-origin-copy-key="summaryLevelSuffix"]');
+  const setLevel=value=>page.locator('#level').evaluate((node,value)=>{
+   node.value=String(value);node.dispatchEvent(new Event('input',{bubbles:true}));
+  },value);
+  const initialLevel=Number(await page.locator('#originLevelNumber').inputValue());
+  await suffix.focus();await suffix.press('F2');
+  const summaryEditor=suffix.locator('[data-owner-text-field]');
+  await summaryEditor.fill('Черновик уровня QA');
+  await summaryEditor.evaluate(node=>{window.__originActiveSummaryDraft=node});
+  const writesBeforeSummary=writes.length;
+  await setLevel(initialLevel+1);
+  assert.equal(await summaryEditor.evaluate(node=>node===window.__originActiveSummaryDraft),true);
+  assert.equal(await summaryEditor.textContent(),'Черновик уровня QA');
+  assert.equal(await summaryEditor.evaluate(node=>document.activeElement===node),true,
+   'An unrelated render must preserve the active contenteditable and keyboard focus');
+  await summaryEditor.press('Escape');
+  await page.waitForFunction(value=>document.querySelector('#originSummary')?.dataset.level===String(value),initialLevel+1);
+  assert.equal(await suffix.textContent(),'ур.');
+  assert.equal(writes.length,writesBeforeSummary,'Escape must not save the preserved draft');
+  assert.equal(await suffix.evaluate(node=>document.activeElement===node),true,
+   'After a deferred summary repaint Escape restores the current visible caption focus');
+  await setLevel(initialLevel);
+  await suffix.focus();await suffix.press('F2');
+  await summaryEditor.fill('ур. QA');
+  await summaryEditor.evaluate(node=>{window.__originPendingSummaryDraft=node});
+  delayOriginSave=true;
+  await summaryEditor.press('Tab');
+  for(let i=0;i<100&&!resumeOriginSave;i++)await page.waitForTimeout(20);
+  assert.equal(typeof resumeOriginSave,'function','The explicit owner save must reach mocked D1 CAS');
+  await setLevel(initialLevel+1);
+  assert.equal(await summaryEditor.evaluate(node=>node===window.__originPendingSummaryDraft),true,
+   'A pending CAS must keep its exact submitted editor mounted during a level change');
+  assert.equal(await summaryEditor.textContent(),'ур. QA');
+  resumeOriginSave();resumeOriginSave=null;
+  await savedOverride('guideedit.book.origin.summary-level-suffix',{ru:'ур. QA'});
+  await page.waitForFunction(value=>document.querySelector('#originSummary')?.dataset.level===String(value),initialLevel+1);
+  assert.equal(await suffix.textContent(),'ур. QA');
+  assert.equal(await summaryEditor.count(),0);
+  await setLevel(initialLevel);
+  await dockToggle.click();
+  await page.locator('#ownerDock [data-owner-undo]').click();
+  await page.waitForFunction(()=>document.querySelector(
+   '#originSummary [data-origin-copy-key="summaryLevelSuffix"]')?.textContent==='ур.');
+  assert.equal(Object.hasOwn(values,'guideedit.book.origin.summary-level-suffix'),false,
+   'Undo removes only the newly added summary override');
+  assert.equal(resets.at(-1)?.key,'guideedit.book.origin.summary-level-suffix');
+  await dockToggle.click();
+  const draftBeforeCaptions=await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'));
+  const editOriginCaption=async(key,value)=>{
+   const caption=page.locator('[data-origin-copy-key="'+key+'"]').first();
+   await caption.focus();await caption.press('F2');
+   const field=page.locator('[data-owner-inline-draft]').first();
+   await field.waitFor({state:'visible'});await field.fill(value);await field.press('Tab');
+   await field.waitFor({state:'detached',timeout:15000});
+   await savedOverride('guideedit.book.origin.'+key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),{ru:value});
+   assert.equal(await caption.textContent(),value);
+  };
+  for(const [key,value] of [['racePreviewPrefix','Просмотр QA:'],
+   ['raceFemaleLabel','Жен. QA'],['raceMaleLabel','Муж. QA']])
+   await editOriginCaption(key,value);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),draftBeforeCaptions,
+   'Editing preview/gender labels must not commit a race or alter the saved hero');
+
   // Origin Stats owner captions are source-only; live point totals remain game data.
   await page.locator('#originTabs [data-origin-tab="stats"]').click();
   const statSummary=page.locator('#originStatSummary');
@@ -238,6 +339,21 @@ export async function runOwnerRacialPath648Smoke(browser,base){
   const originalStatSummary=await statSummary.textContent();
   const statInput=page.locator('#originStats .origin-stat-input').first();
   const originalStatInput=await statInput.inputValue();
+  for(const [key,value] of [['attributeCaption','Параметр QA'],['baseCaption','База QA'],
+   ['nextCostPrefix','Следующий +1 QA'],['pointsSuffix','очков QA'],
+   ['allocationFootnote','Пояснение базы и итога QA']]){
+   const caption=page.locator('#originStats [data-owner-copy-id="'+key+'"]').first();
+   await caption.focus();await caption.press('F2');
+   const field=caption.locator('[data-owner-text-field]');
+   await field.waitFor({state:'visible'});await field.fill(value);await field.press('Tab');
+   await field.waitFor({state:'detached',timeout:15000});
+   await savedOverride('guideedit.book.stats-ui.'+key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),{ru:value});
+   for(const text of await page.locator('#originStats [data-owner-copy-id="'+key+'"]')
+    .allTextContents())assert.equal(text,value,'All mounted copies of '+key+' update in place');
+  }
+  assert.equal(await statInput.inputValue(),originalStatInput);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),draftBeforeCaptions,
+   'New stat captions cannot change any game allocation or saved item');
   const hpSource=await page.locator('#originHp').textContent();
   const mpSource=await page.locator('#originMp').textContent();
   assert.equal(await page.locator('#originVitals').getAttribute('aria-label'),
@@ -339,6 +455,14 @@ export async function runOwnerRacialPath648Smoke(browser,base){
   assert.equal(await group.locator('button.path-group-pencil').count(),0);
   await page.locator('#locale [data-locale="en"]').click();
   await page.waitForFunction(()=>document.documentElement.lang==='en');
+  assert.equal(await page.locator('#originSummary [data-origin-copy-key="summaryLevelSuffix"]').textContent(),'lvl');
+  for(const [key,value] of [['racePreviewPrefix','Preview:'],['raceFemaleLabel','Female'],['raceMaleLabel','Male']])
+   assert.equal(await page.locator('[data-origin-copy-key="'+key+'"]').first().textContent(),value,
+    key+': RU copy must not replace the English source fallback');
+  for(const [key,value] of [['attributeCaption','Attribute'],['baseCaption','Base'],
+   ['nextCostPrefix','+1 costs'],['pointsSuffix','pts'],
+   ['allocationFootnote','Base excludes bonuses. Total includes applicable bonuses.']])
+   assert.equal(await page.locator('#originStats [data-owner-copy-id="'+key+'"]').first().textContent(),value);
   assert.equal(await page.locator('#originStatSummary [data-owner-copy-id="remainingPrefix"]')
    .textContent(),'Available:');
   assert.match(await page.locator('#originStats .stat-step-increment').first()
@@ -348,8 +472,8 @@ export async function runOwnerRacialPath648Smoke(browser,base){
   assert.match(await enPassive.getAttribute('aria-label'),/ — select$/,
    'A Russian D1 override must not replace English accessible source copy');
   assert.equal(await enPassive.getAttribute('aria-pressed'),selectedPassive);
-  assert.equal(await page.locator('#raceGrid .race-slide-arrow.previous')
-   .getAttribute('aria-label'),'Previous portrait',
+  assert.match(await page.locator('[data-race-preview]').first()
+   .getAttribute('aria-label'),/^Preview /,
    'RU CAS must not change the EN default');
   // This smoke visited Origin Stats earlier. Return through the actual
   // tab before editing Race-only accessibility, never force-click hidden UI.
@@ -368,9 +492,9 @@ export async function runOwnerRacialPath648Smoke(browser,base){
   // The mock sees D1 CAS before the client finishes patching the mounted
   // ARIA name. Assert actual DOM reconciliation, not only the remote mock.
   await page.waitForFunction(()=>
-   document.querySelector('#raceGrid img')?.getAttribute('aria-label')
+   document.querySelector('#originRaceConfirm')?.getAttribute('aria-label')
     ?.startsWith('Select portrait QA '),null,{timeout:15000});
-  assert.match(await page.locator('#raceGrid img').getAttribute('aria-label'),
+  assert.match(await page.locator('#originRaceConfirm').getAttribute('aria-label'),
    /^Select portrait QA /);
   assert.equal((await page.locator('#classCount').textContent()).trim(),'28 classes');
   assert.equal(await page.locator('#classCount [data-owner-text-field]').count(),0);
@@ -779,5 +903,5 @@ export async function runOwnerRacialPath648Smoke(browser,base){
    'Editing RU/EN site text must not allocate any character skill points');
   assert.deepEqual(errors,[]);
   console.log('Chromium 0.648 Racial RU/EN D1, direct caption editing, unchanged points passed');
- }finally{await context.close()}
+ }finally{resumeOriginSave?.();await context.close()}
 }

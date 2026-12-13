@@ -26,14 +26,18 @@ test('Path reset is a localized inline two-step choice, not native confirm',()=>
  assert.match(app,/function renderBranches\(\)\{[\s\S]*?closePathResetConfirm\(\)/);
 });
 test('Origin portrait notices and item-loading fallback are bilingual without changing game data',()=>{
- // Legacy hidden gender controls preserve their original RU/EN labels;
- // this is not a new owner-editable surface or a staging D1 default.
- assert.match(app,/const genderNotes=lang==='en'\?/);
- assert.match(app,/Dwarf · gender selection unavailable/);
- assert.match(app,/Myrine · female/);
- assert.match(app,/Enkidu · male/);
- assert.match(app,/Lapin · genderless/);
- assert.match(app,/No alternate portraits for this race/);
+ // The retired hidden gender notes are replaced by two visible preview
+ // controls only for Human/Elf. Source race identity remains separate.
+ const begin=app.indexOf('function renderRaces('),end=app.indexOf('const CLASS_PARENT_FALLBACK',begin);
+ const picker=app.slice(begin,end);
+ assert.match(picker,/if\(i===0\|\|i===1\)\{/);
+ assert.match(picker,/'data-race-gender':String\(value\)/);
+ assert.match(picker,/racePreviewIndex=selectedPortraitIndex\(i,value\)/);
+ assert.match(app,/\['raceFemaleLabel','Жен\.','Female'\]/);
+ assert.match(app,/\['raceMaleLabel','Муж\.','Male'\]/);
+ assert.match(app,/function originRaceSexSuffix\(index,gender\)\{[\s\S]*?lang==='en'\?' · male':' · мужчина'[\s\S]*?lang==='en'\?' · female':' · женщина'/);
+ assert.doesNotMatch(app,/const genderNotes=/);
+ assert.doesNotMatch(read('index.html'),/class="gender-controls" hidden/);
  assert.match(equipment,/Item information is not loaded yet/);
  assert.match(equipment,/Данные о предмете пока не загружены/);
 });

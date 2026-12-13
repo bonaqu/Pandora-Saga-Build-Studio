@@ -49,7 +49,7 @@ export async function runEquipmentEligibilitySmoke(browser,base){
   await page.locator('#level').evaluate(el=>{
    el.value='38';el.dispatchEvent(new Event('input',{bubbles:true}));
   });
-  assert.equal(await page.locator('#levelOut').textContent(),'38');
+  assert.equal(await page.locator('#originLevelNumber').inputValue(),'38');
   assert.equal(await page.locator('.equipment-slot[data-slot-index="2"].unavailable').count(),0);
   const withHat=Number(await page.locator('#originHp').textContent());
   await page.locator('.equipment-slot[data-slot-index="2"]').click();

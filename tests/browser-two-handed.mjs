@@ -20,7 +20,7 @@ export async function runTwoHandedSmoke(browser,base){
   const shield=page.locator('.equipment-slot[data-slot-index="1"]');
   await page.waitForFunction(()=>
    document.querySelector('.equipment-slot[data-slot-index="1"].unavailable')&&
-   document.querySelector('#levelOut')?.textContent==='40',null,{timeout:20000});
+   document.querySelector('#originLevelNumber')?.value==='40',null,{timeout:20000});
   // Synthetic slider input is intentionally sent by the test, so wait until
   // the mandatory native modal has fully released the background.
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
@@ -29,7 +29,7 @@ export async function runTwoHandedSmoke(browser,base){
    el.value='3';el.dispatchEvent(new Event('input',{bubbles:true}));
   });
   await page.waitForFunction(()=>
-   document.querySelector('#levelOut')?.textContent==='3'&&
+   document.querySelector('#originLevelNumber')?.value==='3'&&
    !document.querySelector('.equipment-slot[data-slot-index="1"].unavailable'),
    null,{timeout:20000});
   assert.equal(await shield.count(),1,'Lower level may not erase the saved shield');
@@ -37,7 +37,7 @@ export async function runTwoHandedSmoke(browser,base){
    el.value='55';el.dispatchEvent(new Event('input',{bubbles:true}));
   });
   await page.waitForFunction(()=>
-   document.querySelector('#levelOut')?.textContent==='55'&&
+   document.querySelector('#originLevelNumber')?.value==='55'&&
    document.querySelector('.equipment-slot[data-slot-index="1"].unavailable'),
    null,{timeout:20000});
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));

@@ -45,7 +45,7 @@ export async function runAccountLibraryIsolationSmoke(browser,base){
   if(await page.locator('#detailPanel').evaluate(node=>node.classList.contains('is-open')))
    await page.locator('#dockClose').click();
   await page.locator('[data-origin-tab="race"]').click();
-  await page.locator('#raceGrid .race-slide-select').click();
+  await page.locator('#originRaceConfirm').click();
   await page.locator('[data-origin-tab="class"]').click();
   await page.locator('#classGrid .class-wizard-step').first().click();
   await page.locator('#classGrid .class-wizard-choice').first().click();
@@ -125,7 +125,7 @@ export async function runAccountLibraryIsolationSmoke(browser,base){
   assert.equal(await page.locator('.build-name-input').count(),0);
   await setAccount(alice,'alice_01');
   assert.deepEqual(await named(),[],'Alice cannot see guest saves');
-  assert.equal(await page.locator('#levelOut').textContent(),'1');
+  assert.equal(await page.locator('#originLevelNumber').inputValue(),'1');
   await chooseCompleteHero(page);
   await saveNamed('Alice only');
   await setAccount(bob,'bob_222');

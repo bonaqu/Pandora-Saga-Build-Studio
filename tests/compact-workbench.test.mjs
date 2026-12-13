@@ -11,7 +11,8 @@ test('unused hero HUD, dummy name and experience disappear from the actual page'
  assert.match(html,/id="originPanelStats"[\s\S]*?id="originVitals"/);
  assert.match(html,/id="originHp"/);
  assert.match(html,/id="originMp"/);
- assert.match(html,/id="levelOut"/);
+ assert.match(html,/id="originLevelNumber"[^>]*type="number"[^>]*min="1"[^>]*max="55"/);
+ assert.doesNotMatch(html,/id="levelOut"/);
  assert.doesNotMatch(app,/getElementById\(['"]psHudName['"]\)/);
 });
 

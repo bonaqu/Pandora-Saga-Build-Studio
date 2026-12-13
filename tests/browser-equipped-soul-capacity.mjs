@@ -244,7 +244,7 @@ export async function runSavedSocketRecoverySmoke(browser,base){
   const choice=card.locator('.build-open-choice');
   if(await choice.isVisible())
    await choice.getByRole('button',{name:'Открыть без сохранения'}).click();
-  await page.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='45');
+  await page.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='45');
   await page.locator('.equipment-slot[data-slot-index="5"]').click();
   const option=page.locator('#stagePicker [data-socket-capacity="2"]');
   await option.waitFor({state:'visible'});

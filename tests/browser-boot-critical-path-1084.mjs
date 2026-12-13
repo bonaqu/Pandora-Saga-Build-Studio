@@ -116,7 +116,7 @@ export async function runBootCriticalPath1084Smoke(browser,base){
    ownerPassRenders:window.__psBootOwnerPassRenders,
    finalPassRenders:window.__psBootFinalPassRenders,
    copy:window.PandoraUILocale.text('workbenchTitleCharacter','ru'),
-   level:document.querySelector('#levelOut')?.textContent?.trim(),
+   level:document.querySelector('#originLevelNumber')?.value,
    races:document.querySelector('#raceGrid')?.children.length||0,
    gate:typeof window.PandoraStudioOnlineGate?.inspect==='function',
    mainInert:document.querySelector('main')?.inert===true

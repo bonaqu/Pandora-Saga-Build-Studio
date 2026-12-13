@@ -84,7 +84,7 @@ export async function runShareLinkSmoke(browser,base){
   await page.waitForFunction(()=>document.querySelector('#raceGrid')?.children.length>0,
    null,{timeout:20000});
   // A shareable build must have an explicitly chosen origin.
-  await page.locator('#raceGrid .race-slide-select').click(); // Human preview
+  await page.locator('#originRaceConfirm').click(); // Human preview
   await page.locator('[data-origin-tab="class"]').click();
   await page.locator('#classGrid .class-wizard-choice').first().click(); // Warrior direction
   await page.locator('#classGrid .class-current-select').click(); // Confirm Warrior
@@ -92,7 +92,7 @@ export async function runShareLinkSmoke(browser,base){
   await page.locator('#level').evaluate(el=>{
    el.value='55';el.dispatchEvent(new Event('input',{bubbles:true}));
   });
-  assert.equal(await page.locator('#levelOut').textContent(),'55');
+  assert.equal(await page.locator('#originLevelNumber').inputValue(),'55');
   await page.locator('#snapshot').click();
   await page.getByRole('button',{name:'Сохранить новый билд'}).click();
   await page.locator('.build-card').first().waitFor({state:'visible'});
@@ -155,7 +155,7 @@ export async function runShareLinkSmoke(browser,base){
    await incoming.locator('#level').evaluate(el=>{
     el.value='22';el.dispatchEvent(new Event('input',{bubbles:true}));
    });
-   assert.equal(await incoming.locator('#levelOut').textContent(),'22');
+   assert.equal(await incoming.locator('#originLevelNumber').inputValue(),'22');
    // Navigate without a full page reload: previously only boot processed #b/.
    await incoming.evaluate(id=>{location.hash='#b/'+id},shareId);
    const dialog=incoming.getByRole('dialog',{name:'Открыть билд по ссылке?'});
@@ -176,14 +176,14 @@ export async function runShareLinkSmoke(browser,base){
    assert.match(await discardChoice.getAttribute('aria-description'),/Новый герой/);
    assert.equal(sharedGets,3,'one same-tab hashchange must issue exactly one shared GET');
    await dialog.getByRole('button',{name:'Отмена'}).click();
-   assert.equal(await incoming.locator('#levelOut').textContent(),'22',
+   assert.equal(await incoming.locator('#originLevelNumber').inputValue(),'22',
     'rejecting an imported build preserves the recipient draft');
    assert.equal(await incoming.evaluate(()=>location.hash),'');
    await incoming.evaluate(id=>{location.hash='#b/'+id},shareId);
    await dialog.waitFor({state:'visible',timeout:20000});
    assert.equal(sharedGets,4,'a second navigation must not duplicate its GET');
    await dialog.getByRole('button',{name:'Открыть без сохранения'}).click();
-   assert.equal(await incoming.locator('#levelOut').textContent(),'55',
+   assert.equal(await incoming.locator('#originLevelNumber').inputValue(),'55',
     'accepting the shared build loads its full planning level');
    assert.equal(await incoming.evaluate(()=>location.hash),'');
    // English receiver: the entire standalone shared-build dialog must be localized,
@@ -204,7 +204,7 @@ export async function runShareLinkSmoke(browser,base){
    assert.equal(await englishDialog.locator('[data-owner-copy-key="librarySharedOpenNote"]').innerText(),
     'Existing saved builds will not be deleted.');
    await englishDialog.getByRole('button',{name:'Cancel'}).click();
-   assert.equal(await incoming.locator('#levelOut').textContent(),'55');
+   assert.equal(await incoming.locator('#originLevelNumber').inputValue(),'55');
    await incoming.locator('#locale [data-locale="ru"]').click();
    await incoming.waitForFunction(()=>document.documentElement.lang==='ru',
     null,{timeout:15000});
@@ -237,7 +237,7 @@ export async function runShareLinkSmoke(browser,base){
    await toast.waitFor({state:'visible',timeout:20000});
    assert.equal(sharedGets,8,'revoked link must issue one shared GET');
    assert.match(await toast.innerText(),/Владелец удалил этот билд/);
-   assert.equal(await incoming.locator('#levelOut').textContent(),'55');
+   assert.equal(await incoming.locator('#originLevelNumber').inputValue(),'55');
    assert.equal(await incoming.evaluate(()=>location.hash),'');
    // Saved-current branch: overwrite its existing ID instead of adding a
    // duplicate. The linked snapshot stays immutable while local saves change.
@@ -269,9 +269,9 @@ export async function runShareLinkSmoke(browser,base){
     response.url().endsWith('/api/library')&&response.request().method()==='POST');
    await replaceButton.click();
    await overwriteResponse;
-   await incoming.waitForFunction(()=>document.querySelector('#levelOut')?.textContent==='55');
+   await incoming.waitForFunction(()=>document.querySelector('#originLevelNumber')?.value==='55');
    await incoming.waitForFunction(id=>
-    document.querySelector('#levelOut')?.textContent==='55',ownedId);
+    document.querySelector('#originLevelNumber')?.value==='55',ownedId);
    assert.equal(stored.size,sizeBefore,'overwrite must not create another library record');
    assert.equal(stored.get(ownedId)?.data.level,29,
     'latest unsaved changes overwrite the original record before the external build opens');

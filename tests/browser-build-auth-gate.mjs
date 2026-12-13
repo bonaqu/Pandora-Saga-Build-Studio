@@ -38,7 +38,7 @@ export async function runBuildAuthGateSmoke(browser,base){
  page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
-  await page.locator('#raceGrid .race-slide-select').first().waitFor({state:'visible',timeout:30000});
+  await page.locator('#originRaceConfirm').first().waitFor({state:'visible',timeout:30000});
   await page.locator('#nav [data-tab="builds"]').click();
   const gate=page.locator('.build-signin-gate');
   await gate.waitFor({state:'visible'});

@@ -20,7 +20,7 @@ const strings={
   workbenchTitleStats:['Характеристики','Attributes'],
   workbenchTitleBuilds:['Библиотека билдов','Build Library'],
   workbenchTitleWiki:['Энциклопедия Pandora Saga','Pandora Saga Encyclopedia'],
- raceCarousel:['Карусель портретов рас','Race portrait carousel'],
+ raceChoices:['Выбор расы','Race selection'],
  racePassivesArea:['Пассивные способности выбранной расы','Selected race passives'],
  calculatedVitals:['Расчётные очки здоровья и маны','Calculated HP and MP'],
  baseStatPoints:['Очки базовых характеристик','Base attribute points'],

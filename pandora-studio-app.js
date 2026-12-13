@@ -123,7 +123,8 @@ function renderOriginTabs(){
  document.querySelectorAll('[data-origin-tab]').forEach(button=>{
   const selected=button.dataset.originTab===originActive;
   button.classList.toggle('active',selected);
-  button.setAttribute('aria-selected',String(selected));
+  ownerDockPatchAttr(button,'aria-selected',String(selected));
+  button.tabIndex=selected?0:-1;
  });
 }
 function saveView(event){
@@ -1870,8 +1871,14 @@ const statsUiCopyRows=Object.freeze([
  ['repairAllocationChanged','Герой изменился. Откройте восстановление ещё раз.',
   'The character changed. Open recovery again.','Изменение героя при восстановлении','Changed recovery context'],
  ['levelBudgetPrefix','Бюджет уровня:','Level budget:','Бюджет уровня','Level budget'],
+ ['attributeCaption','Характеристика','Attribute','Колонка характеристики','Attribute column'],
+ ['baseCaption','База','Base','Колонка без бонусов','Base column'],
  ['totalCaption','Итог','Total','Итог характеристики','Stat total'],
  ['bonusSuffix','бонус','bonus','Бонус характеристики','Stat bonus'],
+ ['nextCostPrefix','+1 за','+1 costs','Цена следующего шага','Next point price'],
+ ['pointsSuffix','оч.','pts','Единица стоимости','Point cost unit'],
+ ['allocationFootnote','База — без бонусов. Итог — с применимыми бонусами.',
+  'Base excludes bonuses. Total includes applicable bonuses.','Пояснение колонок','Column explanation'],
  ['vitalsLoadingAria','ОЗ и ОМ появятся после загрузки игровых данных.',
   'HP and MP will appear when game data have loaded.','ОЗ/ОМ: загрузка','HP/MP loading'],
  ['holdStepAria','Нажмите для изменения на один; удерживайте для повторения.',
@@ -2039,11 +2046,24 @@ const originClassWizardAriaRows=Object.freeze([
 // Source-only gallery accessibility text: race, gender, and artwork are not
 // owner-editable D1 content.
 const originRacePortraitAriaRows=Object.freeze([
- ['racePortraitPreviousAria','Предыдущий портрет','Previous portrait'],
- ['racePortraitNextAria','Следующий портрет','Next portrait'],
-
+ ['racePortraitPreviewAria','Посмотреть','Preview'],
+ ['raceGenderGroupAria','Образ героя','Character portrait'],
+ ['raceArtworkEditAria','Изменить изображение','Edit artwork'],
  ['racePortraitChooseAria','Выбрать','Choose']
 ]);
+// Origin selection captions are authored UI words. Source race/class names,
+// portrait identities and the current level never become editorial defaults.
+const originSelectionCopyRows=Object.freeze([
+ ['racePreviewPrefix','Просмотр:','Preview:'],
+ ['raceFemaleLabel','Жен.','Female'],
+ ['raceMaleLabel','Муж.','Male'],
+ ['summaryLevelSuffix','ур.','lvl']
+]);
+function originSelectionCaption(key,tag='span'){
+ const row=originSelectionCopyRows.find(item=>item[0]===key);
+ if(!row)throw Error('Unknown Origin selection copy');
+ return originCopyLabel(h(tag),row[0],row[1],row[2]);
+}
 // Original RU/EN guidance, not selected skill identity or game data.
 const originPassiveDynamicRows=Object.freeze([
  ['passiveChooseRaceHelp','Выберите расу, чтобы увидеть её пассивные способности.','Choose a race to see its passives.'],
@@ -2141,6 +2161,7 @@ function editOriginCopyLabel(node,key,ru,en){
   onFinished:()=>{
    node.dataset.originEditing='0';
    if(isButton){node.hidden=false;mount.remove()}
+   flushOriginPresentation();
   }});
 }
 function renderOriginCopyLabels(){
@@ -2198,48 +2219,171 @@ function raceSource(i,gender){
 if(!Number.isInteger(i)||i<0||i>=races.length)return 'assets/pandora-logo.png';
 return override["visual.race."+i+"."+(gender?"m":"f")]||imageUrl(races[i][gender?3:2]);
 }
-function renderRaces(){
- const grid=$('raceGrid');grid.replaceChildren();
- const option=portraitOptions[racePreviewIndex]||portraitOptions[0],i=option.race,gender=option.gender;
- const chosen=state.race===i&&window.PandoraUIPlanner.normalizeGender(races,i,state.gender)===gender;
- const frame=h('div',{class:'race-slide-frame'+(chosen?' selected':''),'aria-live':'polite'});
- const raceName=races[i][lang==='en'?1:0];
- const sexSuffix=(i===0||i===1)?
+function originRaceSexSuffix(index,gender){
+ return (index===0||index===1)?
   (gender?(lang==='en'?' · male':' · мужчина'):
    (lang==='en'?' · female':' · женщина')):'';
- const img=editAttr(h('img',{src:raceSource(i,gender),alt:raceName+sexSuffix,loading:'eager'}),
-  'visual.race.'+i+'.'+(gender?'m':'f'));
- img.onerror=()=>{img.onerror=null;img.alt=lang==='en'?
-   'Portrait of '+races[i][1]+' is currently unavailable':
-   'Изображение '+races[i][0]+' временно недоступно'};
- const arrow=(text,step,key,ru,en)=>bindOwnerInterfaceText(
-  h('button',{type:'button',class:'race-slide-arrow '+(step<0?'previous':'next'),text,
-   onclick:()=>{racePreviewIndex=(racePreviewIndex+step+portraitOptions.length)%portraitOptions.length;renderRaces();
-    grid.querySelector('.race-slide-arrow.'+(step<0?'previous':'next'))?.focus({preventScroll:true})}}),
-  'origin',key,ru,en,'aria-label');
- frame.append(img,arrow('❮',-1,'racePortraitPreviousAria','Предыдущий портрет','Previous portrait'),
-  arrow('❯',1,'racePortraitNextAria','Следующий портрет','Next portrait'));
+}
+function flushOriginPresentation(){
+ if(!renderOriginSummary.pending&&!renderRaces.pending)return;
+ // Let the existing editor complete its committed caption and Escape focus
+ // restoration first. Reconcile only the views that skipped a real update.
+ queueMicrotask(()=>{
+  if(renderOriginSummary.pending)renderOriginSummary();
+  if(renderRaces.pending)renderRaces();
+ });
+}
+function renderOriginSummary(){
+ const root=$('originSummary');if(!root)return;
+ // Keep an unfinished owner caption in place during unrelated game renders.
+ if(root.querySelector('.wiki-inline-input,[data-owner-text-field],[contenteditable="true"]')){
+  renderOriginSummary.pending=true;return;
+ }
+ renderOriginSummary.pending=false;
+ const active=root.contains(document.activeElement)?document.activeElement:null;
+ const focusSelector=active?.dataset.originCopyKey?
+  '[data-origin-copy-key="'+active.dataset.originCopyKey+'"]':
+  active?.dataset.i18n==='originGuide'?'[data-i18n="originGuide"]':null;
+ const hasRace=Number.isInteger(state.race)&&state.race>=0&&state.race<races.length;
+ const hasJob=Number.isInteger(state.job)&&state.job>=0&&state.job<jobKeys.length;
+ const raceName=hasRace?editableValue('race.'+state.race,races[state.race][lang==='en'?1:0]):'';
+ const className=hasJob?editableValue('job.'+state.job,jobs[state.job]):'';
+ const guide=window.PandoraUILocale.text('originGuide',lang);
+ const signature=JSON.stringify([state.race,state.gender,state.job,state.level,lang,
+  Boolean(adminEditing&&adminToken),raceName,className,guide,raceSource(state.race,state.gender),
+  originCopy('summaryLevelSuffix','ур.','lvl')]);
+ if(root.dataset.originSummarySignature===signature)return;
+ const copy=h('div',{class:'origin-summary-copy'});
+ const prompt=()=>h('span',{id:'originGuide','data-i18n':'originGuide',text:guide});
+ if(hasRace||hasJob){
+  copy.append(h('strong',{class:'origin-summary-title',text:className||
+   raceName+originRaceSexSuffix(state.race,state.gender)}));
+  const meta=h('small',{class:'origin-summary-meta'});
+  if(hasRace&&hasJob)meta.textContent=raceName+originRaceSexSuffix(state.race,state.gender);
+  else meta.append(prompt());
+  copy.append(meta);
+ }else copy.append(h('span',{class:'origin-summary-meta'},[prompt()]));
+ const level=h('span',{class:'origin-summary-level'},[
+  h('strong',{text:String(state.level)}),originSelectionCaption('summaryLevelSuffix','small')
+ ]);
+ root.replaceChildren();
+ if(hasRace)root.append(h('img',{class:'origin-summary-portrait',
+  src:raceSource(state.race,state.gender),alt:'',loading:'eager'}));
+ root.append(copy,level);
+ root.classList.toggle('is-incomplete',!hasRace||!hasJob);
+ for(const [key,value] of Object.entries({race:hasRace?String(state.race):'',
+  gender:hasRace?String(state.gender):'',job:hasJob?String(state.job):'',level:String(state.level),
+  originSummarySignature:signature}))ownerDockPatchData(root,key,value);
+ bindStaticUICopyEditors(root);
+ if(focusSelector)(root.querySelector(focusSelector)||
+  document.querySelector('#originTabs [aria-selected="true"]'))?.focus({preventScroll:true});
+}
+function renderRaces(focusSelector=null){
+ const grid=$('raceGrid');if(!grid)return;
+ if(grid.querySelector('.wiki-inline-input,[data-owner-text-field],[contenteditable="true"]')){
+  renderRaces.pending=true;return;
+ }
+ renderRaces.pending=false;
+ const active=grid.contains(document.activeElement)?document.activeElement:null;
+ if(!focusSelector&&active){
+  if(active.hasAttribute('data-race-preview'))focusSelector='[data-race-preview="'+active.dataset.racePreview+'"]';
+  else if(active.hasAttribute('data-race-gender'))focusSelector='[data-race-gender="'+active.dataset.raceGender+'"]';
+  else if(active.id==='originRaceConfirm')focusSelector='#originRaceConfirm';
+  else if(active.classList.contains('origin-race-artwork-edit'))focusSelector='.origin-race-artwork-edit';
+  else if(active.dataset.originCopyKey)focusSelector='[data-origin-copy-key="'+active.dataset.originCopyKey+'"]';
+ }
+ const option=portraitOptions[racePreviewIndex]||portraitOptions[0],i=option.race,gender=option.gender;
+ const chosen=state.race===i&&window.PandoraUIPlanner.normalizeGender(races,i,state.gender)===gender;
+ const raceName=races[i][lang==='en'?1:0],sexSuffix=originRaceSexSuffix(i,gender);
+ const cards=h('div',{class:'origin-race-grid'});
+ races.forEach((race,index)=>{
+  const preview=index===i,current=state.race===index;
+  const portraitGender=preview?gender:current?
+   window.PandoraUIPlanner.normalizeGender(races,index,state.gender):0;
+  const name=race[lang==='en'?1:0],suffix=originRaceSexSuffix(index,portraitGender);
+  const img=editAttr(h('img',{src:raceSource(index,portraitGender),alt:name+suffix,loading:'eager'}),
+   'visual.race.'+index+'.'+(portraitGender?'m':'f'));
+  img.onerror=()=>{img.onerror=null;img.alt=lang==='en'?
+   'Portrait of '+race[1]+' is currently unavailable':
+   'Изображение '+race[0]+' временно недоступно'};
+  const button=bindOwnerInterfaceText(h('button',{type:'button',
+   class:'origin-race-card'+(current?' selected':'')+(preview?' preview':''),
+   'data-race-preview':String(index),'data-race-current':String(current),
+   'aria-pressed':String(preview),
+   onclick:()=>{
+    racePreviewIndex=selectedPortraitIndex(index,preview?gender:current?state.gender:0);
+    renderRaces('[data-race-preview="'+index+'"]');
+   }
+  },[img,h('strong',{text:name})]),'origin','racePortraitPreviewAria',
+   'Посмотреть','Preview','aria-label',' '+name+suffix);
+  if(current)button.append(h('span',{class:'origin-race-check','aria-hidden':'true',text:'✓'}));
+  // The original visual.race.* records still own each image. F2 on its
+  // card opens that same artwork editor without selecting a race.
+  if(adminEditing&&adminToken){
+   button.setAttribute('aria-keyshortcuts','F2');
+   button.addEventListener('keydown',event=>{
+    if(event.key!=='F2'||!adminEditing||!adminToken)return;
+    event.preventDefault();event.stopPropagation();editor(img);
+   });
+  }
+  cards.append(button);
+ });
+ cards.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  const button=event.target.closest?.('[data-race-preview]');if(!button)return;
+  const index=Number(button.dataset.racePreview);
+  const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-3,ArrowDown:3}[event.key];
+  const next=event.key==='Home'?0:event.key==='End'?races.length-1:
+   delta===undefined?null:(index+delta+races.length)%races.length;
+  if(next===null)return;
+  event.preventDefault();cards.querySelector('[data-race-preview="'+next+'"]')?.click();
+ });
+ const preview=h('div',{class:'origin-race-preview'});
+ const metadata=h('span',{class:'origin-race-preview-label'},[
+  originSelectionCaption('racePreviewPrefix'),h('span',{text:' '}),h('strong',{text:raceName})
+ ]);
+ preview.append(metadata);
+ if(i===0||i===1){
+  const controls=bindOwnerInterfaceText(h('div',{class:'origin-race-sex-controls',role:'group'}),
+   'origin','raceGenderGroupAria','Образ героя','Character portrait','aria-label');
+  for(const [value,key] of [[0,'raceFemaleLabel'],[1,'raceMaleLabel']]){
+   const button=h('button',{id:value?'genderM':'genderF',type:'button',
+    class:gender===value?'chosen':'','data-race-gender':String(value),
+    'aria-pressed':String(gender===value),onclick:()=>{
+     racePreviewIndex=selectedPortraitIndex(i,value);
+     renderRaces('[data-race-gender="'+value+'"]');
+    }});
+   const row=originSelectionCopyRows.find(item=>item[0]===key);
+   originCopyLabel(button,row[0],row[1],row[2]);controls.append(button);
+  }
+  preview.append(controls);
+ }
+ if(adminEditing&&adminToken){
+  const artwork=h('button',{type:'button',class:'origin-race-artwork-edit',text:'✎',
+   onclick:()=>editor(cards.querySelector('[data-race-preview="'+i+'"] img'))});
+  bindOwnerInterfaceText(artwork,'origin','raceArtworkEditAria',
+   'Изменить изображение','Edit artwork','aria-label',' '+raceName+sexSuffix);
+  bindOwnerInterfaceText(artwork,'origin','raceArtworkEditAria',
+   'Изменить изображение','Edit artwork','title',' '+raceName+sexSuffix);
+  preview.append(artwork);
+ }
  const chooseRace=()=>{
   if(chosen)return;
   state=window.PandoraOriginModel.selectRace(state,i,gender);
   selectedSkill=null;stageSlotPickerOpen=false;stageAttributesPage=null;
   persist();render();saveView();
+  $('originRaceConfirm')?.focus({preventScroll:true});
  };
- img.tabIndex=0;img.setAttribute('role','button');
- // Copy is only the authorial verb. Race name and gender stay source-backed
- // even when image.onError replaces the alt with a localized error.
- bindOwnerInterfaceText(img,'origin','racePortraitChooseAria',
-  'Выбрать','Choose','aria-label',' '+raceName+sexSuffix);
- img.addEventListener('click',chooseRace);
- img.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();chooseRace()}});
- const actions=h('div',{class:'race-slide-actions'});
- const select=h('button',{type:'button',class:'race-slide-select'+(chosen?' selected':''),
-  'aria-pressed':String(chosen),onclick:chooseRace});
- actions.append(h('span',{class:'race-slide-position',text:(racePreviewIndex+1)+' / '+portraitOptions.length}),select);
+ const select=bindOwnerInterfaceText(h('button',{id:'originRaceConfirm',type:'button',
+  class:'origin-race-commit'+(chosen?' selected':''),'aria-pressed':String(chosen),onclick:chooseRace}),
+  'origin','racePortraitChooseAria','Выбрать','Choose','aria-label',' '+raceName+sexSuffix);
  originCopyLabel(select,chosen?'raceChosen':'raceChoose',
-  chosen?'✓ Выбрано':'Выбрать эту расу',chosen?'✓ Selected':'Choose this race',
-  {pencilHost:actions});
- grid.append(frame,actions);
+  chosen?'✓ Выбрано':'Выбрать эту расу',chosen?'✓ Selected':'Choose this race');
+ grid.replaceChildren(cards,preview,select);
+ ownerDockPatchData(grid,'previewRace',String(i));
+ ownerDockPatchData(grid,'previewGender',String(gender));
+ if(focusSelector)(grid.querySelector(focusSelector)||
+  grid.querySelector('#originRaceConfirm'))?.focus({preventScroll:true});
 }
 const CLASS_PARENT_FALLBACK={"WARRIOR":null,"GLADIATOR":"WARRIOR","KNIGHT":"WARRIOR","SCOUT":null,"ARCHER":"SCOUT","AGENT":"SCOUT","ACOLYTE":null,"PRIEST":"ACOLYTE","ASCETIC":"ACOLYTE","MAGE":null,"WIZARD":"MAGE","DARKROAR":"MAGE","JUGGERNAUT":"GLADIATOR","DRAGOON":"GLADIATOR","GENERAL":"KNIGHT","PALADIN":"KNIGHT","SNIPER":"ARCHER","PREDATOR":"ARCHER","ASSASSIN":"AGENT","DISTURBANCE":"AGENT","CLERIC":"PRIEST","ENCHANTER":"PRIEST","MONK":"ASCETIC","EXORCIST":"ASCETIC","WARLOCK":"WIZARD","CONJURER":"WIZARD","JESTER":"DARKROAR","CALAMITY":"DARKROAR"};
 // Reorient the navigation when class restrictions change; never discard a saved build.
@@ -3647,6 +3791,12 @@ function renderOriginStats(calculated=undefined){
    ownerDockPatchText(spentValue,String(snap.spent));
   }else if(mode==='missing')
    ownerDockPatchText(levelValue,' '+(window.PandoraAttributeProgression.budget(state.level)??'—'));
+  // The thin decorative budget bar derives from the same authoritative
+  // snapshot as the visible values; it adds no second live announcement.
+  const spentPercent=snap&&snap.total>0?
+   Math.max(0,Math.min(100,snap.spent/snap.total*100))+'%':'0%';
+  if(summary.style?.getPropertyValue?.('--origin-stat-spent')!==spentPercent)
+   summary.style?.setProperty?.('--origin-stat-spent',spentPercent);
   summary.classList.toggle('over-budget',!!snap?.overBudget||invalidAttributeAllocations().length>0);
   for(const row of entries){
    const base=snap?.base[row.i],spent=window.PandoraOSCalculator.statAllocationValue(state.stats?.[STATS[row.i]]);
@@ -3669,6 +3819,12 @@ function renderOriginStats(calculated=undefined){
     if(!caption.isContentEditable&&!caption.querySelector?.('.wiki-inline-input,[contenteditable="true"],[data-owner-text-field]'))
      caption.hidden=hidden;
    const nextCost=window.PandoraAttributeProgression.nextCost(snap,row.i);
+   const hasNextCost=!!snap&&nextCost!==null&&nextCost!==undefined;
+   ownerDockPatchText(row.costNumber,hasNextCost?String(nextCost):snap?'':'—');
+   for(const [caption,hidden] of [[row.costPrefix,!hasNextCost],[row.costUnit,!hasNextCost],
+    [row.costMaximum,!snap||hasNextCost]])
+    if(!caption.isContentEditable&&!caption.querySelector?.('.wiki-inline-input,[contenteditable="true"],[data-owner-text-field]'))
+     caption.hidden=hidden;
    ownerDockPatchAttr(row.result,'aria-label',
     copy('baseAria','База','Base')+' '+(base??'—')+' '+
     copy('pointsAria','+ очки','+ allocated points')+' '+(spent??'—')+' '+
@@ -3683,10 +3839,15 @@ function renderOriginStats(calculated=undefined){
    if(row.wrap.dataset)for(const [key,value] of Object.entries({
     originStatBase:String(base??'—'),originStatSpent:String(spent??'—'),
     originStatDelta:String(delta),
-    originStatCost:nextCost===null||nextCost===undefined?'':String(nextCost)
+    originStatCost:nextCost===null||nextCost===undefined?'':String(nextCost),
+    nextCost:nextCost===null||nextCost===undefined?'':String(nextCost)
    }))ownerDockPatchData(row.wrap,key,value);
   }
  }
+ list.append(h('div',{class:'origin-stat-column-head'},[
+  visibleCaption('attributeCaption','Характеристика','Attribute'),
+  visibleCaption('baseCaption','База','Base'),visibleCaption('totalCaption','Итог','Total')
+ ]));
  ORIGIN_STAT_LABELS.forEach((info,i)=>{
   const name=tr(info.name,info.nameEn),short=lang==='en'?info.code.toUpperCase():info.short;
   const wrap=h('div',{class:'origin-stat-row','data-origin-stat-index':String(i)});
@@ -3707,6 +3868,15 @@ function renderOriginStats(calculated=undefined){
   const totalLabel=visibleCaption('totalCaption','Итог','Total');
   caption.append(bonusNumber,bonusSpace,bonusLabel,totalLabel);
   box.append(result,caption);
+  const costPrefix=visibleCaption('nextCostPrefix','+1 за','+1 costs');
+  const costNumber=h('span',{class:'origin-stat-cost-value',text:'—'});
+  const costUnit=visibleCaption('pointsSuffix','оч.','pts');
+  const costMaximum=visibleCaption('maximumAria','максимум','maximum');
+  const cost=h('small',{class:'origin-stat-cost'},[
+   costPrefix,h('span',{text:' '}),costNumber,h('span',{text:' '}),costUnit,costMaximum
+  ]);
+  const stepper=h('div',{class:'origin-stat-stepper'},[minus,input,plus]);
+  const baseCell=h('div',{class:'origin-stat-base-cell'},[stepper,cost]);
   const commit=absolute=>{
    const snap=attributeSnapshot();
    const normalized=window.PandoraAttributeProgression.resolveAbsolute(snap,i,absolute);
@@ -3721,10 +3891,15 @@ function renderOriginStats(calculated=undefined){
   const commitInput=()=>commit(input.value);
   input.addEventListener('change',commitInput);
   window.PandoraNumericField?.registerCommit(input,commitInput);
-  wrap.append(title,minus,input,plus,box);
+  wrap.append(title,baseCell,box);
   list.append(wrap);entries.push({i,wrap,input,result,caption,minus,plus,name,
-   bonusNumber,bonusSpace,bonusLabel,totalLabel});
+   bonusNumber,bonusSpace,bonusLabel,totalLabel,costNumber,costPrefix,costUnit,costMaximum});
  });
+ const footnote=h('p',{class:'origin-stat-footnote'},[
+  visibleCaption('allocationFootnote','База — без бонусов. Итог — с применимыми бонусами.',
+   'Base excludes bonuses. Total includes applicable bonuses.')
+ ]);
+ list.append(footnote);
  root.append(list);
  // Keep the owner-only ARIA editor OUTSIDE the frequently rerendered stat
  // list. Changes to game values must not destroy an in-flight CAS draft.
@@ -4401,27 +4576,21 @@ function renderPathPages(){
 }
 function render(){state.gender=window.PandoraUIPlanner.normalizeGender(races,state.race,state.gender);const hasRace=Number.isInteger(state.race)&&state.race>=0&&state.race<races.length;
  const hasJob=Number.isInteger(state.job)&&state.job>=0&&state.job<jobKeys.length;
- const logo=document.querySelector('.brand img');if(logo)logo.src=override['visual.logo']||'assets/pandora-logo.png';renderRaces();renderJobs();renderOriginTabs();$('genderF').classList.toggle('chosen',state.gender===0);
- const genderNotes=lang==='en'?
-  ['Gender follows the selected appearance','Gender follows the selected appearance',
-   'Dwarf · gender selection unavailable','Myrine · female','Enkidu · male','Lapin · genderless']:
-  ['Пол по выбранному образу','Пол по выбранному образу',
-   'Цверг · выбор пола недоступен','Мирина · женский','Энкиду · мужской','Кролль · бесполый'];
- $('raceSexInfo').textContent=genderNotes[state.race]||(lang==='en'?'Choose a race first':'Сначала выберите расу');
- $('genderM').classList.toggle('chosen',state.gender===1);
+ const logo=document.querySelector('.brand img');if(logo)logo.src=override['visual.logo']||'assets/pandora-logo.png';renderRaces();renderJobs();renderOriginTabs();
  const genderAllowed=window.PandoraUIPlanner.raceHasGender(races,state.race);
- $('genderF').disabled=!genderAllowed;$('genderM').disabled=!genderAllowed;
  $('swapGender').disabled=!genderAllowed;
- $('genderF').title=$('genderM').title=genderAllowed?
-  (lang==='en'?'Choose a portrait variant':'Выбор варианта портрета'):
-  (lang==='en'?'No alternate portraits for this race':'Для этой расы нет отдельных вариантов портрета');
  $('hero').src=raceSource(state.race,state.gender);
 // The central hero portrait is the Book entry, never an image-edit target.
-// Race portrait artwork remains editable in Origin > Race carousel.
+// Race portrait artwork remains editable in Origin > Race cards.
 $('hero').removeAttribute('data-edit-key');$('hero').classList.remove('admin-edit');
 $('hero').alt=hasRace?races[state.race][lang==='en'?1:0]:(lang==='en'?'Race not selected':'Раса не выбрана');
 $('raceTitle').textContent=hasRace?editableValue('race.'+state.race,races[state.race][lang==='en'?1:0]):(lang==='en'?'Choose a race':'Выберите расу');
-$('jobTitle').textContent=hasJob?editableValue('job.'+state.job,jobs[state.job]):(lang==='en'?'Choose a class':'Выберите профессию');$('activeJob').textContent=$('jobTitle').textContent;$('level').value=state.level;$('levelOut').textContent=state.level;renderSlotRails();renderStagePicker();renderOriginPassives();
+$('jobTitle').textContent=hasJob?editableValue('job.'+state.job,jobs[state.job]):(lang==='en'?'Choose a class':'Выберите профессию');$('activeJob').textContent=$('jobTitle').textContent;$('level').value=state.level;
+ const levelNumber=$('originLevelNumber');
+ if(levelNumber&&document.activeElement!==levelNumber){
+  levelNumber.value=String(state.level);globalThis.PandoraNonCredentialGuard?.sync(levelNumber);
+ }
+ renderOriginSummary();renderSlotRails();renderStagePicker();renderOriginPassives();
  const calculated=previewBaseStats();
  renderOriginStats(calculated);renderBranches();refreshBudgetLabel();
  renderPathPages();renderDetails();renderOriginVitals(calculated);
@@ -12113,6 +12282,7 @@ function bindStaticUICopyEditors(scope=document){
     onFinished:()=>{
      target.hidden=false;host.remove();
      node.textContent=locale.text(key,lang);
+    if(key==='originGuide')flushOriginPresentation();
     }
    });
   };
@@ -15057,6 +15227,8 @@ function applyPlannerOverride(raw){
  const model=window.PandoraLevelProgression,applied=model.configure(raw);
  if(!applied.ok)throw Error('Повреждена таблица прокачки в D1: '+applied.error);
  const slider=$('level');if(slider)slider.max=String(model.maxLevel());
+ const number=$('originLevelNumber');if(number)number.max=String(model.maxLevel());
+ ownerDockPatchText($('originLevelMax'),String(model.maxLevel()));
  const cap=$('level')?.parentElement?.querySelector('.range-caps span:last-child');
  if(cap)cap.textContent=String(model.maxLevel());
  return applied;
@@ -15092,7 +15264,37 @@ $('originTabs').onclick=event=>{
  if(!button)return;
  originActive=button.dataset.originTab;renderOriginTabs();saveView();
 };
-$('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)changeTab(b.dataset.tab)};$('level').oninput=e=>{state.level=Math.max(1,Math.min(window.PandoraLevelProgression.maxLevel(),Number(e.target.value)||1));persist();render()};$('genderF').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=0;persist();render()};$('genderM').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=1;persist();render()};$('swapGender').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=1-state.gender;persist();render()};$('jumpEquipment').onclick=()=>{
+$('originTabs').addEventListener('keydown',event=>{
+ if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
+  event.target.closest?.('input,textarea,select,[contenteditable]'))return;
+ const button=event.target.closest('[data-origin-tab]');if(!button)return;
+ const tabs=[...$('originTabs').querySelectorAll('[data-origin-tab]')],index=tabs.indexOf(button);
+ const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:
+  event.key==='ArrowRight'?(index+1)%tabs.length:
+   event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:null;
+ if(next===null)return;
+ event.preventDefault();tabs[next].click();tabs[next].focus({preventScroll:true});
+});
+function setOriginLevel(value){
+ state.level=Math.max(1,Math.min(window.PandoraLevelProgression.maxLevel(),Number(value)||1));
+ persist();render();
+ const number=$('originLevelNumber');
+ if(number){number.value=String(state.level);globalThis.PandoraNonCredentialGuard?.sync(number)}
+}
+$('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)changeTab(b.dataset.tab)};
+$('level').oninput=e=>setOriginLevel(e.target.value);
+if($('originLevelNumber')){
+ const number=$('originLevelNumber'),commit=()=>{
+  const parsed=Number(number.value);
+  if(number.value.trim()===''||!Number.isInteger(parsed)){
+   number.value=String(state.level);globalThis.PandoraNonCredentialGuard?.sync(number);return;
+  }
+  setOriginLevel(parsed);
+ };
+ number.addEventListener('change',commit);
+ window.PandoraNumericField?.registerCommit(number,commit);
+}
+$('swapGender').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=1-state.gender;racePreviewIndex=selectedPortraitIndex(state.race,state.gender);persist();render()};$('jumpEquipment').onclick=()=>{
  selectedSlot=0;stageSlotQuery='';stageSlotView=state.equipment?.[0]?'details':'choose';
  stageSlotPickerOpen=true;renderSlotRails();renderStagePicker(true);saveView();
 };
@@ -15190,7 +15392,17 @@ document.addEventListener('pointerdown',event=>{
   event.preventDefault();event.stopImmediatePropagation();
  }
 },true);
-document.addEventListener('click',event=>{if(!adminEditing||!event.target.closest||event.target.closest('#ownerDock, .inline-owner-editor, #modalRoot, #hero'))return;const editable=event.target.closest('[data-edit-key]');if(editable){if(/^(?:item|itemdesc|itemslots|skill|skilldesc)\./.test(editable.dataset.editKey))return;event.preventDefault();event.stopImmediatePropagation();editor(editable)}},true);
+document.addEventListener('click',event=>{
+ if(!adminEditing||!event.target.closest||
+  event.target.closest('#ownerDock, .inline-owner-editor, #modalRoot, #hero'))return;
+ const editable=event.target.closest('[data-edit-key]');
+ if(!editable)return;
+ if(/^(?:item|itemdesc|itemslots|skill|skilldesc)\./.test(editable.dataset.editKey))return;
+ // Race cards keep one ordinary action for both owner and guest: preview.
+ // Their separate pencil and F2 retain the existing visual.race.* editor.
+ if(/^visual\.race\./.test(editable.dataset.editKey)&&editable.closest('[data-race-preview]'))return;
+ event.preventDefault();event.stopImmediatePropagation();editor(editable);
+},true);
 document.addEventListener('keydown',event=>{
  if(!adminEditing||!adminToken||!['F2','Enter'].includes(event.key)||
   event.target.closest?.('[data-owner-text-field],input,textarea,select,button,a'))return;
