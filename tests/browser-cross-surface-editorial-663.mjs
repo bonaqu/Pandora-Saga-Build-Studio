@@ -443,7 +443,32 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   // Equipment: choose a real character slot without a hidden nav tab.
   await page.locator('.equipment-slot[data-slot-index="0"]').click();
   const picker=page.locator('#stagePicker');
-  await picker.locator('.stage-picker-list').waitFor({state:'visible'});
+  await picker.waitFor({state:'visible'});
+  const assertPickerContent=async(selector,message)=>{
+   const geometry=await picker.locator(selector).evaluate(node=>{
+    const box=node.getBoundingClientRect(),frame=node.closest('#stagePicker').getBoundingClientRect();
+    return {height:node.clientHeight,visibleHeight:Math.max(0,
+     Math.min(box.bottom,frame.bottom,innerHeight)-Math.max(box.top,frame.top,0)),
+     top:box.top,bottom:box.bottom,pickerTop:frame.top,pickerBottom:frame.bottom};
+   });
+   assert.ok(geometry.height>=80&&geometry.visibleHeight>=79,message+': '+JSON.stringify(geometry));
+  };
+  const assertOwnerFieldsReachable=async panel=>{
+   const geometry=await panel.evaluate(node=>({height:node.clientHeight,
+    content:node.scrollHeight,overflow:getComputedStyle(node).overflowY}));
+   assert.ok(geometry.height>=60&&geometry.content>geometry.height&&geometry.overflow==='auto',
+    'Long owner copy must scroll locally without hiding game controls: '+JSON.stringify(geometry));
+   const last=panel.locator('[data-owner-copy-id]').last();
+   await last.scrollIntoViewIfNeeded();
+   assert.equal(await last.evaluate(node=>{
+    const box=node.getBoundingClientRect(),pane=node.closest('.studio-owner-interface-editor'),
+     frame=pane.getBoundingClientRect(),middle=box.top+box.height/2;
+    return pane.scrollTop>0&&middle>=frame.top&&middle<=frame.bottom;
+   }),true,'The last owner field must remain reachable inside its own scroller');
+  };
+  assert.equal(await page.locator('.workspace>.stage>.workbench-hint-editor')
+   .evaluate(node=>node.open),true,'Keep the edited stage hints expanded during equipment use');
+  await assertPickerContent('.stage-picker-list','Expanded stage hints must leave usable equipment results');
   const equipInput=picker.locator('input[type="search"]');
   await equipInput.fill('no item exists');
   const gearBindings=JSON.parse(await equipInput.getAttribute('data-owner-interface-bindings'));
@@ -452,6 +477,8 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   await equipInput.evaluate(node=>{window.__copyGearSearch=node});
   const equipPanel=picker.locator('.studio-owner-interface-editor');
   await equipPanel.locator('summary').click();
+  await assertOwnerFieldsReachable(equipPanel);
+  await assertPickerContent('.stage-picker-list','Open picker captions must leave usable equipment results');
   // Keep the existing 15 author fields AND the 15 new game-safe captions.
   // Assert stable key identity and uniqueness rather than freezing the count.
   const equipmentKeys=await equipPanel.locator(
@@ -504,6 +531,8 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   await picker.locator('[data-stage-tab="details"]').waitFor({state:'visible'});
   const detailsPanel=picker.locator('.studio-owner-interface-editor');
   await detailsPanel.locator('summary').click();
+  await assertOwnerFieldsReachable(detailsPanel);
+  await assertPickerContent('.stage-rich-body','Open item captions must leave usable item properties');
   const detailsKeys=await detailsPanel.locator(
    '.studio-owner-interface-row [data-owner-copy-id]')
    .evaluateAll(nodes=>nodes.map(node=>node.dataset.ownerCopyId));

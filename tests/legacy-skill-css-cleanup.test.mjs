@@ -17,9 +17,9 @@ test('obsolete detached/diamond skill markers are absent from current CSS and He
   'path-current-notch'])
   assert.ok(css.includes('.'+name)&&path.includes(name),name);
  // 0.1132 adds the approved viewport-height workbench and unclipped milestone
- // portal, and removes obsolete desktop height overrides. Its net growth
- // stays under 6000 chars. Add that bounded allowance to the previous
- // 170000 ceiling; the ~3k reserve stays comparable instead of growing freely.
+ // portal, and removes obsolete desktop height overrides. Owner disclosures
+ // also keep a bounded scroll area. Add 6000 chars to the previous 170000
+ // ceiling; retain a small fixed reserve instead of allowing runaway growth.
  assert.ok(css.length<176000,
   'Stylesheet must stay bounded after the approved compact workbench and tooltip portal');
 });

@@ -2469,6 +2469,21 @@ html[lang="en"] .stage-result-tile[data-source-confidence="legacy-model"]>strong
   scrollbar-gutter:stable;padding-right:2px;
  }
  #pathSkillsPage .path-skill-grid{max-height:none;overflow:visible}
+ /* Owner disclosures share the viewport with the controls they describe.
+    Scroll their copy locally instead of consuming the portrait/list height. */
+ .workspace>.panel>.studio-owner-interface-editor[open]{
+  flex:0 1 auto;min-height:0;max-height:min(112px,14dvh);
+  overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+ }
+ .workspace>.stage>.workbench-hint-editor[open]{
+  max-height:clamp(72px,calc(100dvh - 720px),160px);
+ }
+ #stagePicker>.studio-owner-interface-editor[open]{
+  flex:0 1 auto;min-height:0;max-height:min(200px,28%);
+  overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+ }
+ #stagePicker:has(>.studio-owner-interface-editor[open])>.stage-picker-list,
+ #stagePicker:has(>.studio-owner-interface-editor[open])>.stage-rich-body{min-height:80px}
  footer{padding-block:8px;min-width:0}
 }
 @media(min-width:1201px) and (max-width:1419px){
