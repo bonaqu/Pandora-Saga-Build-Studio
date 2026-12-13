@@ -11,7 +11,7 @@ test('#815 wiki mobile categories remain accessible without impacting owner edit
  const audit=read('tests/browser-visual-coverage.mjs');
  assert.match(audit,/intentionalWikiScroller/);
  assert.match(audit,/info\.globalOverflow<=14/);
- assert.match(app,/aria-pressed':String\(\(key==='utility'/);
+ assert.match(app,/aria-pressed':String\(!wikiHomeOpen&&\(key==='utility'/);
  assert.match(app,/categories\.scrollLeft=Math\.max/);
  // Selecting a real catalog record and returning to a full-width chapter
  // are verified by browser-wiki-navigation-815; no empty-article shortcut.

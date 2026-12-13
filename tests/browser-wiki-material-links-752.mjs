@@ -15,6 +15,22 @@ export async function runWikiMaterialLinks752Smoke(browser,base){
    state:'visible',timeout:30000});
  };
  try{
+  await page.goto(base+'/#wiki/skill/100000501',{waitUntil:'domcontentloaded'});
+  await page.locator('.wiki-skill-metrics').waitFor({state:'visible',timeout:30000});
+  const metrics=page.locator('.wiki-skill-metric');
+  assert.deepEqual(await metrics.locator('dd').allInnerTexts(),['10','0','15','2500']);
+  assert.equal(await page.locator('.wiki-skill-learning .wiki-class-tag').count(),7,
+   'Confirmed classes stay beside the learning requirements');
+  assert.match(await page.locator('.wiki-skill-learning').innerText(),/Уровень героя[\s\S]*5/);
+  assert.match(await page.locator('.wiki-skill-learning').innerText(),/Требования веток не указаны/,
+   'Missing catalog requirements are not described as unrestricted learning');
+  const horizontal=await metrics.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));
+  assert.ok(horizontal.every(top=>Math.abs(top-horizontal[0])<2),'Desktop metrics share one compact row');
+  await page.setViewportSize({width:390,height:844});
+  const vertical=await metrics.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));
+  assert.ok(vertical.every((top,index)=>index===0||top>vertical[index-1]+15),
+   'Phone metrics form a readable vertical list');
+  await page.setViewportSize({width:1180,height:900});
   await skill(220002001);
   const recipe=page.locator('.wiki-page .wiki-skill-source-recipe').first();
   const ids=['50022','65011','50056'];
@@ -148,9 +164,13 @@ export async function runWikiMaterialLinks752Smoke(browser,base){
   const close=page.locator('#dockClose');
   if(await close.isVisible())await close.click();
   await page.locator('#locale [data-locale="en"]').click();
-  // The locale switch closes the dock: reopen the same Wiki article before
-  // asserting visible content, matching a real user's navigation.
+  // A fresh Encyclopedia opening shows its home: choose the chapter and
+  // source record explicitly before asserting the translated article.
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="skill"]').click();
+  const findSkill=page.locator('.wiki-controls input[type="search"]');
+  await findSkill.click();await findSkill.fill('Revive');
+  await page.locator('[data-wiki-record="310003001"]').click();
   await page.locator('.wiki-page .wiki-skill-source-material').waitFor({
    state:'visible',timeout:20000});
   const en=await page.locator('.wiki-page .wiki-skill-source-material').innerText();

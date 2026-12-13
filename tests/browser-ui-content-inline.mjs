@@ -327,6 +327,22 @@ export async function runUIContentInlineSmoke(browser,base){
     tab.dataset.ownerCaptionPending!=='1');
   },key,{timeout:15000});
  };
+ // A source caption already contains the draft while its CAS is in flight.
+ // Delay these fixture writes so a text-only wait cannot accidentally count
+ // that draft as saved. Require the exact response and the real editor exit.
+ const saveWikiSourceCopy=async(editor,key,value)=>{
+  slowWrites.add(key);
+  const saved=page.waitForResponse(response=>{
+   if(!response.url().endsWith('/api/admin/override')||
+      response.request().method()!=='POST')return false;
+   const data=response.request().postDataJSON();
+   return data?.key===key&&JSON.parse(data.value||'{}').ru===value;
+  },{timeout:15000});
+  await editor.fill(value);
+  await editor.press('Tab');
+  assert.equal((await saved).status(),200,key+' must finish its CAS save');
+  await editor.waitFor({state:'detached',timeout:15000});
+ };
 
  try{
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
@@ -2269,8 +2285,7 @@ export async function runUIContentInlineSmoke(browser,base){
    ?.textContent==='📜 Изменённый русский текст',null,{timeout:15000});
 
   await wiki.click();
-  const category=page.locator('[data-wiki-chapter="item"]');
-  if(await category.count())await chooseWikiChapter('item');
+  await chooseWikiChapter('item');
   const search=page.locator('input[name="pandora-studio-encyclopedia-filter"]');
   // The UI intentionally guards this search against password-manager autofill.
   // Real pointer focus unlocks readonly before typing.
@@ -2324,8 +2339,8 @@ export async function runUIContentInlineSmoke(browser,base){
   assert.doesNotMatch(await patchNote.textContent(),/коэффициент|не утверждается/);
   await patchNote.locator('span').first().dblclick();
   const patchInput=page.locator('.wiki-skill-source-insight p.wiki-description [contenteditable]');
-  await patchInput.fill('Усиленная версия с сокращённой подготовкой и повышенным уроном.');
-  await patchInput.press('Tab');
+  await saveWikiSourceCopy(patchInput,'guideedit.book.wiki-ui.os-patch420007101',
+   'Усиленная версия с сокращённой подготовкой и повышенным уроном.');
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('.wiki-skill-source-insight p.wiki-description')).some(node=>node.textContent?.includes(
    'Усиленная версия с сокращённой подготовкой и повышенным уроном.')),null,
    {timeout:15000});
@@ -2353,14 +2368,13 @@ export async function runUIContentInlineSmoke(browser,base){
    'Static source notes edit by direct click, not a spare caption pencil');
   const originalHymn=await hymnCaption.innerText();
   assert.match(originalHymn,/стихийн|стихийн|стихийный|стихийного|стихийный урон/i);
+  const hymnD1='guideedit.book.wiki-ui.os-source-hymn340004001';
   await hymnCaption.dblclick();
   const hymnEditor=page.locator('.wiki-skill-source-insight [contenteditable]').first();
-  await hymnEditor.fill('Подтверждённое описание песни · QA');
-  await hymnEditor.press('Tab');
+  await saveWikiSourceCopy(hymnEditor,hymnD1,'Подтверждённое описание песни · QA');
   await page.waitForFunction(()=>
    document.querySelector('.wiki-skill-source-insight [data-owner-copy-id="osSourceHymn340004001"]')
     ?.textContent==='Подтверждённое описание песни · QA',null,{timeout:15000});
-  const hymnD1='guideedit.book.wiki-ui.os-source-hymn340004001';
   assert.equal(JSON.parse(values[hymnD1]).ru,'Подтверждённое описание песни · QA');
   assert.ok(writes.some(x=>x.key===hymnD1&&x.expectedValue===null),
    'The source-gated owner note uses the same CAS handshake as other labels');
@@ -2369,8 +2383,8 @@ export async function runUIContentInlineSmoke(browser,base){
   assert.equal(await skillSourceHeading.innerText(),'Действие умения');
   await skillSourceHeading.dblclick();
   const sourceHeadingInput=page.locator('.wiki-skill-source-insight [contenteditable]').first();
-  await sourceHeadingInput.fill('Действие умения · QA');
-  await sourceHeadingInput.press('Tab');
+  await saveWikiSourceCopy(sourceHeadingInput,'guideedit.book.wiki-ui.source-skill-effects-heading',
+   'Действие умения · QA');
   await page.waitForFunction(()=>document.querySelector(
    '.wiki-skill-source-insight h4[data-owner-copy-id="sourceSkillEffectsHeading"]')
    ?.textContent==='Действие умения · QA',null,{timeout:15000});
@@ -2386,8 +2400,7 @@ export async function runUIContentInlineSmoke(browser,base){
   assert.ok(linksBefore.length>=3,'The Hymn still has its verified root/area/target chain');
   await areaRole.dblclick();
   const roleInput=page.locator('.wiki-skill-source-chain [contenteditable]').first();
-  await roleInput.fill('Зона влияния:');
-  await roleInput.press('Tab');
+  await saveWikiSourceCopy(roleInput,'guideedit.book.wiki-ui.source-area-role','Зона влияния:');
   await page.waitForFunction(()=>document.querySelector(
    '.wiki-skill-source-chain [data-owner-copy-id="sourceAreaRole"]')
    ?.textContent==='Зона влияния:',null,{timeout:15000});
@@ -2399,9 +2412,11 @@ export async function runUIContentInlineSmoke(browser,base){
   // counts are game data. Verify direct editing on the real owner surface.
   await page.locator('#dockClose').click();
   await wiki.click();
+  // Fresh openings show the Encyclopedia home. Enter the actual chapter
+  // before using its search and owner-editable article controls.
+  await chooseWikiChapter('honor');
   await search.click();
   await search.fill('');
-  await chooseWikiChapter('honor');
   const honorPane=page.locator('.wiki-page');
   // Honor owner actions retain native Enter/Space behavior, with F2 and
   // double-click editing only their caption using the existing D1/CAS path.
@@ -3475,8 +3490,8 @@ export async function runUIContentInlineSmoke(browser,base){
    'Live numeric count text nodes retain their values and identities');
   if(!await wikiOwnerTools.evaluate(node=>node.open))
    await wikiOwnerTools.locator(':scope > summary').click();
-  const summaryEditor=page.locator(
-   '#detailContent .studio-owner-interface-editor:not(.wiki-filter-labels-editor)');
+  const summaryEditor=page.locator('#detailContent .studio-owner-interface-editor')
+   .filter({has:page.locator('[data-owner-copy-section="wiki-ui"][data-owner-copy-id="resultsShown"]')});
   await summaryEditor.locator('summary').click();
   const summaryCaption=summaryEditor.locator('[data-owner-copy-id="resultsShown"]');
   assert.equal(await summaryCaption.textContent(),'Найдено:',

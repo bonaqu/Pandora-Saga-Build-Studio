@@ -149,7 +149,8 @@ test('#390 native catalog disclosures edit RU/EN caption without double-click to
  // The second pointer click is cancelled by the shared queue. The actual
  // owner editor starts on dblclick (or F2/long press) and cancels any other
  // queued action via its onStarted contract instead of a duplicate listener.
- assert.match(view,/bindEditor\(node,key,ru,en,\{\.\.\.callbacks,onStarted:\(\)=>\{\s*cancelPending\(\);callbacks\.onStarted\?\.\(\);/);
+ assert.match(view,/bindEditor\(node,key,ru,en,\{\.\.\.callbacks,onStarted:\(\)=>\{[\s\S]*?if\(busy\|\|node\.closest\?\.\('\[inert\]'\)\)return false;\s*cancelPending\(\);return callbacks\.onStarted\?\.\(\);/);
+ assert.match(app,/if\(onStarted\?\.\(\)===false\)return/);
  assert.match(app,/node\.addEventListener\('dblclick',edit\)/);
  assert.doesNotMatch(view,/caption\.addEventListener\('dblclick'/);
  assert.match(view,/if\(event\.target===summary&&event\.key==='F2'\)/);

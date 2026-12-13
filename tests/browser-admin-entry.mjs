@@ -1121,8 +1121,14 @@ export async function runAdminEntrySmoke(browser,base){
   assert.equal(await checksumCaption.count(),1,
    'Direct-edit checksum copy survives catalog refresh');
   assert.equal(await checksumRow.locator('.os-sync-copy-pencil').count(),0);
-  assert.match(await dialog.locator('.os-sync-meta-detail').textContent(),
-   /Сведения об источнике:/);
+  // The archived fixture has no fingerprints. Keep that absence explicit;
+  // it must not be reported as verified/unchanged checksums or as a live
+  // double-read, and editing the explanation must preserve this evidence.
+  const checksumEvidence=dialog.locator('.os-sync-meta-detail');
+  assert.equal(await checksumEvidence.isVisible(),true);
+  const checksumEvidenceBefore=(await checksumEvidence.textContent()).trim();
+  assert.equal(checksumEvidenceBefore,
+   'Игровой источник не предоставил контрольные суммы файлов.');
   const originalChecksum=await dialog.locator('.os-sync-meta-status').textContent();
   await checksumCaption.dblclick();
   const checksumInput=checksumRow.locator('[contenteditable]');
@@ -1135,6 +1141,8 @@ export async function runAdminEntrySmoke(browser,base){
    'Контрольные суммы описывают целостность файлов.');
   assert.equal(await checksumRow.locator('.os-sync-copy-pencil').count(),0,
    'Saving must not restore a redundant caption pencil');
+  assert.equal((await checksumEvidence.textContent()).trim(),checksumEvidenceBefore,
+   'Editing owner explanation must preserve the separate source-integrity evidence');
   assert.ok(originalChecksum.length>30);
   // 0.613: safe static status and archive banner text can be D1-edited
   // without running the data comparison, catalog publication or D1 probe.
@@ -1448,8 +1456,17 @@ export async function runAdminEntrySmoke(browser,base){
    () => document.querySelector('.os-sync-summary')?.innerText?.includes('Найдено изменений:'));
   assert.equal(calls.filter(x=>x==='game-source:meta').length,2,
     'meta must be fetched twice to detect mixed server revisions');
-  assert.equal(calls.filter(x=>x.startsWith('game-source:')).length,18,
-    'all 17 datasets and one final meta revision check are required');
+  const liveSourceReads=calls.filter(x=>x.startsWith('game-source:'));
+  assert.equal(liveSourceReads.length,34,
+    'all 17 source files must be read twice, including final meta revision check');
+  assert.equal(new Set(liveSourceReads).size,17,
+    'the complete set of source files must participate in the comparison');
+  for(const file of new Set(liveSourceReads))
+   assert.equal(liveSourceReads.filter(read=>read===file).length,2,
+    file+' must be fetched once per complete read');
+  assert.equal((await checksumEvidence.textContent()).trim(),
+   'Игровой источник не предоставил контрольные суммы файлов. '+
+   'Проверено повторное чтение всех 17 файлов.');
   assert.equal(await dialog.locator('.os-sync-review-steps button').filter({hasText:'Применить выбранные изменения'}).isDisabled(),true,
     'a fresh live comparison must reject all changes by default');
   await clickCatalogFilter('links');
@@ -1687,18 +1704,19 @@ export async function runAdminEntrySmoke(browser,base){
     englishWritesBefore,'English cancellation must not write D1');
   await enCatalog.getByRole('button',{name:/Close/}).click();
   await page.locator('#locale [data-locale="ru"]').click();
+  // The owner drawer stays open across navigation. Collapse its floating
+  // body before opening Wiki, while retaining owner permission. Collapsing
+  // it after a nav click would cancel that button's pending caption action.
+  assert.equal(await edge.getAttribute('aria-expanded'),'true');
+  await edge.click();
+  assert.equal(await edge.getAttribute('aria-expanded'),'false');
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('.wiki-home').waitFor({state:'visible',timeout:15000});
   // Do not inherit Honor from the preceding regression: item editing starts
   // in the equipment chapter, regardless of the user's last visited chapter.
   await chooseWikiChapter('item');
   const wikiSearch=page.locator('input[name="pandora-studio-encyclopedia-filter"]');
   await wikiSearch.waitFor({state:'visible'});
-  // The owner drawer deliberately stays open across navigation. Collapse
-  // its floating body before opening the chapter's inline tools underneath;
-  // this preserves permission and lets both tools and entries receive clicks.
-  assert.equal(await edge.getAttribute('aria-expanded'),'true');
-  await edge.click();
-  assert.equal(await edge.getAttribute('aria-expanded'),'false');
   const wikiOwnerTools=page.locator('.wiki-owner-tools');
   if(!await wikiOwnerTools.evaluate(node=>node.open))
    await wikiOwnerTools.locator(':scope > summary').click();
@@ -1850,6 +1868,8 @@ export async function runAdminEntrySmoke(browser,base){
   await closeWorkbench();
   await page.locator('#locale [data-locale="en"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await chooseWikiChapter('npc');
+  await page.locator('[data-wiki-record="astir-npc-kingdom-claris"]').click();
   const enHeading=page.locator('.wiki-page h3[data-owner-field="nameEn"]');
   await enHeading.waitFor({state:'visible',timeout:15000});
   await enHeading.dblclick();

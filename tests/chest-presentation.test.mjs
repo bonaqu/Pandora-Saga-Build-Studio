@@ -123,7 +123,7 @@ test('missing or malformed gold range is not presented as a fabricated item or a
  }
  const app=readFileSync(new URL('pandora-studio-app.js',root),'utf8');
  const first=app.indexOf("const goldReward=Array.isArray(row.gold);");
- const second=app.indexOf("if(nextChest)rewardMain.append(",first);
+ const second=app.indexOf("if(nextChest&&!progressionTarget)",first);
  assert.ok(first>=0&&second>first);
  const body=app.slice(first,second);
  assert.match(body,/row\.i!=null\?itemLink/);

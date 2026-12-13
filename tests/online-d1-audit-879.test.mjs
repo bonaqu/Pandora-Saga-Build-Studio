@@ -113,8 +113,13 @@ test('legacy numeric mastery and skill points survive canonical default zeros',(
 
 test('owner one-click catalog publication cannot silently replace live hero calculations',()=>{
  const publish=portion('async function showCatalogImport(event){','function syncLocaleControls(){');
+ assert.match(publish,/afterCommit:\(\{status,retryReadback\}\)=>\{/);
  assert.match(publish,/afterPublish:async\(\)=>\{/);
- assert.match(publish,/if\(!localCatalogHost&&studioLiveReady\)\{\s*showLiveGate\('changed'\);\s*return;/);
+ assert.match(publish,/if\(!localCatalogHost&&studioLiveReady\)\{\s*showLiveGate\('changed'\);/);
+ const install=publish.slice(publish.indexOf('afterPublish:async()=>{'));
+ assert.ok(install.indexOf('if(!localCatalogHost)return;')>=0&&
+  install.indexOf('if(!localCatalogHost)return;')<install.indexOf('await loadCatalog()'),
+  'Public installation remains behind explicit safe reload after readback');
  const pos=publish.indexOf("showLiveGate('changed')");
  const direct=publish.indexOf('await loadCatalog()');
  assert.ok(pos>=0&&direct>pos,'only the localhost fixture may refresh without safe reload');

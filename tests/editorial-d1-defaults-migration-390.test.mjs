@@ -454,14 +454,15 @@ test('#390 original Wiki map authorial labels seed exact CAS fields, not validat
  const sourceRegistry=source.match(/const wikiMapRows=Object\.freeze\((\[[\s\S]*?\])\);/);
  assert.ok(sourceRegistry);
  const rows=runInNewContext('('+sourceRegistry[1]+')',{});
- assert.equal(rows.length,58);
+ assert.equal(rows.length,60);
  assert.equal(manifest.stats.cohorts['wiki-map-authorial'],88);
  assert.match(source,/ownerCopy\('wiki\.map\.text',key,row\[1\],row\[2\]\)/);
  const excluded=new Set([
   'chanceUnknown','tagLimit','tagDuplicate','tagRequired',
   'sectionLimit','sectionRequired','npcRequired','npcCreateFailure',
   'createMapRequired','createMapFailure','deleteRecordButton',
-  'deleteRecordLinked','deleteRecordConfirm','deleteRecordFailure'
+  'deleteRecordLinked','deleteRecordConfirm','deleteRecordFailure',
+  'jumpNavigation','features'
  ]);
  for(const [key,ru,en] of rows){
   const recordKey='guideedit.book.wiki.map.text.'+
@@ -490,18 +491,19 @@ test('#390 actual monster, NPC trade, chest and item owner registries exclude un
    ['chanceMissing','limitReached','createLinkFailure','createMonsterRequired',
     'createMonsterFailure','deleteRecordButton','deleteRecordLinked',
     'deleteRecordConfirm','deleteRecordFailure']],
-  ['wikiNpcTradeRows','wiki.npc.trade','wiki-npc-trade-authorial',40,64,
+  ['wikiNpcTradeRows','wiki.npc.trade','wiki-npc-trade-authorial',41,64,
    ['sellerMissing','deleteTrade','deleteAria','deleteConfirm',
     'deleteRecordButton','deleteRecordLinked','deleteRecordConfirm',
-    'deleteRecordFailure']],
+    'deleteRecordFailure','moreMaterials']],
   // New runtime field remains owner-editable, not part of the installed
   // 0.948.0 / 2,734-row immutable default snapshot.
-  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',38,52,
+  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',43,52,
    ['certainHeading','oneGold','oneItem','keyUnlisted','contentsMissing',
     'contentsUnlisted','goldMissing','rewardMissing','deleteGroup',
-    'removeReward','filterQuantity','soulSlotsPrefix']],
-  ['wikiItemDisplayRows','wiki.item.text','wiki-item-display-authorial',29,54,
-   ['levelRewardAbove','sourcesMissing']]
+    'removeReward','filterQuantity','soulSlotsPrefix',
+    'chainHeading','chainPrevious','chainCurrent','chainNext','chainLevel']],
+  ['wikiItemDisplayRows','wiki.item.text','wiki-item-display-authorial',33,54,
+   ['levelRewardAbove','sourcesMissing','sourceMonsters','sourceConditional','sourceChests','sourceOther']]
  ];
  let count=0;
  for(const [registry,section,cohort,expectedSize,expectedEntries,excluded] of families){
@@ -571,20 +573,24 @@ test('#390 Hero Path and Honor source-authored labels have pinned semantic D1 de
  const honorRows=[...honor.matchAll(
   /\beditorial\(\s*'[^']+'\s*,\s*'[^']*'\s*,\s*'([^']+)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/g
  )].map(m=>[m[1],m[2],m[3]]);
- assert.equal(honorRows.length,9,'Exact deployed Honor editorial call inventory');
+ assert.equal(honorRows.length,10,'Exact current Honor editorial call inventory');
  const unique=new Map();
  for(const [key,ru,en] of honorRows){
   const previous=unique.get(key);
   if(previous)assert.deepEqual(previous,[ru,en]);
   unique.set(key,[ru,en]);
  }
- assert.equal(unique.size,8,'Search-empty key is reused by two routes');
+ assert.equal(unique.size,9,'Search-empty key is reused by two routes');
  assert.equal(manifest.stats.cohorts['honor-view-authorial'],16);
  assert.match(app,/copy:\(key,ru,en\)=>ownerCopy\('honor-view',key,ru,en\)/);
  for(const [key,[ru,en]] of unique){
   const id='guideedit.book.honor-view.'+
    key.replace(/[A-Z]/g,ch=>'-'+ch.toLowerCase());
   const stored=manifest.records.filter(r=>r.recordKey===id);
+  if(key==='mobileSectionLabel'){
+   assert.equal(stored.length,0,'New mobile copy does not alter the installed snapshot');
+   assert.deepEqual([ru,en],['Раздел','Section']);continue;
+  }
   assert.equal(stored.length,2,id);
   assert.equal(stored.find(r=>r.field==='ru')?.value,ru);
   assert.equal(stored.find(r=>r.field==='en')?.value,en);
@@ -848,18 +854,20 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
  const app=read('pandora-studio-app.js');
  // Recovery/navigation copy was introduced after the immutable production snapshot.
  // Audit its current RU/EN source and existing owner namespace, while keeping
- // all eleven identities out of the archived default rows and installation SQL.
+ // all current-only identities out of the archived default rows and installation SQL.
  const sourceOnlyStatsKeys=new Set([
   'invalidAllocationHelp','repairAllocation','repairAllocationTitle',
   'repairAllocationHelp','repairAllocationConfirm','repairAllocationSaveError',
   'repairAllocationChanged'
  ]);
- const sourceOnlyWikiKeys=new Set(['widthAria','widthSplit','widthFull','catalogReturn']);
+ const sourceOnlyWikiKeys=new Set(['widthAria','widthSplit','widthFull','catalogReturn',
+  'chaptersReturn','homeTitle','homeIntro','homeItem','homeUtility','homeMonster',
+  'homeMap','homeHonor','homeNpc','homeChest','homeInstance','homeSkill','homeSoul']);
  const reviewedWikiSourceOnly=[];
  const reviewedSourceOnly=[];
  const sql=renderEditorialDefaultsSQL(manifest);
  const sets=[
-  ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',21,42],
+  ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',34,68],
   ['skillUiCopyRows','skill-ui','skill-controls-authorial',2,4],
   ['statsUiCopyRows','stats-ui','hero-stats-authorial',23,46]
  ];
@@ -895,7 +903,7 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
  assert.deepEqual(reviewedSourceOnly.sort(),[...sourceOnlyStatsKeys].sort(),
   'All seven recovery identities must remain in the reviewed source inventory');
  assert.deepEqual(reviewedWikiSourceOnly.sort(),[...sourceOnlyWikiKeys].sort(),
-  'All four navigation identities are source-only; the installed snapshot stays unchanged');
+  'All seventeen navigation/home identities are source-only; the installed snapshot stays unchanged');
  assert.match(app,/ownerInterfaceEditor\('wiki-ui',wikiCoreCopyRows/);
  assert.match(app,/ownerInterfaceEditor\('stats-ui',\s*statsUiCopyRows\.filter/);
  const ariaKeys=['vitalsLoadingAria','holdStepAria','decreaseAria','increaseAria',

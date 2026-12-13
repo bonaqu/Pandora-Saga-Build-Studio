@@ -22,7 +22,7 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
   assert.equal(observed.length,0,'Guest start must never download Wiki/Honor CSS');
   assert.equal(await page.locator('link[data-wiki-style-lazy]').count(),0);
   await page.locator('#nav [data-tab="wiki"]').click();
-  await page.locator('#detailContent .wiki-layout').waitFor({state:'visible',timeout:30000});
+  await page.locator('#detailContent .wiki-home').waitFor({state:'visible',timeout:30000});
   assert.equal(observed.filter(x=>x.name===common).length,1);
   assert.equal(observed.filter(x=>x.name===honor).length,0,
    'Normal chapters must not preload Honor-only stylesheet');
@@ -72,7 +72,7 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
   assert.equal(await retryPage.locator('.wiki-layout').count(),0,
    'Broken stylesheet must not display partially styled Wiki');
   await retry.click();
-  await retryPage.locator('#detailContent .wiki-layout').waitFor({state:'visible',timeout:30000});
+  await retryPage.locator('#detailContent .wiki-home').waitFor({state:'visible',timeout:30000});
   assert.equal(polishAttempts,2);
   assert.equal(honorAttempts,0);
   assert.equal(await retryPage.evaluate(()=>window.PandoraWikiStylesLoader?.ready()),true);

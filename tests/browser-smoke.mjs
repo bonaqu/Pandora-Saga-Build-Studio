@@ -84,11 +84,14 @@ import {runWikiMaterialLinks752Smoke} from './browser-wiki-material-links-752.mj
 import {runWikiReturn799Smoke} from './browser-wiki-return-799.mjs';
 import {runWikiMobileArticleRevealSmoke} from './browser-wiki-mobile-article-815.mjs';
 import {runWikiChapterNavigation815Smoke} from './browser-wiki-navigation-815.mjs';
+import {runWikiCatalogFacets1130Smoke} from './browser-wiki-catalog-facets-1130.mjs';
+import {runWikiHomeHistory1130Smoke} from './browser-wiki-home-history-1130.mjs';
 import {runWikiSkillLabelEditorSmoke} from './browser-wiki-skill-label-editor.mjs';
 import {runUIContentInlineSmoke} from './browser-ui-content-inline.mjs';
 import {runOwnerEquipmentInlineSmoke} from './browser-owner-equipment-inline-632.mjs';
 import {runOwnerSocketCapacity1082Smoke} from './browser-owner-socket-capacity-1082.mjs';
 import {runOwnerCatalogLazy1085Smoke} from './browser-owner-catalog-lazy-1085.mjs';
+import {runCatalogUpdate1130Smoke} from './browser-catalog-update-1130.mjs';
 import {runBootCriticalPath1084Smoke} from './browser-boot-critical-path-1084.mjs';
 import {runOwnerRacialPath648Smoke} from './browser-owner-racial-path-648.mjs';
 import {runOwnerHistory652Smoke} from './browser-owner-history-652.mjs';
@@ -175,6 +178,8 @@ const scenarios=[
   ['wiki-back-scroll-799',runWikiReturn799Smoke],
   ['wiki-mobile-article',runWikiMobileArticleRevealSmoke],
   ['wiki-chapter-navigation-815',runWikiChapterNavigation815Smoke],
+  ['wiki-catalog-facets-1130',runWikiCatalogFacets1130Smoke],
+  ['wiki-home-history-1130',runWikiHomeHistory1130Smoke],
   ['remaked-buff-parity-669',runRemakedBuffParity669Smoke],
   ['origin-shared-snapshot',runOriginSharedSnapshotSmoke],
   ['attribute-allocation-integrity-1095',runAttributeAllocationIntegrity1095Smoke],
@@ -211,6 +216,8 @@ const scenarios=[
   ['owner-equipment-copy-width',runOwnerEquipmentInlineSmoke],
   ['owner-socket-capacity-1082',runOwnerSocketCapacity1082Smoke],
   ['owner-catalog-lazy-1085',runOwnerCatalogLazy1085Smoke],
+  ['owner-catalog-update-1130',runCatalogUpdate1130Smoke],
+  ['owner-catalog-public-gate-1130',(browser,base)=>runCatalogUpdate1130Smoke(browser,base,{publicGate:true})],
   ['boot-critical-path-1084',runBootCriticalPath1084Smoke],
   ['owner-racial-path-648',runOwnerRacialPath648Smoke],
   ['owner-history-652',runOwnerHistory652Smoke],
@@ -855,6 +862,7 @@ async function main(){
  // sensitive to artificial renderer contention from unrelated scenarios.
  // Keep their real assertions and run them independently, not disabled.
  const isolatedNames=new Set(['hidden-admin-entry','live-d1-retry-882',
+  'owner-catalog-update-1130','owner-catalog-public-gate-1130',
   'wiki-icons-offline','wiki-source-retry','equipment-quick-menu','item-preview-delay',
   'one-piece-outfit-and-soul-scroll',
   // This long Book flow also uses a transient rail context menu with End/Enter.

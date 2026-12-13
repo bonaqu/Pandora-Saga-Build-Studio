@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: 'Type DEPLOY-0.361-TO-ps-build-studio-cloud'
+        description: 'Type DEPLOY-0.362-TO-ps-build-studio-cloud'
         required: true
         type: string
 
@@ -43,16 +43,16 @@ jobs:
           node-version: '22'
       - name: Verify explicit deployment confirmation, target and source fields
         env:
-          CONFIRM: ${{ github.event_name == 'push' && 'DEPLOY-0.361-TO-ps-build-studio-cloud' || inputs.confirmation }}
+          CONFIRM: ${{ github.event_name == 'push' && 'DEPLOY-0.362-TO-ps-build-studio-cloud' || inputs.confirmation }}
         run: |
-          test "$CONFIRM" = 'DEPLOY-0.361-TO-ps-build-studio-cloud'
+          test "$CONFIRM" = 'DEPLOY-0.362-TO-ps-build-studio-cloud'
           test -n "$CLOUDFLARE_API_TOKEN"
           test "$CLOUDFLARE_ACCOUNT_ID" = '57ac934cd0f0a7f5e8533177d612f893'
           test "$PS_D1_DATABASE_ID" = '0f8fbcd8-be06-414c-844b-a2091fdf6784'
           node --input-type=module -e '
             import {readFileSync} from "node:fs";
             const code=readFileSync("index.js","utf8");
-            for(const marker of ["codeRelease:\x270.361.0\x27",
+            for(const marker of ["codeRelease:\x270.362.0\x27", "catalogBackupCASGuard:true",
               "\x27bilingual-item-text\x27", "adminD1WriteCheck:\x27catalog-and-overrides\x27", "catalogSourceFailover:true", "sourceEgressProbe:true", "sourceInstancesArray:true", "sourceFullProbe:true",
               "buildLibraryRequiresAccount:true", "buildLibraryCreatedAt:true", "buildLibraryAtomicCapacity:true", "sharedPreviewRequiresAccount:true", "legacyAccountImportPreview:true", "catalogPublishCASRequired:true", "catalogProvenanceCors:true", "catalogSnapshotCache:true", "catalogCacheSingleFlight:true", "catalogSnapshotCacheTTLSeconds:86400", "corsQuotaRetryAfter:true", "key===\x27nameEn\x27", "key===\x27descEn\x27", "honorExtendedEditing:true", "wikiLabelEditing:true"])
               if(!code.includes(marker))throw Error("Missing expected reviewed Worker code: "+marker);
@@ -106,13 +106,13 @@ jobs:
               const provenanceOK=provenance.ok&&provenance.headers.get("x-ps-catalog")==="d1"&&
                 /(?:^|,)\s*X-PS-Catalog\s*(?:,|$)/i.test(exposed)&&
                 /(?:^|,)\s*Retry-After\s*(?:,|$)/i.test(exposed);
-              if(provenanceOK&&response.ok&&caps?.codeRelease==="0.361.0"&&
+              if(provenanceOK&&response.ok&&caps?.codeRelease==="0.362.0"&&
                 caps?.ownerSoulSocketMax===3&&
                 caps?.ownerEditors?.includes("bilingual-item-text")&&
                 caps?.adminD1WriteCheck==="catalog-and-overrides"&&
                 caps?.catalogSourceFailover===true&&caps?.honorExtendedEditing===true&&caps?.wikiLabelEditing===true&&caps?.sourceEgressProbe===true&&
                 caps?.sourceInstancesArray===true&&caps?.sourceFullProbe===true&&
-                caps?.catalogPublishCASRequired===true&&caps?.catalogProvenanceCors===true&&
+                caps?.catalogPublishCASRequired===true&&caps?.catalogBackupCASGuard===true&&caps?.catalogProvenanceCors===true&&
                 caps?.catalogSnapshotCache===true&&caps?.catalogCacheSingleFlight===true&&
                 caps?.catalogSnapshotCacheTTLSeconds===86400&&caps?.corsQuotaRetryAfter===true&&
                 caps?.buildLibraryRequiresAccount===true&&
@@ -121,12 +121,12 @@ jobs:
                 caps?.sharedPreviewRequiresAccount===true&&
                 caps?.legacyAccountImportPreview===true&&
                 healthy.ok&&health?.storage==="d1"&&health?.features?.catalog===true){
-                console.log("Verified live Worker 0.361.0 with 24h snapshot cache, single-flight and game data");
+                console.log("Verified live Worker 0.362.0 with 24h snapshot cache, single-flight and game data");
                 process.exit(0);
               }
               if(attempt<7)await new Promise(resolve=>setTimeout(resolve,4000));
             }
-            throw Error("Worker not yet serving reviewed 0.361.0 with snapshot-bound catalog cache and healthy D1");
+            throw Error("Worker not yet serving reviewed 0.362.0 with snapshot-bound catalog cache and healthy D1");
           '
 
       - name: Verify account-only cloud build access on deployed Worker (read-only)

@@ -65,7 +65,7 @@ test('1085: source-only tools are referenced by app only after live owner verifi
  assert.ok(start>=0&&end>start,'Authorized owner catalog entry point missing');
  const fn=app.slice(start,end);
  assert.match(fn,/if\(!adminToken\|\|!ownerCanStartAdminOperation\(\)\)return/);
- assert.equal((fn.match(/if\(!adminToken\|\|!ownerCanStartAdminOperation\(\)\)return/g)||[]).length,2,
+ assert.equal((fn.match(/if\(!adminToken\|\|!ownerCanStartAdminOperation\(\)\)return;/g)||[]).length,2,
   'Auth must be checked before and again after any async module fetch');
  assert.match(fn,/await window\.PandoraStudioCatalogAdminLoader\?\.ensure\?\.\(\)/);
  assert.match(fn,/button\.setAttribute\('aria-busy','true'\)/);

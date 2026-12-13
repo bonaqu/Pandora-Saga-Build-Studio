@@ -95,7 +95,7 @@ test('quantity caption cannot alter the installed 0.948.0 editorial defaults',as
  assert.ok(!manifest.records.some(row=>
   row.recordKey==='guideedit.book.wiki.chest.text.filter-quantity'));
  const policy=read('scripts/plan-editorial-d1-defaults.mjs');
- assert.match(policy,/\['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',38,/);
+ assert.match(policy,/\['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',43,/);
  assert.match(policy,/'removeReward','filterQuantity','soulSlotsPrefix'/);
  assert.ok(!manifest.records.some(row=>
   row.recordKey==='guideedit.book.wiki.chest.text.soul-slots-prefix'));

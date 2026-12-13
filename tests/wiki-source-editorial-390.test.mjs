@@ -88,7 +88,7 @@ test('owner acquisition source UI separates editable missing-chance wording from
 
 test('Wiki owner picker and trade-source copy stays bilingual without editing gameplay numbers',()=>{
  const app=read('pandora-studio-app.js');
- const start=app.indexOf('const renderClassEligibility=(keys,isItem=false)=>{');
+ const start=app.indexOf('const renderClassEligibility=(keys,isItem=false,target=detail)=>{');
  const end=app.indexOf('const evidence=window.PandoraWikiSkillInsights',start);
  assert.ok(start>=0&&end>start,'Inspect real Wiki class, NPC trade and skill pickers');
  const source=app.slice(start,end);

@@ -210,6 +210,75 @@ function skillSuccessors(id,skills=null){
  }
  return (cached.index.get(key)||[]).slice();
 }
+// Catalog controls are view state only. Keep the shape small, serializable and
+// independent of translated captions so one History API entry can restore it.
+const catalogFilterDefaults=Object.freeze({
+ monster:{minLevel:'',maxLevel:'',location:'all',loot:'all'},
+ npc:{location:'all',purpose:'all'},
+ chest:{class:'all',level:'all',source:'all'},
+ skill:{class:'all',branch:'all',kind:'all'},
+ soul:{slot:'all',effect:'all'}
+});
+function normalizeCatalogFilters(input){
+ const result={};
+ for(const [chapter,fields] of Object.entries(catalogFilterDefaults)){
+  result[chapter]={...fields};
+  const source=input&&typeof input==='object'&&!Array.isArray(input)?input[chapter]:null;
+  for(const [key,fallback] of Object.entries(fields)){
+   const value=source?.[key];
+   if(typeof value!=='string')continue;
+   if(key==='minLevel'||key==='maxLevel'){
+    result[chapter][key]=/^\d{1,9}$/.test(value)?String(Number(value)):fallback;
+   }else if(/^[a-zA-Z0-9:_-]{1,100}$/.test(value))result[chapter][key]=value;
+  }
+ }
+ return result;
+}
+// Only explicit source codes establish active/passive or effect categories.
+// Missing or new codes remain in the broad catalog; they are not guessed.
+const activeSkillTypes=new Set(['ENEMY','PARTY_SINGLE','MYSELF','TOGGLE',
+ 'PARTY_ALL','BREATH','BOLT','RADIATION','TOGGLE_RADIATION','SPHERE','POINT',
+ 'ALLY','CIRCLE','SPHBOLT','CLAN','GBOLT']);
+const soulEffectGroups=Object.freeze({
+ attack:new Set(['EP_TOHIT_CONST','EP_CRITICALRATE_CONST','EP_ALL_CRITICAL',
+  'EP_SKILL_EQUIP_DAMAGERATE','EP_DAMAGERATE_SCALE','EP_DAMAGERATE_CONST',
+  'EP_ATTACKINTERVAL_SCALE','EP_ELEMENT_DAMAGE_SCALE']),
+ defense:new Set(['EP_ARMORCLASS_CONST','EP_ARMORCLASS_SCALE','EP_AVOIDANCE_CONST',
+  'EP_AVOIDANCE_SCALE','EP_ONDAMAGE_FIN_DAMAGE_CONST','EP_ONDAMAGE_FIN_DAMAGE_SCALE',
+  'EP_ONDAMAGE_ELEM_SCALE']),
+ attributes:new Set(['EP_STRENGTH_CONST','EP_VITARITY_CONST','EP_AGILITY_CONST',
+  'EP_DEXTERITY_CONST','EP_SPIRITUAL_CONST','EP_INTELIGENCE_CONST',
+  'EP_MAXLIFE_CONST','EP_MAXLIFE_SCALE','EP_MAXMANA_CONST','EP_MAXMANA_SCALE'])
+});
+function soulEffectCategories(record){
+ const result=new Set();
+ for(const effect of record?.effects||[]){
+  if(!effect||typeof effect.func!=='string')continue;
+  for(const [category,codes] of Object.entries(soulEffectGroups))
+   if(codes.has(effect.func))result.add(category);
+  if(/^EP_(?:FIRE|COLD|LIGHTNING|POISON|CHARM|MAGIC|HOLY|DARK)_RESISTANCE_(?:CONST|SCALE)$/.test(effect.func)||
+   /^EP_IMMUNE_(?:SLEEP|NUMB|STUN|TUMBLE|VIT_TYPE|SPI_TYPE|BURN|SILENCE|CURSE|KNOCKBACK)$/.test(effect.func))
+   result.add('resistance');
+ }
+ return [...result];
+}
+function matchesCatalogFacet(type,facet,filter={}){
+ if(!facet)return false;
+ const chosen=(key,values)=>!filter[key]||filter[key]==='all'||values.includes(filter[key]);
+ if(type==='monster')return chosen('location',facet.locations.map(row=>row.type+':'+row.id))&&
+  (filter.loot!=='yes'||facet.lootCount>0)&&
+  (!filter.minLevel||Number.isFinite(facet.level)&&facet.level>=Number(filter.minLevel))&&
+  (!filter.maxLevel||Number.isFinite(facet.level)&&facet.level<=Number(filter.maxLevel));
+ if(type==='npc')return chosen('location',facet.locations.map(row=>'map:'+row.id))&&
+  chosen('purpose',facet.purposes);
+ if(type==='chest')return chosen('class',facet.classes)&&
+  chosen('level',facet.rewardLevel==null?[]:[String(facet.rewardLevel)])&&
+  chosen('source',facet.sources);
+ if(type==='skill')return chosen('class',facet.classes)&&chosen('branch',facet.branch?[facet.branch]:[])&&
+  chosen('kind',facet.kind?[facet.kind]:[]);
+ if(type==='soul')return chosen('slot',facet.slots)&&chosen('effect',facet.effects);
+ return true;
+}
 function build(data){
  const sources=new Map(),drops=new Map(),npcTrades=new Map();
  const materialTrades=new Map(),npcLocations=new Map(),zoneLocations=new Map();
@@ -518,6 +587,64 @@ function build(data){
   row=>row.type+':'+row.id);
  const allDrops=id=>uniqueRows(related('monster',id).flatMap(key=>drops.get(key)||[]),
   row=>[row.itemId,row.kind,row.percent,row.condition,row.quantity,row.slotAdd].join(':'));
+ // This projection belongs to the EFFECTIVE index built after owner patches.
+ // It has no WeakMap keyed by the static dataset: each refreshed index reads
+ // its own current relations, records and source metadata.
+ const catalogFacet=(type,id)=>{
+  const key=String(id),record=chapters[type]?.[key];
+  if(!record)return null;
+  if(type==='monster')return {level:Number.isFinite(record.level)?record.level:null,
+   locations:allLocations(key),lootCount:allDrops(key).length};
+  if(type==='map'||type==='instance'){
+   const reports=Array.isArray(record.roster||record.reportedSpawns)?
+    record.roster||record.reportedSpawns:[];
+   const listed=new Set(reports.map(row=>row.monsterId).filter(id=>id!=null).map(String));
+   const roster=[...reports.map(row=>({level:row.level??chapters.monster[String(row.monsterId)]?.level})),
+    ...[...new Set((record.mobs||[]).map(String))].filter(id=>!listed.has(id))
+     .map(id=>chapters.monster[id]).filter(Boolean)];
+   const levels=roster.map(row=>row.level).filter(Number.isFinite);
+   return {monsterCount:roster.length,npcCount:type==='map'?
+    new Set((npcLocations.get(key)||[]).map(([id])=>String(id))).size:0,
+    minLevel:levels.length?Math.min(...levels):null,
+    maxLevel:levels.length?Math.max(...levels):null,
+    kind:type==='instance'?record.kind||null:record.placeType||null};
+  }
+  if(type==='npc'){
+   const locations=Object.entries(maps).filter(([mapId])=>
+    (npcLocations.get(mapId)||[]).some(([npcId])=>String(npcId)===key))
+    .map(([id])=>({type:'map',id}));
+   const purposes=[];
+   if((npcTrades.get(key)||[]).length)purposes.push('trade');
+   const service=String(record.service||'').trim();
+   if(key===String(data.chests?.npcId)||service==='Открытие сундуков'||
+    record.serviceEn==='Chest opening')purposes.push('chest');
+   else if(service||record.serviceEn)purposes.push('service');
+   return {locations,purposes};
+  }
+  if(type==='chest'){
+   const reward=rewardChests.get(key),categories=new Set();
+   if(reward)categories.add('level');
+   for(const source of related('item',key).flatMap(id=>sources.get(id)||[])){
+    if(source.type==='monster'||source.type==='owner-monster')categories.add('monster');
+    else if(source.type==='npc')categories.add('npc');
+    else if(source.type==='chest')categories.add('chest');
+    else if(source.type==='zone'||source.type==='owner-map')categories.add('map');
+   }
+   // Raw TOY.classes contains historical WARRIOR placeholders even for
+   // Acolyte boxes. Reuse the same confirmed family as the chest article.
+   return {classes:reward?[reward.family.toUpperCase()]:[],
+    rewardLevel:reward?.level??null,sources:[...categories]};
+  }
+  if(type==='skill')return {classes:Object.keys(record.classes||{}).filter(key=>
+   record.classes[key]===1||record.classes[key]===true),branch:record.branch||null,
+   kind:record.skillType==='PASSIVE'?'passive':activeSkillTypes.has(record.skillType)?'active':null};
+  if(type==='soul')return {slots:[...new Set(record.slots||[])],effects:soulEffectCategories(record)};
+  if(type==='item')return {level:Number.isFinite(record.level)?record.level:null,
+   mainStat:Number.isFinite(record.W)?{key:'attack',value:record.W}:
+    Number.isFinite(record.AC)?{key:'defense',value:record.AC}:null,
+   soulSlots:Number.isSafeInteger(record.soulslot)&&record.soulslot>=0?record.soulslot:null};
+  return {};
+ };
  // Normalize bilingual aliases once per chapter and live render, not on every keypress.
  // Weak callback keys let old view closures be collected after navigation.
  const translatedSearchTerms=new WeakMap();
@@ -556,8 +683,9 @@ function build(data){
   zones:id=>(zoneLocations.get(String(id))||[]).slice(),
   records:type=>chapters[type]||{},rewardChest:id=>rewardChests.get(String(id))||null,
   chestPlaces:id=>(chestLocation.get(String(id))||[]).slice(),
-  search,normalize:normalizeSearch,sourceCount:sources.size
+  search,catalogFacet,normalize:normalizeSearch,sourceCount:sources.size
  });
 }
-root.PandoraWikiData=Object.freeze({build,utilityCategories,itemSkillRelations,skillSuccessors});
+root.PandoraWikiData=Object.freeze({build,utilityCategories,itemSkillRelations,skillSuccessors,
+ normalizeCatalogFilters,matchesCatalogFacet,soulEffectCategories});
 })(typeof window==='undefined'?globalThis:window);

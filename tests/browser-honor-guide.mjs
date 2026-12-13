@@ -35,6 +35,18 @@ export async function runHonorGuideSmoke(browser,base){
   assert.doesNotMatch(await panel.locator('.wiki-honor-list-section').first()
    .innerText(),/Muldian Uncivilized District|El Beht|Underground of Astir/);
   assert.equal(await panel.locator('.wiki-honor-rank').count(),12);
+  assert.deepEqual(await panel.locator('.wiki-honor-rank-columns [role="columnheader"]').allInnerTexts(),
+   ['Звание','Условие','Преимущество']);
+  const rankColumns=await panel.locator('.wiki-honor-rank').evaluateAll(rows=>rows.map(row=>{
+   const cells=[...row.children].map(node=>node.getBoundingClientRect());
+   return cells.map(box=>({left:box.left,top:box.top,width:box.width}));
+  }));
+  assert.ok(rankColumns.every(cells=>cells.length===3&&
+   cells[1].left>cells[0].left+cells[0].width&&cells[2].left>cells[1].left+cells[1].width),
+  'Desktop rank name, requirement and benefit occupy separate aligned columns');
+  for(let column=0;column<3;column++)assert.ok(rankColumns.every(cells=>
+   Math.abs(cells[column].left-rankColumns[0][column].left)<2),
+  'Every rank shares the same column boundaries');
   const rankFilters=panel.locator('.wiki-honor-rank-filters [data-honor-filter]');
   assert.equal(await rankFilters.count(),3);
   assert.equal((await rankFilters.nth(0).innerText()).trim(),'Все · 12');
@@ -309,6 +321,7 @@ export async function runHonorGuideSmoke(browser,base){
   await page.locator('#dockClose').click();
   await page.locator('#locale [data-locale="en"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('.wiki-categories [data-wiki-chapter="honor"]').click();
   await page.locator('.wiki-honor-title').waitFor({state:'visible'});
   const firstEnglishCloak=page.locator('.wiki-honor-cloak-link').first();
   await firstEnglishCloak.waitFor({state:'visible'});
@@ -353,6 +366,7 @@ export async function runHonorGuideSmoke(browser,base){
   await page.locator('#dockClose').click();
   await page.locator('#locale [data-locale="ru"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('.wiki-categories [data-wiki-chapter="honor"]').click();
   assert.equal(await panel.locator('.wiki-honor-location-link').count(),3);
   assert.equal(await panel.locator('.wiki-honor-open-location').count(),0,
    'Do not add separate arrow targets beside PvP maps');
@@ -519,6 +533,29 @@ export async function runHonorGuideSmoke(browser,base){
   assert.ok(mobile.overflow<=2,'Linked PvP cards must not overflow their container');
   assert.ok(mobile.cardHeight>=32,'PvP map links remain usable on touch screens');
   assert.equal(mobile.maps,3);
+  const mobileSections=page.locator('.wiki-honor-mobile-select');
+  await mobileSections.waitFor({state:'visible'});
+  assert.equal(await mobileSections.locator('option').count(),5);
+  assert.equal(await page.locator('.wiki-honor-nav-link:visible').count(),0,
+   'The five wide desktop links are replaced by one compact phone selector');
+  const menuHeight=await page.locator('.wiki-layout-honor > .wiki-list-panel').evaluate(node=>
+   node.getBoundingClientRect().height);
+  assert.ok(menuHeight<90,'The phone table of contents stays compact: '+menuHeight);
+  await mobileSections.selectOption('ranks');
+  await page.waitForFunction(()=>document.querySelector('.wiki-honor-mobile-select')?.value==='ranks'&&
+   document.querySelector('.wiki-honor-nav-link.selected')?.dataset.honorSection==='ranks');
+  await page.waitForFunction(()=>{
+   const section=document.querySelector('#honor-ranks').getBoundingClientRect();
+   const pane=document.querySelector('#detailContent').getBoundingClientRect();
+   return section.top>=pane.top-3&&section.top<pane.top+65;
+  });
+  await pane.evaluate(node=>node.scrollTo({top:node.scrollHeight-node.clientHeight,behavior:'instant'}));
+  await page.waitForFunction(()=>document.querySelector('.wiki-honor-mobile-select')?.value==='monthly');
+  await page.setViewportSize({width:1280,height:850});
+  assert.equal(await page.locator('.wiki-honor-mobile-select:visible').count(),0);
+  assert.equal(await page.locator('.wiki-honor-nav-link:visible').count(),5);
+  assert.equal(await menu.evaluate(node=>getComputedStyle(node).position),'sticky');
+  await page.setViewportSize({width:390,height:820});
   // :focus-visible follows keyboard modality; a bare .focus() after mouse
   // navigation does not imply the user is navigating with a keyboard.
   await page.keyboard.press('Tab');

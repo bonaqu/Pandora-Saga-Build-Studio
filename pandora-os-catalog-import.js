@@ -96,5 +96,44 @@ function normalize(snapshot,legacy){
  return {datasets,entries:result,extraCounts,
   counts:Object.fromEntries(datasets.map(k=>[k,result[k].length]))};
 }
-root.PandoraCatalogImport=Object.freeze({base,files,datasets,normalize});
+// Current official JSON exports can omit the older manifest's counts and
+// fingerprints. Review the received records without inventing upstream
+// attestations or changing the raw source. Declared counts still have to
+// match exactly; only ABSENT counts are measured in a disposable validation
+// copy. The reviewed publication uses compose() and strict normalize().
+function inspectSource(snapshot,legacy){
+ const object=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
+ if(!object(snapshot)||!object(snapshot.meta))throw Error('Invalid dataset meta');
+ checkNestedKeys(snapshot,'source');
+ const meta=snapshot.meta;
+ if(Object.hasOwn(meta,'counts')&&!object(meta.counts))throw Error('Invalid source counts');
+ if(Object.hasOwn(meta,'localeCounts')&&!object(meta.localeCounts))throw Error('Invalid source locale counts');
+ if(Object.hasOwn(meta.localeCounts||{},'en')&&!object(meta.localeCounts.en))throw Error('Invalid source English counts');
+ const counts={...meta.counts},english={...meta.localeCounts?.en};
+ const derivedCounts=[],derivedLocaleCounts=[];
+ for(const name of base.slice(1)){
+  const value=snapshot[name],rows=name==='trades'?value?.trades:value;
+  if(!(object(rows)||name==='instances'&&Array.isArray(rows)||name==='trades'&&Array.isArray(rows)))
+   throw Error('Invalid dataset '+name);
+  if(!Object.hasOwn(counts,name)){
+   counts[name]=Object.keys(rows).length;derivedCounts.push(name);
+  }else if(!Number.isSafeInteger(counts[name])||counts[name]<0)
+   throw Error('Invalid source count: '+name);
+ }
+ for(const name of ['items','skills','monsters','souls','classes']){
+  if(!object(snapshot['strings.en']?.[name]))throw Error('Invalid English translations: '+name);
+  if(!Object.hasOwn(english,name)){
+   english[name]=Object.keys(snapshot['strings.en'][name]).length;derivedLocaleCounts.push(name);
+  }else if(!Number.isSafeInteger(english[name])||english[name]<0)
+   throw Error('Invalid source English count: '+name);
+ }
+ const hasFingerprints=Object.hasOwn(meta,'sha');
+ if(hasFingerprints&&(!object(meta.sha)||!Object.keys(meta.sha).length||
+   Object.values(meta.sha).some(value=>typeof value!=='string'||!/^[a-f0-9]{16}$/i.test(value))))
+  throw Error('Invalid source file fingerprints');
+ normalize({...snapshot,meta:{...meta,counts,
+  localeCounts:{...meta.localeCounts,en:english}}},legacy);
+ return {counts,localeCounts:{en:english},derivedCounts,derivedLocaleCounts,hasFingerprints};
+}
+root.PandoraCatalogImport=Object.freeze({base,files,datasets,normalize,inspectSource});
 })(typeof window==='undefined'?globalThis:window);

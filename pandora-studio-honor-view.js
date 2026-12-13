@@ -317,7 +317,21 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  chapterHeading.dataset.honorLabelGroup='chapter';chapterHeading.dataset.honorLabelId='honor';
  browse.append(chapterHeading);
  const nav=[];
+ const mobileNavigation=make('div',{class:'wiki-honor-mobile-nav'});
+ const mobileLabel=editorial('span','wiki-honor-mobile-label',
+  'mobileSectionLabel','Раздел','Section');
+ const mobileSelect=make('select',{class:'wiki-honor-mobile-select'});
+ ownerNativeCopy(mobileSelect,'mobileSectionAria','Раздел статьи «Честь»',
+  'Honor article section','aria-label','F2');
+ for(const [id,ru,english]of sidebar){
+  const option=make('option',{value:id,text:label('honor',id,ru,english)});
+  option.dataset.honorLabelGroup='honor';option.dataset.honorLabelId=id;
+  mobileSelect.append(option);
+ }
+ mobileSelect.value=oldSection;
+ mobileNavigation.append(mobileLabel,mobileSelect);browse.append(mobileNavigation);
  const selectSection=id=>{
+  if(mobileSelect.value!==id)mobileSelect.value=id;
   for(const jump of nav){
    const active=jump.dataset.honorSection===id;
    jump.classList.toggle('selected',active);
@@ -325,6 +339,17 @@ function render({browse,detail,make,lang='ru',article,editable=false,
    else jump.removeAttribute('aria-current');
   }
  };
+ const jumpToSection=id=>{
+  selectSection(id);
+  const selected=detail.querySelector('#honor-'+id);
+  const pane=detail.closest('#detailContent')||detail;
+  if(selected&&pane){
+   const delta=selected.getBoundingClientRect().top-pane.getBoundingClientRect().top;
+   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+   pane.scrollTo({top:pane.scrollTop+delta-12,behavior:reduced?'instant':'smooth'});
+  }
+ };
+ mobileSelect.addEventListener('change',()=>jumpToSection(mobileSelect.value));
  for(const [id,ru,english,glyph]of sidebar){
   const jump=make('button',{type:'button',class:'wiki-link wiki-honor-nav-link',
    'data-honor-section':id,'aria-current':id===oldSection?'location':null});
@@ -349,18 +374,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
    });
    guardAction(jump,navCaption);
   }
-  jump.addEventListener('click',()=>{
-   selectSection(id);
-   const selected=detail.querySelector('#honor-'+id);
-   const pane=detail.closest('#detailContent')||detail;
-   if(selected&&pane){
-    const delta=selected.getBoundingClientRect().top-
-     pane.getBoundingClientRect().top;
-    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    pane.scrollTo({top:pane.scrollTop+delta-12,
-     behavior:reduced?'instant':'smooth'});
-   }
-  });
+  jump.addEventListener('click',()=>jumpToSection(id));
   if(id===oldSection)jump.classList.add('selected');
   nav.push(jump);browse.append(jump);
  }
@@ -584,6 +598,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  const eventImage=make('img',{
   class:'wiki-honor-pvp-illustration',
   src:'assets/wiki/honor-victories.jpg',
+  width:'1278',height:'785',
   alt:copy(...honorAccessibilityCopy.get('pvpEventImageAlt')),
   loading:'lazy',decoding:'async'});
  if(editable){
@@ -654,7 +669,17 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  if(editable)rankFilters.tabIndex=0;
  const [rankRu,rankEn]=formPair('rankFilterAria');
  ownerNativeCopy(rankFilters,'rankFilterAria',rankRu,rankEn,'aria-label','F2');
- const rankGrid=make('div',{class:'wiki-honor-rank-list'});
+ const rankGrid=make('div',{class:'wiki-honor-rank-list',role:'table'});
+ const rankHead=make('div',{class:'wiki-honor-rank-columns',role:'row'});
+ for(const [key,ru,english]of [
+  ['rankColumnName','Звание','Title'],
+  ['rankColumnRequirement','Условие','Requirement'],
+  ['rankColumnBenefit','Преимущество','Benefit']
+ ]){
+  const cell=make('div',{role:'columnheader'});
+  cell.append(editorial('span','',key,ru,english));rankHead.append(cell);
+ }
+ rankGrid.append(rankHead);
  // Counts come from actual rank records; only captions are authored D1 copy.
  const filters=[
   ['all','filterAll','Все','All',article.ranks.length],
@@ -675,7 +700,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
      const active=choice===button;
      choice.classList.toggle('chosen',active);choice.setAttribute('aria-pressed',String(active));
     }
-    for(const card of rankGrid.children)
+    for(const card of rankGrid.querySelectorAll('.wiki-honor-rank'))
      card.hidden=(key==='standard'?card.dataset.rankType!=='standard':
       key==='monthly'?card.dataset.rankType!=='monthly':false)||
       (hasSearch>0&&card.dataset.honorSearchMatch==='false');
@@ -713,7 +738,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  ranks.append(rankFilters);
  for(const rank of article.ranks){
   const card=make('div',{class:'wiki-honor-rank'+
-   (rank.top!=null?' is-monthly':'')});
+   (rank.top!=null?' is-monthly':''),role:'row'});
   card.dataset.rankType=rank.top!=null?'monthly':'standard';
   card.id='honor-rank-'+rank.id;
   const header=make('div',{class:'wiki-honor-rank-head'});
@@ -791,6 +816,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
   const bonus=en?rank.benefitEn:rank.benefitRu;
   card.append(editableText(node('p','wiki-honor-rank-benefit',bonus),
    bonus,'honor.rank.'+rank.id,en?'benefitEn':'benefitRu',true));
+  for(const cell of card.children)cell.setAttribute('role','cell');
   card.hidden=oldFilter==='standard'?card.dataset.rankType!=='standard':
    oldFilter==='monthly'?card.dataset.rankType!=='monthly':false;
   rankGrid.append(card);
@@ -893,6 +919,8 @@ function render({browse,detail,make,lang='ru',article,editable=false,
   for(const entry of nav){
    const target=detail.querySelector('#honor-'+entry.dataset.honorSection);
    entry.hidden=target?.hidden===true;
+   const option=[...mobileSelect.options].find(row=>row.value===entry.dataset.honorSection);
+   if(option){option.hidden=entry.hidden;option.disabled=entry.hidden}
   }
   if(!sections.some(section=>!section.hidden))
    detail.append(editorial('p','wiki-honor-search-empty',

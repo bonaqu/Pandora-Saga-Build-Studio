@@ -15,6 +15,7 @@ export async function runEncyclopediaPerformanceSmoke(browser,base,{environment=
   // Wait until the mandatory D1 modal actually releases native inert.
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="item"]').click();
   await page.locator('.wiki-list [data-wiki-record]').first()
    .waitFor({state:'visible',timeout:20000});
   for(const chapter of ['item','utility','monster','skill','soul']){

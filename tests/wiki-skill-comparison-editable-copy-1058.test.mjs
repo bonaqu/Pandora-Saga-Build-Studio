@@ -6,7 +6,9 @@ const app=read('pandora-studio-app.js');
 const start=app.indexOf("const comparisonCopy=(tag,key,ru,en)=>{");
 const stop=app.indexOf("\n    // Exact catalog cost/timing differences",start);
 assert.ok(start>0&&stop>start);
-const section=app.slice(start,app.indexOf('renderClassEligibility(Object.keys(rec.classes||{})',stop));
+const end=app.indexOf('\n    // Detailed source mechanics live in the Encyclopedia',stop);
+assert.ok(end>stop);
+const section=app.slice(start,end);
 const copyCode=app.slice(start,stop);
 const keys=[
  ['skillComparePrerequisiteHeading','Сравнение с предыдущим умением','Comparison with prerequisite skill'],

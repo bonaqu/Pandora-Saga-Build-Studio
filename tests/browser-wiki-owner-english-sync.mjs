@@ -82,6 +82,7 @@ export async function runWikiOwnerEnglishSyncSmoke(browser,base){
   await page.locator('#dockClose').click();
   await page.locator('#locale [data-locale="en"]').click();
   await page.locator('#nav [data-tab="wiki"]').click();
+  await page.locator('[data-wiki-chapter="skill"]').click();
   await filter.waitFor({state:'visible'});
   assert.ok((await filter.locator('option[value="unknown"]').innerText())
    .startsWith('Unresolved'),

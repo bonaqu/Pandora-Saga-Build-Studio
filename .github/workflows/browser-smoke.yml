@@ -23,7 +23,10 @@ jobs:
     # Playwright 1.55.1 cannot install Chromium on the newer ubuntu-26.04 image.
     # Pin the supported Ubuntu LTS image rather than silently skipping smoke.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Full release QA includes the encyclopedia RU/EN viewport matrix plus
+    # serial owner/catalog recovery flows. Run 49060411648 reached the last
+    # admin scenario before the former 15-minute job budget cancelled it.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with:

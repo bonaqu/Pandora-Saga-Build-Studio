@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 const get=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('only reuse wiki list if old DOM root still exists after tab change',()=>{
  const app=get('pandora-studio-app.js');
@@ -56,4 +57,48 @@ test('repeated wiki record click reuses same list and preserves its scroll posit
  assert.match(app,/browse\.scrollTop=selectedIndex>=wikiShown\?0:previousScroll/);
  assert.match(app,/const revealSelection=Boolean\(rec&&revealSelected&&layout\.dataset\.wikiView==='browse'\)/,
   'Repeated article selection must not override its existing list scroll');
+});
+test('article-local search belongs to the matching history entry and restores before selection changes',()=>{
+ const app=get('pandora-studio-app.js');
+ const source=app.slice(app.indexOf('let wikiArticleLocalState=null;'),
+  app.indexOf('function renderWiki(root){'));
+ const scope={wikiSelection:{type:'npc',id:'131'},activeTab:'wiki',history:{state:{}}};
+ vm.runInNewContext(source,scope);
+ const state=scope.wikiArticleStateFor('npc','131');
+ state.npcQuery='кольцо';state.expandedTrades=['1','2'];
+ const saved=JSON.parse(JSON.stringify(scope.captureWikiArticleState()));
+ assert.deepEqual(saved,{type:'npc',id:'131',npcQuery:'кольцо',mapQuery:'',expandedTrades:['1','2']});
+ assert.equal(scope.restoreWikiArticleState({chapter:'npc',id:'131',articleState:saved},'npc','131'),false);
+ scope.wikiSelection={type:'npc',id:'105'};
+ assert.equal(scope.wikiArticleStateFor('npc','105').npcQuery,'');
+ // The navigation controller restores the target before replacing selection.
+ assert.equal(scope.restoreWikiArticleState({chapter:'npc',id:'131',articleState:saved},'npc','131'),true);
+ scope.wikiSelection={type:'npc',id:'131'};
+ assert.equal(scope.wikiArticleStateFor('npc','131').npcQuery,'кольцо');
+ assert.equal(scope.restoreWikiArticleState({chapter:'npc',id:'105',articleState:saved},'npc','131'),false);
+ assert.equal(scope.wikiArticleStateFor('npc','131').npcQuery,'кольцо');
+ scope.wikiSelection={type:'npc',id:null};
+ assert.equal(scope.captureWikiArticleState(),null);
+ scope.wikiSelection={type:'item',id:'50001'};
+ assert.equal(scope.captureWikiArticleState(),null);
+ scope.activeTab='origin';scope.wikiSelection={type:'npc',id:'131'};
+ assert.equal(scope.captureWikiArticleState(),null);
+});
+test('article state sanitizes history input and can initialize directly from an F5 history entry',()=>{
+ const app=get('pandora-studio-app.js');
+ const source=app.slice(app.indexOf('let wikiArticleLocalState=null;'),
+  app.indexOf('function renderWiki(root){'));
+ const scope={wikiSelection:{type:'map',id:'5001'},activeTab:'wiki',history:{state:{
+  psWikiPosition:{chapter:'map',id:'5001',articleState:{
+   type:'map',id:'5001',mapQuery:'койот',npcQuery:'wrong chapter',expandedTrades:['1']}}
+ }}};
+ vm.runInNewContext(source,scope);
+ assert.equal(scope.wikiArticleStateFor('map','5001').mapQuery,'койот');
+ assert.equal(scope.wikiArticleStateFor('map','5001').npcQuery,'');
+ const state=scope.normalizedWikiArticleState({type:'npc',id:'131',npcQuery:'x'.repeat(200),
+  mapQuery:'wrong chapter',expandedTrades:['1','1','2','bad',3,'9000000000000000']},'npc','131');
+ assert.equal(state.npcQuery.length,120);
+ assert.equal(state.mapQuery,'');
+ assert.deepEqual(Array.from(state.expandedTrades),['1','2']);
+ assert.equal(scope.normalizedWikiArticleState({},'honor','ranks'),null);
 });

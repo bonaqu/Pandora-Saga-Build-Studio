@@ -226,12 +226,10 @@ export async function runWikiTransientSourceRecoverySmoke(browser,base){
    // chapter before retry would start another load and mask the error.
    const retry=page.getByRole('button',{name:buttonLabel,exact:true});
    await retry.waitFor({state:'visible',timeout:20000});
-   assert.match(await page.locator('.wiki-page .item-incompatible').innerText(),
+   assert.match(await page.locator('.wiki-home .item-incompatible').innerText(),
     new RegExp(prefix+'.*transient wiki fixture'));
    await retry.click();
-   await page.locator('.wiki-list [data-wiki-record]').first().waitFor({
-    state:'visible',timeout:30000});
-   await page.locator('[data-wiki-chapter="skill"]').click();
+   await page.locator('[data-wiki-chapter="skill"]:enabled').click();
    await page.locator('[data-wiki-record="161202001"]').waitFor({
     state:'visible',timeout:30000});
    assert.equal(await page.getByRole('button',{name:buttonLabel,exact:true}).count(),0);

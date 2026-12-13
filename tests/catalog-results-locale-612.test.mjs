@@ -14,7 +14,8 @@ test('author-editable catalog explanations cannot lose their pencil on refresh',
  assert.match(source,/const metaStatusDetail=h\('p',\{class:'muted os-sync-meta-detail',hidden:true\}\)/);
  assert.match(source,/metaStatus,metaStatusDetail,/);
  assert.match(source,/metaStatusDetail\.hidden=false/);
- assert.match(source,/metaStatusDetail\.textContent=fingerprintCount/);
+ assert.match(source,/metaStatusDetail\.textContent=!next\.meta\?\.sha/);
+ assert.match(source,/:fingerprintCount\s+\?tr\(/);
  assert.match(source,/russianCountLabel\.textContent=' · '\+verifiedRussian\.length/);
  assert.match(source,/formattingCountLabel\.textContent=formattingCount/);
  assert.doesNotMatch(source,/russianLabel\.textContent=copy\('russianDescriptionsLabel'/);

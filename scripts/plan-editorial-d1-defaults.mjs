@@ -828,10 +828,13 @@ export function buildEditorialDefaultsManifest(){
   'chanceUnknown','tagLimit','tagDuplicate','tagRequired',
   'sectionLimit','sectionRequired','npcRequired','npcCreateFailure',
   'createMapRequired','createMapFailure','deleteRecordButton',
-  'deleteRecordLinked','deleteRecordConfirm','deleteRecordFailure'
+  'deleteRecordLinked','deleteRecordConfirm','deleteRecordFailure',
+  // Approved 0.1130 article navigation uses new runtime owner-copy keys.
+  // Keep the installed 0.948.0 defaults immutable.
+  'jumpNavigation','features'
  ]);
- if(!Array.isArray(mapRows)||mapRows.length!==58||
-  new Set(mapRows.map(row=>row?.[0])).size!==58||
+ if(!Array.isArray(mapRows)||mapRows.length!==60||
+  new Set(mapRows.map(row=>row?.[0])).size!==60||
   mapRows.filter(row=>excludedMapKeys.has(row[0])).length!==excludedMapKeys.size)
   throw Error('Wiki map safe authorial inventory drift');
  for(const entry of mapRows){
@@ -856,20 +859,21 @@ export function buildEditorialDefaultsManifest(){
    ['chanceMissing','limitReached','createLinkFailure','createMonsterRequired',
     'createMonsterFailure','deleteRecordButton','deleteRecordLinked',
     'deleteRecordConfirm','deleteRecordFailure']],
-  ['wikiNpcTradeRows','wiki.npc.trade','wiki-npc-trade-authorial',40,
+  ['wikiNpcTradeRows','wiki.npc.trade','wiki-npc-trade-authorial',41,
    ['sellerMissing','deleteTrade','deleteAria','deleteConfirm',
     'deleteRecordButton','deleteRecordLinked','deleteRecordConfirm',
-    'deleteRecordFailure']],
+    'deleteRecordFailure','moreMaterials']],
   // 0.1067 adds an author-editable runtime filter label. Do not silently
   // reseed the already-published, immutable 0.948.0 / 2,734-row D1
   // defaults. The key can still use the existing owner-copy CAS/Undo path,
   // but must be excluded from this historical migration snapshot.
-  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',38,
+  ['wikiChestDisplayRows','wiki.chest.text','wiki-chest-authorial',43,
    ['certainHeading','oneGold','oneItem','keyUnlisted','contentsMissing',
     'contentsUnlisted','goldMissing','rewardMissing','deleteGroup',
-    'removeReward','filterQuantity','soulSlotsPrefix']],
-  ['wikiItemDisplayRows','wiki.item.text','wiki-item-display-authorial',29,
-   ['levelRewardAbove','sourcesMissing']]
+    'removeReward','filterQuantity','soulSlotsPrefix',
+    'chainHeading','chainPrevious','chainCurrent','chainNext','chainLevel']],
+  ['wikiItemDisplayRows','wiki.item.text','wiki-item-display-authorial',33,
+   ['levelRewardAbove','sourcesMissing','sourceMonsters','sourceConditional','sourceChests','sourceOther']]
  ];
  for(const [sourceName,section,cohort,expectedRows,excludedKeys] of wikiFamilies){
   const re=new RegExp('const '+sourceName+
@@ -989,7 +993,7 @@ export function buildEditorialDefaultsManifest(){
  )].map(match=>[match[1],match[2],match[3]]);
  const expectedHonor=[
   'warsHeading','warEyebrow','warNotFound','searchEmpty',
-  'sectionsHeading','subtitle','pvpDoubleHeading','rewardsHeading'
+  'sectionsHeading','subtitle','pvpDoubleHeading','rewardsHeading','mobileSectionLabel'
  ];
  const uniqueHonor=new Map();
  for(const [key,ru,en] of honorRows){
@@ -998,11 +1002,12 @@ export function buildEditorialDefaultsManifest(){
    throw Error('Contradictory Honor editorial fallback: '+key);
   uniqueHonor.set(key,[ru,en]);
  }
- if(honorRows.length!==9||uniqueHonor.size!==expectedHonor.length||
+ if(honorRows.length!==10||uniqueHonor.size!==expectedHonor.length||
   [...uniqueHonor.keys()].sort().join('|')!==expectedHonor.sort().join('|'))
   throw Error('Honor static editorial inventory changed: review before staging');
  for(const [key,[ru,en]] of uniqueHonor){
   if(!ru.trim()||!en.trim())throw Error('Empty Honor view translation: '+key);
+  if(key==='mobileSectionLabel')continue; // Runtime 0.1130 key, not the installed snapshot.
   const slug=key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
   append('guideedit.book.honor-view.'+slug,'ru',ru,'honor-view-authorial');
   append('guideedit.book.honor-view.'+slug,'en',en,'honor-view-authorial');
@@ -1326,6 +1331,8 @@ export function buildEditorialDefaultsManifest(){
   ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',[
    'searchPlaceholder','searchAria','backTop','backTopAria','viewAria',
    'viewList','viewGrid','widthAria','widthSplit','widthFull','catalogReturn',
+   'chaptersReturn','homeTitle','homeIntro','homeItem','homeUtility','homeMonster',
+   'homeMap','homeHonor','homeNpc','homeChest','homeInstance','homeSkill','homeSoul',
    'backLabel','resultsShown','resultsOf',
    'resultsUnits','morePrefix','noMatches','selectPrompt',
    'placeCity','placeNation','placeOther']],
