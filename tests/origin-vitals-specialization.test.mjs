@@ -126,17 +126,6 @@ test('Back navigation retains the selection at every parent level',()=>{
  assert.equal(f.jobKeys[f.runtime.state.job],'JUGGERNAUT');
  assert.equal(f.saves,4);
 });
-test('Origin height tracks center portrait stage only on desktop',()=>{
- const start=app.indexOf('function syncOriginPanelHeight(){');
- const end=app.indexOf("\nwindow.addEventListener('resize',syncOriginPanelHeight",start);
- assert.ok(start>0&&end>start);
- const styles={value:null,setProperty(k,v){this.value=v},removeProperty(k){this.value=null}};
- const origin={style:styles},stage={getBoundingClientRect(){return {height:734.6}}};
- const dom={querySelector:selector=>selector==='.workspace>.left'?origin:
-  selector==='.workspace>.stage'?stage:null};
- const window={innerWidth:1920};
- const fn=Function('window','document',app.slice(start,end)+'\nreturn syncOriginPanelHeight;')(window,dom);
- fn();assert.equal(styles.value,'735px');
- window.innerWidth=390;fn();assert.equal(styles.value,null);
- assert.match(css,/\.workspace>.left\{min-height:var\(--character-stage-height,700px\)/);
-});
+// The former JS minimum-height synchronizer was removed in 0.1132.
+// Its replacement is verified by runCompactHomeLayoutAudit in browser-layout.mjs:
+// actual populated RU/EN panel bounds, hit targets and document overflow.

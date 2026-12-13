@@ -135,7 +135,7 @@ test('gear action opens the independent picker, grouped Properties/Souls are vis
 const path=readFileSync(new URL('../pandora-studio-hero-path.js',import.meta.url),'utf8');
 
 test('skill hover thresholds are cached once per rendered marker, not read from the DOM on pointermove',()=>{
- assert.match(path,/milestonesOnTrack\.push\(\{tick,skills:skillsAt,locked:lockedAt,/);
+ assert.match(path,/milestonesOnTrack\.push\(\{tick,preview,skills:skillsAt,locked:lockedAt,/);
  assert.match(path,/thresholdFraction:threshold\/visualMax\}/);
  const start=path.indexOf("track.addEventListener('pointermove',event=>{");
  const end=path.indexOf("const next=event.clientY",start);

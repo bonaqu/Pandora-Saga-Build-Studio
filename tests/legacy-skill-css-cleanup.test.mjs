@@ -16,10 +16,12 @@ test('obsolete detached/diamond skill markers are absent from current CSS and He
   'path-integrated-milestones','path-milestone-tooltip',
   'path-current-notch'])
   assert.ok(css.includes('.'+name)&&path.includes(name),name);
- // The new accessible four-section Book accordion adds a bounded set of
- // gold-trim/focus/responsive rules plus compact equipment navigation;
- // keep guarding CSS runaway growth.
- assert.ok(css.length<170000,'Stylesheet must stay bounded after equipment navigation UI additions');
+ // 0.1132 adds the approved viewport-height workbench and unclipped milestone
+ // portal, and removes obsolete desktop height overrides. Measured net growth:
+ // 167090 -> 173019 chars (+5929). Add a bounded 6000 chars to the previous
+ // 170000 ceiling; the ~3k reserve stays comparable instead of growing freely.
+ assert.ok(css.length<176000,
+  'Stylesheet must stay bounded after the approved compact workbench and tooltip portal');
 });
 
 test('actual milestone tooltip and 18px hidden native thumb remain after pruning',()=>{

@@ -375,6 +375,100 @@ function futureSkillReachable(skill,api,skillIndex=indexSkills(api.skillCatalog)
  }
  return true;
 }
+// The branch list is the desktop scroller. Move the existing rich preview
+// outside that clipping context while it is visible; never clone source or
+// D1-bound nodes. Only one preview owns global listeners at a time.
+let activeMilestonePreview=null,milestonePreviewSequence=0;
+function dismissMilestonePreview(){
+ const active=activeMilestonePreview;
+ if(!active)return;
+ activeMilestonePreview=null;
+ active.cleanup?.();
+ root.PandoraGuideTooltip?.unlinkDescription(active.tick,active.preview.id);
+ active.tick.classList.remove('is-hovered');
+ active.preview.classList.remove('path-milestone-floating');
+ active.preview.removeAttribute('style');
+ if(active.tick.isConnected)active.tick.append(active.preview);
+ else active.preview.remove();
+}
+function positionMilestonePreview(){
+ const active=activeMilestonePreview;
+ if(!active)return;
+ const {tick,preview}=active;
+ if(!tick.isConnected||!preview.isConnected||!tick.getClientRects?.().length){
+  dismissMilestonePreview();return;
+ }
+ const rect=tick.getBoundingClientRect();
+ const vw=document.documentElement?.clientWidth||root.innerWidth;
+ const vh=root.innerHeight||document.documentElement?.clientHeight;
+ const scroller=tick.closest?.('#skillBranches')?.getBoundingClientRect();
+ if(rect.bottom<Math.max(0,scroller?.top??0)||
+    rect.top>Math.min(vh,scroller?.bottom??vh)){
+  dismissMilestonePreview();return;
+ }
+ const pad=8;
+ preview.style.width=Math.max(100,Math.min(280,vw-pad*2))+'px';
+ preview.style.maxHeight=Math.max(80,Math.min(280,vh-pad*2))+'px';
+ const box=preview.getBoundingClientRect();
+ preview.style.left=Math.max(pad,Math.min(vw-box.width-pad,
+  rect.left+rect.width/2-box.width/2))+'px';
+ const above=rect.top-box.height-pad;
+ preview.style.top=Math.max(pad,Math.min(vh-box.height-pad,
+  above>=pad?above:rect.bottom+pad))+'px';
+}
+function showMilestonePreview(tick,preview,mode){
+ if(!document.body||!tick.isConnected||!preview.isConnected)return;
+ if(activeMilestonePreview?.tick===tick){
+  activeMilestonePreview.mode=mode;positionMilestonePreview();return;
+ }
+ dismissMilestonePreview();
+ const active={tick,preview,mode};
+ activeMilestonePreview=active;
+ if(!preview.id)preview.id='path-milestone-tooltip-'+(++milestonePreviewSequence);
+ preview.classList.add('path-milestone-floating');
+ document.body.append(preview);
+ root.PandoraGuideTooltip?.linkDescription(tick,preview.id);
+ const escape=event=>{
+  if(event.key!=='Escape')return;
+  dismissMilestonePreview();
+  if(event.target?.closest?.('.wiki-inline-input,[contenteditable="true"],[contenteditable="plaintext-only"]'))return;
+  event.preventDefault();event.stopPropagation();
+ };
+ const hide=()=>dismissMilestonePreview();
+ document.addEventListener?.('scroll',positionMilestonePreview,{capture:true,passive:true});
+ document.addEventListener?.('pointerdown',hide,true);
+ document.addEventListener?.('keydown',escape,true);
+ root.addEventListener?.('resize',positionMilestonePreview,{passive:true});
+ root.addEventListener?.('blur',hide);
+ // Replacing a group, owner rerender or an external subtree removal must
+ // not leave a body-level tooltip with a detached source.
+ const observer=typeof MutationObserver==='function'?
+  new MutationObserver(()=>{
+   if(activeMilestonePreview===active&&(!tick.isConnected||!preview.isConnected))
+    dismissMilestonePreview();
+  }):null;
+ observer?.observe(document.body,{childList:true,subtree:true});
+ active.cleanup=()=>{
+  observer?.disconnect();
+  document.removeEventListener?.('scroll',positionMilestonePreview,true);
+  document.removeEventListener?.('pointerdown',hide,true);
+  document.removeEventListener?.('keydown',escape,true);
+  root.removeEventListener?.('resize',positionMilestonePreview);
+  root.removeEventListener?.('blur',hide);
+ };
+ positionMilestonePreview();
+}
+function attachPointHelp(node){
+ const guide=root.PandoraGuideTooltip;
+ if(typeof guide?.attach!=='function')return;
+ // The owner can replace data-help without rebuilding this label. Refresh
+ // the shared tooltip from its live value before its ordinary event runs.
+ const currentHelp=()=>node.getAttribute('data-help')||'';
+ const sync=()=>guide.attach(node,currentHelp());
+ for(const event of ['pointerenter','focus','pointerdown'])
+  node.addEventListener(event,sync,{capture:true});
+ sync();node.classList.add('path-help-portal');
+}
 // Skill markers are sorted once per render; nearest hover uses binary search.
 function nearestMilestone(marks,fraction){
  if(!marks.length||!Number.isFinite(fraction))return null;
@@ -391,6 +485,7 @@ function nearestMilestone(marks,fraction){
  return fraction-before.thresholdFraction<=after.thresholdFraction-fraction?before:after;
 }
 function viewGrowth(target,api){
+ dismissMilestonePreview();
  target.replaceChildren();
  const {state,groups,selectedGroup,expandedBranch,job,skillCatalog,budget}=api,auto=state.masteryAuto!==false;
  const innate=api.innate||{},caps=api.branchCaps||{};
@@ -670,14 +765,25 @@ function viewGrowth(target,api){
        preview.append(row);
       }
       tick.append(preview);ticks.append(tick);
-      milestonesOnTrack.push({tick,skills:skillsAt,locked:lockedAt,
+      if(document.body)tick.classList.add('path-milestone-managed');
+      tick.addEventListener('focus',()=>{
+       if(tick.matches?.(':focus-visible'))showMilestonePreview(tick,preview,'focus');
+      });
+      tick.addEventListener('blur',()=>{
+       if(activeMilestonePreview?.tick===tick)dismissMilestonePreview();
+      });
+      milestonesOnTrack.push({tick,preview,skills:skillsAt,locked:lockedAt,
        thresholdFraction:threshold/visualMax});
      }
      track.append(ticks);
      // Range handles dragging; hover the nearest notch without placing hit targets over the thumb.
      let hovered=null,dragging=false;
      const clearHover=()=>{
-      if(hovered)hovered.tick.classList.remove('is-hovered');
+      if(hovered){
+       hovered.tick.classList.remove('is-hovered');
+       if(activeMilestonePreview?.tick===hovered.tick&&activeMilestonePreview.mode==='hover')
+        dismissMilestonePreview();
+      }
       hovered=null;
      };
      track.addEventListener('pointerdown',()=>{dragging=true;clearHover()});
@@ -694,7 +800,10 @@ function viewGrowth(target,api){
        distance<=10?nearest:null;
       if(next===hovered)return;
       clearHover();
-      if(next){hovered=next;next.tick.classList.add('is-hovered')}
+      if(next){
+       hovered=next;next.tick.classList.add('is-hovered');
+       showMilestonePreview(next.tick,next.preview,'hover');
+      }
      });
      // A separate collapsed list provides access to every skill without covering the drag surface.
      unlockDetails=make('details',{class:'path-unlock-details'});
@@ -788,13 +897,15 @@ function viewGrowth(target,api){
      return M.branchMastery(state,key,innate,caps)!==before;
     };
     const pointField=(name,helpKey,ruHelp,enHelp,field,mastery=false)=>{
-     const group=make('div',{class:'path-point-group'+(mastery?' path-point-mastery':'')});
+     const group=make('div',{class:'path-point-group'+(mastery?' path-point-mastery':'')+
+      (mastery&&auto?' path-point-mastery-auto':'')});
      field.id='path-'+key+(mastery?'-mastery':'-invested');
      const help=api.copyLabel?.(helpKey,ruHelp,enHelp)||tr(api,ruHelp,enHelp);
      const title=make('label',{class:'path-point-name',for:field.id,text:name,
       tabindex:'0','data-help':help,'aria-label':name+'. '+help});
      bindPathCopy(api,title,helpKey,ruHelp,enHelp,'data-help');
      bindPathCopy(api,title,helpKey,ruHelp,enHelp,'aria-label','',name+'. ');
+     attachPointHelp(title);
      const stepper=make('div',{class:'path-point-stepper'});
      const minus=make('button',{type:'button',class:'path-point-step path-point-decrement',
       text:'−',disabled:field.disabled,
@@ -869,7 +980,8 @@ function viewGrowth(target,api){
  }
 }
 function viewSkills(target,details,api){
- const previousScroll=target.querySelector?.('.path-skill-grid')?.scrollTop||0;
+ const scrollPage=target.closest?.('#pathSkillsPage')||null;
+ const previousScroll=(scrollPage||target.querySelector?.('.path-skill-grid'))?.scrollTop||0;
  target.replaceChildren();details.replaceChildren();details.hidden=true;
  if(!api.catalogReady){
   target.append(authored(api,'skillCatalogLoading','Каталог умений загружается.','Loading skill catalog…'));return
@@ -922,8 +1034,6 @@ function viewSkills(target,details,api){
  // Preserve scroll while editing the same skill, but reveal a newly
  // selected skill at the top instead of leaving it outside the scroller.
  const changedSelection=target.dataset.selectedSkillId!==selectedId;
- if(changedSelection)grid.scrollTop=0;
- else grid.scrollTop=previousScroll;
  target.dataset.selectedSkillId=selectedId;
  if(rows.length>(api.shown||24)){
   const ru='Показать ещё',en='Show more',key='skillShowMore';
@@ -1154,6 +1264,9 @@ function viewSkills(target,details,api){
   // Raw effect codes remain in the encyclopedia, not the quick skill card.
   if(typeof api.skillWiki==='function')details.append(api.skillWiki(skill));
  }
+ // Restore only after details and the Show more action have their final
+ // height. Restoring a page before its details exist clamps scrollTop to 0.
+ (scrollPage||grid).scrollTop=changedSelection?0:previousScroll;
 }
 root.PandoraHeroPath=Object.freeze({viewGrowth,viewSkills,readiness,skillCountLabel,effectiveSkillCatalog,futureSkillReachable});
 })(typeof window==='undefined'?globalThis:window);
