@@ -1057,9 +1057,21 @@ main{padding-top:10px}
  border-color:#efc98b;box-shadow:0 5px 35px #000c,0 0 0 1px #e3b97688;
  outline:2px solid #f9ce85;outline-offset:3px;
 }
+.portrait-frame>.stage-book-binding{
+ position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:auto;
+}
+.portrait-frame:not(.attributes)>.stage-book-binding,
+.portrait-frame.picking>.stage-book-binding{display:none}
 @media (hover:hover){
  .workspace>.stage .portrait-frame:not(.picking):not(.attributes):hover>.stage-book-opener{
-  color:#efd1a5;
+  color:#fff0c7;border-top-color:#dbab65;
+  box-shadow:inset 0 0 0 14px #c687373d;
+  text-shadow:0 1px 2px #1f0e03;
+ }
+}
+@media (prefers-reduced-motion:no-preference){
+ .workspace>.stage .portrait-frame>.stage-book-opener{
+  transition:color .14s,border-color .14s,box-shadow .14s;
  }
 }
 .workspace>.stage .portrait-frame:has(>img#hero:focus-visible,>.stage-book-opener:focus-visible)>.stage-book-opener{

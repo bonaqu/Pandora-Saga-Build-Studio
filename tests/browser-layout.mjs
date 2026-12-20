@@ -334,32 +334,53 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     return [css.borderColor,css.boxShadow,image.filter,image.opacity];
    });
    await page.mouse.move(1,1);
-   const idlePaint=await framePaint();
+   const labelPaint=()=>opener.evaluate(node=>{
+    const css=getComputedStyle(node);return [css.color,css.boxShadow,css.borderTopColor];
+   });
+   const idlePaint=await framePaint(),idleLabel=await labelPaint();
    await hero.hover();
    // The former workbench tooltip was delayed by 350 ms.
    await page.waitForTimeout(450);
    assert.deepEqual(await framePaint(),idlePaint,locale+': pointer hover must keep the original frame and artwork');
+   const hoverLabel=await labelPaint();
+   assert.notEqual(hoverLabel[0],idleLabel[0]);
+   assert.notEqual(hoverLabel[1],idleLabel[1],'Hover must light up the caption strip as well as the text');
+   assert.notEqual(hoverLabel[2],idleLabel[2]);
    assert.equal(await page.locator('#stage-guide-tooltip:visible').count(),0);
    for(const attr of ['title','data-guide-hint','aria-description'])
     assert.equal(await hero.getAttribute(attr),null,locale+' portrait '+attr);
    assert.ok((await hero.getAttribute('aria-label'))?.trim());
+   const binding=frame.locator('canvas.stage-book-binding');
+   await page.emulateMedia({reducedMotion:'no-preference'});
    for(const target of [opener,hero]){
+    // Observe at the end of the actual click, independently of CI frame rate.
+    await target.evaluate(node=>node.addEventListener('click',()=>{
+     const frame=node.closest('.portrait-frame'),layer=frame.querySelector('.stage-book-binding');
+     window.bindingProbe=layer&&[layer.width===frame.clientWidth,layer.height===frame.clientHeight,
+      layer.getAttribute('aria-hidden')];
+    },{once:true}));
     await target.click();
+    assert.deepEqual(await page.evaluate(()=>window.bindingProbe),[true,true,'true']);
     await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible',timeout:15000});
     assert.equal(await opener.isHidden(),true,'An open Book must hide its portrait caption');
     assert.equal(await hero.getAttribute('aria-expanded'),'true');
+    if(target===opener)await binding.waitFor({state:'detached',timeout:3000});
     await page.keyboard.press('Escape');
+    assert.equal(await binding.count(),0,'Esc must cancel any remaining page turn');
     await page.locator('#stageAttributes').waitFor({state:'hidden'});
     assert.equal(await opener.isVisible(),true);
     assert.equal(await opener.getAttribute('aria-expanded'),'false');
     assert.equal(await target.evaluate(node=>document.activeElement===node),true,
      'Closing the Book must restore focus to the control that opened it');
    }
+   await page.emulateMedia({reducedMotion:'reduce'});
    await hero.focus();
    await page.keyboard.press('Enter');
+   assert.equal(await binding.count(),0,'Reduced motion skips the entire binding');
    await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
    await page.keyboard.press('Escape');
    assert.equal(await hero.evaluate(node=>document.activeElement===node),true);
+   await page.emulateMedia({reducedMotion:'no-preference'});
    await opener.press('Space');
    await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
    await page.keyboard.press('Escape');
