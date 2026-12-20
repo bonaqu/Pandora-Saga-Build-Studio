@@ -738,7 +738,9 @@ function render(root,api){
    const caption=bind(el('small',{}),'pickerSoulSlotCaption','Слот','Slot','text',' '+(i+1));
    button.append(art,el('span',{class:'showcase-socket-label'},[caption,
     el('b',{text:value?soulName:tr('Свободно','Empty')})]));
-   row.append(button);attachPreview(button,live,icons,'soul');
+   row.append(button);
+   // A saved identity alone has no verified effect description.
+   if(live)attachPreview(button,soul,icons,'soul');
   }
   return row;
  }
