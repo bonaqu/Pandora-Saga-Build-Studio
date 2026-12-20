@@ -25,6 +25,9 @@ async function settleHonorAssets(page){
    img.complete?null:new Promise(resolve=>{
     img.addEventListener('load',resolve,{once:true});
     img.addEventListener('error',resolve,{once:true});
+    // F5 can restore past an illustration before its first intersection.
+    // Finish loading all offscreen art before checking the final offset.
+    if(img.loading==='lazy')img.loading='eager';
    })));
  });
 }
@@ -93,6 +96,9 @@ export async function runWikiHomeHistory1130Smoke(browser,base){
   await page.waitForURL('**/#wiki/soul/101000');
   await page.locator('.wiki-page h3').first().waitFor({state:'visible'});
   assert.equal(await page.locator('.wiki-catalog-return').count(),0);
+  const bookmark=page.locator('.folio-bookmark');
+  await bookmark.click();
+  assert.equal(await bookmark.getAttribute('aria-pressed'),'true');
   await page.goBack();await result.waitFor({state:'visible',timeout:6000});
   assert.equal(await input.inputValue(),"Marksman's Soul");
   await input.click();await input.press('Escape');
@@ -103,12 +109,29 @@ export async function runWikiHomeHistory1130Smoke(browser,base){
   await page.locator('.wiki-home-finder .wiki-search-row button').click();
   await input.fill('меч');
   assert.ok(await page.locator('[data-home-result^="item:"]').count()>0);
+  const recent=page.locator('.folio-tools>button').first();
+  const marks=page.locator('.folio-tools>button').last();
+  const entry=page.locator('.folio-popover button').first();
+  await recent.click();assert.match(await entry.innerText(),/Душа стрелка/);
+  await entry.press('Escape');
+  assert.equal(await recent.getAttribute('aria-expanded'),'false');
+  await marks.click();await entry.click();
+  await page.waitForURL('**/#wiki/soul/101000');
+  assert.equal(await bookmark.getAttribute('aria-pressed'),'true');
+  await bookmark.click();
+  assert.equal(await bookmark.getAttribute('aria-pressed'),'false');
+  await page.goBack();await result.waitFor({state:'hidden'});
+  await input.waitFor({state:'visible'});
+  assert.equal(await input.inputValue(),'меч');
+  await marks.click();assert.equal(await page.locator('.folio-popover p:visible').count(),1);
  });
 
  await run('closed-home-hero-origin',async page=>{
   await openHome(page,base);
   await page.locator('#dockClose').click();
   assert.equal((await viewState(page)).open,false);
+  assert.equal(await page.locator('#dockClose').isVisible(),false,
+   'The inert exit animation must not expose a second close action');
   await page.locator('#pathSkillsTab').click();
   await page.locator('#pathSkillSearch').fill('Двойной удар');
   await page.locator('#pathSkillGallery [data-skill-id="110101001"]').click();

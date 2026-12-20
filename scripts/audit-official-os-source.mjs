@@ -259,11 +259,32 @@ export async function auditOfficialOsSnapshot({
   if(!initialMeta) snapshotConsistency={status:'unverified',
    reason:'source-meta-preflight-unavailable'};
   else{
+   // Metadata on the public compact export has no fingerprints. Like the
+   // owner workbench, compare a second complete read before reporting any
+   // stable values. These reads cannot attest fields absent from both.
+   const full=names.length===OFFICIAL_GAMEDATA_SETS.length;
+   const changed=[],unverified=[];
+   if(full){
+    let cursor=0;
+    await Promise.all(Array.from({length:concurrency},async()=>{
+     while(cursor<names.length){
+      const name=names[cursor++];
+      if(name==='meta')continue;
+      if(!Object.hasOwn(officialValues,name)){unverified.push(name);continue}
+      try{
+       const repeated=await fetchSource(name);
+       if(!isDeepStrictEqual(officialValues[name],repeated.data))changed.push(name);
+      }catch{unverified.push(name)}
+     }
+    }));
+   }
    try{
     const finalMeta=await fetchSource('meta');
     snapshotConsistency={
-     status:isDeepStrictEqual(initialMeta.data,finalMeta.data)?'stable':'changed',
-     criterion:'source meta double-read, including file fingerprints'
+     status:!isDeepStrictEqual(initialMeta.data,finalMeta.data)||changed.length?
+      'changed':unverified.length?'unverified':'stable',
+     criterion:full?'all 17 JSON values read twice':'source meta double-read, including file fingerprints',
+     ...(full?{changed:changed.sort(),unverified:unverified.sort()}:{} )
     };
    }catch{
     snapshotConsistency={status:'unverified',
@@ -294,13 +315,15 @@ export async function auditOfficialOsSnapshot({
   // An unavailable preflight must not be reported as a confirmed source
   // mismatch, even though its declared counts could not be inspected.
   const unavailableMeta=!initialMeta;
+  const absent=initialMeta?.data&&!Object.hasOwn(initialMeta.data,'counts');
   sourceCountConsistency={
-   status:unavailableMeta?'unverified':mismatches.length?'mismatch':
+   status:unavailableMeta?'unverified':absent?'undeclared':mismatches.length?'mismatch':
     unverified.length?'unverified':'matched',
    checked:OFFICIAL_COUNTED_GAMEDATA_SETS.length-mismatches.length-
     unverified.length,
-   declaredSets:OFFICIAL_COUNTED_GAMEDATA_SETS.length,
-   ...(mismatches.length&&!unavailableMeta?{mismatches}:{}),
+   declaredSets:absent?0:OFFICIAL_COUNTED_GAMEDATA_SETS.length,
+   ...(absent?{undeclared:[...OFFICIAL_COUNTED_GAMEDATA_SETS]}:{}),
+   ...(mismatches.length&&!unavailableMeta&&!absent?{mismatches}:{}),
    ...(unverified.length?{unverified}:{}),
    ...(unavailableMeta?{reason:'source-meta-preflight-unavailable'}:{})
   };
@@ -315,6 +338,8 @@ export async function auditOfficialOsSnapshot({
   signals.sourceChangedDuringAudit=1;
  if(snapshotConsistency?.status==='unverified')
   signals.sourceConsistencyUnverified=1;
+ if(sourceCountConsistency?.status==='undeclared')
+  signals.sourceCountUndeclared=sourceCountConsistency.undeclared.length;
  if(sourceCountConsistency?.status==='mismatch')
   signals.sourceCountMismatch=sourceCountConsistency.mismatches.length;
  if(sourceCountConsistency?.status==='unverified')
@@ -342,19 +367,22 @@ export async function auditOfficialOsSnapshot({
 export function officialSourceSummaryMarkdown(report){
  if(!Array.isArray(report?.datasets)||!report?.summary)
   throw Error('Expected official source audit report');
+ const semantic=report.semanticDiagnostics;
  const table=report.datasets.map(row=>{
+  const matched=semantic?.datasets?.find(info=>info.name===row.name);
   const status=row.ok?'MATCH':row.sourceUnavailable?'UNAVAILABLE':
    row.diagnosticOnly?'NOTICE-ONLY':'DRIFT';
   return '| '+row.name+' | '+status+' | '+(row.officialRecords??'-')+
    ' | '+(row.localRecords??'-')+' | '+
    (row.localExtras?.formattedDescriptions??0)+' | '+
-   (row.differences?.length??0)+' |';
+   (row.differences?.length??'-')+' | '+(matched?.actualGameplayChanges??'-')+' | '+
+   (matched?.omittedRetained.records??'-')+' | '+(matched?.omittedRetained.fields??'-')+
+   ' | '+(matched?.unsupportedCount??'-')+' |';
  }).join('\n');
- const semantic=report.semanticDiagnostics;
  return ['### Original Pandora Saga OS source vs current Build Studio catalog',
   'Checked: '+report.checkedAt+' · **read-only**, no D1 SQL/write.',
-  '| Dataset | Status | Official records | Local records | Local line-break formatting | Differences |',
-  '|---|---|---:|---:|---:|---:|',table,
+  '| Dataset | Status | Official records | Local records | Line breaks | Sampled paths | Changes | Retained rows | Retained fields | Unresolved |',
+  '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|',table,
   'Summary: '+JSON.stringify(report.summary),
   'Diagnostic classification: '+JSON.stringify(report.signals||{}),
   'DRIFT counts raw representation differences; it is not a count of changed gameplay properties.',
@@ -369,10 +397,12 @@ export function officialSourceSummaryMarkdown(report){
    'Semantic diagnostics cover compatible supplied values only. Omitted records and fields are retained, not revalidated; strict parity and source-coherence gates remain unchanged.'
   ]:[]),
   ...(report.snapshotConsistency?[
-   'Source snapshot double-read: '+report.snapshotConsistency.status+
+   'Source snapshot double-read: '+report.snapshotConsistency.status+' · '+report.snapshotConsistency.criterion+
     ' (a changed or unverified source revision makes individual matches provisional).'
   ]:[]),
   ...(report.sourceCountConsistency?[
+   report.sourceCountConsistency.status==='undeclared'?
+    'No counts in OS metadata. Observed file sizes are not official totals.':
    'Source declared record counts: '+report.sourceCountConsistency.status+
     ' ('+report.sourceCountConsistency.checked+'/'+
     report.sourceCountConsistency.declaredSets+' verified; mismatches and unavailable records block a coherent-source claim).'
@@ -402,10 +432,17 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  if(report.summary.matched!==report.summary.requested||
     revisionUnverified||countUnverified){
   const diagnostics=report.signals?.diagnosticOnly||0;
-  if(countUnverified)
+  const comparison=report.semanticDiagnostics;
+  const undeclared=report.sourceCountConsistency?.status==='undeclared';
+  if(revisionUnverified||comparison?.status!=='compared'){
+   console.log('::warning::Incomplete or changing OS source. Check repeated reads and unsupported data before drawing conclusions. No D1 writes.');
+  }else if(undeclared){
+   console.log('::warning::Source metadata record counts are absent. Verified two reads of 17 files. '+
+    comparison.actualGameplayChanges+' supported record/group changes. '+
+    comparison.omittedRetained.records+' records and '+comparison.omittedRetained.fields+
+    ' fields omitted by OS and retained. Full parity unverified. No D1 writes.');
+  }else if(countUnverified)
    console.log('::warning::Source metadata record counts do not match exported datasets or could not be verified. Treat individual file matches as provisional. No D1 writes.');
-  else if(revisionUnverified)
-   console.log('::warning::Source meta changed or became unavailable during the multi-file audit. Individual matches do not prove one coherent source revision; repeat the read-only audit. No D1 writes.');
   else if(diagnostics>0&&report.signals?.sourceValueOrSchemaDrift===0&&
      report.signals?.unavailable===0)
    console.log('::notice::Only catalog diagnostic warnings changed ('+

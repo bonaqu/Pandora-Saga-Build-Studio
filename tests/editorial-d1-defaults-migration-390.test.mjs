@@ -868,14 +868,15 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
   'repairAllocationChanged','attributeCaption','baseCaption','nextCostPrefix',
   'pointsSuffix','allocationFootnote'
  ]);
- const sourceOnlyWikiKeys=new Set(['widthAria','widthSplit','widthFull','catalogReturn',
+ const sourceOnlyWikiKeys=new Set(['folioTitle','folioRecent','folioMarks','folioEmptyRecent',
+  'folioEmptyMarks','folioMarkAdd','folioMarkRemove','widthAria','widthSplit','widthFull','catalogReturn',
   'chaptersReturn','homeTitle','homeIntro','homeItem','homeUtility','homeMonster',
   'homeMap','homeHonor','homeNpc','homeChest','homeInstance','homeSkill','homeSoul']);
  const reviewedWikiSourceOnly=[];
  const reviewedSourceOnly=[];
  const sql=renderEditorialDefaultsSQL(manifest);
  const sets=[
-  ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',34,68],
+  ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',41,82],
   ['skillUiCopyRows','skill-ui','skill-controls-authorial',2,4],
   ['statsUiCopyRows','stats-ui','hero-stats-authorial',28,56]
  ];
@@ -911,7 +912,7 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
  assert.deepEqual(reviewedSourceOnly.sort(),[...sourceOnlyStatsKeys].sort(),
   'All recovery and clear-tab stat identities must remain in the reviewed source inventory');
  assert.deepEqual(reviewedWikiSourceOnly.sort(),[...sourceOnlyWikiKeys].sort(),
-  'All seventeen navigation/home identities are source-only; the installed snapshot stays unchanged');
+  'All navigation, folio and home identities are source-only; the installed snapshot stays unchanged');
  assert.match(app,/ownerInterfaceEditor\('wiki-ui',wikiCoreCopyRows/);
  assert.match(app,/ownerInterfaceEditor\('stats-ui',\s*statsUiCopyRows\.filter/);
  const ariaKeys=['vitalsLoadingAria','holdStepAria','decreaseAria','increaseAria',

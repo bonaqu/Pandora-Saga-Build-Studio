@@ -195,6 +195,8 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
    assert.equal(await page.locator('#os-sync-copy-acceptEveryButton').isDisabled(),true);
    assert.equal(await page.locator('.os-sync-filters').isVisible(),false);
    assert.match(await page.locator('.os-sync-source-evidence').innerText(),/не предлагаются к удалению/);
+   assert.match(await page.locator('.os-sync-retained summary').innerText(),/Выгрузка неполная/);
+   assert.equal(await page.locator('.os-sync-retained tbody tr').count(),17);
    assert.deepEqual(errors,[]);
    const notice=page.getByRole('button',{name:/^(?:OK|ОК)$/}).last();
    if(await notice.count()&&await notice.isVisible())await notice.click();

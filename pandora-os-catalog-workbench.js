@@ -483,6 +483,28 @@
     const sourceBanner=h('p',{class:'os-sync-source-banner',hidden:true});
     // Transport/integrity facts are never editable authorial copy.
     const sourceEvidenceBanner=h('p',{class:'os-sync-source-evidence muted',hidden:true});
+    // Measured facts from both reads. Do not mix in tentative removals,
+    // fabricated source totals or mutable owner captions.
+    const retainedDetails=h('details',{class:'os-sync-retained',hidden:true});
+    function renderRetained(coverage){
+      const {retainedRecords,retainedFields,matchedSummaries,emptyDatasets}=coverage;
+      if(!retainedRecords&&!retainedFields&&!emptyDatasets.length)return;
+      const title=h('summary',{text:tr('Выгрузка неполная. Сохранены записи — ',
+       'Partial export. Retained records — ')+retainedRecords+
+        tr(', поля — ',', fields — ')+retainedFields});
+      const hint=h('p',{text:tr(
+        'Эти данные отсутствуют в ответе OS. Проверить их актуальность по этому ответу нельзя. Сопоставлено кратких значений — ',
+        'These values are missing from the OS response and could not be revalidated. Matched compact values — ')+matchedSummaries+
+        (emptyDatasets.length?tr('. Пустые файлы — ','. Empty datasets — ')+emptyDatasets.join(', '):'')});
+      const headers=[tr('Файл','File'),tr('Записи','Records'),tr('Поля','Fields'),
+        tr('Изменения','Changes')];
+      const row=(tag,values)=>h('tr',{},values.map(text=>h(tag,{text:String(text)})));
+      const table=h('table',{},[h('thead',{},[row('th',headers)]),
+       h('tbody',{},Object.entries(coverage.datasets).map(([name,data])=>
+        row('td',[name,data.retainedRecords,data.retainedFields,data.supportedChanges])))]);
+      retainedDetails.replaceChildren(title,hint,h('div',{class:'os-sync-table-scroll'},[table]));
+      retainedDetails.hidden=false;
+    }
     const sourceCoverageList=h('div',{class:'os-sync-source-coverage-list'});
     const sourceCoverageDetails=h('details',{class:'os-sync-source-coverage',hidden:true},[
       disclosureCaption('sourceCoverageSummary'),sourceCoverageList
@@ -718,7 +740,7 @@
     if(clearControl!==clearSearch)clearControl.classList.add('os-sync-search-clear-editor');
     searchField.insertBefore(clearControl,
      searchField.querySelector('.os-sync-secondary-pencil'));
-    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,sourceCoverageDetails,summary,status,
+    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,sourceCoverageDetails,retainedDetails,summary,status,
       action(retryReadback,'retryReadback','Проверить публикацию повторно','Recheck published catalog'),backupBanner,diagnostic,progress,
       filters,overview,searchField,results);
     for(const element of [filters,overview,searchField,results])element.hidden=true;
@@ -1147,7 +1169,7 @@
       setCountPart(summaryParts.unselected,changes.length-selected,hasChanges);
       setCountPart(summaryParts.needsReview,byKind.needsReview,
         hasChanges&&byKind.needsReview>0);
-      summaryEmpty.hidden=hasChanges||!baseline||Boolean(sourceCoverage?.requiresReview);
+      summaryEmpty.hidden=hasChanges||!baseline||Boolean(sourceCoverage?.requiresReview)||!retainedDetails.hidden;
     }
     const checked = change => chosen.has(change.id);
     // Search resolved descriptions and item names without exposing source IDs.
@@ -1616,6 +1638,7 @@
          'Comparing an archived snapshot, NOT the current game server. Publishing may restore older values.');
       diagnostic.hidden=true;diagnosticText.textContent='';
       baseline=null;upstream=null;legacy=null;legacyRows=null;activeSnapshot=null;
+      retainedDetails.hidden=true;retainedDetails.open=false;retainedDetails.replaceChildren();
       sourceCoverage=null;sourceCoverageDetails.hidden=true;sourceCoverageList.replaceChildren();
       reviewStale=false;
       sourceEvidenceBanner.hidden=true;sourceEvidenceBanner.textContent='';
@@ -1715,9 +1738,12 @@
         sourceCoverage=preparedSource?.coverage||null;
         if(sourceCoverage){
           sourceEvidenceBanner.hidden=false;
-          sourceEvidenceBanner.textContent=tr(
-            'Повторное чтение подтвердило одинаковые значения всех 17 файлов. Данные, отсутствующие в выгрузке, сохранены; они не предлагаются к удалению.',
-            'A second read confirmed identical values in all 17 files. Data omitted from the export is retained and is not proposed for removal.');
+          sourceEvidenceBanner.textContent=(sourceEvidenceBanner.textContent||tr(
+            'Повторное чтение подтвердило одинаковые значения всех 17 файлов.',
+            'A second read confirmed identical values in all 17 files.'))+tr(
+             ' Отсутствующие записи не предлагаются к удалению.',
+             ' Omitted records are not proposed for removal.');
+          renderRetained(sourceCoverage);
           if(sourceCoverage.requiresReview){
             sourceEvidenceBanner.textContent+=tr(' Не удалось сопоставить часть переданных значений: ',
               'Some supplied values could not be compared: ')+sourceCoverage.unsupported.length+

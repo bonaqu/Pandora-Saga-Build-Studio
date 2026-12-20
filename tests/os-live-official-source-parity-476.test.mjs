@@ -402,7 +402,7 @@ test('full audit adds semantic partial-export diagnostics without reclassifying 
  const before=JSON.stringify(source),stored=JSON.stringify(local);
  const report=await audit();
  assert.ok(report.summary.different>0,'Missing source records remain strict raw differences');
- assert.equal(report.sourceCountConsistency.status,'mismatch','Missing declared counts do not pass the old gate');
+ assert.equal(report.sourceCountConsistency.status,'undeclared','An omitted count is not a contradictory value');
  assert.match(report.datasets.find(row=>row.name==='meta').error,/missing file fingerprints/);
  assert.equal(report.datasets.find(row=>row.name==='items').sourceSha256,'d'.repeat(64));
  assert.equal(report.semanticDiagnostics.status,'compared');
@@ -416,7 +416,7 @@ test('full audit adds semantic partial-export diagnostics without reclassifying 
  assert.equal(report.semanticDiagnostics.datasets.length,17);
  assert.deepEqual(report.semanticDiagnostics.emptySourceDatasets.sort(),['expertise','unison']);
  assert.equal(calls.get('meta'),2);
- for(const name of OFFICIAL_GAMEDATA_SETS.filter(name=>name!=='meta'))assert.equal(calls.get(name),1);
+ for(const name of OFFICIAL_GAMEDATA_SETS.filter(name=>name!=='meta'))assert.equal(calls.get(name),2);
  assert.equal(JSON.stringify(source),before);assert.equal(JSON.stringify(local),stored);
  const markdown=officialSourceSummaryMarkdown(report);
  assert.match(markdown,/Semantic current-source comparison: compared/);
@@ -481,7 +481,9 @@ globalThis.fetch=async (input,options)=>{
    const report=JSON.parse(run.stdout.slice(0,run.stdout.indexOf('\n::')));
    assert.equal(report.semanticDiagnostics.actualGameplayChanges,0);
    assert.ok(report.summary.different>0);
-   assert.equal(report.sourceCountConsistency.status,'mismatch');
+   assert.equal(report.sourceCountConsistency.status,'undeclared');
+   assert.equal(report.signals.sourceCountUndeclared,12);
+   assert.equal(report.signals.sourceCountMismatch,undefined);
    assert.match(run.stdout,/::warning::Source metadata record counts/);
   }
  }finally{rmSync(directory,{recursive:true,force:true})}
@@ -533,4 +535,18 @@ test('all four offline CLIs reject a familiar filename and matching length befor
    assert.equal(run.stdout,'',name+' must not print an audit for rejected source bytes');
   }
  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('stable metadata cannot hide a changing compact payload between two full reads',async()=>{
+ const {source,local}=partialExportAuditFixture();
+ let calls=0;
+ const report=await auditOfficialOsSnapshot({readLocal:name=>local[name],fetchSource:async name=>{
+  const data=structuredClone(source[name]);
+  if(name==='items'&&++calls===2)data['1'].W++;
+  return {data};
+ }});
+ assert.equal(report.snapshotConsistency.status,'changed');
+ assert.deepEqual(report.snapshotConsistency.changed,['items']);
+ assert.equal(report.semanticDiagnostics.provisional,true);
+ assert.equal(report.signals.sourceChangedDuringAudit,1);
 });
