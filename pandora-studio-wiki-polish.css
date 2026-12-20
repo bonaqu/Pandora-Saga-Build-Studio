@@ -1004,8 +1004,9 @@
 .wiki-list:not(.wiki-gear-grid) .wiki-catalog-row-name{font:700 17px/1.25 var(--folio-serif)}
 .wiki-list .wiki-list-icon{border-radius:4px;background:#1f110b80}
 .wiki-layout:not(.wiki-layout-honor)>.wiki-page{background:linear-gradient(90deg,#1308048c,transparent 4%),var(--folio-leaf);
- box-shadow:inset 0 0 30px #170b0663,inset 0 0 0 3px #57371f;border:1px solid #977144;
- padding:clamp(16px,2vw,34px);border-radius:3px;min-width:0}
+ box-shadow:inset 0 0 30px #170b0663,inset 0 0 0 3px #57371f;border-color:#977144;
+ /* Use the same theme border width and padding as Honor at every breakpoint. */
+ border-radius:3px;min-width:0}
 .wiki-page>h3{font:700 clamp(29px,2.4vw,42px)/1.08 var(--folio-serif);color:#ffdfa8;letter-spacing:-.02em}
 .wiki-page>h4:not(.wiki-location-list-heading){font-family:var(--folio-serif);font-size:21px}
 .wiki-page .wiki-description{font-size:14px;line-height:1.55;color:#e3c9a7}
@@ -1054,7 +1055,6 @@
  .wiki-home-results{max-height:55vh}
  .wiki-home:has(.wiki-home-results:not([hidden])) .folio-portrait{display:none}
  .wiki-layout:not(.wiki-layout-honor){gap:8px}
- .wiki-layout:not(.wiki-layout-honor)>.wiki-page{padding:14px}
  .wiki-controls .wiki-categories [data-wiki-chapter]{font-size:15px}
 }
 @media(prefers-reduced-motion:no-preference){
