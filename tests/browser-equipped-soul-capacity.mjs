@@ -48,6 +48,7 @@ export async function runEquippedSoulCapacitySmoke(browser,base){
   assert.equal(await props.locator('[data-socket-index]').count(),2);
   // Select a real compatible Soul through the same UI used by players.
   await props.locator('.stage-rich-result').first().click();
+  await props.locator('[data-apply-soul]').click();
   await props.locator('[data-stage-tab="details"]').click();
   assert.equal(await slotValue(),'1/2','Installing one Soul updates the single Soul slots row');
   assert.equal(await fill().getAttribute('data-soul-fill'),'partial');

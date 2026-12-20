@@ -103,7 +103,77 @@ async function keyboardEntry(browser,base,locale,width){
  }finally{await qa.context.close()}
 }
 
+async function showcase(browser,base){
+ const {context,page,errors}=await fresh(browser,base,{},{},{viewport:{width:1920,height:900}});
+ try{
+  const root=page.locator('#stagePicker');
+  const weapon=page.locator('.equipment-slot[data-slot-index="0"]');
+  const view=()=>root.getAttribute('data-view');
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
+  const fit=async()=>{
+   const geometry=await root.evaluate(panel=>{
+    const rect=panel.getBoundingClientRect(),doc=document.documentElement;
+    return {center:Math.round(rect.left+rect.width/2),height:doc.scrollHeight,
+     inside:rect.top>=0&&rect.bottom<=innerHeight&&panel.scrollWidth<=panel.clientWidth+1&&
+      panel.scrollHeight<=panel.clientHeight+1&&
+      [...document.querySelectorAll('.equipment-slot')].every(node=>{
+       const b=node.getBoundingClientRect();
+       return b.top>=0&&b.bottom<=innerHeight&&(b.right<=rect.left||b.left>=rect.right);
+      })};
+   });
+   assert.deepEqual(geometry,{center:960,height:900,inside:true});
+  };
+  await weapon.click();
+  assert.equal(await view(),'choose');
+  await root.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
+  await fit();
+  const choices=root.locator('[data-stage-choice]');
+  await root.locator('.showcase-sort').selectOption('level');
+  const item=choices.first(),id=await item.getAttribute('data-stage-choice');
+  await item.click();
+  assert.equal(String((await read()).equipment[0].id),id,'One click equips the card');
+  assert.equal(await view(),'details');
+  assert.equal(await root.locator('.stage-picker-foot button').count(),1);
+  assert.equal(await root.locator('.stage-picker-foot .stage-picker-unequip').count(),1);
+  assert.ok(await root.locator('.seal').evaluate(el=>el.offsetWidth>57));
+  await fit();
+  await root.locator('[data-stage-tab="choose"]').click();
+  const another=root.locator('[data-stage-choice]:not([data-stage-choice="'+id+'"])').first();
+  const second=await another.getAttribute('data-stage-choice');
+  await another.focus();
+  await root.locator('[data-apply-item]').click();
+  assert.equal(String((await read()).equipment[0].id),second,'Equip button applies the preview');
+  await root.locator('[data-socket-capacity="3"]').click();
+  await root.locator('[data-open-socket="2"]').click();
+  assert.equal(await view(),'souls');
+  await fit();
+  const cards=root.locator('.stage-rich-result');
+  await cards.first().click();
+  assert.ok(!(await read()).souls?.[0]?.[2],'Inspecting a Soul is reversible');
+  await root.locator('[data-apply-soul]').click();
+  const first=(await read()).souls[0][2];
+  await cards.nth(1).click();
+  assert.deepEqual((await read()).souls[0][2],first);
+  await root.locator('[data-apply-soul]').click();
+  const replaced=(await read()).souls[0];
+  assert.ok(!replaced[0]&&!replaced[1]&&replaced[2].id!==first.id);
+  await root.locator('[data-stage-tab="details"]').click();
+  assert.ok(await root.locator('[data-socket-capacity="2"]').isDisabled());
+  await root.locator('.stage-picker-head>button:last-child').click();
+  await page.locator('.showcase-exit').waitFor({state:'detached'});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await weapon.click();
+  assert.equal(await view(),'details');
+  assert.equal(await root.evaluate(el=>el.getAnimations().length),0);
+  await root.locator('.stage-picker-head>button:last-child').click();
+  assert.equal(await page.locator('.showcase-exit').count(),0);
+  assert.deepEqual(errors,[]);
+ }finally{await context.close()}
+}
+
+
 export async function runEquipmentQuickMenuSmoke(browser,base){
+ await showcase(browser,base);
  for(const locale of ['ru','en'])for(const width of [1366,390])
   await keyboardEntry(browser,base,locale,width);
  const first=await fresh(browser,base,{
