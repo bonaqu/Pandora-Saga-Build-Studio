@@ -337,16 +337,18 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     await page.locator('#stageAttributes').waitFor({state:'hidden'});
     assert.equal(await opener.isVisible(),true);
     assert.equal(await opener.getAttribute('aria-expanded'),'false');
-    assert.equal(await opener.evaluate(node=>document.activeElement===node),true,
-     'Closing the Book must return keyboard focus to its visible shared entry');
+    assert.equal(await target.evaluate(node=>document.activeElement===node),true,
+     'Closing the Book must restore focus to the control that opened it');
    }
    await hero.focus();
    await page.keyboard.press('Enter');
    await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
    await page.keyboard.press('Escape');
+   assert.equal(await hero.evaluate(node=>document.activeElement===node),true);
    await opener.press('Space');
    await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
    await page.keyboard.press('Escape');
+   assert.equal(await opener.evaluate(node=>document.activeElement===node),true);
    for(const [slot,view] of [[1,'choose'],[0,'details']]){
     await page.locator(`.equipment-rail [data-slot-index="${slot}"]`).click();
     await page.locator('#stagePicker').waitFor({state:'visible'});

@@ -2929,8 +2929,10 @@ function renderSlotRails(){
  }
 }
 let heroBookLoadGeneration=0;
+let heroBookOpenerId='hero';
 function focusHeroBookOpener(){
- ($('portraitBookOpen')||$('hero'))?.focus({preventScroll:true});
+ const opener=$(heroBookOpenerId);
+ (opener&&!opener.hidden?opener:$('hero'))?.focus({preventScroll:true});
 }
 function renderStageAttributes(calculated=undefined,liveRefresh=false){
  const root=$('stageAttributes');if(!root)return;
@@ -15341,8 +15343,9 @@ if($('stageBuffToggle'))$('stageBuffToggle').onclick=()=>{
  stageAttributesPage=stageAttributesPage==='buffs'?null:'buffs';
  renderStageAttributes();saveView();
 };
-const openHeroBook=()=>{
+const openHeroBook=event=>{
  if(stageSlotPickerOpen)return;
+ heroBookOpenerId=event?.currentTarget?.id==='portraitBookOpen'?'portraitBookOpen':'hero';
  stageAttributesPage='summary';renderStageAttributes();saveView();
 };
 if($('portraitBookOpen'))$('portraitBookOpen').onclick=openHeroBook;
