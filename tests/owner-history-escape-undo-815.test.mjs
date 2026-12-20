@@ -32,7 +32,8 @@ test('#815 equipment chooser offers one-tap and Escape search reset for RU/EN',(
  const css=readFileSync(new URL('../pandora-studio-equipment-tooltip.css',import.meta.url),'utf8');
  assert.match(app,/const clearPickerSearch=h\('button'/);
  assert.match(app,/aria-label':lang==='en'\?'Clear equipment search':'Очистить поиск предметов'/);
- assert.match(app,/root\.append\(searchRow,onlyAvailable\)/);
+ assert.match(app,/root\.append\(tabs,h\('div',\{class:'showcase-filters'\},\[searchRow,sort\]\)/);
+ assert.match(app,/h\('div',\{class:'showcase-counts'\},\[count,onlyAvailable\]\)/);
  assert.match(app,/clearPickerSearch\.addEventListener\('click',clearPickerQuery\)/);
  assert.match(app,/search\.addEventListener\('keydown',event=>\{[\s\S]*?clearPickerQuery\(\)/);
  assert.match(css,/\.stage-picker-search-clear\[hidden\]\{display:none!important\}/);

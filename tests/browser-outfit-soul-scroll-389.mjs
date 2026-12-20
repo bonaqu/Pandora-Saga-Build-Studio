@@ -158,8 +158,11 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   assert.ok(Math.abs(elementGeometry[6].width-
    (elementGeometry[0].width*2+5))<=2,
    'Rainbow must span exactly two cells, with no blank space in row two');
-  assert.match(await page.locator('#stagePicker [data-enchant-value="fire"]').innerText(),/🔥/);
-  assert.match(await page.locator('#stagePicker [data-enchant-value="rainbow"]').innerText(),/🌈/);
+  for(const [element,label] of [['fire','Огонь'],['rainbow','Радуга']]){
+   const control=page.locator('#stagePicker [data-enchant-value="'+element+'"]');
+   assert.equal((await control.innerText()).trim(),label);
+   assert.equal(await control.locator('svg[data-ui-icon="'+element+'"] path').count(),1);
+  }
   await page.locator('#stagePicker [data-enchant-key="element"][data-enchant-value="ice"]').click();
   assert.equal(await page.locator('#stagePicker [data-enchant-key="element"][data-enchant-value="ice"]').getAttribute('aria-pressed'),'true',
    'Choosing a compact element remains a functional, persisted selection');
@@ -198,6 +201,7 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   const initial=await scrollState(page);
   assert.ok(initial.list>0,'Soul scroll retention must be exercised away from the top');
   await target.click();
+  await page.locator('#stagePicker [data-apply-soul]').click();
   const afterSoul=await scrollState(page);
   assert.ok(Math.abs(afterSoul.list-initial.list)<=10,
    'Inserting a soul must not jump the soul list back to the beginning: '+
@@ -217,6 +221,7 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   const beforeSecond=await scrollState(page);
   assert.ok(beforeSecond.list>0,'Second socket starts with a nonzero browsing position');
   await target.click();
+  await page.locator('#stagePicker [data-apply-soul]').click();
   const afterSecond=await scrollState(page);
   assert.ok(Math.abs(afterSecond.list-beforeSecond.list)<=10,'Inserting into socket 2 retains scroll');
   const filled=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));

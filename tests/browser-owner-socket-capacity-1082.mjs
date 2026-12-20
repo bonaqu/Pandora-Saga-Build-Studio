@@ -164,6 +164,10 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
    const previousThird=(await readDraft()).souls?.[5]?.[2]?.id??null;
    const choice=picker.locator('.stage-rich-result').nth(locale==='en'?1:0);
    await choice.click();
+   await choice.and(picker.locator('[aria-pressed="true"]')).waitFor({state:'visible',timeout:8000});
+   assert.equal((await readDraft()).souls?.[5]?.[2]?.id??null,previousThird,
+    'Owner preview must leave the third socket intact until confirmation');
+   await picker.locator('[data-apply-soul]').click();
    await page.waitForFunction(previous=>{
     const current=JSON.parse(localStorage.getItem('ps-build-studio.v1'))
      ?.souls?.[5]?.[2]?.id;
@@ -189,6 +193,9 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
    // without the owner caption's pointer double-click delay.
    await picker.locator('.stage-rich-result').first().focus();
    await page.keyboard.press('Enter');
+   assert.equal(await picker.locator('.stage-rich-result').first().getAttribute('aria-pressed'),'true');
+   assert.deepEqual((await readDraft()).souls,before.souls,'Keyboard preview is reversible');
+   await picker.locator('[data-apply-soul]').press('Enter');
    await page.waitForFunction(index=>Boolean(JSON.parse(localStorage.getItem(
     'ps-build-studio.v1'))?.souls?.[5]?.[index]?.id),low-1,{timeout:5000});
    const after=await readDraft();

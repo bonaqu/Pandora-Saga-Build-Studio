@@ -34,17 +34,25 @@ export async function runItemPropertiesArrow866Smoke(browser,base){
     lang==='en'?'Choose another item':'Выбрать другую вещь');
    assert.equal(await settings.locator('[data-stage-tab="details"]').count(),1);
    assert.equal(await settings.locator('[data-stage-tab="souls"]').count(),1);
-   const chooseBox=await chooseGroup.boundingBox(),settingsBox=await settings.boundingBox();
-   if(width<=520){
-    assert.ok(settingsBox.y>=chooseBox.y+chooseBox.height-1,
-     'Phone layout gives the long replacement caption its own row');
-    assert.ok(Math.abs(chooseBox.x-settingsBox.x)<2,
-     'Both action rows align on phones');
+   // Showcase uses display:contents for the semantic groups. Measure the
+   // clickable buttons, after the opening animation, rather than their wrappers.
+   await picker.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
+   const chooseBox=await replacement.boundingBox(),detailsBox=await properties.boundingBox();
+   const soulsBox=await settings.locator('[data-stage-tab="souls"]').boundingBox();
+   assert.ok(chooseBox&&detailsBox&&soulsBox);
+   assert.ok(Math.abs(soulsBox.y-detailsBox.y)<2 && soulsBox.x>detailsBox.x+detailsBox.width,
+    'Properties and Souls share one row without overlapping');
+   if(chooseBox.width>detailsBox.width*1.5){
+    assert.ok(width<=520&&detailsBox.y>=chooseBox.y+chooseBox.height-1,
+     'Narrow picker gives the long replacement caption its own row');
+    assert.ok(Math.abs(chooseBox.x-detailsBox.x)<2&&
+     Math.abs(chooseBox.x+chooseBox.width-soulsBox.x-soulsBox.width)<2,
+     'Both rows align on phones');
    }else{
-    assert.ok(chooseBox.x+chooseBox.width<=settingsBox.x-4,
-     'Replacement is visually separated from grouped item settings');
-    assert.ok(Math.abs(chooseBox.y-settingsBox.y)<2,
-     'Desktop retains one compact action row');
+    assert.ok(chooseBox.x+chooseBox.width<detailsBox.x,
+     'Replacement is visually separated from settings');
+    assert.ok(Math.abs(chooseBox.y-detailsBox.y)<2&&Math.abs(chooseBox.width-detailsBox.width)<2,
+     'Showcase retains one compact row with equal tabs');
    }
    assert.equal(await replacement.evaluate(node=>{
     const label=node.querySelector('.stage-copy-caption')||node;
@@ -57,7 +65,7 @@ export async function runItemPropertiesArrow866Smoke(browser,base){
    assert.ok(tabLine&&bodyBox);
    assert.ok(Math.abs(tabLine.x-bodyBox.x)<1,'Settings and details begin at the same edge');
    assert.ok(tabLine.width-bodyBox.width<=1,'Details never overflow past the tab row');
-   if(width>520)assert.ok(settingsBox.width>chooseBox.width,
+   if(width>520)assert.ok(soulsBox.x+soulsBox.width-detailsBox.x>chooseBox.width,
     'Desktop settings have room for the full localized Soul label');
    const soulDivider=await settings.locator('[data-stage-tab="souls"]').evaluate(
     element=>getComputedStyle(element.closest('.stage-action-edit-wrap')||element).borderLeftWidth);
@@ -106,10 +114,10 @@ export async function runItemPropertiesArrow866Smoke(browser,base){
    const simpleTabs=cloakPicker.locator('.stage-rich-tabs.no-souls');
    await simpleTabs.waitFor({state:'visible',timeout:10000});
    assert.equal(await simpleTabs.locator('.stage-rich-settings-group [data-stage-tab]').count(),1);
-   const leftBox=await simpleTabs.locator('.stage-rich-choose-group').boundingBox();
-   const rightBox=await simpleTabs.locator('.stage-rich-settings-group').boundingBox();
-   assert.ok(leftBox.width>rightBox.width*1.25,
-    'Without Souls, the longer replacement caption receives more width');
+   const leftBox=await simpleTabs.locator('[data-stage-tab="choose"]').boundingBox();
+   const rightBox=await simpleTabs.locator('[data-stage-tab="details"]').boundingBox();
+   assert.ok(leftBox&&rightBox&&Math.abs(leftBox.width-rightBox.width)<2&&leftBox.x+leftBox.width<rightBox.x,
+    'Without Souls, the two remaining actions share the row equally');
    const titleTabs=await simpleTabs.boundingBox();
    const detailsBody=await cloakPicker.locator('.stage-rich-body').boundingBox();
    assert.ok(Math.abs(titleTabs.x-detailsBody.x)<1);

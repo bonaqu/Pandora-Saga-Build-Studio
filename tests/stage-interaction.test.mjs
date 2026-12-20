@@ -98,9 +98,16 @@ test('belt always has a Soul tab; zero capacity explains why it cannot be used',
  assert.match(note?.textContent||'',/этого пояса недоступно: 0 слотов/);
  assert.equal(walk(inactive.box).filter(x=>x.attributes['data-socket-index']).length,0);
 });
-test('Soul socket controls are in Souls only, not under properties',()=>{
- const props=makeApi('weapon','details');stage.PandoraStageItemUI.render(props.box,props.api);
- assert.equal(walk(props.box).find(x=>x.attributes['aria-label']?.startsWith('Слот души 1')),undefined);
+test('Properties opens a socket without editing it, only Souls can install a Soul',()=>{
+ const props=makeApi('weapon','details');
+ props.api.updateSocketCapacity=()=>{};
+ stage.PandoraStageItemUI.render(props.box,props.api);
+ const shortcut=walk(props.box).find(x=>x.attributes['data-open-socket']==='0');
+ assert.match(shortcut.attributes['aria-label'],/^Слот души 1/);
+ shortcut.events.click();
+ assert.deepEqual(props.calls.socket,[0]);
+ assert.deepEqual(props.calls.soul,[]);
+ assert.equal(walk(props.box).some(x=>'data-apply-soul' in x.attributes),false);
  const souls=makeApi('weapon','souls');stage.PandoraStageItemUI.render(souls.box,souls.api);
  assert.ok(walk(souls.box).find(x=>x.attributes['aria-label']?.startsWith('Слот души 1')));
 });

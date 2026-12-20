@@ -14,13 +14,14 @@ test('Soul capacity controls use the same bilingual D1 source as the visible leg
 
 test('gem option aria prefixes follow edited type/element headings, not old hardcoded names',()=>{
  const start=equipment.indexOf('const group=(label,entries,key)=>');
- const end=equipment.indexOf('if(slot===\'weapon\')body.append(group(',start);
+ const end=equipment.indexOf('if(slot===\'weapon\')tools.append(group(',start);
+ assert.ok(start>=0&&end>start);
  const group=equipment.slice(start,end);
  assert.ok(group.length>500,'gem group must exist');
  assert.match(group,/const editKey=key==='type'\?'gemTypeLabel':'gemElementLabel'/);
  assert.match(group,/bind\(button,editKey,baseRu,baseEn,'aria-label',': '\+name\)/);
  assert.doesNotMatch(group,/'aria-label':label\+': '\+name/);
- assert.match(group,/line\.append\(labeledAction\(button,captionKey,option.ru,option.en,iconText\)\)/);
+ assert.match(group,/line\.append\(labeledAction\(button,captionKey,option.ru,option.en,glyph\|\|iconText\)\)/);
 });
 
 test('shared admin binding recalculates accessible labels on save and undo without reselecting gear',()=>{

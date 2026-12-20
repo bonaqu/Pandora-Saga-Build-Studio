@@ -257,6 +257,7 @@ let racePreviewIndex=selectedPortraitIndex(state.race,state.gender),stageSlotPic
  stageSlotShown=Number.isInteger(bootView.slotShown)&&bootView.slotShown>=48&&
   bootView.slotShown<=10000?bootView.slotShown:48,
  stagePickerOnlyAvailable=bootView.slotOnlyAvailable===true,
+ stageItemSort='default',stageSoulSort='default',
 inlineBranchId=bootView.groupTouched&&bootView.expandedBranch===''?'':(
  typeof bootView.expandedBranch==='string'&&window.PandoraGameNavigation.all.has(bootView.expandedBranch)?
  bootView.expandedBranch:null),
@@ -3374,8 +3375,11 @@ function renderStagePicker(focusSearch=false){
  if(previousMode==='souls'&&previousSoulList)stageSoulScrollTop=previousSoulList.scrollTop;
  const preserveScroll=stageSlotPickerOpen&&previousMode===stageSlotView;
  root.dataset.view=stageSlotView;
+ const ui=window.PandoraStageItemUI;
+ const animateRails=root.hidden===stageSlotPickerOpen?ui.transitionPicker(root,stageSlotPickerOpen):null;
  const frame=root.closest('.portrait-frame');frame.classList.toggle('picking',stageSlotPickerOpen);
  root.hidden=!stageSlotPickerOpen;root.replaceChildren();renderStageAttributes();
+ animateRails?.();
  if(!stageSlotPickerOpen)return;
  const key=slotKeys[selectedSlot],equipped=state.equipment?.[selectedSlot];
  const record=equipped&&equippedRecord(selectedSlot);
@@ -3403,7 +3407,12 @@ function renderStagePicker(focusSearch=false){
    icons:(entry,kind)=>itemIcon(entry,kind==='soul'?'souls':'items'),
    refinement:plan.refinementValue(state.refinements,selectedSlot,equipped),
    souls:plan.asSocketArray(state.souls?.[selectedSlot]),
-   soulQuery:stageSoulQuery,soulShown:stageSoulShown,
+   unequip:event=>{
+    unequipStageEquipmentSlot(selectedSlot);
+    if(event.detail===0)focusStagePickerControl();
+   },
+   soulQuery:stageSoulQuery,soulShown:stageSoulShown,soulSort:stageSoulSort,
+   onSoulSort:value=>{stageSoulSort=value;stageSoulScrollTop=0},
    onSoulQuery:value=>{stageSoulQuery=value;stageSoulShown=80;stageSoulScrollTop=0;saveView()},
    onSoulShown:count=>{stageSoulShown=count;saveView()},
    gems:window.PandoraEnchantModel.normalizeForSlot(key,state.gems?.[plan.refinementKey(selectedSlot,equipped)]),
@@ -3512,11 +3521,21 @@ function renderStagePicker(focusSearch=false){
  const top=h('div',{class:'stage-picker-head'},[
   bindOwnerInterfaceText(h('strong',{}),'equipment','pickerChoosePrefix',
    'Выбор:','Choose:','text',' '+gearSlotName(selectedSlot)),
-  detailsLink,
   bindOwnerInterfaceText(h('button',{type:'button',text:'✕',
    onclick:()=>closeStagePicker()}),'equipment','pickerClose',
    'Закрыть выбор','Close item picker','aria-label')
  ]);
+ const tabs=h('div',{class:'showcase-tabs'},[
+  h('span',{class:'showcase-current'},[ui.actionIcon('choose'),
+   lang==='en'?(record?'Replace':'Choose item'):(record?'Заменить':'Выбор вещи')]),detailsLink
+ ]);
+ if(record&&window.PandoraEquipmentPlan.supportsSoulSlot(key)){
+  tabs.append(h('button',{type:'button',class:'stage-picker-mode-link-souls',
+   onclick:event=>{
+    stageSlotView='souls';renderStagePicker();saveView();
+    if(event.detail===0)focusStagePickerControl();
+   }},[ui.actionIcon('souls'),equipmentCopy('tab.souls','Управление душами','Manage Souls')]));
+ }
  const search=h('input',{type:'search',value:stageSlotQuery});
  const clearPickerSearch=h('button',{type:'button',class:'stage-picker-search-clear',
   hidden:!stageSlotQuery,
@@ -3565,7 +3584,13 @@ function renderStagePicker(focusSearch=false){
    if(event?.detail===0)focusStagePickerControl();
   }},[h('span',{class:'stage-picker-unequip-symbol','aria-hidden':'true'},[
    window.PandoraStageItemUI.actionIcon('remove')]),removeLabel]);
- const bottom=h('div',{class:'stage-picker-foot'},[remove,more]);
+ const approval=ui.showcaseApproval({label:lang==='en'?'Equip':'Надеть',
+  apply:({record},event)=>equip(record,event)});
+ const bottom=h('div',{class:'stage-picker-foot'},[remove,approval.preview,more,approval.confirm]);
+ const kind=window.PandoraEquipmentPlan.supportsSoulSlot(key)?'socketed':'item';
+ const sort=ui.showcaseSort(kind,stageItemSort,order=>{
+  stageItemSort=order;stageSlotShown=48;draw();saveView();
+ });
  const isSharedPants=selectedSlot===5&&window.PandoraUIPlanner.occupiesBodyAndLegs(equippedRecord(3));
  const outfitNote=isSharedPants?bindOwnerInterfaceText(h('small',{class:'stage-outfit-note'}),
   'equipment','pickerOutfitNote',
@@ -3587,6 +3612,40 @@ function renderStagePicker(focusSearch=false){
  const searchText=new Map(records.map(rec=>[rec,[itemName(rec),
   catalogSource?.items?.[String(rec.id)]?.name,
   officialEnglish?.items?.[String(rec.id)]?.n].filter(Boolean).join(' ')]));
+ function equip(rec,event){
+  if(!stageSlotPickerOpen||stageSlotView!=='choose'||!matches.includes(rec))return;
+  ui.dismissPreview();
+  const planner=window.PandoraUIPlanner,oldDress=planner.occupiesBodyAndLegs(equippedRecord(3));
+  const previousEquipment={...state.equipment};
+  if(selectedSlot===5&&oldDress){
+   // Selecting new pants replaces the whole one-piece armor.
+   delete state.equipment[3];state.displacedLegwear=null;
+  }else if(selectedSlot===3&&oldDress&&!planner.occupiesBodyAndLegs(rec)){
+   if(state.displacedLegwear)state.equipment[5]=state.displacedLegwear;
+   state.displacedLegwear=null;
+  }
+  if(selectedSlot===3&&planner.occupiesBodyAndLegs(rec)){
+   // Swapping dresses retains the old stored trousers for later removal.
+   if(!oldDress)state.displacedLegwear=state.equipment[5]||null;
+   delete state.equipment[5];
+  }
+  state.equipment[selectedSlot]={id:rec.id,name:itemName(rec),level:rec.level??null,icon:rec.icon??null};
+  window.PandoraEquipmentPlan.clearChangedEquipmentSouls(state,previousEquipment);
+  // render() already rebuilds both rails and the current picker.
+  stageSlotView='details';persist();render();saveView();
+  if(event?.detail===0)focusStagePickerControl();
+  // The second click of a mouse double-click must not hit a grade or
+  // socket button that has just appeared under the same pointer.
+  if(event.detail===1){
+   const guard=next=>{
+    if(next.detail>1&&Math.abs(next.clientX-event.clientX)<=6&&Math.abs(next.clientY-event.clientY)<=6){
+     next.stopImmediatePropagation();next.preventDefault();
+    }
+   };
+   root.addEventListener('click',guard,true);
+   setTimeout(()=>root.removeEventListener('click',guard,true),550);
+  }
+ }
  let matches=[],shown=0;
  // Search/filter changes reset the results. More only APPENDS new buttons:
  // old icons, hover previews and keyboard focus stay mounted.
@@ -3598,25 +3657,7 @@ function renderStagePicker(focusSearch=false){
    const btn=h('button',{type:'button','data-stage-choice':String(rec.id),
     class:'stage-picker-item'+(selected?' selected':'')+(future?' future':''),
     onclick:event=>{
-     const ui=window.PandoraUIPlanner,oldDress=ui.occupiesBodyAndLegs(equippedRecord(3));
-     const previousEquipment={...state.equipment};
-     if(selectedSlot===5&&oldDress){
-      // Selecting new pants replaces the whole one-piece armor.
-      delete state.equipment[3];state.displacedLegwear=null;
-     }else if(selectedSlot===3&&oldDress&&!ui.occupiesBodyAndLegs(rec)){
-      if(state.displacedLegwear)state.equipment[5]=state.displacedLegwear;
-      state.displacedLegwear=null;
-     }
-     if(selectedSlot===3&&ui.occupiesBodyAndLegs(rec)){
-      // Swapping dresses retains the old stored trousers for later removal.
-      if(!oldDress)state.displacedLegwear=state.equipment[5]||null;
-      delete state.equipment[5];
-     }
-     state.equipment[selectedSlot]={id:rec.id,name:itemName(rec),level:rec.level??null,icon:rec.icon??null};
-     window.PandoraEquipmentPlan.clearChangedEquipmentSouls(state,previousEquipment);
-     // render() already rebuilds both rails and the current picker.
-     stageSlotView='details';persist();render();saveView();
-     if(event?.detail===0)focusStagePickerControl();
+     equip(rec,event);
     }});
    // Both edited portions keep the historical full accessibility sentence:
    // "Available from level 53. Plan: [exact original game item name]".
@@ -3651,6 +3692,12 @@ function renderStagePicker(focusSearch=false){
      'ур.','Lv.')
    ]));
    if(selected)btn.append(h('span',{class:'stage-picker-check',text:'✓'}));
+   const type=window.PandoraItemPresentation.kind(rec,lang);
+   const note=ui.showcaseNote(rec,'item',lang);
+   const stat=rec.W?(lang==='en'?'ATK ':'АТК ')+rec.W:
+    rec.AC?(lang==='en'?'DEF ':'Защита ')+rec.AC:'';
+   btn.append(h('span',{class:'showcase-note',text:[stat,note||type].filter(Boolean).join(' · ')}));
+   approval.track(btn,{record:rec,name:itemName(rec),subtitle:type,same:selected});
    list.append(btn);
    window.PandoraStageItemUI.attachPreview(btn,rec,
     (item,kind)=>itemIcon(item,kind==='soul'?'souls':'items'),
@@ -3669,9 +3716,14 @@ function renderStagePicker(focusSearch=false){
  };
  const draw=()=>{
   list.replaceChildren();
+  list.scrollTop=0;approval.clear();
   matches=records.filter(rec=>!stagePickerOnlyAvailable||
    Number(rec.level||1)<=state.level).filter(rec=>searchWords(
     searchText.get(rec),stageSlotQuery));
+  if(sort.value==='name')matches.sort((a,b)=>itemName(a).localeCompare(itemName(b),lang));
+  if(sort.value==='level')matches.sort((a,b)=>(b.level||0)-(a.level||0));
+  if(sort.value==='capacity')matches.sort((a,b)=>
+   (window.PandoraEquipmentPlan.socketCapacity(b)??-1)-(window.PandoraEquipmentPlan.socketCapacity(a)??-1));
   shown=Math.min(matches.length,stageSlotShown);
   if(!catalog.live)list.append(bindOwnerInterfaceText(h('p',{class:'muted'}),
    'equipment','pickerLoading','Каталог ещё не загружен.','The catalog is still loading.'));
@@ -3717,12 +3769,13 @@ function renderStagePicker(focusSearch=false){
  root.append(top);
  appendStageSlotNavigation(root);
  if(outfitNote)root.append(outfitNote);
- root.append(searchRow,onlyAvailable);
+ root.append(tabs,h('div',{class:'showcase-filters'},[searchRow,sort]),
+  h('div',{class:'showcase-counts'},[count,onlyAvailable]));
  if(adminEditing&&adminToken)root.append(ownerInterfaceEditor('equipment',[
   ...equipmentPickerMetaCopyRows,
   ...equipmentPickerSelectionCopyRows
  ],'Подписи выбора экипировки','Equipment picker labels'));
- root.append(count,list,bottom);draw();
+ root.append(list,bottom);draw();
  if(focusSearch)search.focus({preventScroll:true});
 }
 function invalidAttributeAllocations(snap=state){

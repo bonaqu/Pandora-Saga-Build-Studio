@@ -68,7 +68,17 @@ function summary(record,icon,kind='item',context=null){
  const locale=english?'en':'ru',tr=(ru,en)=>english?en:ru;
  const wrap=el('div',{class:'stage-rich-summary'}),head=el('div',{class:'stage-rich-head'});
  const src=icon(record,kind);
- if(src){const img=el('img',{src,alt:''});img.onerror=()=>img.replaceWith(el('span',{text:'✦'}));head.append(img)}
+ const art=context?.showcase?el('span',{class:'seal','aria-hidden':'true'}):head;
+ if(src){
+  const img=el('img',{src,alt:''});
+  img.onerror=()=>img.replaceWith(el('span',{text:'✦'}));
+  art.append(img);
+ }
+ if(context?.showcase){
+  if(!src)art.textContent='✧';
+  if(context.refinement>0)art.append(el('em',{text:'+'+context.refinement}));
+  head.append(art);
+ }
  const baseName=presenter?.displayName(record,tr('Без названия','Unnamed item'),locale)||tr('Без названия','Unnamed item');
  const shownName=kind==='item'&&context?
   globalThis.PandoraEnchantModel?.equipmentName?.(baseName,context.slot||record.slot,context.refinement,context.gem,locale)||baseName:
@@ -469,6 +479,115 @@ function soulUnavailableCopy(slot,capacity,english=false){
   'Soul slot count for this '+en+' is unknown. Soul management is unavailable.':
   'Количество слотов душ '+ru+' неизвестно. Управление душами недоступно.';
 }
+// The catalogue and Soul grid share a selection strip. An item has a
+// one-click shortcut, while a Soul must be confirmed for the current socket.
+function showcaseSort(kind,selected,change){
+ const en=document.documentElement?.lang==='en';
+ const options=[['default','По умолчанию','Default'],['name','По имени','By name']];
+ if(kind!=='soul')options.push(['level','По уровню','By level']);
+ if(kind==='socketed')options.push(['capacity','По гнёздам','By sockets']);
+ const select=el('select',{class:'showcase-sort','aria-label':en?'Sort by':'Сортировка'},
+  options.map(([value,ru,label])=>el('option',{value,text:en?label:ru,selected:selected===value})));
+ select.addEventListener('change',()=>change(select.value));
+ return select;
+}
+function showcaseNote(rec,kind,locale){
+ const p=root.PandoraItemPresentation;
+ const context=kind==='item'?p?.itemDescriptionContext?.(rec,locale):null;
+ const text=rec.desc&&(p?.description(rec.desc,context)||rec.desc);
+ return String(text||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,2).join(' · ');
+}
+function showcaseApproval({label,apply,soul=false}){
+ const detail=el('small'),name=el('strong'),art=el('span',{class:'showcase-mini'});
+ const preview=el('div',{class:'showcase-preview'},[art,el('span',{},[detail,name])]);
+ const confirm=el('button',{type:'button',class:'showcase-apply',disabled:true,text:label,
+  ...(soul?{'data-apply-soul':''}:{'data-apply-item':''})});
+ let current=null;
+ function select(choice){
+  if(current===choice)return;
+  current?.button.classList.remove('inspected');
+  if(soul)current?.button.setAttribute('aria-pressed','false');
+  current=choice;
+  preview.hidden=!choice;
+  confirm.disabled=!choice||choice.same;
+  if(!choice){art.replaceChildren();name.textContent='';detail.textContent='';return}
+  choice.button.classList.add('inspected');
+  if(soul)choice.button.setAttribute('aria-pressed','true');
+  name.textContent=choice.name;detail.textContent=choice.subtitle;
+  const src=choice.button.querySelector('img')?.getAttribute('src');
+  art.replaceChildren(src?el('img',{src,alt:'',onerror:()=>art.replaceChildren()}):'✧');
+ }
+ confirm.addEventListener('click',event=>{
+  if(current?.button.isConnected&&!confirm.disabled)apply(current,event);
+ });
+ function track(button,data){
+  const choice={...data,button};
+  // After installation keep the socket's actual Soul in the strip.
+  // Never pre-arm a replacement with an unrelated first result.
+  if(soul&&data.occupied){
+   if(data.same&&!current)select(choice);
+  }else if(!current)select(choice);
+  if(soul){
+   button.addEventListener('click',event=>{
+    if(!event.target.closest('.wiki-inline-input'))select(choice);
+   });
+  }else{
+   button.addEventListener('focus',()=>select(choice));
+   // Delay only the preview on pointer transit to the bottom action.
+   // Crossing another row on the way there should not change the target.
+   let timer;
+   button.addEventListener('pointerenter',event=>{
+    if(event.pointerType==='mouse')timer=setTimeout(()=>{if(button.isConnected)select(choice)},150);
+   });
+   button.addEventListener('pointerleave',()=>clearTimeout(timer));
+  }
+ }
+ return {preview,confirm,track,clear:()=>select(null)};
+}
+
+let releaseShowcase=null;
+function transitionPicker(panel,opening){
+ releaseShowcase?.();
+ dismissPreview();
+ const frame=panel.closest('.portrait-frame'),stage=frame.parentElement;
+ if(!frame.animate||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const rails=[...stage.querySelectorAll('.equipment-rail')];
+ const left=rails.map(node=>node.getBoundingClientRect().left);
+ const duration=opening?285:220;
+ const timing={duration,easing:opening?'cubic-bezier(.2,.8,.2,1)':'cubic-bezier(.4,0,.65,1)'};
+ const animations=[];
+ // The actual picker becomes hidden immediately on close, returning focus
+ // to the slot. The outgoing layer cannot receive events, focus, or edits.
+ let layer;
+ if(!opening){
+  const bounds=panel.getBoundingClientRect(),base=stage.getBoundingClientRect();
+  layer=el('div',{class:'stage-picker showcase-exit','data-view':panel.dataset.view,'aria-hidden':'true'});
+  layer.inert=true;
+  Object.assign(layer.style,{width:bounds.width+'px',height:bounds.height+'px',
+   left:(bounds.left-base.left)+'px',top:(bounds.top-base.top)+'px'});
+  const scroll=[...panel.querySelectorAll('.stage-rich-list,.stage-picker-list,.stage-rich-body,.stage-rich-summary,.showcase-tools')].map(e=>[e,e.scrollTop]);
+  layer.append(...panel.childNodes);
+  stage.append(layer);
+  for(const [e,y] of scroll)e.scrollTop=y;
+ }
+ const stop=()=>{
+  if(releaseShowcase!==stop)return;
+  releaseShowcase=null;layer?.remove();animations.forEach(a=>a.cancel());
+ };
+ releaseShowcase=stop;
+ const closed={opacity:0,clipPath:'inset(5% 38% round 8px)',transform:'translateY(6px)'};
+ const open={opacity:1,clipPath:'inset(0 0 round 0px)',transform:'translateY(0)'};
+ const surface=layer||panel;
+ const effect=surface.animate(opening?[closed,open]:[open,closed],timing);
+ animations.push(effect);effect.onfinish=effect.oncancel=stop;
+ return ()=>{
+  rails.forEach((node,i)=>{
+   const delta=left[i]-node.getBoundingClientRect().left;
+   if(delta)animations.push(node.animate([{translate:delta+'px 0'},{translate:'0px 0'}],timing));
+  });
+ };
+}
+
 function render(root,api){
  const {record,slot,mode,icons,refinement,souls,gems,gameTables}=api;
  const plan=globalThis.PandoraEquipmentPlan;
@@ -505,7 +624,13 @@ function render(root,api){
    if(!event.detail||!caption.contains(event.target)||event.target.closest?.('input,textarea,select'))return;
    event.preventDefault();event.stopImmediatePropagation();
    if(pending){clearTimeout(pending);pending=null;return}
-   pending=setTimeout(()=>{pending=null;if(button.isConnected&&!button.disabled)button.click()},500);
+   pending=setTimeout(()=>{
+    pending=null;
+    // A single caption click must not overwrite an editor opened during
+    // the owner double-click window.
+    if(button.isConnected&&!button.disabled&&!root.querySelector('[data-owner-text-field],.wiki-inline-input'))
+     button.click();
+   },500);
   },true);
  };
  // The owner edits only the semantic caption; the real equipment slot name
@@ -568,7 +693,7 @@ function render(root,api){
    'data-stage-tab':key,disabled:!record&&key!=='choose',
    onclick:event=>{
     if(event?.target?.closest?.('.wiki-inline-input'))return;
-    api.changeMode(key,event?.detail===0);
+    if(key!==mode)api.changeMode(key,event?.detail===0);
    }});
   button.append(el('span',{class:'stage-tab-symbol','aria-hidden':'true'},[glyph]),
    document.createTextNode(text));
@@ -590,14 +715,47 @@ function render(root,api){
   root.append(editable(el('p',{class:'muted',text:copy('chooseItemEmpty',ru,en)}),
    'chooseItemEmpty',ru,en));return
  }
+ const positions=plan.asSocketArray(souls);
+ const busy=positions.slice(0,cap??0).filter(Boolean).length;
+ const count=()=>el('small',{class:'showcase-fill',text:busy+' / '+cap});
+ function sockets(inProperties){
+  const row=el('div',{class:'stage-rich-sockets'});
+  for(let i=0;i<cap;i++){
+   const value=positions[i],live=value&&api.catalog.souls?.[String(value.id)],soul=live||value;
+   const selected=!inProperties&&i===api.selectedSocket;
+   const button=el('button',{type:'button',class:selected?'selected':'',
+    ...(inProperties?{'data-open-socket':i}:{'aria-pressed':String(selected),'data-socket-index':i}),
+    onclick:()=>api.openSocket(i)});
+   const soulName=soul?(globalThis.PandoraItemPresentation?.displayName(soul,
+    tr('Душа','Soul'),english?'en':'ru')||soul.name||tr('Душа','Soul')):
+    copy('pickerEmptySoul','пусто','empty');
+   bind(button,'pickerSoulSlotAria','Слот души','Soul slot','aria-label',' '+(i+1)+': '+soulName);
+   if(!soul)button.dataset.soulEmptySlot=String(i+1);
+   const src=soul&&icons(soul,'soul');
+   const art=el('span',{class:'showcase-orb'});
+   if(src){const image=el('img',{src,alt:''});image.onerror=()=>image.replaceWith('✦');art.append(image)}
+   else art.append(el('span',{class:'stage-soul-slot-empty',text:value?'✦':'+'}));
+   const caption=bind(el('small',{}),'pickerSoulSlotCaption','Слот','Slot','text',' '+(i+1));
+   button.append(art,el('span',{class:'showcase-socket-label'},[caption,
+    el('b',{text:value?soulName:tr('Свободно','Empty')})]));
+   row.append(button);
+   // A saved identity alone has no verified effect description.
+   if(live)attachPreview(button,soul,icons,'soul');
+  }
+  return row;
+ }
  const body=el('div',{class:'stage-rich-body'+(mode==='details'?' stage-rich-details':'')});root.append(body);
  if(mode==='details'){
-  body.append(summary(record,icons,'item',{slot,refinement,equipped:true,
+  const info=summary(record,icons,'item',{slot,refinement,equipped:true,showcase:true,
    issue:api.issue||[],
    gem:globalThis.PandoraEnchantModel?.normalizeForSlot?.(slot,gems),
    capacity:cap,socketedCount:plan.asSocketArray(souls).slice(0,Math.max(0,cap??0))
     .filter(Boolean).length,tables:gameTables,copyLabel:copy,editLabel:editable,
-   canEdit:api.canEdit,onEditSourceSocketDefault:api.onEditSourceSocketDefault}));
+   canEdit:api.canEdit,onEditSourceSocketDefault:api.onEditSourceSocketDefault});
+  const tools=el('div',{class:'showcase-tools'});
+  body.append(info);
+  if(refinable||hasSouls)body.append(tools);
+  else body.classList.add('showcase-plain');
   if(plan.supportsSoulSlot(slot)&&typeof api.updateSocketCapacity==='function'){
    const frame=el('fieldset',{class:'stage-enchant-fieldset stage-soul-capacity-fieldset'});
    frame.append(editable(el('legend',{text:copy('socketCapacityHeading',
@@ -624,7 +782,9 @@ function render(root,api){
     frame.append(editable(el('small',{class:'stage-socket-capacity-hint',
      text:copy('socketOverflowHint',ru,en)}),'socketOverflowHint',ru,en));
    }
-   body.append(frame);
+   if(Number.isInteger(cap))frame.append(count());
+   tools.append(frame);
+   if(plan.canSocket(slot,record,cap))tools.append(sockets(true));
   }
   if(refinable){
    const grade=Number(refinement)||0,buttons=el('div',{class:'stage-grade'});
@@ -634,11 +794,20 @@ function render(root,api){
    forgeFrame.append(editable(el('legend',{
     text:copy('refinementHeading','Заточка: +0…+10','Refinement: +0…+10')}),
     'refinementHeading','Заточка: +0…+10','Refinement: +0…+10'),buttons);
-   body.append(forgeFrame);
+   tools.append(forgeFrame);
    // Item properties expose actual grade; inferred weapon math stays out of the editor.
    const model=globalThis.PandoraEnchantModel,choice=model.normalize(gems);
    const elementIcons={fire:'🔥',ice:'❄️',lightning:'⚡',poison:'☠️',
     light:'☀️',dark:'🌑',rainbow:'🌈'};
+   const elementPaths={
+    fire:'M13 2q2 5-3 10-2-2-2-5-5 4-3 10 2 6 8 5 7-1 6-9-1-5-6-11z',
+    ice:'M12 2v20M3 7l18 10M3 17L21 7M9 4l3 3 3-3M9 20l3-3 3 3M5 11l2-2V6M17 18v-3l3-2M4 13l3 2v3M17 6v3l3 2',
+    lightning:'M14 2 4 14h7l-1 8 10-13h-7z',
+    poison:'M8 3h8M10 3v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14h10 M10 17h1',
+    light:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M12 7a5 5 0 1 1-.01 0z',
+    dark:'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11z',
+    rainbow:'M2 18a10 10 0 0 1 20 0M5 18a7 7 0 0 1 14 0M8 18a4 4 0 0 1 8 0'
+   };
    const group=(label,entries,key)=>{
     const box=el('fieldset',{class:'stage-enchant-fieldset stage-enchant-inline stage-enchant-'+key});
     const line=el('div',{class:'stage-enchant-options '+(key==='element'?'is-element-options':'is-type-options')});
@@ -647,12 +816,14 @@ function render(root,api){
     box.append(editable(el('legend',{text:copy(editKey,baseRu,baseEn)}),
      editKey,baseRu,baseEn));
     for(const option of entries){
-     const iconText=key==='element'?(elementIcons[option.id]||'✦')+' ':'';
+     const glyph=key==='element'?globalThis.PandoraStudioIcons?.create(option.id,
+      {paths:[elementPaths[option.id]],cssClass:'showcase-element'}):null;
+     const iconText=key==='element'&&!glyph?(elementIcons[option.id]||'✦')+' ':'';
      const captionKey='gem.'+key+'.'+option.id;
      // An existing D1 rename must affect both the text and accessible name.
      const name=copy(captionKey,option.ru,option.en);
      const button=el('button',{type:'button',
-      text:iconText+copy(captionKey,option.ru,option.en),
+      text:iconText+name,
       class:choice?.[key]===option.id?'chosen':'',
       'aria-pressed':String(choice?.[key]===option.id),
       'data-enchant-key':key,'data-enchant-value':option.id,
@@ -662,15 +833,21 @@ function render(root,api){
         element:key==='element'?option.id:(choice?.element||'fire')});
       }});
      bind(button,editKey,baseRu,baseEn,'aria-label',': '+name);
-     line.append(labeledAction(button,captionKey,option.ru,option.en,iconText));
+     if(glyph&&!api.canEdit)button.prepend(glyph);
+     line.append(labeledAction(button,captionKey,option.ru,option.en,glyph||iconText));
     }
     box.append(line);return box;
    };
 
-   if(slot==='weapon')body.append(group(tr('Тип','Type'),model.types,'type'));
-   body.append(group(tr('Стихия','Element'),model.elements,'element'));
+   if(slot==='weapon')tools.append(group(tr('Тип','Type'),model.types,'type'));
+   tools.append(group(tr('Стихия','Element'),model.elements,'element'));
   }
-  // Souls are managed exclusively in the existing dedicated "Души" tab.
+  if(api.unequip){
+   const remove=bind(el('span',{}),'pickerUnequip','Снять предмет','Unequip item');
+   root.append(el('div',{class:'stage-picker-foot'},[
+    el('button',{type:'button',class:'stage-picker-unequip',onclick:api.unequip},[actionIcon('remove'),remove])
+   ]));
+  }
  }else if(mode==='souls'){
   // Use the same permission model as insertion; a visible tab is not a socket.
   if(!plan.canSocket(slot,record,cap)){
@@ -687,29 +864,14 @@ function render(root,api){
    body.append(row);
    return;
   }
-  const row=el('div',{class:'stage-rich-sockets'});
-  for(let i=0;i<cap;i++){
-   const value=souls[i],soul=value&&api.catalog.souls?.[String(value.id)],selected=i===api.selectedSocket;
-   const button=el('button',{type:'button',class:selected?'selected':'','aria-pressed':String(selected),
-    'data-socket-index':String(i),onclick:()=>api.openSocket(i)});
-   // Dynamic Soul names come from the source's real RU/EN presentation,
-   // never from a hardcoded owner caption or an item ID.
-   const soulName=soul?(root.PandoraItemPresentation?.displayName(soul,
-    tr('Душа','Soul'),english?'en':'ru')||soul.name||tr('Душа','Soul')):
-    copy('pickerEmptySoul','пусто','empty');
-   bind(button,'pickerSoulSlotAria','Слот души','Soul slot','aria-label',
-    ' '+(i+1)+': '+soulName);
-   if(!soul)button.dataset.soulEmptySlot=String(i+1);
-   const src=soul&&icons(soul,'soul');
-   if(src){const image=el('img',{src,alt:''});image.onerror=()=>image.replaceWith(el('span',{text:'✦'}));button.append(image)}
-   else button.append(el('span',{class:'stage-soul-slot-empty',text:soul?'✦':'+'}));
-   button.append(bind(el('small',{}),'pickerSoulSlotCaption',
-    'Слот','Slot','text',' '+(i+1)));
-   row.append(button);attachPreview(button,soul,icons,'soul');
-  }
-  body.append(editable(el('h4',{
-   text:copy('soulSlotsHeading','Слоты душ','Soul slots')}),
-   'soulSlotsHeading','Слоты душ','Soul slots'),row);
+  const row=sockets(false);
+  const title=editable(el('h4',{text:copy('soulSlotsHeading','Слоты душ','Soul slots')}),
+   'soulSlotsHeading','Слоты душ','Soul slots');
+  const summaryLine=el('div',{class:'showcase-soul-head'},[title,count(),row]);
+  body.append(summaryLine);
+  const next=showcaseApproval({soul:true,
+   label:positions[api.selectedSocket]?tr('Заменить','Replace'):tr('Вставить','Insert'),
+   apply:({record})=>api.assignSoul(record)});
   const searchRu='Поиск совместимой души',searchEn='Find a compatible Soul';
   const query=el('input',{type:'search',placeholder:copy('soulSearch',searchRu,searchEn),
    'data-soul-query':'1','data-equipment-copy-placeholder':'soulSearch',
@@ -752,11 +914,7 @@ function render(root,api){
   const appendResults=start=>{
    let firstNew=null;
    for(const rec of results.slice(start,shown)){
-    const button=el('button',{type:'button',class:'stage-rich-result',
-     onclick:event=>{
-      if(event?.target?.closest?.('.wiki-inline-input'))return;
-      api.assignSoul(rec);
-     }});
+    const button=el('button',{type:'button',class:'stage-rich-result','aria-pressed':'false'});
     const src=icons(rec,'soul');
     if(src){const image=el('img',{src,alt:''});image.onerror=()=>image.replaceWith(el('span',{text:'✦'}));button.append(image)}
     const name=globalThis.PandoraItemPresentation?.displayName(rec,
@@ -770,6 +928,10 @@ function render(root,api){
      button.append(caption);
      guardCaptionAction(button,caption);
     }else button.append(caption);
+    const note=showcaseNote(rec,'soul',english?'en':'ru');
+    if(note)button.append(el('small',{class:'showcase-effect',text:note}));
+    next.track(button,{record:rec,name,subtitle:copy('pickerSoulSlotCaption','Слот','Slot')+' '+(api.selectedSocket+1),
+     occupied:Boolean(positions[api.selectedSocket]),same:String(positions[api.selectedSocket]?.id)===String(rec.id)});
     // No extra wrapper: keep the real list grid and the clicked More control.
     if(paging.parentNode===list)list.insertBefore(row,paging);
     else list.append(row);
@@ -790,9 +952,10 @@ function render(root,api){
    if(focused&&shown===results.length)firstNew?.focus({preventScroll:true});
   });
   const draw=({resetPage=false}={})=>{
-   list.replaceChildren();
+   list.replaceChildren();next.clear();
    results=Object.values(api.catalog.souls||{}).filter(rec=>
     plan.validSoul(rec,slot)&&matchesSoulSearch(rec,query.value||''));
+   if(sort.value==='name')results.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),english?'en':'ru'));
    const restored=Number.isInteger(api.soulShown)&&api.soulShown>=pageSize?
     api.soulShown:pageSize;
    shown=Math.min(results.length,resetPage?pageSize:restored);
@@ -817,11 +980,18 @@ function render(root,api){
     if(event?.target?.closest?.('.wiki-inline-input'))return;
     api.assignSoul(null);
    }});
-  body.append(query,labeledAction(remove,'soulRemove',removeRu,removeEn,'✕'),list);
+  remove.disabled=!positions[api.selectedSocket];
+  summaryLine.append(labeledAction(remove,'soulRemove',removeRu,removeEn,'✕'));
+  const sort=showcaseSort('soul',api.soulSort,order=>{
+   api.onSoulSort?.(order);list.scrollTop=0;draw();
+  });
+  const filters=el('div',{class:'showcase-filters'},[query,sort]);
+  body.append(filters,list);
+  root.append(el('div',{class:'stage-picker-foot'},[next.preview,next.confirm]));
   draw();
  }
 }
 root.PandoraStageItemUI=Object.freeze({
- render,summary,matchesSoulSearch,attachPreview,dismissPreview,actionIcon,actionLabels,soulUnavailableCopy
+ render,summary,showcaseSort,showcaseNote,showcaseApproval,transitionPicker,matchesSoulSearch,attachPreview,dismissPreview,actionIcon,actionLabels,soulUnavailableCopy
 });
 })(typeof window==='undefined'?globalThis:window);
