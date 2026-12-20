@@ -353,8 +353,11 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     assert.equal(await page.locator('#stagePicker').getAttribute('data-view'),view);
     assert.equal(await opener.isHidden(),true,'An open item picker must hide the Book caption');
     assert.equal(await page.locator('#stageAttributes').isHidden(),true);
-    await page.keyboard.press('Escape');
+    // Hovering equipped gear can give its preview first use of Escape.
+    // Close via the picker itself, then check focus on the rebuilt rail.
+    await page.locator('#stagePicker .stage-picker-head>button:last-child').click();
     await page.locator('#stagePicker').waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.slotIndex),String(slot));
     assert.equal(await opener.isVisible(),true);
    }
    const weapon=page.locator('.equipment-rail [data-slot-index="0"]');

@@ -9,10 +9,13 @@ test('restoring builds synchronizes the race preview and branch group',()=>{
  assert.match(source,/next=prepareSavedBuildSnapshot\(latest\.data\)/);
  assert.match(source,/if\(!verifyViewer\(\)\|\|!requireBuildAccount\(\{shared:true\}\)\|\|\s*!switchActiveDraft\(incoming,null\)\)return false/);
 });
-test('inventory picker focuses search and restores slot focus',()=>{
+test('inventory picker focuses the active view on keyboard entry and restores slot focus',()=>{
  const source=read('pandora-studio-app.js');
  assert.match(source,/function closeStagePicker\(focusSlot=true\)/);
- assert.match(source,/renderStagePicker\(true\)/);
+ assert.match(source,/if\(focusSlot\)focusSelectedSlot\(\)/);
+ assert.match(source,/renderStagePicker\(view==='choose'\)/);
+ assert.match(source,/if\(keyboard\)focusStagePickerControl\(\)/);
+ assert.match(source,/stageSlotView==='choose'\?\s*root\.querySelector\('\.stage-picker-search-row input\[type="search"\]'/);
  assert.match(source,/if\(focusSearch\)search\.focus\(/);
  assert.match(source,/'aria-controls':'stagePicker'/);
 });

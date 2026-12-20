@@ -1355,12 +1355,13 @@ export function buildEditorialDefaultsManifest(){
  const suppressedSelectors=runInNewContext('('+suppressedMatch[1]+')',{},{
   filename:'SELF_EXPLANATORY_TABS',timeout:5000
  });
- const expectedWorkbench=['hintPortrait','hintWeapon','hintNewBuild',
-  'hintSaveBuild','hintReset'];
- if(!Array.isArray(workbenchHints)||workbenchHints.length!==5||
+ // The removed item shortcut has no live hint. Its two installed defaults
+ // remain in the pinned snapshot alongside the other historical values.
+ const expectedWorkbench=['hintPortrait','hintNewBuild','hintSaveBuild','hintReset'];
+ if(!Array.isArray(workbenchHints)||workbenchHints.length!==expectedWorkbench.length||
   !Array.isArray(suppressedSelectors)||suppressedSelectors.length!==5||
-  new Set(workbenchHints.map(row=>row?.[1])).size!==5||
-  new Set(workbenchHints.map(row=>row?.[2])).size!==5||
+  new Set(workbenchHints.map(row=>row?.[1])).size!==expectedWorkbench.length||
+  new Set(workbenchHints.map(row=>row?.[2])).size!==expectedWorkbench.length||
   workbenchHints.some(row=>suppressedSelectors.includes(row[2])))
   throw Error('Unreviewed Workbench hover copy source inventory');
  const mountedWorkbench=workbenchHints;
