@@ -42,9 +42,12 @@ test('opening any rail slot from Hero Book makes picker close return to portrait
  assert.match(route,/if\(stageAttributesPage\)\{\s*stageAttributesPage=null/);
  assert.match(route,/resetDisclosureState/);
  assert.match(app,/function closeStagePicker\(focusSlot=true\)\{/);
- const end=app.slice(app.indexOf('  onClose:()=>{\n   stageAttributesPage=null;'),
-  app.indexOf('  onPage:name=>{'));
+ assert.match(app,/onClose:closeHeroBook,/);
+ const end=app.slice(app.indexOf('function closeHeroBook(){'),
+  app.indexOf('function renderBookProfile('));
+ assert.match(end,/stageAttributesPage=null;/);
  assert.match(end,/resetDisclosureState/);
+ assert.match(end,/turnHeroBook\(true,progress\)/);
 });
 test('right-hand equipment content retains width with independent scrollbar',()=>{
  assert.match(css,/#stagePicker \.stage-rich-body>\.stage-rich-summary/);

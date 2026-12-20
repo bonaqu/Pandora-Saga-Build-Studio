@@ -818,6 +818,18 @@ function summaryRows(calc){
 }
 
 const summaryResultIdentity=new WeakMap();
+function resultSymbol(index,fallback){
+ const node=make('span',{class:'stage-result-symbol','aria-hidden':'true'});
+ const icons=[
+  ['M3 10a5.3 5.3 0 0 1 9-5 5.3 5.3 0 0 1 9 5M5 14l7 7 7-7','M1 12h6l2-4 4 8 2-4h8'],
+  ['M8 13 18 3l3-1-1 4L11 16M5 11l8 8M9 15l-6 6M2 19l3 3'],
+  ['M12 2c3 2 6 3 9 3 0 9-3 14-9 17C6 19 3 14 3 5c3 0 6-1 9-3Z','M12 6v11M8 10h8'],
+  ['M12 2l8 9-8 11-8-11ZM12 6l4 5-4 6-4-6Z']
+ ];
+ const svg=icons[index]&&root.PandoraStudioIcons?.create('result-'+index,{paths:icons[index]});
+ if(svg)node.append(svg);else node.textContent=fallback;
+ return node;
+}
 function summaryPage(body,calc,options={}){
  if(!calc){body.append(make('p',{class:'stage-attribute-note',
   text:document.documentElement?.lang==='en'?
@@ -838,7 +850,7 @@ function summaryPage(body,calc,options={}){
   // Built-in details/summary provides accessible, keyboard-operable
   // disclosure and keeps every verified combat calculation unchanged.
   const heading=make('summary',{class:'stage-result-section-head'},[
-   make('span',{class:'stage-result-symbol','aria-hidden':'true',text:group.symbol}),
+   resultSymbol(groupIndex,group.symbol),
    make('strong',{text:en?group.en:group.ru})
   ]);
   guideLabel(heading.lastChild,'summary.group.'+groupIndex,
@@ -923,10 +935,10 @@ function patchBookAttribute(node,name,value){
 }
 function profileNumber(attrs,onChange){
  const input=make('input',{...attrs,'data-book-profile-number':''});
- input.addEventListener('change',event=>{
+ const commit=()=>{
   const previous=numericBuffCommit;
   numericBuffCommit=input;
-  try{onChange(event)}
+  try{onChange(input.value)}
   finally{
    numericBuffCommit=previous;
    // A rejected value does not invoke render. A successful update refreshes
@@ -936,8 +948,31 @@ function profileNumber(attrs,onChange){
     root.PandoraNonCredentialGuard?.sync(input);
    }
   }
- });
- return input;
+ };
+ input.addEventListener('change',commit);
+ return {input,commit};
+}
+// Keep one native numeric field and route both steppers through the same
+// change handler as a keyboard edit. Invalid and disabled values stay intact.
+function profileField(label,input,commit,english,fieldName){
+ const step=direction=>{
+  const verb=direction>0?(english?'Increase':'Увеличить'):(english?'Decrease':'Уменьшить');
+  // The number input already supports ArrowUp/ArrowDown. Keep Tab and
+  // Shift+Tab moving between fields, skipping redundant pointer controls.
+  return make('button',{type:'button',class:'chronicle-step',tabindex:-1,
+   'aria-label':verb+' · '+fieldName,
+   onclick:()=>{
+    if(input.disabled||!input.isConnected)return;
+    // In Yandex Browser the autofill guard locks idle numeric inputs.
+    // Step from the committed value, never from an unsolicited autofill.
+    if(input.readOnly)input.value=input.defaultValue;
+    if(!input.validity.valid)return;
+    const before=input.value;
+    input.stepUp(direction);
+    if(before!==input.value)commit();
+   }},[direction===1?'+':'−']);
+ };
+ return make('div',{class:'chronicle-field'},[label,step(-1),step(1)]);
 }
 function refreshBuffProfile(current,fresh,{allControls=false,preserveDraft=false}={}){
  const pairs=attribute=>{
@@ -1489,16 +1524,16 @@ function buffsPage(body,options){
   const rangeId='stageBookProfileRange_'+key;
   const label=make('label',{class:'stage-book-field'+extraClass},[
    make('span',{text:english?en:ru})]);
-  const input=profileNumber({type:'number',min,max,step:1,required:true,
+  const {input,commit}=profileNumber({type:'number',min,max,step:1,required:true,
    value:Number.isFinite(raw)?String(raw):'',
    'aria-invalid':invalid?'true':null,'aria-describedby':rangeId,
    'aria-label':english?en:ru,'data-book-setting':key,disabled:max<min},
-   event=>onBuff(key,event.target.value));
+   value=>onBuff(key,value));
   const caption=make('span');
   guideLabel(caption,'buffs.allyProfileRange','Допустимое значение:','Allowed value:',options);
   label.append(input,make('small',{id:rangeId,'data-book-profile-range':key,hidden:!invalid},[
    caption,' ',make('span',{'data-book-buff-summary':'profileRange:'+key,text:min+'–'+max})]));
-  parent.append(label);
+  parent.append(profileField(label,input,commit,english,english?en:ru));
  };
  const restKnown=Number.isSafeInteger(allyPreviews.blessedRepose?.bonus);
  const priest=section('Усиления жреца','Priest buffs');
@@ -1543,18 +1578,18 @@ function buffsPage(body,options){
   const rangeId='stageBookProfileRange_'+key;
   const label=make('label',{class:'stage-book-field'},[
    make('span',{text:english?en:ru})]);
-  const input=profileNumber({type:'number',min,max,step:1,required:true,
+  const {input,commit}=profileNumber({type:'number',min,max,step:1,required:true,
    value:Number.isFinite(raw)?String(raw):'','aria-invalid':invalid?'true':null,'aria-describedby':rangeId,
    'data-book-setting':key,'aria-label':english?en:ru,
    disabled:buffs.priestEnabled!==true||max<min},
-   event=>onBuff(key,event.target.value));
+   value=>onBuff(key,value));
   const rangeCaption=make('span');
   guideLabel(rangeCaption,'buffs.priestProfileRange',
    'Допустимое значение:','Allowed value:',options);
   const range=make('small',{id:rangeId,'data-book-profile-range':key,hidden:!invalid},[
    rangeCaption,' ',make('span',{'data-book-buff-summary':'profileRange:'+key,
     text:min+'–'+max})]);
-  label.append(input,range);priestFields.append(label);
+  label.append(input,range);priestFields.append(profileField(label,input,commit,english,english?en:ru));
  }
  priest.append(priestFields);
  const skills=section('Личные умения','Self buffs','self');
@@ -3356,14 +3391,16 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   text:document.documentElement?.lang==='en'?'HERO BOOK':'КНИГА ГЕРОЯ'});
  if(bookTitleText.dataset?.bookEditorialKey)
   bookTitleText.dataset.ownerCopyKey=bookTitleText.dataset.bookEditorialKey;
+ const adjacent=id=>chapterTitle(id,bookPages.find(([key])=>key===id)[1]);
+ const number=String(index+1).padStart(2,'0');
  const bookHeader=keepNavigation?header:make('div',{class:'stage-attribute-head'},[
-  make('button',{type:'button',class:'stage-book-arrow',text:'‹','data-book-aria-action':'previous',
+  make('button',{type:'button',class:'stage-book-arrow',text:'‹','data-book-aria-action':'previous','data-folio':adjacent(prior),
    onclick:()=>onPage(prior),'aria-label':document.documentElement?.lang==='en'?'Previous page':'Предыдущая страница'}),
   make('div',{class:'stage-book-heading'},[
    make('span',{class:'stage-book-title-line'},[bookTitleText,
-    make('span',{class:'stage-book-title-count',text:' · '+(index+1)+' / 6'})]),
-   make('strong',{text:chapterTitle(chosen,bookPages[index][1])})]),
-  make('button',{type:'button',class:'stage-book-arrow',text:'›','data-book-aria-action':'next',
+    make('span',{class:'stage-book-title-count',text:' · '+(index+1)+' / 6','data-folio':number+'  /  '+String(bookPages.length).padStart(2,'0')})]),
+   make('strong',{'data-folio':number,text:chapterTitle(chosen,bookPages[index][1])})]),
+  make('button',{type:'button',class:'stage-book-arrow',text:'›','data-book-aria-action':'next','data-folio':adjacent(next),
    onclick:()=>onPage(next),'aria-label':document.documentElement?.lang==='en'?'Next page':'Следующая страница'}),
   make('button',{type:'button',text:'✕',class:'stage-book-close','data-book-aria-action':'close',onclick:onClose,
    'aria-label':document.documentElement?.lang==='en'?'Return to portrait':'Вернуть портрет'})

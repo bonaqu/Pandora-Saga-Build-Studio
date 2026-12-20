@@ -242,6 +242,15 @@ const scenarios=[
   ['inline-skill-milestones',runInlineMilestonesSmoke]
  ];
 let browser;
+async function assertBookClosed(page){
+ // Closing makes controls inaccessible immediately. The inert spread can
+ // remain painted under the returning title leaf for up to 460 ms.
+ assert.equal(await page.locator('#stageAttributes').evaluate(node=>
+  node.hidden&&(!node.getClientRects().length||node.inert)),true);
+ await page.locator('.stage-book-return').waitFor({state:'detached',timeout:3000});
+ assert.equal(await page.locator('#stageAttributes').isHidden(),true);
+}
+
 async function main(){
  browser=await chromium.launch({headless:true});
  if(only){
@@ -519,7 +528,7 @@ async function main(){
  assert.equal(await page.locator('#stageBookPanel .stage-status-cures').count(),0);
  assert.equal(await page.locator('#stageBookPanel .stage-consumable-skills').count(),0);
  await page.locator('#stageAttributes .stage-book-close').click();
- assert.equal(await page.locator('#stageAttributes').isHidden(),true);
+ await assertBookClosed(page);
 
  // Switching site language must translate Hero Book navigation, accessibility
  // and summary without touching player-defined names or OS item IDs.
@@ -836,7 +845,7 @@ async function main(){
  await touchPage.locator('#hero').tap();
  await touchPage.locator('#stageAttributes').waitFor({state:'visible'});
  await touchPage.locator('#stageAttributes .stage-book-close').tap();
- assert.equal(await touchPage.locator('#stageAttributes').isHidden(),true);
+ await assertBookClosed(touchPage);
  const overflow=await touchPage.evaluate(()=>
   Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-
   document.documentElement.clientWidth);
