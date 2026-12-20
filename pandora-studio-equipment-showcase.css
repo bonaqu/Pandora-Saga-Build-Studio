@@ -238,3 +238,10 @@
  .stage-picker .showcase-soul-head .stage-rich-sockets{grid-area:1/3/3/4;justify-content:flex-end}
  .stage-picker .showcase-soul-head .stage-enchant-reset{grid-area:2/1/3/3}
 }
+@container showcase (max-width:350px){
+ .stage-picker .stage-rich-tabs.has-souls,.stage-picker .showcase-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stage-picker .stage-rich-tabs.has-souls [data-stage-tab=choose],
+ .stage-picker .showcase-tabs:has(.stage-picker-mode-link-souls)>.showcase-current{grid-column:1/-1}
+ .stage-picker .stage-rich-tabs .stage-copy-caption{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+ .stage-picker .stage-rich-tabs [data-stage-tab] .stage-action-glyph{display:none}
+}

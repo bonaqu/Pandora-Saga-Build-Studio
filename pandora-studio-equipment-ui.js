@@ -617,7 +617,13 @@ function render(root,api){
    if(!event.detail||!caption.contains(event.target)||event.target.closest?.('input,textarea,select'))return;
    event.preventDefault();event.stopImmediatePropagation();
    if(pending){clearTimeout(pending);pending=null;return}
-   pending=setTimeout(()=>{pending=null;if(button.isConnected&&!button.disabled)button.click()},500);
+   pending=setTimeout(()=>{
+    pending=null;
+    // A single caption click must not overwrite an editor opened during
+    // the owner double-click window.
+    if(button.isConnected&&!button.disabled&&!root.querySelector('[data-owner-text-field],.wiki-inline-input'))
+     button.click();
+   },500);
   },true);
  };
  // The owner edits only the semantic caption; the real equipment slot name
@@ -680,7 +686,7 @@ function render(root,api){
    'data-stage-tab':key,disabled:!record&&key!=='choose',
    onclick:event=>{
     if(event?.target?.closest?.('.wiki-inline-input'))return;
-    api.changeMode(key,event?.detail===0);
+    if(key!==mode)api.changeMode(key,event?.detail===0);
    }});
   button.append(el('span',{class:'stage-tab-symbol','aria-hidden':'true'},[glyph]),
    document.createTextNode(text));
