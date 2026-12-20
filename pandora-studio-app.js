@@ -12076,6 +12076,9 @@ async function restoreSharedHash(){
  }
 }
 function modal(title,content){
+ // A shared build or another dialog takes over the workspace immediately.
+ // Do not leave an inert page from the previous hero behind that dialog.
+ window.PandoraHeroBookLoader?.stopBinding?.();
  const canClose=arguments[2]?.canClose||(()=>true);
  const root=$('modalRoot'),origin=document.activeElement;
  root.replaceChildren();root.hidden=false;

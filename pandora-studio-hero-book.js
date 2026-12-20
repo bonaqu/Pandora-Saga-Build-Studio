@@ -954,11 +954,11 @@ function profileNumber(attrs,onChange){
 }
 // Keep one native numeric field and route both steppers through the same
 // change handler as a keyboard edit. Invalid and disabled values stay intact.
-function profileField(label,input,commit,english){
+function profileField(label,input,commit,english,fieldName){
  const step=direction=>{
   const verb=direction>0?(english?'Increase':'Увеличить'):(english?'Decrease':'Уменьшить');
   return make('button',{type:'button',class:'chronicle-step',
-   'aria-label':verb+' · '+input.getAttribute('aria-label'),
+   'aria-label':verb+' · '+fieldName,
    onclick:()=>{
     if(input.disabled||!input.isConnected)return;
     // In Yandex Browser the autofill guard locks idle numeric inputs.
@@ -1531,7 +1531,7 @@ function buffsPage(body,options){
   guideLabel(caption,'buffs.allyProfileRange','Допустимое значение:','Allowed value:',options);
   label.append(input,make('small',{id:rangeId,'data-book-profile-range':key,hidden:!invalid},[
    caption,' ',make('span',{'data-book-buff-summary':'profileRange:'+key,text:min+'–'+max})]));
-  parent.append(profileField(label,input,commit,english));
+  parent.append(profileField(label,input,commit,english,english?en:ru));
  };
  const restKnown=Number.isSafeInteger(allyPreviews.blessedRepose?.bonus);
  const priest=section('Усиления жреца','Priest buffs');
@@ -1587,7 +1587,7 @@ function buffsPage(body,options){
   const range=make('small',{id:rangeId,'data-book-profile-range':key,hidden:!invalid},[
    rangeCaption,' ',make('span',{'data-book-buff-summary':'profileRange:'+key,
     text:min+'–'+max})]);
-  label.append(input,range);priestFields.append(profileField(label,input,commit,english));
+  label.append(input,range);priestFields.append(profileField(label,input,commit,english,english?en:ru));
  }
  priest.append(priestFields);
  const skills=section('Личные умения','Self buffs','self');
@@ -3396,7 +3396,7 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
    onclick:()=>onPage(prior),'aria-label':document.documentElement?.lang==='en'?'Previous page':'Предыдущая страница'}),
   make('div',{class:'stage-book-heading'},[
    make('span',{class:'stage-book-title-line'},[bookTitleText,
-    make('span',{class:'stage-book-title-count','data-folio':number+'  /  '+String(bookPages.length).padStart(2,'0'),text:' · '+(index+1)+' / 6'})]),
+    make('span',{class:'stage-book-title-count',text:' · '+(index+1)+' / 6','data-folio':number+'  /  '+String(bookPages.length).padStart(2,'0')})]),
    make('strong',{'data-folio':number,text:chapterTitle(chosen,bookPages[index][1])})]),
   make('button',{type:'button',class:'stage-book-arrow',text:'›','data-book-aria-action':'next','data-folio':adjacent(next),
    onclick:()=>onPage(next),'aria-label':document.documentElement?.lang==='en'?'Next page':'Следующая страница'}),
