@@ -144,22 +144,25 @@ async function showcase(browser,base){
   await root.locator('[data-apply-item]').click();
   assert.equal(String((await read()).equipment[0].id),second,'Equip button applies the preview');
   await root.locator('[data-socket-capacity="3"]').click();
-  await root.locator('[data-open-socket="2"]').click();
+  assert.equal(await root.locator('.stage-rich-sockets,.showcase-fill').count(),0);
+  await root.locator('[data-stage-tab="souls"]').click();
+  await root.locator('[data-socket-index="2"]').click();
+  assert.equal(await root.locator('[data-apply-soul]').count(),0);
   assert.equal(await view(),'souls');
   await fit();
   const cards=root.locator('.stage-rich-result');
   await cards.first().click();
-  assert.ok(!(await read()).souls?.[0]?.[2],'Inspecting a Soul is reversible');
-  await root.locator('[data-apply-soul]').click();
   const first=(await read()).souls[0][2];
-  assert.ok(await root.locator('[data-apply-soul]').isDisabled(),'No replacement is armed after insertion');
+  assert.ok(first?.id);
+  assert.equal(await cards.first().getAttribute('aria-pressed'),'true');
+  await cards.first().click();
+  assert.deepEqual((await read()).souls[0][2],first,'Repeated click keeps the installed Soul');
   await cards.nth(1).click();
-  assert.deepEqual((await read()).souls[0][2],first);
-  await root.locator('[data-apply-soul]').click();
   const replaced=(await read()).souls[0];
   assert.ok(!replaced[0]&&!replaced[1]&&replaced[2].id!==first.id);
   await root.locator('[data-stage-tab="details"]').click();
   assert.ok(await root.locator('[data-socket-capacity="2"]').isDisabled());
+  assert.equal(await root.locator('.stage-rich-sockets,.showcase-fill,.showcase-orb').count(),0);
   await root.locator('.stage-picker-head>button:last-child').click();
   await page.locator('.showcase-exit').waitFor({state:'detached'});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -252,30 +255,18 @@ export async function runEquipmentQuickMenuSmoke(browser,base){
    .getAttribute('aria-label'),'Свойства предмета');
   assert.equal(await page.locator('#stagePicker .stage-rich-fields dd[data-soul-fill]')
    .innerText(),'1/2');
-  // The original renderer accidentally attached the help popup to the DOM root.
-  const chooseTab=page.locator('#stagePicker [data-stage-tab="choose"]');
-  const soulsTab=page.locator('#stagePicker [data-stage-tab="souls"]');
-  const guide=page.locator('#stage-guide-tooltip');
-  assert.equal(await chooseTab.getAttribute('aria-description'),
-   'Выбрать или сменить предмет в этом слоте.');
-  assert.equal(await chooseTab.getAttribute('data-guide-hint'),
-   'Выбрать или сменить предмет в этом слоте.');
+  // The labels still have screen-reader descriptions, without visual tips.
+  for(const key of ['choose','details','souls']){
+   const tab=page.locator('#stagePicker [data-stage-tab="'+key+'"]');
+   assert.ok(await tab.getAttribute('aria-description'));
+   assert.equal(await tab.getAttribute('title'),null);
+   assert.equal(await tab.getAttribute('data-guide-hint'),null);
+   await tab.hover();await tab.focus();
+   await page.waitForTimeout(380);
+   assert.equal(await page.locator('#stage-guide-tooltip:visible').count(),0,key);
+   assert.equal(await tab.getAttribute('aria-describedby'),null);
+  }
   await page.mouse.move(2,2);
-  await chooseTab.hover();
-  await guide.waitFor({state:'visible',timeout:5000});
-  assert.equal((await guide.innerText()).trim(),'Выбрать или сменить предмет в этом слоте.');
-  assert.match(await chooseTab.getAttribute('aria-describedby'),/stage-guide-tooltip/);
-  await page.keyboard.press('Escape');
-  await guide.waitFor({state:'hidden'});
-  assert.equal(await chooseTab.getAttribute('aria-describedby'),null);
-  assert.equal(await page.locator('#stagePicker [data-stage-tab="details"]')
-   .getAttribute('aria-pressed'),'true','Escape must keep Properties open');
-  await page.mouse.move(2,2);
-  await soulsTab.hover();
-  await guide.waitFor({state:'visible',timeout:5000});
-  assert.equal((await guide.innerText()).trim(),'Вставить, заменить или снять душу.');
-  await page.mouse.move(2,2);
-  await guide.waitFor({state:'hidden'});
   await closeSettings();
 
   await right(pants);

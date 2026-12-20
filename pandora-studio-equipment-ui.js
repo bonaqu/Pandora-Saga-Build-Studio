@@ -121,7 +121,7 @@ function summary(record,icon,kind='item',context=null){
   (context.slot||record.slot)==='weapon'&&gem?.type==='magical'&&grade>0?
   globalThis.PandoraEnchantModel?.magicPreview?.(grade,context.tables?.magicPlus):null;
  const showSoulSlots=kind==='item'&&Boolean(
-  root.PandoraEquipmentPlan?.supportsSoulSlot?.(context?.slot||record.slot));
+  root.PandoraEquipmentPlan?.supportsSoulSlot?.(context?.slot||record.slot,record));
  // Equipped copies have a known capacity: one readable "used/available" row.
  // Unselected previews retain the catalog's plain total, and zero stays "0".
  const socketCapacity=context?.capacity??record.soulslot;
@@ -479,8 +479,6 @@ function soulUnavailableCopy(slot,capacity,english=false){
   'Soul slot count for this '+en+' is unknown. Soul management is unavailable.':
   'Количество слотов душ '+ru+' неизвестно. Управление душами недоступно.';
 }
-// The catalogue and Soul grid share a selection strip. An item has a
-// one-click shortcut, while a Soul must be confirmed for the current socket.
 function showcaseSort(kind,selected,change){
  const en=document.documentElement?.lang==='en';
  const options=[['default','По умолчанию','Default'],['name','По имени','By name']];
@@ -497,22 +495,20 @@ function showcaseNote(rec,kind,locale){
  const text=rec.desc&&(p?.description(rec.desc,context)||rec.desc);
  return String(text||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,2).join(' · ');
 }
-function showcaseApproval({label,apply,soul=false}){
+function showcaseApproval({label,apply}){
  const detail=el('small'),name=el('strong'),art=el('span',{class:'showcase-mini'});
  const preview=el('div',{class:'showcase-preview'},[art,el('span',{},[detail,name])]);
  const confirm=el('button',{type:'button',class:'showcase-apply',disabled:true,text:label,
-  ...(soul?{'data-apply-soul':''}:{'data-apply-item':''})});
+  'data-apply-item':''});
  let current=null;
  function select(choice){
   if(current===choice)return;
   current?.button.classList.remove('inspected');
-  if(soul)current?.button.setAttribute('aria-pressed','false');
   current=choice;
   preview.hidden=!choice;
   confirm.disabled=!choice||choice.same;
   if(!choice){art.replaceChildren();name.textContent='';detail.textContent='';return}
   choice.button.classList.add('inspected');
-  if(soul)choice.button.setAttribute('aria-pressed','true');
   name.textContent=choice.name;detail.textContent=choice.subtitle;
   const src=choice.button.querySelector('img')?.getAttribute('src');
   art.replaceChildren(src?el('img',{src,alt:'',onerror:()=>art.replaceChildren()}):'✧');
@@ -522,25 +518,14 @@ function showcaseApproval({label,apply,soul=false}){
  });
  function track(button,data){
   const choice={...data,button};
-  // After installation keep the socket's actual Soul in the strip.
-  // Never pre-arm a replacement with an unrelated first result.
-  if(soul&&data.occupied){
-   if(data.same&&!current)select(choice);
-  }else if(!current)select(choice);
-  if(soul){
-   button.addEventListener('click',event=>{
-    if(!event.target.closest('.wiki-inline-input'))select(choice);
-   });
-  }else{
-   button.addEventListener('focus',()=>select(choice));
-   // Delay only the preview on pointer transit to the bottom action.
-   // Crossing another row on the way there should not change the target.
-   let timer;
-   button.addEventListener('pointerenter',event=>{
-    if(event.pointerType==='mouse')timer=setTimeout(()=>{if(button.isConnected)select(choice)},150);
-   });
-   button.addEventListener('pointerleave',()=>clearTimeout(timer));
-  }
+  if(!current)select(choice);
+  button.addEventListener('focus',()=>select(choice));
+  // Crossing a row on the way to Equip must not change the preview.
+  let timer;
+  button.addEventListener('pointerenter',event=>{
+   if(event.pointerType==='mouse')timer=setTimeout(()=>{if(button.isConnected)select(choice)},150);
+  });
+  button.addEventListener('pointerleave',()=>clearTimeout(timer));
  }
  return {preview,confirm,track,clear:()=>select(null)};
 }
@@ -595,7 +580,7 @@ function render(root,api){
  const cap=Number.isInteger(api.capacity)?api.capacity:plan.socketCapacity(record);
  // Availability of the tab depends on the *slot type*, not socket count.
  // Zero/unknown capacity is a readable state, never permission to insert Souls.
- const hasSouls=plan.supportsSoulSlot(slot);
+ const hasSouls=plan.supportsSoulSlot(slot,record);
  if(mode==='gems'||mode==='souls'&&(!hasSouls||!record)){api.changeMode('details');return}
  const english=document.documentElement?.lang==='en',tr=(ru,en)=>english?en:ru;
  const copy=(key,ru,en)=>{
@@ -618,20 +603,7 @@ function render(root,api){
   api.editLabel?.(node,key,ru,en,options);return node;
  };
  const guardCaptionAction=(button,caption)=>{
-  if(!api.canEdit)return;
-  let pending=null;
-  button.addEventListener('click',event=>{
-   if(!event.detail||!caption.contains(event.target)||event.target.closest?.('input,textarea,select'))return;
-   event.preventDefault();event.stopImmediatePropagation();
-   if(pending){clearTimeout(pending);pending=null;return}
-   pending=setTimeout(()=>{
-    pending=null;
-    // A single caption click must not overwrite an editor opened during
-    // the owner double-click window.
-    if(button.isConnected&&!button.disabled&&!root.querySelector('[data-owner-text-field],.wiki-inline-input'))
-     button.click();
-   },500);
-  },true);
+  if(api.canEdit)api.guardAction?.(button,caption);
  };
  // The owner edits only the semantic caption; the real equipment slot name
  // remains source-backed and cannot accidentally be saved as D1 copy.
@@ -700,11 +672,8 @@ function render(root,api){
   if(returningToDetails){
    button.setAttribute('aria-label',tr('Перейти к свойствам','Go to properties'));
   }else{
-   const actionHelp=copy('hint.'+key,...hints[key]);
+   // Keep the editable screen-reader description without a floating popup.
    bind(button,'hint.'+key,...hints[key],'aria-description');
-   // render(root) receives a DOM node, not the global tooltip controller.
-   // Reuse the shared popup for pointer, keyboard and touch.
-   globalThis.PandoraGuideTooltip?.attach(button,actionHelp,{hoverDelay:300});
   }
   (key==='choose'?chooseGroup:settingsGroup).append(labeledAction(
    button,'tab.'+key,ru,en,actionIcon(key,{forward:returningToDetails})));
@@ -718,13 +687,13 @@ function render(root,api){
  const positions=plan.asSocketArray(souls);
  const busy=positions.slice(0,cap??0).filter(Boolean).length;
  const count=()=>el('small',{class:'showcase-fill',text:busy+' / '+cap});
- function sockets(inProperties){
+ function sockets(){
   const row=el('div',{class:'stage-rich-sockets'});
   for(let i=0;i<cap;i++){
    const value=positions[i],live=value&&api.catalog.souls?.[String(value.id)],soul=live||value;
-   const selected=!inProperties&&i===api.selectedSocket;
+   const selected=i===api.selectedSocket;
    const button=el('button',{type:'button',class:selected?'selected':'',
-    ...(inProperties?{'data-open-socket':i}:{'aria-pressed':String(selected),'data-socket-index':i}),
+    'aria-pressed':String(selected),'data-socket-index':i,
     onclick:()=>api.openSocket(i)});
    const soulName=soul?(globalThis.PandoraItemPresentation?.displayName(soul,
     tr('Душа','Soul'),english?'en':'ru')||soul.name||tr('Душа','Soul')):
@@ -756,35 +725,34 @@ function render(root,api){
   body.append(info);
   if(refinable||hasSouls)body.append(tools);
   else body.classList.add('showcase-plain');
-  if(plan.supportsSoulSlot(slot)&&typeof api.updateSocketCapacity==='function'){
+  if(hasSouls&&typeof api.updateSocketCapacity==='function'){
    const frame=el('fieldset',{class:'stage-enchant-fieldset stage-soul-capacity-fieldset'});
    frame.append(editable(el('legend',{text:copy('socketCapacityHeading',
     'Слоты душ','Soul slots')}),
     'socketCapacityHeading','Слоты душ','Soul slots'));
    const choices=el('div',{class:'stage-enchant-options is-element-options'});
+   const minimum=plan.socketCapacity(record)??0;
    for(let n=0;n<=3;n++){
-    const occupiedBeyond=plan.asSocketArray(souls).slice(n).some(Boolean);
+    const occupiedBeyond=positions.slice(n).some(Boolean);
     const btn=bind(el('button',{type:'button',text:String(n),
      class:n===cap?'chosen':'','aria-pressed':String(n===cap),
      'data-socket-capacity':String(n),
-     title:occupiedBeyond?copy('socketOverflowHint',
+     title:n<minimum?tr('Минимум слотов — ','Minimum sockets — ')+minimum:occupiedBeyond?copy('socketOverflowHint',
       'Сначала извлеките души из лишних слотов',
       'Remove Souls from extra sockets first'):'',
-     disabled:occupiedBeyond,
+     disabled:occupiedBeyond||n<minimum,
      onclick:()=>api.updateSocketCapacity(n)}),
      'socketCapacityHeading','Слоты душ','Soul slots','aria-label',': '+n);
     choices.append(btn);
    }
    frame.append(choices);
-   if(plan.asSocketArray(souls).slice(1).some(Boolean)){
+   if(positions.slice(minimum).some(Boolean)){
     const ru='Сначала извлеките души из лишних слотов';
     const en='Remove Souls from extra sockets first';
     frame.append(editable(el('small',{class:'stage-socket-capacity-hint',
      text:copy('socketOverflowHint',ru,en)}),'socketOverflowHint',ru,en));
    }
-   if(Number.isInteger(cap))frame.append(count());
    tools.append(frame);
-   if(plan.canSocket(slot,record,cap))tools.append(sockets(true));
   }
   if(refinable){
    const grade=Number(refinement)||0,buttons=el('div',{class:'stage-grade'});
@@ -864,14 +832,11 @@ function render(root,api){
    body.append(row);
    return;
   }
-  const row=sockets(false);
+  const row=sockets();
   const title=editable(el('h4',{text:copy('soulSlotsHeading','Слоты душ','Soul slots')}),
    'soulSlotsHeading','Слоты душ','Soul slots');
   const summaryLine=el('div',{class:'showcase-soul-head'},[title,count(),row]);
   body.append(summaryLine);
-  const next=showcaseApproval({soul:true,
-   label:positions[api.selectedSocket]?tr('Заменить','Replace'):tr('Вставить','Insert'),
-   apply:({record})=>api.assignSoul(record)});
   const searchRu='Поиск совместимой души',searchEn='Find a compatible Soul';
   const query=el('input',{type:'search',placeholder:copy('soulSearch',searchRu,searchEn),
    'data-soul-query':'1','data-equipment-copy-placeholder':'soulSearch',
@@ -914,7 +879,13 @@ function render(root,api){
   const appendResults=start=>{
    let firstNew=null;
    for(const rec of results.slice(start,shown)){
-    const button=el('button',{type:'button',class:'stage-rich-result','aria-pressed':'false'});
+    const installed=String(positions[api.selectedSocket]?.id)===String(rec.id);
+    const button=el('button',{type:'button',class:'stage-rich-result',
+     'aria-pressed':String(installed),onclick:event=>{
+      if(installed||event?.target?.closest?.('[data-owner-text-field],.wiki-inline-input')||
+       button.querySelector?.('[data-owner-inline-draft]'))return;
+      api.assignSoul(rec);
+     }});
     const src=icons(rec,'soul');
     if(src){const image=el('img',{src,alt:''});image.onerror=()=>image.replaceWith(el('span',{text:'✦'}));button.append(image)}
     const name=globalThis.PandoraItemPresentation?.displayName(rec,
@@ -927,11 +898,16 @@ function render(root,api){
      caption.setAttribute('data-owner-field',english?'nameEn':'name');
      button.append(caption);
      guardCaptionAction(button,caption);
+     button.setAttribute('aria-keyshortcuts','F2');
+     button.addEventListener('keydown',event=>{
+      if(event.target!==button||event.key!=='F2'||event.altKey||event.metaKey||
+       event.ctrlKey||event.shiftKey)return;
+      event.preventDefault();event.stopPropagation();
+      api.onEditSoulName?.(caption,rec);
+     });
     }else button.append(caption);
     const note=showcaseNote(rec,'soul',english?'en':'ru');
     if(note)button.append(el('small',{class:'showcase-effect',text:note}));
-    next.track(button,{record:rec,name,subtitle:copy('pickerSoulSlotCaption','Слот','Slot')+' '+(api.selectedSocket+1),
-     occupied:Boolean(positions[api.selectedSocket]),same:String(positions[api.selectedSocket]?.id)===String(rec.id)});
     // No extra wrapper: keep the real list grid and the clicked More control.
     if(paging.parentNode===list)list.insertBefore(row,paging);
     else list.append(row);
@@ -952,7 +928,7 @@ function render(root,api){
    if(focused&&shown===results.length)firstNew?.focus({preventScroll:true});
   });
   const draw=({resetPage=false}={})=>{
-   list.replaceChildren();next.clear();
+   list.replaceChildren();
    results=Object.values(api.catalog.souls||{}).filter(rec=>
     plan.validSoul(rec,slot)&&matchesSoulSearch(rec,query.value||''));
    if(sort.value==='name')results.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),english?'en':'ru'));
@@ -987,7 +963,6 @@ function render(root,api){
   });
   const filters=el('div',{class:'showcase-filters'},[query,sort]);
   body.append(filters,list);
-  root.append(el('div',{class:'stage-picker-foot'},[next.preview,next.confirm]));
   draw();
  }
 }

@@ -82,6 +82,29 @@ export async function runWikiHomeHistory1130Smoke(browser,base){
   }finally{await context.close()}
  };
 
+ await run('home-bilingual-search',async page=>{
+  await openHome(page,base);
+  const input=page.locator('.wiki-home-finder input');
+  await input.click();await input.fill("Marksman's Soul");
+  const result=page.locator('[data-home-result="soul:101000"]');
+  await result.waitFor({state:'visible',timeout:6000});
+  assert.match(await result.innerText(),/Душа стрелка/);
+  await input.press('Enter');
+  await page.waitForURL('**/#wiki/soul/101000');
+  await page.locator('.wiki-page h3').first().waitFor({state:'visible'});
+  assert.equal(await page.locator('.wiki-catalog-return').count(),0);
+  await page.goBack();await result.waitFor({state:'visible',timeout:6000});
+  assert.equal(await input.inputValue(),"Marksman's Soul");
+  await input.click();await input.press('Escape');
+  assert.equal(await input.inputValue(),'');
+  assert.equal(await page.locator('.wiki-home-chapters:visible [data-wiki-chapter]').count(),10);
+  await input.fill('zzz_no_match_1141');
+  assert.equal(await page.locator('.wiki-home-results [role="status"]').count(),1);
+  await page.locator('.wiki-home-finder .wiki-search-row button').click();
+  await input.fill('меч');
+  assert.ok(await page.locator('[data-home-result^="item:"]').count()>0);
+ });
+
  await run('closed-home-hero-origin',async page=>{
   await openHome(page,base);
   await page.locator('#dockClose').click();

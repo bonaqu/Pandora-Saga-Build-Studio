@@ -69,7 +69,8 @@ test('Workbench publishes only meaningful independent hover help; retired CAS re
  assert.match(app,/ownerInterfaceEditor\(section,rows,ru,en\)/);
  assert.match(app,/ownerCopy\(section,key,ru,en\)/);
  assert.match(app,/window\.PandoraGuideTooltip\?\.attach\?\.\(node,hint,\{hoverDelay:350\}\)/);
- assert.match(equip,/copy\('hint\.'\+key,\.\.\.hints\[key\]\)/);
+ assert.match(equip,/bind\(button,'hint\.'\+key,\.\.\.hints\[key\],'aria-description'\)/);
+ assert.doesNotMatch(equip,/PandoraGuideTooltip\?\.attach\(button,/);
  for(const key of ['book.origin.hint-race','book.equipment.hint.choose','book.equipment.hint-portrait',
   'book.path.hint-skills','book.path.hint-reset'])
   assert.equal(host.PandoraHonorGuide.validOverride(key,

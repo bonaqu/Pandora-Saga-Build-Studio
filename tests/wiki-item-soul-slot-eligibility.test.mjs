@@ -42,7 +42,7 @@ test('supported gear keeps genuine Soul slot counts including explicit zero',()=
  }
 });
 test('equipment picker and Encyclopedia share one category eligibility source',()=>{
- assert.match(app,/PandoraEquipmentPlan\.supportsSoulSlot\(rec\.slot\)/);
+ assert.match(app,/PandoraEquipmentPlan\.supportsSoulSlot\(rec\.slot,rec\)/);
  const ui=read('pandora-studio-equipment-ui.js');
- assert.match(ui,/PandoraEquipmentPlan\?\.supportsSoulSlot\?\.\(context\?\.slot\|\|record\.slot\)/);
+ assert.match(ui,/PandoraEquipmentPlan\?\.supportsSoulSlot\?\.\(context\?\.slot\|\|record\.slot,record\)/);
 });

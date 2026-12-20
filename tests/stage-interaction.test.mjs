@@ -98,18 +98,34 @@ test('belt always has a Soul tab; zero capacity explains why it cannot be used',
  assert.match(note?.textContent||'',/этого пояса недоступно: 0 слотов/);
  assert.equal(walk(inactive.box).filter(x=>x.attributes['data-socket-index']).length,0);
 });
-test('Properties opens a socket without editing it, only Souls can install a Soul',()=>{
+test('Properties offer only the legal capacity range, with Soul identities confined to management',()=>{
+ for(const minimum of [0,1,2,3]){
+  const props=makeApi('weapon','details');
+  props.api.updateSocketCapacity=()=>{};
+  props.api.record.soulslot=minimum;
+  stage.PandoraStageItemUI.render(props.box,props.api);
+  const controls=walk(props.box).filter(x=>'data-socket-capacity' in x.attributes);
+  assert.deepEqual(controls.map(x=>x.disabled),[0,1,2,3].map(n=>n<minimum));
+  assert.equal(walk(props.box).some(x=>'data-open-socket' in x.attributes||'data-socket-index' in x.attributes),false);
+ }
  const props=makeApi('weapon','details');
+ props.api.capacity=3;props.api.souls=[null,null,{id:5,name:'Hidden Soul'}];
  props.api.updateSocketCapacity=()=>{};
  stage.PandoraStageItemUI.render(props.box,props.api);
- const shortcut=walk(props.box).find(x=>x.attributes['data-open-socket']==='0');
- assert.match(shortcut.attributes['aria-label'],/^Слот души 1/);
- shortcut.events.click();
- assert.deepEqual(props.calls.socket,[0]);
- assert.deepEqual(props.calls.soul,[]);
- assert.equal(walk(props.box).some(x=>'data-apply-soul' in x.attributes),false);
+ assert.doesNotMatch(accessibleText(props.box),/Hidden Soul/);
+ assert.equal(walk(props.box).find(x=>x.attributes['data-socket-capacity']==='2').disabled,true);
  const souls=makeApi('weapon','souls');stage.PandoraStageItemUI.render(souls.box,souls.api);
  assert.ok(walk(souls.box).find(x=>x.attributes['aria-label']?.startsWith('Слот души 1')));
+});
+test('Costume overlays do not acquire Soul controls from a matching armor slot',()=>{
+ for(const decoration of [{isCostumeOverlay:true},{kind:'DECO_HEAD'}]){
+  const props=makeApi('head','details');
+  Object.assign(props.api.record,decoration);
+  props.api.updateSocketCapacity=()=>{};
+  stage.PandoraStageItemUI.render(props.box,props.api);
+  assert.equal(walk(props.box).some(x=>'data-socket-capacity' in x.attributes||x.attributes['data-stage-tab']==='souls'),false);
+  assert.equal(host.PandoraEquipmentPlan.canSocket('head',props.api.record,3),false);
+ }
 });
 
 test('Soul search state survives socket choice and selection, with no duplicate modal',()=>{

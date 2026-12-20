@@ -34,8 +34,8 @@ test('shared admin binding recalculates accessible labels on save and undo witho
  assert.match(equipment,/'data-socket-capacity':String\(n\)/);
 });
 
-test('equipment action tips use the global guide with owner D1 values and Undo',()=>{
- assert.match(equipment,/globalThis\.PandoraGuideTooltip\?\.attach\(button,actionHelp,\{hoverDelay:300\}\)/);
+test('equipment tabs keep owner descriptions and Undo without hover popups',()=>{
+ assert.doesNotMatch(equipment,/PandoraGuideTooltip\?\.attach\(button,/);
  assert.doesNotMatch(equipment,/root\.PandoraGuideTooltip\?\.attach\(/);
  for(const mode of ['choose','details','souls'])
   assert.ok(app.includes("['hint."+mode+"'"),'D1 copy missing: '+mode);

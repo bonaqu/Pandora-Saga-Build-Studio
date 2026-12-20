@@ -70,7 +70,7 @@
  background:radial-gradient(ellipse at top,#503923,#271913);
  border:1px solid #936638;border-radius:10px 3px;color:#f1d7a8;text-align:left;line-height:1.16
 }
-.stage-picker :is(.stage-picker-item,.stage-rich-result):is(.inspected,:focus-visible){
+.stage-picker :is(.stage-picker-item,.stage-rich-result):is(.inspected,[aria-pressed="true"],:focus-visible){
  border-color:#f7ce8c;box-shadow:inset 0 0 0 2px #41240f,inset 0 0 0 3px #e4b366;
  background:linear-gradient(145deg,#704b2b,#422711)
 }
@@ -151,15 +151,14 @@
 .stage-picker .showcase-soul-head h4::before{content:'♢';font:17px Georgia;color:#e1ab60;margin-right:6px}
 .stage-picker .showcase-tools .stage-refine-fieldset legend::before{content:'✧'}
 .stage-picker .showcase-fill{color:#f5ce92;font-size:11px;font-weight:700;white-space:nowrap}
-.stage-picker .showcase-tools .showcase-fill{position:absolute;right:2px;top:-20px}
 .stage-picker .showcase-tools .stage-soul-capacity-fieldset .stage-enchant-options{
  display:grid;grid-template-columns:repeat(4,1fr);width:min(100%,205px);gap:6px;margin-left:auto
 }
 .stage-picker .showcase-tools .stage-soul-capacity-fieldset button{min-height:29px;height:29px;font-size:12px}
+.stage-picker .showcase-tools .stage-soul-capacity-fieldset button:disabled:not(.chosen){opacity:.42;cursor:not-allowed}
 .stage-picker .showcase-tools .stage-enchant-options button{background:var(--panel);border-color:#906339}
 .stage-picker .showcase-tools .stage-enchant-options button.chosen{box-shadow:inset 0 0 0 2px #311e10;background:var(--active);border-color:#e4b46a}
 .stage-picker .showcase-tools .stage-enchant-options button:enabled:hover{border-color:#ebc17d;filter:brightness(1.12)}
-.stage-picker .showcase-tools .stage-rich-sockets{margin:0 0 18px}
 .stage-picker .showcase-tools .stage-enchant-inline legend{font:12px Manrope,Arial,sans-serif}
 .stage-picker .showcase-tools .stage-enchant-inline{padding-top:5px;border:0}
 .stage-picker .showcase-tools .stage-enchant-inline .is-type-options{margin-left:auto}
