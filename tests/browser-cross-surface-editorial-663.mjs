@@ -569,8 +569,11 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
    'F2 and Esc must not switch equipment tabs or change Soul data');
   await edit('equipment','pickerItemSettings','Параметры экипировки');
   await edit('equipment','hint.souls','Подсказка слотов душ');
-  assert.equal(await picker.locator('[data-stage-tab="souls"]')
-   .getAttribute('data-guide-hint'),'Подсказка слотов душ');
+  const soulTab=picker.locator('[data-stage-tab="souls"]');
+  assert.equal(await soulTab.getAttribute('aria-description'),'Подсказка слотов душ');
+  assert.equal(await soulTab.getAttribute('data-guide-hint'),null,
+   'An owner edit must not recreate a hover popup on the Soul tab');
+  assert.equal(await soulTab.getAttribute('title'),null);
   assert.equal(await picker.locator('[role="group"][data-owner-interface-key="pickerItemSettings"]')
    .getAttribute('aria-label'),'Параметры экипировки');
   assert.equal(await page.locator('.equipment-slot[data-slot-index="5"].equipped').count(),1);
