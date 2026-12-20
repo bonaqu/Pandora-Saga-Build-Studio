@@ -785,7 +785,9 @@ export async function runUIContentInlineSmoke(browser,base){
   const pathHints=page.locator(
    '[data-i18n="pathGuide"] + .workbench-hint-editor');
   await equipHints.waitFor({state:'visible'});
-  assert.equal(await equipHints.locator('.studio-owner-interface-row').count(),4);
+  assert.equal(await equipHints.locator('.studio-owner-interface-row').count(),3);
+  assert.equal(await equipHints.locator('[data-owner-copy-id="hintWeapon"]').count(),0,
+   'The removed equipment shortcut must not leave an orphaned tooltip editor');
   assert.equal(await pathHints.locator('.studio-owner-interface-row').count(),1);
   assert.equal(await pathHints.locator('[data-owner-copy-id="hintGrowth"]').count(),0);
   assert.equal(await equipHints.locator('[data-owner-copy-id="hintPortrait"]').count(),1);
@@ -946,6 +948,92 @@ export async function runUIContentInlineSmoke(browser,base){
    !await page.locator('#ownerDock').evaluate(
     el=>el.classList.contains('owner-dock-collapsed')))
    await page.locator('#ownerDock [data-owner-collapse]').click();
+
+  // The thin portrait caption expands only while its real owner editor is
+  // active. F2/Enter/Escape use the shared CAS path without clipping the
+  // field, replacing its draft, or changing the saved character.
+  const portraitCaptionViewport=page.viewportSize();
+  const portraitCaptionHero=await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1'));
+  await page.setViewportSize({width:1920,height:900});
+  if(await page.locator('#stageAttributes').isVisible())await page.keyboard.press('Escape');
+  const bookEntry=page.locator('#portraitBookOpen');
+  const bookCaptionKey=await page.evaluate(()=>
+   'guideedit.book.'+window.PandoraUILocale.fieldKey('heroBookLabel'));
+  for(const locale of ['ru','en']){
+   await page.locator('#locale [data-locale="'+locale+'"]').click();
+   await page.waitForFunction(locale=>document.documentElement.lang===locale,locale);
+   await bookEntry.waitFor({state:'visible'});
+   const captionBefore=await bookEntry.innerText();
+   const frameBefore=await page.locator('.portrait-frame').boundingBox();
+   assert.equal(await bookEntry.evaluate(node=>node.getBoundingClientRect().height),21);
+   await bookEntry.focus();await bookEntry.press('F2');
+   const captionHost=page.locator('#portraitBookOpen + .ui-content-edit-host');
+   const captionField=captionHost.locator('[data-owner-text-field]');
+   await captionField.waitFor({state:'visible'});
+   await captionField.fill(locale==='ru'?
+    'Подробный черновик подписи Книги героя для проверки доступного авторского поля. '.repeat(2):
+    'A longer Hero Book caption draft checks that the complete owner editor remains visible. '.repeat(2));
+   const originalCaptionField=await captionField.elementHandle();
+   // Re-emit the current slider value without moving keyboard focus. The
+   // normal editor redraw must leave this draft and its hidden button alone.
+   const captionWritesBefore=writes.filter(entry=>entry.key===bookCaptionKey).length;
+   const captionDraft=await captionField.textContent();
+   await page.locator('#level').dispatchEvent('input');
+   assert.equal(await captionField.textContent(),captionDraft);
+   const captionGeometry=await captionField.evaluate(node=>{
+    const r=node.getBoundingClientRect(),frame=node.closest('.portrait-frame').getBoundingClientRect();
+    const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    return{height:r.height,fieldBottom:r.bottom,frameBottom:frame.bottom,
+     fieldLeft:r.left,fieldRight:r.right,frameLeft:frame.left,frameRight:frame.right,
+     frameHeight:frame.height,focused:document.activeElement===node,
+     hit:hit===node||node.contains(hit),captionHidden:document.querySelector('#portraitBookOpen').hidden};
+   });
+   assert.ok(captionGeometry.height>=34&&captionGeometry.fieldBottom<=captionGeometry.frameBottom,
+    locale+': the full owner field must fit inside the portrait frame');
+   assert.ok(captionGeometry.fieldLeft>=captionGeometry.frameLeft&&
+    captionGeometry.fieldRight<=captionGeometry.frameRight);
+   assert.ok(Math.abs(captionGeometry.frameHeight-frameBefore.height)<=1,
+    'Owner editing must borrow image space, not enlarge the home panel');
+   assert.ok(captionGeometry.focused&&captionGeometry.hit&&captionGeometry.captionHidden);
+   assert.equal(await originalCaptionField.evaluate(node=>node.isConnected),true);
+   await captionField.press('Escape');
+   await captionHost.waitFor({state:'detached'});
+   assert.equal(await bookEntry.innerText(),captionBefore);
+   assert.equal(await bookEntry.evaluate(node=>document.activeElement===node),true);
+   assert.equal(writes.filter(entry=>entry.key===bookCaptionKey).length,captionWritesBefore,
+    'Redrawing or cancelling an in-progress caption must not save it');
+   await originalCaptionField.dispose();
+   await bookEntry.press('F2');
+   await captionField.waitFor({state:'visible'});
+   const savedCaption=locale==='ru'?'Книга героя QA':'Hero Book QA';
+   await captionField.fill(savedCaption);
+   const captionSaved=page.waitForResponse(response=>{
+    const request=response.request();
+    return request.method()==='POST'&&response.url().endsWith('/api/admin/override')&&
+     request.postDataJSON()?.key===bookCaptionKey&&response.status()===200;
+   });
+   await captionField.press('Enter');await captionSaved;
+   await captionHost.waitFor({state:'detached'});
+   assert.equal(JSON.parse(values[bookCaptionKey])[locale],savedCaption);
+   assert.equal(await bookEntry.innerText(),savedCaption);
+   assert.equal(await bookEntry.evaluate(node=>node.getBoundingClientRect().height),21);
+   await bookEntry.click();
+   await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
+   assert.equal(await bookEntry.isHidden(),true);
+   await page.keyboard.press('Escape');
+   await bookEntry.waitFor({state:'visible'});
+   await page.locator('.equipment-rail [data-slot-index="1"]').click();
+   await page.locator('#stagePicker').waitFor({state:'visible'});
+   assert.equal(await bookEntry.isHidden(),true);
+   await page.keyboard.press('Escape');
+   await bookEntry.waitFor({state:'visible'});
+  }
+  await page.locator('#locale [data-locale="ru"]').click();
+  await page.waitForFunction(()=>document.documentElement.lang==='ru');
+  await page.setViewportSize(portraitCaptionViewport);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ps-build-studio.v1')),portraitCaptionHero,
+   'Editing and opening the portrait caption must preserve the saved character');
+  console.log('Chromium portrait caption RU/EN: 21px strip, expanded owner field, F2/Enter/Escape, CAS and unchanged hero passed');
 
   // A fixed heading is itself the direct-edit target; no sibling pencil.
   const appearanceHeading=page.locator('#stageHeading');

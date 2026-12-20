@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const src=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('hero itself opens book; no competing buttons or pointer hand',()=>{
+test('the portrait and its caption open one book without competing actions',()=>{
  const html=src('index.html'),app=src('pandora-studio-app.js'),css=src('pandora-studio-theme.css');
  assert.match(html,/id="hero"[^>]*role="button"/);
- for(const id of ['portraitBookOpen','stageAttributeToggle','stageBuffToggle'])
+ assert.equal(html.match(/id="portraitBookOpen"/g)?.length,1);
+ assert.ok(app.includes("$('portraitBookOpen').onclick=openHeroBook"));
+ for(const id of ['jumpEquipment','stageAttributeToggle','stageBuffToggle'])
   assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
  assert.match(app,/\$\('hero'\)\.addEventListener\('click',openHeroBook\)/);
  assert.match(css,/cursor:default!important/);

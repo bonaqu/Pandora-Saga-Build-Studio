@@ -33,7 +33,7 @@ const strings={
  chooseOne:['Выбери одну','Choose one'],classCount:['28 классов','28 classes'],
  heroProgress:['Развитие героя','Hero progression'],levelParameters:['Уровень и параметры','Level and attributes'],
  originGuide:['Выбери расу, профессию и затем характеристики.','Choose a race, a class, then your attributes.'],
- appearanceGuide:['Нажми на слот для выбора вещи, на портрет — для Книги героя.','Select an equipment slot for items, or the portrait for the Hero Book.'],
+ appearanceGuide:['Пустой слот — выбор вещи. Надетая вещь — свойства. Портрет — Книга героя.','Empty slot — choose an item. Equipped item — properties. Portrait — Hero Book.'],
  pathGuide:['Развитие — вложить очки. Умения — посмотреть доступные умения.','Progression — allocate points. Skills — view available skills.'],
  heroLevel:['Уровень героя','Hero level'],hpShort:['ОЗ','HP'],mpShort:['ОМ','MP'],
  baseStats:['Базовые характеристики','Base attributes'],
@@ -47,6 +47,7 @@ const strings={
  findSkill:['Найти умение','Find a skill'],all:['Все','All'],
  known:['Доступные','Available'],locked:['Недоступные','Unavailable'],
  closeDock:['✕ Закрыть','✕ Close'],heroBook:['Открыть книгу результатов героя','Open hero results book'],
+ heroBookLabel:['Книга героя','Hero Book'],
  // Read-only release polling uses the same D1 author-copy keys as other UI.
  // Security-sensitive account recovery and in-flight request guidance remain
  // fixed in the update manager, outside editable editorial content.
@@ -507,8 +508,13 @@ function text(key,lang='ru'){
  // owner's original CAS override but above this release's authored fallback.
  const fallback=defaults[lang==='en'?1:0];
  const staged=root.PandoraEditorialDefaults?.value('guideedit.book.'+id,field);
- return typeof saved==='string'&&saved.trim()&&saved.length<=max?saved:
-  typeof staged==='string'&&staged.trim()&&staged.length<=max?staged:fallback;
+ if(typeof saved==='string'&&saved.trim()&&saved.length<=max)return saved;
+ // The archived default described only the empty-slot action. Keep explicit
+ // owner edits and newer staged translations, even on this same field key.
+ if(key==='appearanceGuide'&&staged===(field==='en'?
+  'Select an equipment slot for items, or the portrait for the Hero Book.':
+  'Нажми на слот для выбора вещи, на портрет — для Книги героя.'))return fallback;
+ return typeof staged==='string'&&staged.trim()&&staged.length<=max?staged:fallback;
 }
 function keys(){ensureBookCopy();return authoredKeys.slice()}
 function ui(value,lang='ru'){
