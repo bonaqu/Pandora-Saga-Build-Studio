@@ -1384,9 +1384,7 @@ export function buildEditorialDefaultsManifest(){
  // installed snapshot returned below remains the immutable archived rows.
  const coreCopySets=[
   ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',[
-   'folioTitle','folioRecent','folioMarks','folioEmptyRecent','folioEmptyMarks',
-   'folioMarkAdd','folioMarkRemove',
-   'searchPlaceholder','searchAria','backTop','backTopAria','viewAria',
+   'folioTitle','searchPlaceholder','searchAria','backTop','backTopAria','viewAria',
    'viewList','viewGrid','widthAria','widthSplit','widthFull','catalogReturn',
    'chaptersReturn','homeTitle','homeIntro','homeItem','homeUtility','homeMonster',
    'homeMap','homeHonor','homeNpc','homeChest','homeInstance','homeSkill','homeSoul',

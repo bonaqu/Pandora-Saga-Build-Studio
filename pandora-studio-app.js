@@ -1913,12 +1913,6 @@ const skillUiCopyRows=Object.freeze([
 ]);
 const wikiCoreCopyRows=Object.freeze([
   ['folioTitle','Энциклопедия','Encyclopedia','Титульный лист','Title page'],
-  ['folioRecent','Недавние','Recent','Недавние статьи','Recent articles'],
-  ['folioMarks','Закладки','Bookmarks','Закладки','Bookmarks'],
-  ['folioEmptyRecent','Здесь появятся просмотренные статьи.','Articles you read will appear here.','Пустая история','Empty history'],
-  ['folioEmptyMarks','Открой статью и нажми на закладку.','Open an article and select the bookmark.','Нет закладок','No bookmarks'],
-  ['folioMarkAdd','Добавить закладку','Add bookmark','Поставить закладку','Bookmark article'],
-  ['folioMarkRemove','Убрать закладку','Remove bookmark','Снять закладку','Remove article bookmark'],
 ['searchPlaceholder','Поиск по названию','Search by name','Подсказка поиска','Search placeholder'],
   ['searchAria','Поиск по энциклопедии','Search encyclopedia','Название поиска','Search accessible name'],
   ['backTop','↑ В начало списка','↑ Back to top','В начало','Back to top'],
@@ -4841,9 +4835,6 @@ function refreshBuildsAfterCloudLoad(){
 let wikiOutsideCleanup=null;
 let wikiStyleViewGeneration=0;
 let wikiRenderPending=Promise.resolve();
-// Temporary article references only. Never persist search terms or copy
-// authored titles across users. Names resolve from the current catalog.
-const folioRecent=new Map(),folioMarks=new Map();
 const folioPaths=Object.freeze([
  "M5 19 2 22m1-8 7 7M7 15 18 2l4-1-1 5L10 17m1-5 7-7M2 19l3 3",
  "M9 2h6v3H9zM10 5v4a7 7 0 1 0 4 0V5M5 14q3-2 7 0t7 0M9 17l1 1",
@@ -4859,7 +4850,6 @@ const folioPaths=Object.freeze([
 function renderDetails(){
  const wikiStyleGeneration=++wikiStyleViewGeneration;
  wikiOutsideCleanup?.();wikiOutsideCleanup=null;
- $('detailPanel')?.querySelector?.('.folio-tools')?.remove();
  // Keep the current H2, its aria-labelledby identity and any live CAS input.
  const titleKey={
   character:'workbenchTitleCharacter',skills:'workbenchTitleSkills',
@@ -5609,74 +5599,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   return window.PandoraWikiData.utilityCategories(rec,wikiData.skills).length?
    chapterTitles.get('utility'):wt('Предметы','Items');
  }
- const folioText=(node,key,attr='text')=>{
-  const [,ru,en]=wikiCoreCopyRows.find(row=>row[0]===key);
-  return bindOwnerInterfaceText(node,'wiki-ui',key,ru,en,attr);
- };
  const folioIcon=(key,path)=>window.PandoraStudioIcons?.create(key,{paths:[path]});
- const markIcon=()=>folioIcon('bookmark','M5 3h14v19l-7-5-7 5z');
- const tools=h('div',{class:'folio-tools'});
- const popup=h('div',{class:'folio-popover',hidden:true});
- let currentShelf=null;
- function dismissShelf(restore=false){
-  if(!currentShelf)return;
-  currentShelf.setAttribute('aria-expanded','false');
-  if(restore)currentShelf.focus({preventScroll:true});
-  currentShelf=null;popup.hidden=true;popup.replaceChildren();
- }
- function shelfButton(key,icon,records,emptyKey){
-  const button=folioText(h('button',{type:'button','aria-expanded':'false'},
-   [icon,folioText(h('span'),key)]),key,'aria-label');
-  const count=h('small',{'aria-hidden':'true',text:String(records.size)});
-  if(records===folioMarks)button.append(count);
-  button.onclick=()=>{
-   const same=currentShelf===button;
-   dismissShelf();if(same)return;
-   currentShelf=button;button.setAttribute('aria-expanded','true');
-   for(const {type,id} of [...records.values()].reverse()){
-    const record=wikiIndex?.records(type)?.[id];if(!record)continue;
-    const dest=h('button',{type:'button',onclick:()=>{
-     dismissShelf();
-     const input=root.querySelector('.wiki-home-finder input');
-     if(input)history.replaceState({...history.state,psHomeQuery:input.value},'',location.href);
-     openWiki(type,id);
-    }},[h('span',{text:dataName(type,id)}),h('small',{text:recordChapter(type,record)})]);
-    popup.append(dest);
-   }
-   if(!popup.childElementCount)popup.append(folioText(h('p'),emptyKey));
-   popup.hidden=false;popup.scrollTop=0;
-   popup.querySelector('button')?.focus({preventScroll:true});
-  };
-  tools.append(button);return count;
- }
- shelfButton('folioRecent',folioIcon('clock','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2'),folioRecent,'folioEmptyRecent');
- const markCount=shelfButton('folioMarks',markIcon(),folioMarks,'folioEmptyMarks');
- tools.append(popup);
- tools.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&currentShelf){e.preventDefault();e.stopPropagation();dismissShelf(true)}
- });
- tools.addEventListener('focusout',e=>{if(!tools.contains(e.relatedTarget))dismissShelf()});
- const dock=$('dockClose');
- dock?.parentElement?.querySelector('.folio-tools')?.remove();
- if(wikiIndex&&!initialSourceError)dock?.before(tools);
- function noteArticle(type,id){
-  dismissShelf();
-  const key=type+':'+id;
-  folioRecent.delete(key);folioRecent.set(key,{type,id});
-  if(folioRecent.size>40)folioRecent.delete(folioRecent.keys().next().value);
-  const mark=h('button',{type:'button',class:'folio-bookmark'},[markIcon()]);
-  const refresh=()=>{
-   const marked=folioMarks.has(key);
-   mark.setAttribute('aria-pressed',String(marked));
-   markCount.textContent=String(folioMarks.size);
-   folioText(mark,marked?'folioMarkRemove':'folioMarkAdd','aria-label');
-  };
-  mark.onclick=()=>{
-   if(!folioMarks.delete(key))folioMarks.set(key,{type,id});
-   refresh();
-  };
-  refresh();detail.append(mark);
- }
  let wikiSourceShown=80,wikiUsageShown=80,wikiSourceRecord='';
  for(const [key,ru,en]of[['item','Экипировка','Equipment'],
   ['utility','Предметы эффектов','Effect items'],
@@ -5746,7 +5669,8 @@ function renderWikiWithSource(root,initialSourceError=null){
    h('div',{class:'folio-portrait'},[h('img',{src:'assets/elf_f.webp',alt:''})]),
    h('div',{class:'folio-rule','aria-hidden':'true',text:'✧'}),
    h('span',{class:'folio-series',text:'Pandora Saga'}),
-   folioText(h('strong',{class:'folio-title'}),'folioTitle'),
+   bindOwnerInterfaceText(h('strong',{class:'folio-title'}),'wiki-ui','folioTitle',
+    'Энциклопедия','Encyclopedia'),
    bindOwnerInterfaceText(h('p'),'wiki-ui','homeIntro',intro[1],intro[2])]);
   const index=h('div',{class:'folio-index'},[heading,categories]);
   const home=h('section',{class:'wiki-home','aria-labelledby':'wikiHomeTitle'},[front,index]);
@@ -5777,7 +5701,8 @@ function renderWikiWithSource(root,initialSourceError=null){
      const {type,id,title,chapter}=hits[shown];
      const row=h('button',{type:'button','data-home-result':type+':'+id,onclick:()=>{
       // The article owns a separate chapter filter. Back restores this query.
-      history.replaceState({...history.state,psHomeQuery:input.value},'',location.href);
+      history.replaceState({...history.state,psHomeQuery:input.value,
+       psHomeResults:{shown,top:results.scrollTop,inner:root.scrollTop}},'',location.href);
       wikiSearch='';wikiShown=100;wikiItemLayout='list';
       openWiki(type,id);
      }},[h('span',{text:title}),h('small',{text:chapter})]);
@@ -5840,7 +5765,15 @@ function renderWikiWithSource(root,initialSourceError=null){
    if(typeof history.state?.psHomeQuery==='string'&&!location.hash){
     input.value=history.state.psHomeQuery.slice(0,120);
     window.PandoraNonCredentialGuard?.sync(input);findEntries();
-    const {psHomeQuery,...rest}=history.state;
+    const {psHomeQuery,psHomeResults,...rest}=history.state;
+    if(psHomeResults&&Number.isInteger(psHomeResults.shown)&&hits.length){
+     while(shown<Math.min(hits.length,psHomeResults.shown))appendMatches();
+     requestAnimationFrame(()=>{
+      if(!results.isConnected||input.value!==psHomeQuery)return;
+      if(Number.isFinite(psHomeResults.top))results.scrollTop=psHomeResults.top;
+      if(Number.isFinite(psHomeResults.inner))root.scrollTop=psHomeResults.inner;
+     });
+    }
     history.replaceState(rest,'',location.href);
    }
   }
@@ -7306,7 +7239,6 @@ function renderWikiWithSource(root,initialSourceError=null){
   // A neutral label avoids falsely promising a category-specific destination.
   detail.append(wikiBackButton());
    if(validWikiCatalogOrigin(wikiCatalogOrigin))detail.append(catalogReturn);
-   noteArticle(type,id);
    if(['monster','map','npc','instance'].includes(type))detail.append(h('span',{class:'wiki-category-symbol','aria-hidden':'true',text:wikiGlyphs[type]}));
    const nameKey=type==='skill'?'skill.'+(rec.branch||'race')+'.'+id:
     ['item','chest'].includes(type)?'item.'+id:null;

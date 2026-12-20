@@ -151,6 +151,7 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
    assert.equal(await chapters.count(),10);
    assert.equal(await page.locator('.wiki-list,.wiki-page,[data-wiki-chapter][aria-pressed="true"]').count(),0,
     'Fresh Encyclopedia shows its own chapter index without selecting an entry or chapter');
+   assert.equal(await page.locator('.folio-tools,.folio-popover,.folio-bookmark').count(),0);
    await capture('home');
    if(owner){
     // Use real pointer hits: the collapsed owner handle must not occlude
@@ -158,12 +159,13 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
     const tools=page.locator('.wiki-home + .wiki-owner-tools');
     await tools.locator(':scope > summary').click();
     await tools.locator('.studio-owner-interface-editor > summary').click();
-    const markCaption=tools.locator('[data-owner-copy-id="folioMarks"]');
-    await markCaption.focus();await markCaption.press('F2');
-    const draft=markCaption.locator('[contenteditable]');
-    await draft.fill('Temporary bookmark caption');await draft.press('Escape');
-    assert.equal(await page.locator('.folio-tools>button').last().getAttribute('aria-label'),
-     locale==='ru'?'Закладки':'Bookmarks');
+    assert.equal(await tools.locator('[data-owner-copy-id="folioMarks"],[data-owner-copy-id="folioRecent"]').count(),0);
+    const titleCaption=tools.locator('[data-owner-copy-id="folioTitle"]');
+    await titleCaption.focus();await titleCaption.press('F2');
+    const draft=titleCaption.locator('[contenteditable]');
+    await draft.fill('Temporary title');await draft.press('Escape');
+    assert.equal(await page.locator('.folio-title').textContent(),
+     locale==='ru'?'Энциклопедия':'Encyclopedia');
     await tools.locator(':scope > summary').click();
     await page.locator('#detailContent').evaluate(node=>node.scrollTop=0);
    }

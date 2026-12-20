@@ -220,6 +220,34 @@ test('a truly supplied zero, false, nullable clear or canonical empty effect lis
  importer.normalize(staged,readLegacy());
 });
 
+test('selective item updates preserve each weapon PEN unless the source supplies a new number',()=>{
+ const {previous,raw}=publicProjectionFixture();
+ const weapons=Object.values(previous.items).filter(item=>item.slot==='weapon');
+ raw.items=Object.fromEntries(weapons.map(({id,W})=>[id,{id,W:W+1}]));
+ const picked=new Set(weapons.map(({id})=>review.id('items',String(id))));
+ const stage=()=>{
+  const {snapshot,coverage}=review.prepareCurrentSource(previous,raw,importer.files);
+  assert.equal(coverage.requiresReview,false);
+  const staged=review.compose(previous,snapshot,picked,importer.files);
+  review.auditSelection(previous,snapshot,staged,picked,importer.files);
+  return staged.items;
+ };
+ const staged=stage();
+ for(const {id,W,PEN} of weapons){
+  assert.ok(Number.isSafeInteger(PEN)&&PEN>=0,'numeric PEN for weapon '+id);
+  assert.equal(staged[id].W,W+1);
+  assert.equal(staged[id].PEN,PEN,'preserve PEN for '+id);
+ }
+ assert.equal(staged[1].PEN,65);
+ assert.equal(staged[51].PEN,0);
+ raw.items[1].PEN=66;
+ raw.items[1482].PEN=0;
+ const supplied=stage();
+ assert.equal(supplied[1].PEN,66);
+ assert.equal(supplied[1482].PEN,0);
+ assert.equal(previous.items[1].PEN,65);
+});
+
 test('partial identity arrays retain omitted recipes, forge records and effect metadata while changing supplied values',()=>{
  const {previous,raw}=publicProjectionFixture();
  const recipe=previous.trades.trades[0];raw.trades.trades=[{id:recipe.id,gold:17}];
