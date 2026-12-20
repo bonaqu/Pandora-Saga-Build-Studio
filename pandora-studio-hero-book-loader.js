@@ -1,8 +1,6 @@
 (function(root){
 'use strict';
-// The Hero Book is not required for the initial character or for guests
-// viewing the basic planner. The same validated module also supplies A/B
-// summaryRows for signed-in build comparison, so both flows share one loader.
+// Share one lazy module for the Book and build comparison.
 const self=document.currentScript;
 if(!self?.src)throw Error('Missing Hero Book loader URL');
 const base=new URL(self.src,document.baseURI);
@@ -49,25 +47,42 @@ function ensure(){
  });
  return pending;
 }
-// The same entry layer can cover either the loading state or the live book.
-// It has no copy of the build, controls or chapter state.
-const bindingDuration=520;
+const bindingDuration=520,returnDuration=460;
 let cancelBinding=null;
-function stopBinding(){cancelBinding?.()}
-function playBinding(hero,caption,profession){
- stopBinding();
+function stopBinding(){return cancelBinding?.()}
+function playBinding(hero,caption,profile,closing=false,from){
+ const interrupted=stopBinding();
  const frame=hero?.closest('.portrait-frame');
  if(!frame||!caption||caption.hidden||!hero.naturalWidth||!hero.naturalHeight||
     root.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
- const W=frame.clientWidth,H=frame.clientHeight;
- if(W<100||H<100)return;
+ const closedWidth=frame.clientWidth,H=frame.clientHeight,imageH=H-caption.offsetHeight;
+ if(closedWidth<100||H<100||imageH<1)return;
+ const initial=from??interrupted??(closing?1:0);
+ const duration=closing?initial*returnDuration:(1-initial)*bindingDuration;
+ if(duration<1)return;
+ const stage=frame.parentElement,book=frame.querySelector('#stageAttributes');
+ const surface=document.createElement('canvas'),ctx=surface.getContext('2d');
+ if(!ctx)return;
+ let request,progress=initial;
+ function finish(){
+  root.cancelAnimationFrame(request);
+  surface.remove();
+  frame.classList.remove('book-turn','book-closing');
+  stage.style.removeProperty('--book-inset');
+  if(closing)book.inert=false;
+  cancelBinding=null;
+  return progress;
+ }
+ cancelBinding=finish;
+ frame.classList.add('book-turn');
+ if(closing){frame.classList.add('book-closing');book.inert=true}
+ const W=frame.clientWidth;
  const canvas=(w=W,h=H)=>{
   const node=document.createElement('canvas');
   node.width=w;node.height=h;return node;
  };
- const surface=canvas(),ctx=surface.getContext('2d');
- if(!ctx)return;
- surface.className='stage-book-binding';
+ surface.width=W;surface.height=H;
+ surface.className=closing?'stage-book-return':'stage-book-binding';
  surface.setAttribute('aria-hidden','true');
  const pi=Math.PI,clamp=x=>Math.max(0,Math.min(1,x)),ease=t=>t*(.27+.73*t*(3-2*t));
  const unit=Math.min(W/574,H/594);
@@ -84,64 +99,50 @@ function playBinding(hero,caption,profession){
   c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);
   c.closePath();c.stroke();
  }
- function star(c,x,y,r){
-  c.save();c.translate(x,y);
-  for(let i=0;i<8;i++){
-   const l=i%2?r*.56:r;
-   c.beginPath();c.moveTo(0,-l);c.lineTo(l*.115,-l*.13);c.lineTo(0,0);
-   c.lineTo(-l*.115,-l*.13);c.closePath();c.fill();c.rotate(pi/4);
-  }
-  c.restore();
- }
- // Draw both sides once. Keep the seal circular on narrow portrait frames.
  function parchment(title){
   const sheet=canvas(),c=sheet.getContext('2d');
-  c.fillStyle=grad(c,0,0,W,H,[[0,'#ba8b52'],[.16,'#e1c38c'],[.64,'#f5dfb1'],[1,'#c59865']]);
+  c.fillStyle=grad(c,0,0,W,H,[[0,'#573f2a'],[.46,'#36261b'],[1,'#281a12']]);
   c.fillRect(0,0,W,H);
-  c.strokeStyle='#674321';c.fillStyle='#674321';
-  for(const d of [14,18,26].map(value=>value*unit))c.strokeRect(d,d,W-2*d,H-2*d);
-  const edge=26*unit;
-  for(const [x,y,a] of [[edge,edge,0],[W-edge,edge,1],[W-edge,H-edge,2],[edge,H-edge,3]]){
+  c.strokeStyle='#8d6b42';c.lineWidth=1;
+  for(const k of [6.5,11.5])c.strokeRect(k,k,W-2*k,H-2*k);
+  c.strokeStyle='#ac8452';
+  for(const [x,y,a] of [[12,12,0],[W-12,12,1],[W-12,H-12,2],[12,H-12,3]]){
    c.save();c.translate(x,y);c.rotate(a*pi/2);c.scale(unit,unit);
-   c.beginPath();c.arc(0,0,62,0,pi/2);c.arc(0,0,68,pi/2,0,true);c.stroke();
-   star(c,23,23,20);c.restore();
+   c.stroke(new Path2D('M0 44V0H44 M0 33L6 27V18L18 6H27L33 0 M9 6L12 9 9 12 6 9Z'));
+   c.restore();
   }
-  c.save();c.translate(W/2,H/2-9*unit);c.scale(unit,unit);
-  for(const r of [78,84,108,115,142]){c.beginPath();c.arc(0,0,r,0,pi*2);c.stroke()}
-  for(let i=0;i<48;i++){
-   c.beginPath();c.moveTo(0,-108);c.lineTo(0,i%3?-114:-135);c.stroke();
-   if(i%6===0)diamond(c,0,-126,6);
-   c.rotate(pi/24);
+  c.save();c.translate(W/2,H/2-5*unit);c.scale(unit,unit);
+  for(const dir of [-1,1]){
+   c.save();c.scale(dir,1);
+   c.strokeStyle=grad(c,18,0,195,0,[[0,'#ad8651'],[1,'#ac845200']]);
+   c.beginPath();c.moveTo(20,0);c.lineTo(195,0);c.stroke();diamond(c,15,0,2.5);
+   c.restore();
   }
-  if(title)c.rotate(pi/8);
-  star(c,0,0,97);c.fillStyle='#f1d8a3';c.beginPath();c.arc(0,0,26,0,pi*2);c.fill();
-  c.stroke();c.fillStyle='#674321';star(c,0,0,21);c.restore();
-  c.textAlign='center';
-  for(const y of [H*.175,H*.825]){
-   for(const side of [-1,1]){
-    c.beginPath();c.moveTo(W/2+9*unit*side,y);c.lineTo(W/2+116*unit*side,y);c.stroke();
-   }
-   diamond(c,W/2,y,5*unit);
-  }
+  c.strokeStyle='#c3985d';diamond(c,0,0,7);diamond(c,0,0,3);
   if(title){
-   c.font='700 '+28*unit+'px "Cormorant Garamond",Georgia,serif';
-   c.fillText(caption.textContent.trim(),W/2,H*.14,W*.67);
-   c.font=17*unit+'px Georgia,serif';
-   c.fillText(profession?'I   ·   '+profession:'I',W/2,H*.89,W*.66);
-  }else for(const y of [.11,.89])star(c,W/2,H*y,18*unit);
-  stripe(c,0,0,45*unit,H,[[0,'#2713029e'],[.18,'#7144263b'],[1,'#80522400']]);
+   c.fillStyle='#f3dfb6';c.textAlign='center';
+   c.font='700 38px "Cormorant Garamond",Georgia,serif';
+   c.fillText(caption.textContent.trim(),0,-27,530);
+   c.fillStyle='#d5b68b';c.font='400 14px Manrope,Arial';
+   c.fillText(profile,0,37,530);
+  }
+  c.restore();
+  stripe(c,0,0,51*unit,H,[[0,'#120d09cb'],[.25,'#1b120948'],[1,'#110f0d00']]);
   return sheet;
  }
- const front=canvas(),fc=front.getContext('2d'),imageH=H-caption.offsetHeight;
- const scale=Math.min(W/hero.naturalWidth,imageH/hero.naturalHeight);
+ const front=canvas(closedWidth,H),fc=front.getContext('2d');
+ const cover=frame.querySelector('.chronicle-cover'),inner=cover?1-44/574:1;
+ const scale=Math.min(closedWidth/hero.naturalWidth,imageH/hero.naturalHeight)*inner;
  const width=hero.naturalWidth*scale,height=hero.naturalHeight*scale;
- fc.fillStyle='#1e170f';fc.fillRect(0,0,W,H);
- fc.drawImage(hero,(W-width)/2,(imageH-height)/2,width,height);
+ fc.fillStyle='#1e170f';fc.fillRect(0,0,closedWidth,H);
+ fc.drawImage(hero,(closedWidth-width)/2,(imageH-height)/2,width,height);
+ if(cover)fc.drawImage(cover,0,0,closedWidth,imageH);
  const style=root.getComputedStyle(caption);
- fc.fillStyle='#422e1d';fc.fillRect(0,imageH,W,H-imageH);
- fc.fillStyle=style.borderTopColor;fc.fillRect(0,imageH,W,1);
+ fc.fillStyle=grad(fc,0,imageH,0,H,[[0,'#3d2c1e'],[1,'#251b13']]);
+ fc.fillRect(0,imageH,closedWidth,H-imageH);
+ fc.fillStyle=style.borderTopColor;fc.fillRect(0,imageH,closedWidth,1);
  fc.fillStyle=style.color;fc.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
- fc.textAlign='center';fc.fillText(caption.textContent.trim(),W/2,H-6,W-20);
+ fc.textAlign='center';fc.fillText(caption.textContent.trim(),closedWidth/2,H-6,closedWidth-20);
  // Rotate the paper into fold coordinates. The return side is mirrored
  // around the arc, with its projected width given by R * sin(angle).
  const a=-.055,w=Math.ceil(W*Math.cos(a)-H*Math.sin(a)),h=Math.ceil(H*Math.cos(a)-W*Math.sin(a));
@@ -176,6 +177,9 @@ function playBinding(hero,caption,profession){
   fold.globalCompositeOperation='source-over';ctx.drawImage(scratch,0,0);ctx.restore();
  }
  function draw(p){
+  const t=clamp((p-.15)/.56),spread=t*t*(3-2*t);
+  const inset=(W-closedWidth)/2*(1-spread);
+  stage.style.setProperty('--book-inset',inset+'px');
   ctx.clearRect(0,0,W,H);
   if(p<=.35){
    ctx.save();ctx.translate(W/2,H/2);ctx.rotate(a);ctx.drawImage(face,-w/2,-h/2);ctx.restore();
@@ -183,36 +187,36 @@ function playBinding(hero,caption,profession){
   else turnLeaf((p-.35)/.65);
   const q=ease(clamp(p/.71)),angle=q*pi*.565;
   if(angle<pi/2){
-   const depth=Math.sin(angle),end=W*Math.cos(angle)/(1-depth*.273);
+   ctx.save();ctx.translate(inset,0);
+   const depth=Math.sin(angle),end=closedWidth*Math.cos(angle)/(1-depth*.273);
    stripe(ctx,end,0,W*depth*.25,H,[[0,'#0c0500a6'],[1,'#14080100']]);
    // Perspective projection on a rigid left hinge. Only the title leaf curls.
    const strips=Math.ceil(W/6);
    let x=0;
    for(let i=1;i<=strips;i++){
-    const t=i/strips,k=1/(1-t*depth*.273),right=W*t*Math.cos(angle)*k;
-    ctx.drawImage(front,(i-1)*W/strips,0,W/strips,H,x,H*(1-k)/2,right-x+.75,H*k);
+    const t=i/strips,k=1/(1-t*depth*.273),right=closedWidth*t*Math.cos(angle)*k;
+    ctx.drawImage(front,(i-1)*closedWidth/strips,0,closedWidth/strips,H,x,H*(1-k)/2,right-x+.75,H*k);
     x=right;
    }
    ctx.globalAlpha=Math.sin(q*pi);
    stripe(ctx,0,0,end,H,[[0,'#170901cd'],[.12,'#361c0f66'],[.78,'#ffe9b530'],[1,'#3a1c0c77']]);
    stripe(ctx,end,0,13*unit*depth,H,[[0,'#362011'],[.18,'#e7c489'],[.48,'#886339'],[.68,'#edcf8a'],[1,'#3e2012']]);
+   ctx.restore();
   }
   ctx.globalAlpha=Math.sin(pi*p)*.95;
   stripe(ctx,-18*unit,0,53*unit,H,[[0,'#13070000'],[.47,'#271204d9'],[.49,'#d7ad64'],[.55,'#301606ba'],[1,'#13070000']]);
   ctx.globalAlpha=1;
  }
- let request;
- function finish(){
-  root.cancelAnimationFrame(request);
-  surface.remove();cancelBinding=null;
- }
  function advance(now){
-  const p=Math.max(0,(now-start)/bindingDuration);
-  if(p>=1||!frame.classList.contains('attributes')||!surface.isConnected)return finish();
-  draw(p);request=root.requestAnimationFrame(advance);
+  const t=clamp((now-start)/duration);
+  if(t>=1||!surface.isConnected||frame.classList.contains('picking')||
+     frame.classList.contains('attributes')===closing||
+     frame.clientWidth!==W||frame.clientHeight!==H)return finish();
+  progress=initial+((closing?0:1)-initial)*t;
+  try{draw(progress)}catch{return finish()}
+  request=root.requestAnimationFrame(advance);
  }
- ctx.drawImage(front,0,0);frame.append(surface);
- cancelBinding=finish;
+ draw(initial);frame.append(surface);
  surface.addEventListener('click',finish,{once:true});
  const start=performance.now();
  request=root.requestAnimationFrame(advance);

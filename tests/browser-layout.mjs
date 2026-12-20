@@ -350,6 +350,7 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
    for(const attr of ['title','data-guide-hint','aria-description'])
     assert.equal(await hero.getAttribute(attr),null,locale+' portrait '+attr);
    assert.ok((await hero.getAttribute('aria-label'))?.trim());
+   assert.equal(await frame.locator('.chronicle-cover:visible').count(),1);
    const binding=frame.locator('canvas.stage-book-binding');
    await page.emulateMedia({reducedMotion:'no-preference'});
    for(const target of [opener,hero]){
@@ -364,8 +365,31 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible',timeout:15000});
     assert.equal(await opener.isHidden(),true,'An open Book must hide its portrait caption');
     assert.equal(await hero.getAttribute('aria-expanded'),'true');
-    if(target===opener)await binding.waitFor({state:'detached',timeout:3000});
+    if(target===opener){
+     await binding.waitFor({state:'detached',timeout:3000});
+     const spread=await frame.evaluate(node=>{
+      const rect=sel=>document.querySelector(sel).getBoundingClientRect();
+      const bounds=node.getBoundingClientRect(),nav=rect('.stage-attribute-tabs'),panel=rect('#stageBookPanel');
+      return {
+       profile:node.querySelector('.chronicle-oval img').src===node.querySelector('#hero').src,
+       ornaments:node.querySelectorAll('.chronicle-flourish svg').length,
+       chapters:node.querySelectorAll('.stage-attribute-tabs [data-book-page]').length,
+       spread:nav.right<panel.left&&panel.width>350&&panel.right<bounds.right,
+       tabsFit:node.querySelector('.stage-attribute-tabs').scrollHeight<=nav.height+1,
+       centered:Math.abs(bounds.left+bounds.width/2-innerWidth/2)<=1,
+       slots:rect('#railLeft .equipment-slot').right<=bounds.left&&rect('#railRight .equipment-slot').left>=bounds.right,
+       fits:document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth
+      };
+     });
+     assert.deepEqual(spread,{profile:true,ornaments:2,chapters:6,spread:true,tabsFit:true,
+      centered:true,slots:true,fits:true},locale+' Chronicle at 1920 × 900');
+     await page.evaluate(()=>document.addEventListener('keydown',()=>{
+      const layer=document.querySelector('canvas.stage-book-return');
+      window.returnProbe=layer&&[layer.width===layer.parentElement.clientWidth,layer.getAttribute('aria-hidden')];
+     },{once:true}));
+    }
     await page.keyboard.press('Escape');
+    if(target===opener)assert.deepEqual(await page.evaluate(()=>window.returnProbe),[true,'true']);
     assert.equal(await binding.count(),0,'Esc must cancel any remaining page turn');
     await page.locator('#stageAttributes').waitFor({state:'hidden'});
     assert.equal(await opener.isVisible(),true);
@@ -379,6 +403,7 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
    assert.equal(await binding.count(),0,'Reduced motion skips the entire binding');
    await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
    await page.keyboard.press('Escape');
+   assert.equal(await frame.locator('.stage-book-return').count(),0,'Reduced motion skips closing too');
    assert.equal(await hero.evaluate(node=>document.activeElement===node),true);
    await page.emulateMedia({reducedMotion:'no-preference'});
    await opener.press('Space');

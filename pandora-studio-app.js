@@ -2934,6 +2934,111 @@ function focusHeroBookOpener(){
  const opener=$(heroBookOpenerId);
  (opener&&!opener.hidden?opener:$('hero'))?.focus({preventScroll:true});
 }
+// Transparent tooling only. The live portrait and its caption remain the two
+// accessible controls. Reuse this same border for the turning cover.
+function mountBookCover(hero){
+ const frame=hero?.closest('.portrait-frame');
+ if(!frame||frame.querySelector('.chronicle-cover'))return;
+ const cover=document.createElement('canvas'),c=cover.getContext('2d');
+ if(!c||!window.Path2D)return;
+ cover.className='chronicle-cover';cover.setAttribute('aria-hidden','true');
+ const w=574,h=573;
+ cover.width=2*w;cover.height=2*h;c.scale(2,2);
+ function ramp(x,y,u,v,colors){
+  const g=c.createLinearGradient(x,y,u,v);
+  colors.forEach((value,i)=>g.addColorStop(i/(colors.length-1),value));
+  return g;
+ }
+ function fill(x,y,width,height,paint){
+  c.fillStyle=paint;c.fillRect(x,y,width,height);
+ }
+ function mark(d,color,width,paint){
+  const path=new Path2D(d);
+  if(paint){c.fillStyle=paint;c.fill(path)}
+  c.strokeStyle=color;c.lineWidth=width;c.stroke(path);
+ }
+ fill(0,0,w,h,ramp(0,0,w,h,['#553820','#392619','#21180f','#392619']));
+ c.clearRect(22,22,w-44,h-44);
+ fill(0,0,20,h,ramp(0,0,20,0,['#21180f','#553820','#392619','#281b12','#110e0b','#62452e']));
+ fill(w-6,1,6,h-2,ramp(w-6,0,w,0,['#21180f','#a47d4b','#4e3723','#90704b','#2d1f13','#a78050']));
+ for(const y of [60,225,349,510]){
+  fill(0,y,20,5,ramp(0,y,0,y+5,['#21180f','#a47d4b','#553820','#392619','#21180f']));
+  fill(1,y+1,18,.5,'#c69755aa');
+ }
+ const foil=ramp(0,0,w,h,['#a47d4b','#bf965d','#a47d4b','#684a2c','#c89f65','#7c592f']);
+ for(const [d,color] of [[2,'#69503277'],[16,'#b5875266'],[18,'#976e3e7d'],[20,foil],[22,'#130d07']]){
+  c.setLineDash(d===16?[2,3]:[]);
+  c.strokeStyle=color;c.lineWidth=d===22?2:.9;c.strokeRect(d,d,w-2*d,h-2*d);
+ }
+ for(const [x,y,a,b] of [[0,0,1,1],[w,0,-1,1],[0,h,1,-1],[w,h,-1,-1]]){
+  c.save();c.translate(x,y);c.scale(1.22*a,1.22*b);
+  const plate=ramp(3,3,32,31,['#3b291c','#815e37','#39291c','#1b140e','#553b23']);
+  const line=ramp(3,0,44,52,['#dab579','#966c3c','#e4bc77','#7c562d']);
+  mark('M3 64V3H64L52 9H34Q30 11 30 17Q17 18 17 30Q11 30 9 34V52Z','#100b07',1.2,plate);
+  mark('M4 59V4H59 M7 51V33Q8 29 15 28Q15 16 28 15Q29 9 33 7H51M11 23Q12 11 23 11',line,1);
+  mark('M9 19Q20 4 25 10Q15 10 13 16Q11 22 17 22Q19 19 15 18M10 12L9 8 13 9Z','#d4aa6d',.85,'#5e3b1a');
+  c.restore();
+ }
+ c.translate(w,286);c.scale(1.55,1.55);
+ mark('M0-10H-16L-25 0-16 10H0Z','#bd965e',.95,ramp(0,-10,0,10,['#7b5736','#382416','#2a1a0f','#664526']));
+ mark('M-16 0l4-4 4 4-4 4Z','#d1ac76',1,'#21180f');
+ frame.append(cover);
+}
+
+function bookIdentity(){
+ const job=state.job==null?'':$('jobTitle')?.textContent;
+ const race=state.race==null?'':$('raceTitle')?.textContent;
+ const level=lang==='en'?'Level '+state.level:state.level+'-й уровень';
+ return {job,race,level};
+}
+function turnHeroBook(closing=false,progress){
+ const {job,race,level}=bookIdentity();
+ try{
+  window.PandoraHeroBookLoader?.playBinding?.($('hero'),$('portraitBookOpen'),
+   [job,race,level].filter(Boolean).join('  ·  '),closing,progress);
+ }catch{window.PandoraHeroBookLoader?.stopBinding?.()}
+}
+function closeHeroBook(){
+ const progress=window.PandoraHeroBookLoader?.stopBinding?.();
+ const loaded=Boolean($('stageAttributes')?.querySelector('.stage-book-page'));
+ stageAttributesPage=null;
+ window.PandoraStageAttributes?.resetDisclosureState?.();
+ renderStageAttributes();saveView();
+ if(loaded)turnHeroBook(true,progress);
+ focusHeroBookOpener();
+}
+// The profile follows the same live image, class, locale and level as the
+// workspace. Never rebuild navigation, setting controls or inline editors here.
+function renderBookProfile(target){
+ const head=target.querySelector('.stage-attribute-head');
+ if(!head)return;
+ let profile=head.querySelector('.chronicle-profile');
+ if(!profile){
+  const flourish=()=>h('span',{class:'chronicle-flourish','aria-hidden':'true'},[
+   window.PandoraStudioIcons?.create('book',{
+    paths:['M4.5 3h15v18h-15a1.5 1.5 0 0 1 0-3h15M4.5 3a1.5 1.5 0 0 0-1.5 1.5v15',
+     'M12 3v8l2-2 2 2V3M7 8h2M7 13h8']})
+  ]);
+  profile=h('div',{class:'chronicle-profile'},[
+   h('div',{class:'chronicle-medallion'},[flourish(),
+    h('span',{class:'chronicle-oval'},[h('img',{alt:''})]),flourish()]),
+   h('div',{class:'chronicle-job'}),h('div',{class:'chronicle-origin'}),
+   h('div',{class:'chronicle-contents'})
+  ]);
+  head.append(profile);
+ }
+ const {job,race,level}=bookIdentity(),img=profile.querySelector('img');
+ const src=$('hero').getAttribute('src');
+ if(src&&img.getAttribute('src')!==src)img.src=src;
+ profile.classList.toggle('no-race',!race);
+ const update=(selector,value)=>{
+  const el=profile.querySelector(selector);
+  if(el.textContent!==value)el.textContent=value;
+ };
+ update('.chronicle-job',job||race||$('raceTitle').textContent);
+ update('.chronicle-origin',[job&&race,level].filter(Boolean).join(' · '));
+ update('.chronicle-contents',lang==='en'?'Contents':'Оглавление');
+}
 function renderStageAttributes(calculated=undefined,liveRefresh=false){
  const root=$('stageAttributes');if(!root)return;
  const focusBefore=document.activeElement;
@@ -3188,12 +3293,7 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
   onHonor:()=>openWiki('honor','overview'),
   onBuff:(key,value)=>setAttributeBuff(key,value),
   onVital:(key,value)=>setVitalsEnhancement(key,value),
-  onClose:()=>{
-   stageAttributesPage=null;
-   window.PandoraStageAttributes?.resetDisclosureState?.();
-   renderStageAttributes();saveView();
-   focusHeroBookOpener();
-  },
+  onClose:closeHeroBook,
   onPage:name=>{
    // An owner caption click may finish after the reader focuses another
    // label. Re-selecting this same chapter must not replace that focus target.
@@ -3202,6 +3302,7 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
    stageAttributesPage=name;renderStageAttributes();saveView();
   }
  });
+ renderBookProfile(root);
  // The Hero Book has the same single inline D1 editor as other authored
  // UI copy. Bind after rendering, without remounting a character or book tab.
  if(adminEditing&&adminToken)bindAccountCopyEditors(root);
@@ -15344,16 +15445,16 @@ if($('stageBuffToggle'))$('stageBuffToggle').onclick=()=>{
  stageAttributesPage=stageAttributesPage==='buffs'?null:'buffs';
  renderStageAttributes();saveView();
 };
+try{mountBookCover($('hero'))}catch{
+ // The portrait remains an ordinary Book entry without a canvas.
+}
 const openHeroBook=event=>{
  if(stageSlotPickerOpen)return;
  if(stageAttributesPage)return;
  heroBookOpenerId=event?.currentTarget?.id==='portraitBookOpen'?'portraitBookOpen':'hero';
  // Start the optional cover in parallel with the first lazy request. A
  // missing canvas or a decoding error must never prevent access to the Book.
- try{
-  window.PandoraHeroBookLoader?.playBinding?.($('hero'),$('portraitBookOpen'),
-   state.job!=null?$('jobTitle')?.textContent:'');
- }catch{window.PandoraHeroBookLoader?.stopBinding?.()}
+ turnHeroBook();
  stageAttributesPage='summary';renderStageAttributes();saveView();
 };
 if($('portraitBookOpen'))$('portraitBookOpen').onclick=openHeroBook;
@@ -15548,10 +15649,7 @@ document.addEventListener('keydown',event=>{
   if(!$('modalRoot').hidden)return;
   if(document.querySelector('.inline-owner-editor')){closeInlineEditor();return}
   if(stageSlotPickerOpen){closeStagePicker();return}
-  if(stageAttributesPage){
-   stageAttributesPage=null;renderStageAttributes();saveView();
-   focusHeroBookOpener();return;
-  }
+  if(stageAttributesPage){closeHeroBook();return}
   closeWorkbench();
  }else if(event.key==='Tab'&&$('detailPanel').classList.contains('is-open')&&$('modalRoot').hidden){
   if(event.defaultPrevented)return;
