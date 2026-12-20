@@ -1080,7 +1080,10 @@
  .wiki-home{animation:folio-atlas-open .54s cubic-bezier(.2,.72,.26,1)}
  .wiki-home .wiki-category-line{animation:folio-atlas-pin .32s ease-out backwards;
   animation-delay:calc(35ms * var(--chapter-order,0))}
- .wiki-controls,.wiki-layout{animation:folio-atlas-page .265s ease-out}
+ /* Keep restored links under the pointer. Only the heading slides in;
+    translating the scroller would move a link during a fast second click. */
+ .wiki-controls,.wiki-layout{animation:folio-atlas-fade .265s ease-out}
+ @keyframes folio-atlas-fade{from{opacity:.15}}
  .wiki-page[data-folio-motion] > h3{animation:folio-atlas-page .265s ease-out}
  @keyframes folio-atlas-open{from{opacity:.1;transform:scale(.8) rotate(-2deg)}}
  @keyframes folio-atlas-pin{from{opacity:0;translate:0 -18px}}
