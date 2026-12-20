@@ -1355,9 +1355,9 @@ export function buildEditorialDefaultsManifest(){
  const suppressedSelectors=runInNewContext('('+suppressedMatch[1]+')',{},{
   filename:'SELF_EXPLANATORY_TABS',timeout:5000
  });
- // The removed item shortcut has no live hint. Its two installed defaults
- // remain in the pinned snapshot alongside the other historical values.
- const expectedWorkbench=['hintPortrait','hintNewBuild','hintSaveBuild','hintReset'];
+ // The portrait and retired item shortcut still have historical bilingual
+ // defaults in the pinned snapshot. Neither has a live hover editor.
+ const expectedWorkbench=['hintNewBuild','hintSaveBuild','hintReset'];
  if(!Array.isArray(workbenchHints)||workbenchHints.length!==expectedWorkbench.length||
   !Array.isArray(suppressedSelectors)||suppressedSelectors.length!==5||
   new Set(workbenchHints.map(row=>row?.[1])).size!==expectedWorkbench.length||

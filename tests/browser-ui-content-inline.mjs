@@ -785,32 +785,34 @@ export async function runUIContentInlineSmoke(browser,base){
   const pathHints=page.locator(
    '[data-i18n="pathGuide"] + .workbench-hint-editor');
   await equipHints.waitFor({state:'visible'});
-  assert.equal(await equipHints.locator('.studio-owner-interface-row').count(),3);
+  assert.equal(await equipHints.locator('.studio-owner-interface-row').count(),2);
   assert.equal(await equipHints.locator('[data-owner-copy-id="hintWeapon"]').count(),0,
    'The removed equipment shortcut must not leave an orphaned tooltip editor');
   assert.equal(await pathHints.locator('.studio-owner-interface-row').count(),1);
   assert.equal(await pathHints.locator('[data-owner-copy-id="hintGrowth"]').count(),0);
-  assert.equal(await equipHints.locator('[data-owner-copy-id="hintPortrait"]').count(),1);
+  assert.equal(await equipHints.locator('[data-owner-copy-id="hintPortrait"]').count(),0);
+  assert.equal(await page.locator('#hero').getAttribute('aria-description'),null);
+  assert.equal(await equipHints.locator('[data-owner-copy-id="hintNewBuild"]').count(),1);
   await equipHints.locator('summary').click();
-  const portraitHint=equipHints.locator('[data-owner-copy-id="hintPortrait"]');
-  await portraitHint.dblclick();
-  const portraitEdit=portraitHint.locator('[data-owner-text-field]');
-  await portraitEdit.waitFor({state:'visible'});
-  await portraitEdit.fill('Открыть Книгу героя · QA');
-  await portraitEdit.press('Tab');
-  await page.waitForFunction(()=>document.querySelector('#hero')
-   ?.dataset.guideHint==='Открыть Книгу героя · QA',null,{timeout:15000});
-  assert.equal(JSON.parse(values['guideedit.book.equipment.hint-portrait']).ru,
-   'Открыть Книгу героя · QA');
+  const newBuildHint=equipHints.locator('[data-owner-copy-id="hintNewBuild"]');
+  await newBuildHint.dblclick();
+  const newBuildEdit=newBuildHint.locator('[data-owner-text-field]');
+  await newBuildEdit.waitFor({state:'visible'});
+  await newBuildEdit.fill('Открыть новый билд · QA');
+  await newBuildEdit.press('Tab');
+  await page.waitForFunction(()=>document.querySelector('#newBuildQuick')
+   ?.dataset.guideHint==='Открыть новый билд · QA',null,{timeout:15000});
+  assert.equal(JSON.parse(values['guideedit.book.equipment.hint-new-build']).ru,
+   'Открыть новый билд · QA');
   if(await page.locator('#ownerDock').evaluate(el=>
    el.classList.contains('owner-dock-collapsed')))
    await page.locator('#ownerDock [data-owner-collapse]').click();
   await page.locator('#ownerDock [data-owner-undo]').click();
-  await page.waitForFunction(()=>document.querySelector('#hero')?.dataset.guideHint===
-   'Открыть Книгу героя с рассчитанными характеристиками.',
+  await page.waitForFunction(()=>document.querySelector('#newBuildQuick')?.dataset.guideHint===
+   'Открыть создание нового билда.',
    null,{timeout:15000});
-  assert.equal(Object.hasOwn(values,'guideedit.book.equipment.hint-portrait'),false);
-  assert.equal(resets.at(-1)?.key,'guideedit.book.equipment.hint-portrait');
+  assert.equal(Object.hasOwn(values,'guideedit.book.equipment.hint-new-build'),false);
+  assert.equal(resets.at(-1)?.key,'guideedit.book.equipment.hint-new-build');
   if(!await page.locator('#ownerDock').evaluate(el=>
    el.classList.contains('owner-dock-collapsed')))
    await page.locator('#ownerDock [data-owner-collapse]').click();

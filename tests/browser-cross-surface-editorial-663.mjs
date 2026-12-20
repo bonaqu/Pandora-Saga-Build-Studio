@@ -359,8 +359,9 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
   }
   assert.equal(await page.locator('#jumpEquipment,[data-owner-copy-id="hintWeapon"]').count(),0,
    'The retired equipment shortcut must not leave an orphan editor');
+  assert.equal(await hints.locator('[data-owner-copy-id="hintPortrait"]').count(),0);
+  assert.equal(await page.locator('#hero').getAttribute('data-guide-hint'),null);
   for(const [section,key,selector,newCopy] of [
-   ['equipment','hintPortrait','#hero','Помощь: книга героя'],
    ['equipment','hintNewBuild','#newBuildQuick','Помощь: новый билд'],
    ['equipment','hintSaveBuild','#snapshot','Помощь: сохранить билд'],
    ['path','hintReset','#pathResetPoints','Помощь: сброс веток']
@@ -380,8 +381,9 @@ export async function runCrossSurfaceEditorial663Smoke(browser,base){
    assert.equal(await target.getAttribute('aria-description'),newCopy);
    assert.equal(await page.locator('#originLevelNumber').inputValue(),beforeLevel);
   }
-  assert.equal(writes.filter(write=>/(origin|equipment|path)\.hint-/.test(write.key)).length,4);
-  assert.ok(!writes.some(write=>write.key==='guideedit.book.equipment.hint-weapon'));
+  assert.equal(writes.filter(write=>/(origin|equipment|path)\.hint-/.test(write.key)).length,3);
+  assert.ok(!writes.some(write=>['guideedit.book.equipment.hint-weapon',
+   'guideedit.book.equipment.hint-portrait'].includes(write.key)));
   assert.equal(await hints.count(),2,'Saves must not duplicate hint panels');
   await page.locator('#pathSkillsTab').click();
   const pathSearch=page.locator('#pathSkillSearch');

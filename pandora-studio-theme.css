@@ -1053,16 +1053,17 @@ main{padding-top:10px}
  position:relative;z-index:3;cursor:pointer;
 }
 .workspace>.stage .portrait-frame>.stage-book-opener[hidden]{display:none}
-.workspace>.stage .portrait-frame:not(.picking):not(.attributes):hover,
 .workspace>.stage .portrait-frame:has(>img#hero:focus-visible,>.stage-book-opener:focus-visible){
  border-color:#efc98b;box-shadow:0 5px 35px #000c,0 0 0 1px #e3b97688;
+ outline:2px solid #f9ce85;outline-offset:3px;
 }
-.workspace>.stage .portrait-frame:not(.picking):not(.attributes):hover>.stage-book-opener,
+@media (hover:hover){
+ .workspace>.stage .portrait-frame:not(.picking):not(.attributes):hover>.stage-book-opener{
+  color:#efd1a5;
+ }
+}
 .workspace>.stage .portrait-frame:has(>img#hero:focus-visible,>.stage-book-opener:focus-visible)>.stage-book-opener{
  background:linear-gradient(#57402a,#382718);color:#ffe0ac;
-}
-.workspace>.stage .portrait-frame:has(>img#hero:focus-visible,>.stage-book-opener:focus-visible){
- outline:2px solid #f9ce85;outline-offset:3px;
 }
 .workspace>.stage .portrait-frame>img#hero:focus-visible,
 .workspace>.stage .portrait-frame>.stage-book-opener:focus-visible{outline:none}

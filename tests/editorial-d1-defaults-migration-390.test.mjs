@@ -819,7 +819,7 @@ test('#390 Path requirements and unlock status copy never include thresholds or 
   assert.ok(!manifest.records.some(row=>row.recordKey==='guideedit.book.'+key));
 });
 
-test('#390 Workbench exposes four mounted hints and retains archived item shortcut defaults',()=>{
+test('#390 Workbench exposes three mounted hints and retains archived portrait and item shortcut defaults',()=>{
  const app=read('pandora-studio-app.js');
  const source=app.match(/const WORKBENCH_HINTS=(\[[\s\S]*?\]);/);
  const excluded=app.match(
@@ -827,13 +827,14 @@ test('#390 Workbench exposes four mounted hints and retains archived item shortc
  assert.ok(source&&excluded);
  const hints=runInNewContext('('+source[1]+')',{});
  const suppressed=runInNewContext('('+excluded[1]+')',{});
- assert.equal(hints.length,4);
+ assert.equal(hints.length,3);
  assert.equal(suppressed.length,5);
- assert.equal(manifest.stats.cohorts['workbench-hover-hints'],8);
+ assert.equal(manifest.stats.cohorts['workbench-hover-hints'],6);
  assert.equal(hints.map(row=>row[1]).join('|'),
-  'hintPortrait|hintNewBuild|hintSaveBuild|hintReset');
- assert.deepEqual(manifest.records.filter(row=>
-  row.recordKey==='guideedit.book.equipment.hint-weapon').map(row=>row.field).sort(),['en','ru']);
+  'hintNewBuild|hintSaveBuild|hintReset');
+ for(const key of ['hint-weapon','hint-portrait'])
+  assert.deepEqual(manifest.records.filter(row=>
+   row.recordKey==='guideedit.book.equipment.'+key).map(row=>row.field).sort(),['en','ru']);
  for(const [section,key,selector,ru,en] of hints){
   assert.ok(!suppressed.includes(selector));
   const recordKey='guideedit.book.'+section+'.'+

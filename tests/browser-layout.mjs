@@ -328,6 +328,21 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
    assert.equal(await opener.innerText(),locale==='en'?'Hero Book':'Книга героя');
    assert.equal(await page.locator('#jumpEquipment').count(),0,
     'The retired extra item action must be absent, not merely hidden');
+   const frame=page.locator('.portrait-frame');
+   const framePaint=()=>frame.evaluate(node=>{
+    const css=getComputedStyle(node),image=getComputedStyle(node.querySelector('#hero'));
+    return [css.borderColor,css.boxShadow,image.filter,image.opacity];
+   });
+   await page.mouse.move(1,1);
+   const idlePaint=await framePaint();
+   await hero.hover();
+   // The former workbench tooltip was delayed by 350 ms.
+   await page.waitForTimeout(450);
+   assert.deepEqual(await framePaint(),idlePaint,locale+': pointer hover must keep the original frame and artwork');
+   assert.equal(await page.locator('#stage-guide-tooltip:visible').count(),0);
+   for(const attr of ['title','data-guide-hint','aria-description'])
+    assert.equal(await hero.getAttribute(attr),null,locale+' portrait '+attr);
+   assert.ok((await hero.getAttribute('aria-label'))?.trim());
    for(const target of [opener,hero]){
     await target.click();
     await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible',timeout:15000});
