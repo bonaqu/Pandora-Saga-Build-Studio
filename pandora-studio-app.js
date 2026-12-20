@@ -5604,6 +5604,11 @@ function renderWikiWithSource(root,initialSourceError=null){
   return value;
  };
  const chapterTitles=new Map();
+ function recordChapter(type,rec){
+  if(type!=='item'||slotKeys.includes(rec.slot))return chapterTitles.get(type);
+  return window.PandoraWikiData.utilityCategories(rec,wikiData.skills).length?
+   chapterTitles.get('utility'):wt('Предметы','Items');
+ }
  const folioText=(node,key,attr='text')=>{
   const [,ru,en]=wikiCoreCopyRows.find(row=>row[0]===key);
   return bindOwnerInterfaceText(node,'wiki-ui',key,ru,en,attr);
@@ -5629,13 +5634,13 @@ function renderWikiWithSource(root,initialSourceError=null){
    dismissShelf();if(same)return;
    currentShelf=button;button.setAttribute('aria-expanded','true');
    for(const {type,id} of [...records.values()].reverse()){
-    if(!wikiIndex?.records(type)?.[id])continue;
+    const record=wikiIndex?.records(type)?.[id];if(!record)continue;
     const dest=h('button',{type:'button',onclick:()=>{
      dismissShelf();
      const input=root.querySelector('.wiki-home-finder input');
      if(input)history.replaceState({...history.state,psHomeQuery:input.value},'',location.href);
      openWiki(type,id);
-    }},[h('span',{text:dataName(type,id)}),h('small',{text:chapterTitles.get(type)})]);
+    }},[h('span',{text:dataName(type,id)}),h('small',{text:recordChapter(type,record)})]);
     popup.append(dest);
    }
    if(!popup.childElementCount)popup.append(folioText(h('p'),emptyKey));
@@ -5795,9 +5800,7 @@ function renderWikiWithSource(root,initialSourceError=null){
       // A chest already has its own article. Only list it once.
       if(type==='item'&&(wikiIndex.records('chest')[id]||wikiIndex.records('soul')[id]))continue;
       const title=dataName(type,id),name=title.toLocaleLowerCase();
-      const chapter=type==='item'&&!slotKeys.includes(rec.slot)?
-       window.PandoraWikiData.utilityCategories(rec,wikiData.skills).length?
-        chapterTitles.get('utility'):wt('Предметы','Items'):chapterTitles.get(type);
+      const chapter=recordChapter(type,rec);
       hits.push({type,id,title,chapter,priority:name===normalized?0:name.startsWith(normalized)?1:2});
      }
     }

@@ -925,6 +925,11 @@
 .wiki-home{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100%;min-height:525px;
  position:relative;isolation:isolate;width:100%;margin:0}
 #detailContent:has(>.wiki-owner-tools) .wiki-home{height:calc(100% - 46px)}
+/* The floating editor handle occupies the lower left of the mobile screen. */
+.wiki-home+.wiki-owner-tools{padding:4px 10px}
+.wiki-home+.wiki-owner-tools>summary{margin-inline-start:auto}
+.wiki-home+.wiki-owner-tools[open]{padding-bottom:54px}
+#detailContent:has(>.wiki-layout-honor){overflow-anchor:none}
 .wiki-home:after{content:'';position:absolute;inset:0 45%;pointer-events:none;
  background:linear-gradient(90deg,transparent,#1408000b 16%,#13090068 45%,#060200cf 49%,#0007 51%,#1309005a 55%,#1408000d 82%,transparent)}
 .wiki-home-heading,.folio-index{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;

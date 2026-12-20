@@ -152,6 +152,21 @@ export async function runWikiChapterNavigation815Smoke(browser,base){
    assert.equal(await page.locator('.wiki-list,.wiki-page,[data-wiki-chapter][aria-pressed="true"]').count(),0,
     'Fresh Encyclopedia shows its own chapter index without selecting an entry or chapter');
    await capture('home');
+   if(owner){
+    // Use real pointer hits: the collapsed owner handle must not occlude
+    // the home disclosure at the bottom of the narrow viewport.
+    const tools=page.locator('.wiki-home + .wiki-owner-tools');
+    await tools.locator(':scope > summary').click();
+    await tools.locator('.studio-owner-interface-editor > summary').click();
+    const markCaption=tools.locator('[data-owner-copy-id="folioMarks"]');
+    await markCaption.focus();await markCaption.press('F2');
+    const draft=markCaption.locator('[contenteditable]');
+    await draft.fill('Temporary bookmark caption');await draft.press('Escape');
+    assert.equal(await page.locator('.folio-tools>button').last().getAttribute('aria-label'),
+     locale==='ru'?'Закладки':'Bookmarks');
+    await tools.locator(':scope > summary').click();
+    await page.locator('#detailContent').evaluate(node=>node.scrollTop=0);
+   }
    await page.locator('[data-wiki-chapter="item"]').click();
    await page.locator('.wiki-list').waitFor({state:'visible'});
    await page.goBack();

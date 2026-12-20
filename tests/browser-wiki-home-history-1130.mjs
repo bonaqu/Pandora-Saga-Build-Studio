@@ -25,6 +25,9 @@ async function settleHonorAssets(page){
    img.complete?null:new Promise(resolve=>{
     img.addEventListener('load',resolve,{once:true});
     img.addEventListener('error',resolve,{once:true});
+    // F5 can restore past an illustration before its first intersection.
+    // Finish loading all offscreen art before checking the final offset.
+    if(img.loading==='lazy')img.loading='eager';
    })));
  });
 }
