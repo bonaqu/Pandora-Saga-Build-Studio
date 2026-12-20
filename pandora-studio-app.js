@@ -2957,6 +2957,7 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
   opener.hidden=show||stageSlotPickerOpen||Boolean(editingCaption);
   opener.setAttribute('aria-expanded',String(show));
  }
+ if(!show||stageAttributesPage!=='summary')window.PandoraHeroBookLoader?.stopBinding?.();
  if(!show){heroBookLoadGeneration++;return;}
  if(!window.PandoraHeroBookLoader?.ready?.()){
   const generation=++heroBookLoadGeneration;
@@ -15345,7 +15346,14 @@ if($('stageBuffToggle'))$('stageBuffToggle').onclick=()=>{
 };
 const openHeroBook=event=>{
  if(stageSlotPickerOpen)return;
+ if(stageAttributesPage)return;
  heroBookOpenerId=event?.currentTarget?.id==='portraitBookOpen'?'portraitBookOpen':'hero';
+ // Start the optional cover in parallel with the first lazy request. A
+ // missing canvas or a decoding error must never prevent access to the Book.
+ try{
+  window.PandoraHeroBookLoader?.playBinding?.($('hero'),$('portraitBookOpen'),
+   state.job!=null?$('jobTitle')?.textContent:'');
+ }catch{window.PandoraHeroBookLoader?.stopBinding?.()}
  stageAttributesPage='summary';renderStageAttributes();saveView();
 };
 if($('portraitBookOpen'))$('portraitBookOpen').onclick=openHeroBook;
