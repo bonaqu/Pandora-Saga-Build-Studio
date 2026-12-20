@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "release": "0.1142.0",
+  "capture": {
+    "method": "GET",
+    "startedAt": "2026-12-20T19:17:44.559Z",
+    "finishedAt": "2026-12-20T19:18:50.512Z",
+    "sources": [
+      "https://pandorasaga-os.com/gamedata/{dataset}.json",
+      "https://ps-build-studio-cloud.bonaqu.workers.dev/api/catalog/{dataset}.json (stringsEn for strings.en)"
+    ],
+    "productionCatalogSnapshot": "ps-b5dd95b0eeb04b6b94eb4fa80b173519",
+    "productionMatchesRepository": "698cf1d60d6158a6c58d5a33d0be70ea75d174d4",
+    "publicationWrites": 0,
+    "osByteIdenticalReads": 2,
+    "earlierReceipts": "CATALOG_SOURCE_PARTIAL_EXPORT_EVIDENCE_1131.json",
+    "unchangedSinceEarlierCapture": {
+      "os": 17,
+      "d1": 17
+    }
+  },
+  "strict": {
+    "requested": 17,
+    "matched": 3,
+    "different": 14,
+    "unavailable": 0
+  },
+  "declaredCounts": "undeclared",
+  "repeatRead": "stable",
+  "semantic": {
+    "scope": "compatible supplied values only; omitted records and fields are retained, not revalidated",
+    "changed": 0,
+    "unsupported": 0,
+    "matchedCompactSummaries": 3240,
+    "retainedRecords": 2320,
+    "retainedFields": 19303,
+    "presentationFields": 229
+  },
+  "independentCheck": {
+    "equalPrimitives": 43868,
+    "includingNumbers": 33591,
+    "includingNulls": 321,
+    "method": [
+      "Walk supplied JSON by key. Match forge.hammers by id and forge.gemTiers by tier. Compare primitive types and values.",
+      "Check supplied hp, mp and abi against sums of matching canonical constants. Check skill dmg presence, hits and adds against the corresponding D1 records. Count page separately.",
+      "Count omitted records once. Count missing field groups on shared rows and retained canonical effect details separately. A translation is its own record."
+    ],
+    "omittedRecordBreakdown": {
+      "catalogAndForge": 1243,
+      "translations": {
+        "items": 274,
+        "skills": 308,
+        "monsters": 489,
+        "souls": 6
+      }
+    },
+    "omittedForgeRecords": {
+      "hammerId": 90035,
+      "gemTier": 4
+    },
+    "localControls": {
+      "detectedChanges": 9,
+      "requiredReview": 3,
+      "omissionsPreserved": 1
+    }
+  },
+  "limits": [
+    "No official file totals or fingerprints in the current public meta. Equal responses cannot attest a single underlying server revision.",
+    "Absent records, hidden formula details and live availability are not verified. Do not infer server-side deletion from an omission."
+  ],
+  "datasets": [
+    {
+      "name": "meta",
+      "strictMatch": false,
+      "sourceSha256": "d3dcac8e07eb7d3285ed6f2c90f3bfeb25e035bf6df6e1ebb8f32cecf01a54b2",
+      "studioSha256": "c0406498b2b3c12604cdc921eca226bdbbab32e8e555e8c974fd901ad000861a",
+      "directMatches": 35,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 8
+    },
+    {
+      "name": "classes",
+      "strictMatch": false,
+      "sourceSha256": "7fbae7366a31bc81a0c6cb5a283b1eb322629073aa69ab66364e71cb53a93f2d",
+      "studioSha256": "c5e707ede04d4aebb9f2c3d6c9a56e6c992fabab1d5f58f9a2b69b5b816d7596",
+      "directMatches": 1036,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 28
+    },
+    {
+      "name": "skills",
+      "strictMatch": false,
+      "sourceSha256": "c9dc0cb8eac568abcd8a8a7ed0002a4a35bdaebba13f87700e915726e8d5b040",
+      "studioSha256": "b2b95b6df2ad6d33a9cf9131e70c38903c2c76a88f57569be91ccc9d4262f3ed",
+      "directMatches": 8266,
+      "compactMatches": 63,
+      "changes": 0,
+      "retainedRecords": 324,
+      "retainedFields": 2092
+    },
+    {
+      "name": "items",
+      "strictMatch": false,
+      "sourceSha256": "a2980febf60459cfe56f2e4822cb419d64fe821c545d1fe58e8a06d20a7ff6d1",
+      "studioSha256": "69490f016960cfc52fe4a9df2b95d5f775738817df3f219f9e574075a5c9766e",
+      "directMatches": 15681,
+      "compactMatches": 1591,
+      "changes": 0,
+      "retainedRecords": 274,
+      "retainedFields": 12391
+    },
+    {
+      "name": "souls",
+      "strictMatch": false,
+      "sourceSha256": "cdbd5c5beaf8b6a312d57a2f0976374b24d0450d248d0b3e148a8463100ea0f9",
+      "studioSha256": "c28bf398cc57ad28dbed009d1b997e72bf31277fc6b428e68215cceb0ee588c7",
+      "directMatches": 598,
+      "compactMatches": 158,
+      "changes": 0,
+      "retainedRecords": 6,
+      "retainedFields": 572
+    },
+    {
+      "name": "monsters",
+      "strictMatch": false,
+      "sourceSha256": "2e3c04f2f46622da38637fd4e786d320bca13a72da3e4ca51b73de3f5cd26e7e",
+      "studioSha256": "ba5e091d365c47914f8847b312e1f9067d1219afde9a68a3f80687cf9433b818",
+      "directMatches": 540,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 528,
+      "retainedFields": 1980
+    },
+    {
+      "name": "drops",
+      "strictMatch": true,
+      "sourceSha256": "f4e3cb656089512edb21eae5e401a974448e719272068f796094b915a6cce373",
+      "studioSha256": "f4e3cb656089512edb21eae5e401a974448e719272068f796094b915a6cce373",
+      "directMatches": 5387,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 0
+    },
+    {
+      "name": "maps",
+      "strictMatch": true,
+      "sourceSha256": "55d9cb66f9d663cdc583491b2a11765e237f52ca5a65da8f257db422547d77ba",
+      "studioSha256": "55d9cb66f9d663cdc583491b2a11765e237f52ca5a65da8f257db422547d77ba",
+      "directMatches": 343,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 0
+    },
+    {
+      "name": "instances",
+      "strictMatch": true,
+      "sourceSha256": "bab4a75e9602ea48df86727465d021851729c069fbd6490c697c086660a3a4a6",
+      "studioSha256": "883f327cd940b1d2ff52fafc392a8da133f0f3f04ccf8d38f573f596bfd93f65",
+      "directMatches": 39,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 6
+    },
+    {
+      "name": "racialPassives",
+      "strictMatch": false,
+      "sourceSha256": "240ddc9b4d5603828222861907d903fca6ab5269fca516521a58874aa74ed6f5",
+      "studioSha256": "f8f897b9f144c70716a69aeda3c60dd3642eb923094abea48292e6cf7a4e48ab",
+      "directMatches": 18,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 12
+    },
+    {
+      "name": "itemForth",
+      "strictMatch": false,
+      "sourceSha256": "59e8d20226d76adb61d5c3edde494ff80fc6fd4b7f355a7921f5252a7622c791",
+      "studioSha256": "2369ea647a0e77d228dee0464c1d5c596533b89fc00007b20513976833831189",
+      "directMatches": 0,
+      "compactMatches": 1428,
+      "changes": 0,
+      "retainedRecords": 106,
+      "retainedFields": 1754
+    },
+    {
+      "name": "unison",
+      "strictMatch": false,
+      "sourceSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "studioSha256": "aeb2043f9ce0ac747e60d9c93b7e1b54c818eb732c724e698777e65786bcd9de",
+      "directMatches": 0,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 3,
+      "retainedFields": 0
+    },
+    {
+      "name": "trades",
+      "strictMatch": false,
+      "sourceSha256": "57f34e6a42e1d13ceb70755ba9355e8448d659b0a014e5e140dd277c77f16a98",
+      "studioSha256": "2d2777c0d6c04dba9323e3798addff0fb7c15ca2778ff56e713acc16f0d0def4",
+      "directMatches": 2088,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 214
+    },
+    {
+      "name": "tables",
+      "strictMatch": false,
+      "sourceSha256": "3e00482c8dee75cd221a90573b197fece0eb64e8e6ede32333cf15a59784e672",
+      "studioSha256": "c2f3166886fd8bab90c6c67775fbb0740bfd67faa0483950c6a7d42b22baf8bb",
+      "directMatches": 5105,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 2,
+      "retainedFields": 241
+    },
+    {
+      "name": "expertise",
+      "strictMatch": false,
+      "sourceSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "studioSha256": "6270294ea762c7d14fbf5153369888588b5ec0c9ffb029173d16cb543a9d4fd0",
+      "directMatches": 0,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 4
+    },
+    {
+      "name": "chests",
+      "strictMatch": false,
+      "sourceSha256": "6cbef5db55d2e159a6ba6c067c86d0d7e08153fa52e6550b70378fc8f2220103",
+      "studioSha256": "eacebd9e1444006343ce39a3ccd36c0e3d00d129041ce8ecd48047ab861ee44b",
+      "directMatches": 1965,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 0,
+      "retainedFields": 1
+    },
+    {
+      "name": "strings.en",
+      "strictMatch": false,
+      "sourceSha256": "0b11cd3184551f5615d35cd49271ab065c9c40c8864047e2f7802814d02e4918",
+      "studioSha256": "8192371043586297e428736c090670418734501539d3e1071f7532cd0979ca03",
+      "directMatches": 2767,
+      "compactMatches": 0,
+      "changes": 0,
+      "retainedRecords": 1077,
+      "retainedFields": 0
+    }
+  ]
+}
