@@ -32,7 +32,7 @@ test('Honor deferred view uses only exact versioned same-origin dependencies',()
 test('Honor load errors are presented without blanking editor or weakening D1',()=>{
  const app=read('pandora-studio-app.js');
  const start=app.indexOf("if(wikiSelection.type==='honor'){");
- const end=app.indexOf("\n const nameCache=new Map();",start);
+ const end=app.indexOf("\n const classLabel=id=>",start);
  assert.ok(start>0&&end>start,'Honor chapter source boundary');
  const honor=app.slice(start,end);
  assert.match(honor,/const renderHonor=\(\)=>/);

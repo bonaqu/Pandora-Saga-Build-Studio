@@ -153,6 +153,8 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
       .some(el=>el.textContent?.trim()==='Soul slots'),null,{timeout:10000});
    }
    await setSource(3);
+   for(const n of [0,1,2])assert.ok(await picker.locator('[data-socket-capacity="'+n+'"]').isDisabled());
+   assert.equal(await picker.locator('[data-socket-capacity="3"]').getAttribute('aria-pressed'),'true');
    await tab('souls').click();
    await picker.locator('[data-socket-index="2"]').click();
    // In owner mode, a pointer click on an editable Soul caption is
@@ -163,11 +165,29 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
    // could incorrectly succeed before the delayed owner pointer click.
    const previousThird=(await readDraft()).souls?.[5]?.[2]?.id??null;
    const choice=picker.locator('.stage-rich-result').nth(locale==='en'?1:0);
-   await choice.click();
+   const countBefore=writes.length;
+   const caption=choice.locator('.stage-soul-result-caption');
+   await caption.dblclick();
+   const draft=caption.locator('[data-owner-inline-draft]');
+   await draft.waitFor({state:'visible',timeout:5000});
+   await draft.press('Escape');
+   await choice.press('F2');
+   await draft.waitFor({state:'visible',timeout:5000});
+   await draft.fill('Cancel this edit');await draft.press('Escape');
+   assert.equal(writes.length,countBefore,'Cancelled edits do not send a catalog request');
+   assert.equal((await readDraft()).souls?.[5]?.[2]?.id??null,previousThird);
+   const name=locale==='en'?'QA leg Soul':'Проверка души поножей';
+   const field=locale==='en'?'nameEn':'name';
+   const key='wikiedit.'+(await caption.getAttribute('data-owner-record')).replace(':','.');
+   await choice.press('F2');
+   await draft.fill(name);await draft.press('Enter');
+   await caption.filter({hasText:name}).waitFor({state:'visible',timeout:12000});
+   await draft.waitFor({state:'detached',timeout:5000});
+   assert.equal(JSON.parse(values[key])[field],name);
+   assert.equal(writes.length,countBefore+1,'One intentional edit, one owner write');
+   assert.equal((await readDraft()).souls?.[5]?.[2]?.id??null,previousThird);
+   await caption.click();
    await choice.and(picker.locator('[aria-pressed="true"]')).waitFor({state:'visible',timeout:8000});
-   assert.equal((await readDraft()).souls?.[5]?.[2]?.id??null,previousThird,
-    'Owner preview must leave the third socket intact until confirmation');
-   await picker.locator('[data-apply-soul]').click();
    await page.waitForFunction(previous=>{
     const current=JSON.parse(localStorage.getItem('ps-build-studio.v1'))
      ?.souls?.[5]?.[2]?.id;
@@ -194,8 +214,6 @@ export async function runOwnerSocketCapacity1082Smoke(browser,base){
    await picker.locator('.stage-rich-result').first().focus();
    await page.keyboard.press('Enter');
    assert.equal(await picker.locator('.stage-rich-result').first().getAttribute('aria-pressed'),'true');
-   assert.deepEqual((await readDraft()).souls,before.souls,'Keyboard preview is reversible');
-   await picker.locator('[data-apply-soul]').press('Enter');
    await page.waitForFunction(index=>Boolean(JSON.parse(localStorage.getItem(
     'ps-build-studio.v1'))?.souls?.[5]?.[index]?.id),low-1,{timeout:5000});
    const after=await readDraft();

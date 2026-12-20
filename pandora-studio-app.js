@@ -2755,7 +2755,7 @@ function openStageGearMenu(index,sourceSlot,event,anchor){
  const equipped=state.equipment[sourceSlot],record=equippedRecord(sourceSlot);
  // Zero socket capacity has a useful explanation in the Soul tab.
  const canOpenSoulTab=Boolean(record&&window.PandoraEquipmentPlan.supportsSoulSlot(
-  slotKeys[sourceSlot]));
+  slotKeys[sourceSlot],record));
  const tr=(ru,en)=>lang==='en'?en:ru;
  const menu=h('div',{class:'stage-gear-context-menu',role:'menu',
   'data-gear-context-slot':String(index)});
@@ -3386,7 +3386,7 @@ function renderStagePicker(focusSearch=false){
  const capacity=window.PandoraEquipmentPlan.equippedSocketCapacity(
   state,selectedSlot,equipped,record);
  if(stageSlotView==='gems'||(stageSlotView==='souls'&&
-  (!record||!window.PandoraEquipmentPlan.supportsSoulSlot(key))))stageSlotView='details';
+  (!record||!window.PandoraEquipmentPlan.supportsSoulSlot(key,record))))stageSlotView='details';
  // A changed source/default can reduce capacity without the manual capacity
  // setter. Keep a valid selection; never clear saved Souls or browse scroll.
  if(stageSlotView==='souls'&&Number.isInteger(capacity)&&capacity>0)
@@ -3398,6 +3398,11 @@ function renderStagePicker(focusSearch=false){
    bindInterfaceText:(node,key,ru,en,attribute='text',suffix='')=>
     bindOwnerInterfaceText(node,'equipment',key,ru,en,attribute,suffix),
    canEdit:Boolean(adminEditing&&adminToken),
+   guardAction:ownerCaptionActionGuard,
+   onEditSoulName:(node,rec)=>{
+    pendingOwnerCaptionAction?.cancel();
+    wikiOwnerText(node,'soul',String(rec.id),node.dataset.ownerField);
+   },
    onEditSourceSocketDefault:node=>inlineWikiText(node),
    record,item:equipped,slot:key,capacity,
    issue:record?equipmentIssue(record,selectedSlot):[],
@@ -3419,7 +3424,7 @@ function renderStagePicker(focusSearch=false){
    catalog,gameTables,close:()=>closeStagePicker(),
    changeMode:(mode,keyboard=false)=>{
     if(mode==='gems')mode='details';
-    if(mode==='souls'&&(!record||!plan.supportsSoulSlot(key)))mode='details';
+    if(mode==='souls'&&(!record||!plan.supportsSoulSlot(key,record)))mode='details';
     stageSlotView=mode;saveView();renderStagePicker(mode==='choose');
     if(keyboard)focusStagePickerControl();
    },
@@ -3429,8 +3434,11 @@ function renderStagePicker(focusSearch=false){
     root.querySelector('[data-grade="'+n+'"]')?.focus({preventScroll:true});
    },
    updateSocketCapacity:n=>{
-    if(!record||!equipped||!plan.supportsSoulSlot(key)||
+    if(!record||!equipped||!plan.supportsSoulSlot(key,record)||
      !Number.isInteger(n)||n<0||n>3)return;
+    // A manual selection cannot go below the catalog default. Never rewrite
+    // an existing copy when an owner edits the catalog or loads a saved build.
+    if(n<(plan.socketCapacity(record)??0))return;
     // Never silently destroy already inserted Souls when reducing sockets.
     const positions=plan.asSocketArray(state.souls?.[selectedSlot]);
     if(positions.slice(n).some(Boolean))return;
@@ -3529,7 +3537,7 @@ function renderStagePicker(focusSearch=false){
   h('span',{class:'showcase-current'},[ui.actionIcon('choose'),
    lang==='en'?(record?'Replace':'Choose item'):(record?'Заменить':'Выбор вещи')]),detailsLink
  ]);
- if(record&&window.PandoraEquipmentPlan.supportsSoulSlot(key)){
+ if(record&&window.PandoraEquipmentPlan.supportsSoulSlot(key,record)){
   tabs.append(h('button',{type:'button',class:'stage-picker-mode-link-souls',
    onclick:event=>{
     stageSlotView='souls';renderStagePicker();saveView();
@@ -3667,14 +3675,14 @@ function renderStagePicker(focusSearch=false){
    if(src){const img=h('img',{src,alt:'',loading:'lazy'});img.onerror=()=>img.replaceWith(h('span',{class:'item-glyph',text:'⚔'}));btn.append(img)}
    else btn.append(h('span',{class:'item-glyph',text:'⚔'}));
    const itemLevel=Number(rec.level);
-   const socketCount=window.PandoraEquipmentPlan.supportsSoulSlot(key)?
+   const socketCount=window.PandoraEquipmentPlan.supportsSoulSlot(key,rec)?
     window.PandoraEquipmentPlan.socketCapacity(rec):null;
    const metadata=[
     bindOwnerInterfaceText(h('span',{}),'equipment','pickerItemLevel',
      'Уровень','Level'),
     h('span',{text:' '+(Number.isFinite(itemLevel)&&itemLevel>=1?String(itemLevel):'—')})
    ];
-   if(window.PandoraEquipmentPlan.supportsSoulSlot(key))metadata.push(
+   if(window.PandoraEquipmentPlan.supportsSoulSlot(key,rec))metadata.push(
     h('span',{text:' · '}),
     bindOwnerInterfaceText(h('span',{}),'equipment','pickerItemSlots',
      'Слоты:','Slots:'),
@@ -5212,7 +5220,7 @@ function resetWikiHome(){
 function openWikiHome(){
  cancelWikiPositionRestore();
  history.replaceState({...history.state,psWikiPosition:wikiPosition()},'',location.href);
- history.pushState({...history.state,psWikiHome:true,psWikiList:null,
+ history.pushState({...history.state,psWikiHome:true,psHomeQuery:null,psWikiList:null,
   psWikiEntry:false,psWikiPosition:null,psWikiCatalog:null},'',location.pathname+location.search);
  resetWikiHome();activeTab='wiki';renderDetails();
  if(!$('detailPanel')?.classList.contains('is-open'))showWorkbench();
@@ -5500,6 +5508,77 @@ function renderWikiWithSource(root,initialSourceError=null){
   }
   return null;
  };
+ const nameCache=new Map();
+ // The Wiki search index caches translated terms by resolver identity.
+ // Keep one resolver while the data/locale is unchanged, but replace it
+ // whenever any of these sources change so stale EN/RU results cannot survive.
+ let lastWikiIndex=null,lastWikiEnglish=null,lastWikiLanguage=null;
+ let searchResolver=null;
+ const dataName=(type,id)=>{
+  if(type==='map'){
+   const geo=window.PandoraAstirLocations;
+   const place=geo?.district(id)||geo?.country(id);
+   if(place){
+    const edited=wikiIndex.records('map')?.[id];
+    const localized=lang==='en'?(edited?.nameEn||place.en):
+     (edited?.name||place.ru);
+    return localized+(geo.district(id)?
+     (lang==='en'?' · Astir':' · Астир'):'');
+   }
+  }
+  const key=type+':'+String(id);
+  if(nameCache.has(key))return nameCache.get(key);
+  const obj=type==='item'?(wikiData.items?.[id]||wikiData.souls?.[id]):
+   type==='chest'?wikiData.items?.[id]:wikiIndex.records(type)?.[id];
+  const en=(obj?.nameEn&&['item','chest','map','npc','monster','skill','soul','instance'].includes(type)?obj.nameEn:null)||
+   (type==='npc'&&obj?.virtual?obj.en:null)||
+   (type==='map'?(officialEnglish?.maps?.[id]?.n||
+   officialEnglish?.tradeMaps?.[id]?.n):officialEnglish?.[
+   type==='item'||type==='chest'?'items':type==='npc'?'tradeNpcs':
+   type==='monster'?'monsters':type==='instance'?'instances':
+   type==='skill'?'skills':type==='soul'?'souls':'']?.[id]?.n);
+  const fallback=lang==='en'?
+    {item:'Unnamed item',monster:'Unnamed monster',map:'Location',npc:'NPC',
+     chest:'Chest',skill:'Unnamed skill',soul:'Unnamed soul',instance:'Dungeon'}:
+    {item:'Предмет без названия',monster:'Монстр без названия',
+     map:'Локация',npc:'Персонаж',chest:'Сундук',skill:'Умение без названия',
+     soul:'Душа без названия',instance:'Подземелье'};
+   const value=lang==='en'&&en?en:obj?.name||fallback[type]||'Без названия';
+   nameCache.set(key,value);
+   return value;
+ };
+ // Search authoritative RU and official EN names only.
+ const searchCache=new Map();
+ const searchTerms=(type,id)=>{
+  const key=type+':'+String(id);
+  if(searchCache.has(key))return searchCache.get(key);
+  const chapter=type==='item'||type==='chest'?'items':
+   type==='npc'?'tradeNpcs':type==='map'?'maps':
+   type==='monster'?'monsters':type==='instance'?'instances':
+   type==='skill'?'skills':type==='soul'?'souls':null;
+  const translated=chapter?officialEnglish?.[chapter]?.[id]:null;
+  // The displayed record is localized in EN mode. Keep the original
+  // source-owned Russian name searchable, not just the translated name.
+  const original=type==='item'||type==='chest'?catalogSource?.items?.[id]:
+   type==='monster'?catalogSource?.monsters?.[id]:
+   type==='map'?catalogSource?.maps?.[id]:
+   type==='npc'?catalogSource?.trades?.npcs?.[id]:
+   type==='skill'?catalogSource?.skills?.[id]:
+   type==='soul'?catalogSource?.souls?.[id]:
+   type==='instance'?catalogSource?.instances?.find(row=>String(row.id)===String(id)):null;
+  const originalName=typeof original?.name==='string'?original.name:null;
+  const territoryAlias=type==='map'?
+   window.PandoraAstirLocations?.searchAliases(id):null;
+  const npc=type==='npc'?wikiIndex.records('npc')?.[id]:null;
+  const verifiedNpcAlias=npc?[npc.en,npc.nameEn,npc.name].filter(Boolean).join(' '):null;
+  const value=[dataName(type,id),originalName,translated?.n,verifiedNpcAlias,territoryAlias,
+   type==='monster'?wikiIndex.records('monster')?.[id]?.nameEn:null,
+   type==='map'?officialEnglish?.tradeMaps?.[id]?.n:null]
+   .filter(Boolean).join(' ');
+  searchCache.set(key,value);
+  return value;
+ };
+ const chapterTitles=new Map();
  let wikiSourceShown=80,wikiUsageShown=80,wikiSourceRecord='';
  for(const [key,ru,en]of[['item','Экипировка','Equipment'],
   ['utility','Предметы эффектов','Effect items'],
@@ -5508,6 +5587,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   ['chest','Сундуки','Chests'],['instance','Подземелья','Dungeons'],
   ['skill','Умения','Skills'],['soul','Души','Souls']]){
   const current=wikiTitle('chapter',key,ru,en);
+  chapterTitles.set(key,current);
   const chapter=h('button',{
    class:!wikiHomeOpen&&(key==='utility'?wikiSelection.type==='item'&&wikiItemType==='utility':
     key==='item'?wikiSelection.type==='item'&&wikiItemType!=='utility':
@@ -5565,6 +5645,95 @@ function renderWikiWithSource(root,initialSourceError=null){
      heading,bindOwnerInterfaceText(h('p'),'wiki-ui','homeIntro',intro[1],intro[2])])]),
    categories]);
   heading.id='wikiHomeTitle';
+  if(wikiIndex&&!initialSourceError){
+   const input=guardEncyclopediaSearch(h('input',{type:'search',maxLength:120,
+    name:'pandora-studio-encyclopedia-home',spellcheck:'false'}));
+   bindOwnerInterfaceText(input,'wiki-ui','searchAria','Поиск по энциклопедии',
+    'Search encyclopedia','aria-label');
+   bindOwnerInterfaceText(input,'wiki-ui','searchAria','Поиск по энциклопедии',
+    'Search encyclopedia','placeholder');
+   const clear=h('button',{type:'button',hidden:true,text:'×',
+    'aria-label':wt('Очистить поиск по энциклопедии','Clear encyclopedia search')});
+   const results=h('div',{class:'wiki-home-results',hidden:true});
+   const empty=bindOwnerInterfaceText(h('p',{role:'status'}),'wiki-ui','noMatches',
+    'Ничего не найдено.','No matching entries.');
+   const more=h('button',{type:'button',class:'wiki-more'},[
+    bindOwnerInterfaceText(h('span'),'wiki-ui','morePrefix','Показать ещё','Show more')]);
+   const makeLookups=()=>['item','skill','soul','monster','map','instance','npc','chest']
+    .map(type=>[type,id=>searchTerms(type,id)]);
+   let lookups=makeLookups();
+   let hits=[],shown=0;
+   function appendMatches(){
+    const end=Math.min(hits.length,shown+15);
+    const keyboard=document.activeElement===more;
+    let first=null;
+    for(;shown<end;shown++){
+     const {type,id,title,chapter}=hits[shown];
+     const row=h('button',{type:'button','data-home-result':type+':'+id,onclick:()=>{
+      // The article owns a separate chapter filter. Back restores this query.
+      history.replaceState({...history.state,psHomeQuery:input.value},'',location.href);
+      wikiSearch='';wikiShown=100;wikiItemLayout='list';
+      openWiki(type,id);
+     }},[h('span',{text:title}),h('small',{text:chapter})]);
+     first??=row;results.insertBefore(row,more);
+    }
+    more.hidden=shown>=hits.length;
+    if(keyboard)first?.focus();
+   }
+   function findEntries(){
+    const query=input.value.trim();
+    clear.hidden=!input.value;
+    results.hidden=!query;categories.hidden=Boolean(query);
+    results.replaceChildren();hits=[];shown=0;
+    if(!query)return;
+    const normalized=query.toLocaleLowerCase();
+    for(const [type,resolve] of lookups){
+     const rows=wikiIndex.search(type,query,resolve);
+     for(const [id,rec] of rows){
+      // A chest already has its own article. Only list it once.
+      if(type==='item'&&(wikiIndex.records('chest')[id]||wikiIndex.records('soul')[id]))continue;
+      const title=dataName(type,id),name=title.toLocaleLowerCase();
+      const chapter=type==='item'&&!slotKeys.includes(rec.slot)?
+       window.PandoraWikiData.utilityCategories(rec,wikiData.skills).length?
+        chapterTitles.get('utility'):wt('Предметы','Items'):chapterTitles.get(type);
+      hits.push({type,id,title,chapter,priority:name===normalized?0:name.startsWith(normalized)?1:2});
+     }
+    }
+    hits.sort((a,b)=>a.priority-b.priority);
+    if(!hits.length){results.append(empty);return}
+    results.append(more);appendMatches();
+   }
+   input.addEventListener('input',findEntries);
+   more.addEventListener('click',appendMatches);
+   clear.onclick=()=>{
+    input.value='';window.PandoraNonCredentialGuard?.sync(input);
+    findEntries();input.focus({preventScroll:true});
+   };
+   const finder=h('div',{class:'wiki-home-finder'},[
+    h('div',{class:'wiki-search-row'},[input,clear]),results]);
+   finder.addEventListener('keydown',event=>{
+    if(event.isComposing)return;
+    if(event.key==='Escape'&&input.value){
+     event.stopPropagation();event.preventDefault();clear.click();
+    }else if(event.target===input&&event.key==='Enter'&&hits.length){
+     event.preventDefault();results.querySelector('[data-home-result]')?.click();
+    }
+   });
+   home.insertBefore(finder,categories);
+   // RU can open before the verified English name table arrives. Invalidate
+   // both the alias cache and the index's per-resolver cache in that case.
+   if(!officialEnglish)void ensureEnglishCatalog({persistReconciled:false}).then(english=>{
+    if(!english||!input.isConnected||!wikiHomeOpen||!wikiIndex)return;
+    searchCache.clear();lookups=makeLookups();
+    if(input.value)findEntries();
+   }).catch(error=>console.info('Encyclopedia EN search deferred',error.message));
+   if(typeof history.state?.psHomeQuery==='string'&&!location.hash){
+    input.value=history.state.psHomeQuery.slice(0,120);
+    window.PandoraNonCredentialGuard?.sync(input);findEntries();
+    const {psHomeQuery,...rest}=history.state;
+    history.replaceState(rest,'',location.href);
+   }
+  }
   if(initialSourceError){
    const retry=h('button',{type:'button',class:'button-action',
     text:wt('Повторить загрузку','Retry loading')});
@@ -6198,76 +6367,6 @@ function renderWikiWithSource(root,initialSourceError=null){
   return honorRendered;
  }
 
- const nameCache=new Map();
- // The Wiki search index caches translated terms by resolver identity.
- // Keep one resolver while the data/locale is unchanged, but replace it
- // whenever any of these sources change so stale EN/RU results cannot survive.
- let lastWikiIndex=null,lastWikiEnglish=null,lastWikiLanguage=null;
- let searchResolver=null;
- const dataName=(type,id)=>{
-  if(type==='map'){
-   const geo=window.PandoraAstirLocations;
-   const place=geo?.district(id)||geo?.country(id);
-   if(place){
-    const edited=wikiIndex.records('map')?.[id];
-    const localized=lang==='en'?(edited?.nameEn||place.en):
-     (edited?.name||place.ru);
-    return localized+(geo.district(id)?
-     (lang==='en'?' · Astir':' · Астир'):'');
-   }
-  }
-  const key=type+':'+String(id);
-  if(nameCache.has(key))return nameCache.get(key);
-  const obj=type==='item'?(wikiData.items?.[id]||wikiData.souls?.[id]):
-   type==='chest'?wikiData.items?.[id]:wikiIndex.records(type)?.[id];
-  const en=(obj?.nameEn&&['item','chest','map','npc','monster','skill','soul','instance'].includes(type)?obj.nameEn:null)||
-   (type==='npc'&&obj?.virtual?obj.en:null)||
-   (type==='map'?(officialEnglish?.maps?.[id]?.n||
-   officialEnglish?.tradeMaps?.[id]?.n):officialEnglish?.[
-   type==='item'||type==='chest'?'items':type==='npc'?'tradeNpcs':
-   type==='monster'?'monsters':type==='instance'?'instances':
-   type==='skill'?'skills':type==='soul'?'souls':'']?.[id]?.n);
-  const fallback=lang==='en'?
-    {item:'Unnamed item',monster:'Unnamed monster',map:'Location',npc:'NPC',
-     chest:'Chest',skill:'Unnamed skill',soul:'Unnamed soul',instance:'Dungeon'}:
-    {item:'Предмет без названия',monster:'Монстр без названия',
-     map:'Локация',npc:'Персонаж',chest:'Сундук',skill:'Умение без названия',
-     soul:'Душа без названия',instance:'Подземелье'};
-   const value=lang==='en'&&en?en:obj?.name||fallback[type]||'Без названия';
-   nameCache.set(key,value);
-   return value;
- };
- // Search authoritative RU and official EN names only.
- const searchCache=new Map();
- const searchTerms=(type,id)=>{
-  const key=type+':'+String(id);
-  if(searchCache.has(key))return searchCache.get(key);
-  const chapter=type==='item'||type==='chest'?'items':
-   type==='npc'?'tradeNpcs':type==='map'?'maps':
-   type==='monster'?'monsters':type==='instance'?'instances':
-   type==='skill'?'skills':type==='soul'?'souls':null;
-  const translated=chapter?officialEnglish?.[chapter]?.[id]:null;
-  // The displayed record is localized in EN mode. Keep the original
-  // source-owned Russian name searchable, not just the translated name.
-  const original=type==='item'||type==='chest'?catalogSource?.items?.[id]:
-   type==='monster'?catalogSource?.monsters?.[id]:
-   type==='map'?catalogSource?.maps?.[id]:
-   type==='npc'?catalogSource?.trades?.npcs?.[id]:
-   type==='skill'?catalogSource?.skills?.[id]:
-   type==='soul'?catalogSource?.souls?.[id]:
-   type==='instance'?catalogSource?.instances?.find(row=>String(row.id)===String(id)):null;
-  const originalName=typeof original?.name==='string'?original.name:null;
-  const territoryAlias=type==='map'?
-   window.PandoraAstirLocations?.searchAliases(id):null;
-  const npc=type==='npc'?wikiIndex.records('npc')?.[id]:null;
-  const verifiedNpcAlias=npc?[npc.en,npc.nameEn,npc.name].filter(Boolean).join(' '):null;
-  const value=[dataName(type,id),originalName,translated?.n,verifiedNpcAlias,territoryAlias,
-   type==='monster'?wikiIndex.records('monster')?.[id]?.nameEn:null,
-   type==='map'?officialEnglish?.tradeMaps?.[id]?.n:null]
-   .filter(Boolean).join(' ');
-  searchCache.set(key,value);
-  return value;
- };
  const classLabel=id=>(lang==='en'?officialEnglish?.classes?.[id]?.n:null)||
   catalog.classes?.[id]?.name||null;
  const branchLabel=id=>(lang==='en'?officialEnglish?.branches?.[id]:null)||
@@ -6400,7 +6499,7 @@ function renderWikiWithSource(root,initialSourceError=null){
     text(window.PandoraItemPresentation.kind(record,lang),true);
     metric('catalogLevel',facet.level);
     if(facet.mainStat)metric(facet.mainStat.key==='attack'?'catalogAttack':'catalogDefense',facet.mainStat.value);
-    if(window.PandoraEquipmentPlan.supportsSoulSlot(record.slot))
+    if(window.PandoraEquipmentPlan.supportsSoulSlot(record.slot,record))
      metric('catalogSoulSlots',facet.soulSlots,facet.level!=null&&Boolean(facet.mainStat));
    }
   }else if(type==='monster'){
@@ -7437,7 +7536,7 @@ function renderWikiWithSource(root,initialSourceError=null){
      [wt('Дальность','Range'),rec.range,'range'],
      // Cloaks, earrings, rings and amulets do not possess Soul sockets.
      // Reuse the exact same eligibility rule as equipment selection/tooltips.
-     ...(window.PandoraEquipmentPlan.supportsSoulSlot(rec.slot)?
+     ...(window.PandoraEquipmentPlan.supportsSoulSlot(rec.slot,rec)?
       [[wt('Слоты душ','Soul slots'),rec.soulslot,'soulslot']]:[])
     ];
     for(const [label,value,key]of itemFields)if(value!=null){
@@ -12426,6 +12525,7 @@ function ownerCaptionActionGuard(button,caption){
   pendingOwnerCaptionAction={button,cancel};
   timer=setTimeout(()=>{
    cancel();
+   if(button.closest('#stagePicker')?.querySelector('[data-owner-inline-draft],.wiki-inline-input'))return;
    if(button.isConnected&&!button.disabled&&adminEditing&&adminToken&&
     !activeCaption.hidden)button.click();
   },500);

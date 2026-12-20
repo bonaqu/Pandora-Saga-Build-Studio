@@ -10,7 +10,7 @@ function asSocketArray(value){
 // selection may override it without changing source game data.
 function socketCapacity(record,override=null){
  if(!record)return null;
- if(record.slot&&!supportsSoulSlot(record.slot))return 0;
+ if(record.slot&&!supportsSoulSlot(record.slot,record))return 0;
  if(Number.isInteger(override)&&override>=0&&override<=3)return override;
  if(record.soulslot===null||record.soulslot===undefined)return null;
  // Game-source capacity is an explicit integer, never coerced from a string,
@@ -141,11 +141,14 @@ function refinementValue(refinements,slot,item){
 }
 const FORGE_SLOTS=Object.freeze(new Set(['weapon','shield','head','body','gloves','legs','feet']));
 const SOUL_SLOTS=Object.freeze(new Set(['weapon','shield','head','body','gloves','legs','feet','belt']));
-function supportsSoulSlot(slot){return SOUL_SLOTS.has(slot)}
+function supportsSoulSlot(slot,record){
+ return SOUL_SLOTS.has(slot)&&record?.isCostumeOverlay!==true&&
+  !String(record?.kind||'').startsWith('DECO_');
+}
 function canSocket(slot,record,override=null){
  // A belt Soul cannot be inserted into leggings (or vice versa) simply
  // because both slot categories accept Souls.
- return supportsSoulSlot(slot)&&record?.slot===slot&&
+ return supportsSoulSlot(slot,record)&&record?.slot===slot&&
   socketCapacity(record,override)>0;
 }
 function canRefine(slot){return FORGE_SLOTS.has(slot)}

@@ -201,7 +201,6 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   const initial=await scrollState(page);
   assert.ok(initial.list>0,'Soul scroll retention must be exercised away from the top');
   await target.click();
-  await page.locator('#stagePicker [data-apply-soul]').click();
   const afterSoul=await scrollState(page);
   assert.ok(Math.abs(afterSoul.list-initial.list)<=10,
    'Inserting a soul must not jump the soul list back to the beginning: '+
@@ -221,7 +220,6 @@ export async function runOutfitSoulScrollSmoke(browser,base){
   const beforeSecond=await scrollState(page);
   assert.ok(beforeSecond.list>0,'Second socket starts with a nonzero browsing position');
   await target.click();
-  await page.locator('#stagePicker [data-apply-soul]').click();
   const afterSecond=await scrollState(page);
   assert.ok(Math.abs(afterSecond.list-beforeSecond.list)<=10,'Inserting into socket 2 retains scroll');
   const filled=await page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));

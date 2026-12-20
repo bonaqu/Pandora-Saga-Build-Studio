@@ -128,8 +128,6 @@ export async function runSoulSearch852Smoke(browser,base){
   assert.equal(await many.last().innerText(),'Synthetic Soul 186',
    'Original catalog order is preserved without resorting player data');
   await many.last().click();
-  assert.equal(await page.evaluate(()=>window.__soulPagingState.selected),null,'Preview does not replace the Soul');
-  await panel.locator('[data-apply-soul]').click();
   assert.equal(await many.count(),186,
    'After choosing a Soul the previously expanded list is restored');
   assert.equal(await page.evaluate(()=>window.__soulPagingState.selected),310186);
