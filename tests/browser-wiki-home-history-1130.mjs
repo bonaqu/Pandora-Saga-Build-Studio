@@ -93,6 +93,9 @@ export async function runWikiHomeHistory1130Smoke(browser,base){
   await page.waitForURL('**/#wiki/soul/101000');
   await page.locator('.wiki-page h3').first().waitFor({state:'visible'});
   assert.equal(await page.locator('.wiki-catalog-return').count(),0);
+  const bookmark=page.locator('.folio-bookmark');
+  await bookmark.click();
+  assert.equal(await bookmark.getAttribute('aria-pressed'),'true');
   await page.goBack();await result.waitFor({state:'visible',timeout:6000});
   assert.equal(await input.inputValue(),"Marksman's Soul");
   await input.click();await input.press('Escape');
@@ -103,6 +106,21 @@ export async function runWikiHomeHistory1130Smoke(browser,base){
   await page.locator('.wiki-home-finder .wiki-search-row button').click();
   await input.fill('меч');
   assert.ok(await page.locator('[data-home-result^="item:"]').count()>0);
+  const recent=page.locator('.folio-tools>button').first();
+  const marks=page.locator('.folio-tools>button').last();
+  const entry=page.locator('.folio-popover button').first();
+  await recent.click();assert.match(await entry.innerText(),/Душа стрелка/);
+  await entry.press('Escape');
+  assert.equal(await recent.getAttribute('aria-expanded'),'false');
+  await marks.click();await entry.click();
+  await page.waitForURL('**/#wiki/soul/101000');
+  assert.equal(await bookmark.getAttribute('aria-pressed'),'true');
+  await bookmark.click();
+  assert.equal(await bookmark.getAttribute('aria-pressed'),'false');
+  await page.goBack();await result.waitFor({state:'hidden'});
+  await input.waitFor({state:'visible'});
+  assert.equal(await input.inputValue(),'меч');
+  await marks.click();assert.equal(await page.locator('.folio-popover p:visible').count(),1);
  });
 
  await run('closed-home-hero-origin',async page=>{

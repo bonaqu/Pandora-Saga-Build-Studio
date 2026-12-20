@@ -547,3 +547,12 @@
 .os-sync-formula-error{border-left-color:#d58b74}
 .os-sync-formula-error .os-sync-formula-status,
 .os-sync-formula-warning{color:#eebba4}
+
+.os-sync-retained{color:#e1c192;font-size:12px;padding:8px 10px;background:#1f1810;border:1px solid #735438;border-radius:4px;min-width:0}
+.os-sync-retained[hidden]{display:none}
+.os-sync-retained summary{cursor:pointer;line-height:1.55}
+.os-sync-retained .os-sync-table-scroll{max-height:32vh;overflow:auto}
+.os-sync-retained table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.os-sync-retained :is(td,th){text-align:right;padding:5px;border-bottom:1px solid #74543775}
+.os-sync-retained :is(td,th):first-child{text-align:left}
+.os-sync-retained th{position:sticky;top:0;background:#302317}

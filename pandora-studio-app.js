@@ -1912,6 +1912,13 @@ const skillUiCopyRows=Object.freeze([
   ['filterAria','Фильтр навыков','Skill filter','Фильтр умений','Skill filter']
 ]);
 const wikiCoreCopyRows=Object.freeze([
+  ['folioTitle','Энциклопедия','Encyclopedia','Титульный лист','Title page'],
+  ['folioRecent','Недавние','Recent','Недавние статьи','Recent articles'],
+  ['folioMarks','Закладки','Bookmarks','Закладки','Bookmarks'],
+  ['folioEmptyRecent','Здесь появятся просмотренные статьи.','Articles you read will appear here.','Пустая история','Empty history'],
+  ['folioEmptyMarks','Открой статью и нажми на закладку.','Open an article and select the bookmark.','Нет закладок','No bookmarks'],
+  ['folioMarkAdd','Добавить закладку','Add bookmark','Поставить закладку','Bookmark article'],
+  ['folioMarkRemove','Убрать закладку','Remove bookmark','Снять закладку','Remove article bookmark'],
 ['searchPlaceholder','Поиск по названию','Search by name','Подсказка поиска','Search placeholder'],
   ['searchAria','Поиск по энциклопедии','Search encyclopedia','Название поиска','Search accessible name'],
   ['backTop','↑ В начало списка','↑ Back to top','В начало','Back to top'],
@@ -2577,6 +2584,7 @@ function showWorkbench(){
  const wasOpen=panel.classList.contains('is-open');
  if(!wasOpen)workbenchReturnFocus=document.activeElement;
  if(stageSlotPickerOpen)closeStagePicker(false);
+ panel.inert=false;
  panel.classList.add('is-open');panel.setAttribute('aria-modal','true');
  syncOwnerLanguageScope();
  backdrop.hidden=false;document.body.classList.add('studio-workbench-open');
@@ -2591,6 +2599,7 @@ function closeWorkbench(){
  // Keeping only a DOM-connected guard is insufficient: closed content stays
  // connected but must never reappear after user navigation.
  if(activeTab==='wiki')wikiStyleViewGeneration++;
+ if(activeTab==='wiki')panel.inert=true;
  panel.classList.remove('is-open');panel.removeAttribute('aria-modal');
  syncOwnerLanguageScope();
  if(backdrop)backdrop.hidden=true;
@@ -4832,9 +4841,25 @@ function refreshBuildsAfterCloudLoad(){
 let wikiOutsideCleanup=null;
 let wikiStyleViewGeneration=0;
 let wikiRenderPending=Promise.resolve();
+// Temporary article references only. Never persist search terms or copy
+// authored titles across users. Names resolve from the current catalog.
+const folioRecent=new Map(),folioMarks=new Map();
+const folioPaths=Object.freeze([
+ "M5 19 2 22m1-8 7 7M7 15 18 2l4-1-1 5L10 17m1-5 7-7M2 19l3 3",
+ "M9 2h6v3H9zM10 5v4a7 7 0 1 0 4 0V5M5 14q3-2 7 0t7 0M9 17l1 1",
+ "M3 2q2 6 6 5l3-3 3 3q4 1 6-5l-1 9-2 6-4 5h-4l-4-5-2-6zM7 11l3 2m4 0 3-2M9 17l3 2 3-2m-3 2v3",
+ "M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17M5 12l1-2m12 3 1-3",
+ "M3 17 2 6l6 5 4-9 4 9 6-5-1 11zM4 20h16M12 12v2",
+ "M12 2v19M6 22h12M2 6h20M5 7l-4 9h8zm14 0-4 9h8zM1 16q4 6 8 0m6 0q4 6 8 0",
+ "M2 11V8q0-5 5-5h10q5 0 5 5v12H2zM2 10h8m4 0h8M6 4v16M18 4v16M10 9h4v5h-4z",
+ "M3 21V10a9 9 0 0 1 18 0v11M7 21V10a5 5 0 0 1 10 0v11M1 21h22M3 12h4m10 0h4M10 2l1 4m3-4-1 4M4 6l3 2m13-2-3 2",
+ "m12 1 3 8 8 3-8 3-3 8-3-8-8-3 8-3zM4 4l3 3m10 10 3 3m0-16-3 3M7 17l-3 3",
+ "M12 1Q22 10 20 16a8.3 8.3 0 0 1-16 0Q2 10 12 1zm0 8q-8 10 0 11 8-1 0-11z"
+]);
 function renderDetails(){
  const wikiStyleGeneration=++wikiStyleViewGeneration;
  wikiOutsideCleanup?.();wikiOutsideCleanup=null;
+ $('detailPanel')?.querySelector?.('.folio-tools')?.remove();
  // Keep the current H2, its aria-labelledby identity and any live CAS input.
  const titleKey={
   character:'workbenchTitleCharacter',skills:'workbenchTitleSkills',
@@ -5579,6 +5604,74 @@ function renderWikiWithSource(root,initialSourceError=null){
   return value;
  };
  const chapterTitles=new Map();
+ const folioText=(node,key,attr='text')=>{
+  const [,ru,en]=wikiCoreCopyRows.find(row=>row[0]===key);
+  return bindOwnerInterfaceText(node,'wiki-ui',key,ru,en,attr);
+ };
+ const folioIcon=(key,path)=>window.PandoraStudioIcons?.create(key,{paths:[path]});
+ const markIcon=()=>folioIcon('bookmark','M5 3h14v19l-7-5-7 5z');
+ const tools=h('div',{class:'folio-tools'});
+ const popup=h('div',{class:'folio-popover',hidden:true});
+ let currentShelf=null;
+ function dismissShelf(restore=false){
+  if(!currentShelf)return;
+  currentShelf.setAttribute('aria-expanded','false');
+  if(restore)currentShelf.focus({preventScroll:true});
+  currentShelf=null;popup.hidden=true;popup.replaceChildren();
+ }
+ function shelfButton(key,icon,records,emptyKey){
+  const button=folioText(h('button',{type:'button','aria-expanded':'false'},
+   [icon,folioText(h('span'),key)]),key,'aria-label');
+  const count=h('small',{'aria-hidden':'true',text:String(records.size)});
+  if(records===folioMarks)button.append(count);
+  button.onclick=()=>{
+   const same=currentShelf===button;
+   dismissShelf();if(same)return;
+   currentShelf=button;button.setAttribute('aria-expanded','true');
+   for(const {type,id} of [...records.values()].reverse()){
+    if(!wikiIndex?.records(type)?.[id])continue;
+    const dest=h('button',{type:'button',onclick:()=>{
+     dismissShelf();
+     const input=root.querySelector('.wiki-home-finder input');
+     if(input)history.replaceState({...history.state,psHomeQuery:input.value},'',location.href);
+     openWiki(type,id);
+    }},[h('span',{text:dataName(type,id)}),h('small',{text:chapterTitles.get(type)})]);
+    popup.append(dest);
+   }
+   if(!popup.childElementCount)popup.append(folioText(h('p'),emptyKey));
+   popup.hidden=false;popup.scrollTop=0;
+   popup.querySelector('button')?.focus({preventScroll:true});
+  };
+  tools.append(button);return count;
+ }
+ shelfButton('folioRecent',folioIcon('clock','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2'),folioRecent,'folioEmptyRecent');
+ const markCount=shelfButton('folioMarks',markIcon(),folioMarks,'folioEmptyMarks');
+ tools.append(popup);
+ tools.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&currentShelf){e.preventDefault();e.stopPropagation();dismissShelf(true)}
+ });
+ tools.addEventListener('focusout',e=>{if(!tools.contains(e.relatedTarget))dismissShelf()});
+ const dock=$('dockClose');
+ dock?.parentElement?.querySelector('.folio-tools')?.remove();
+ if(wikiIndex&&!initialSourceError)dock?.before(tools);
+ function noteArticle(type,id){
+  dismissShelf();
+  const key=type+':'+id;
+  folioRecent.delete(key);folioRecent.set(key,{type,id});
+  if(folioRecent.size>40)folioRecent.delete(folioRecent.keys().next().value);
+  const mark=h('button',{type:'button',class:'folio-bookmark'},[markIcon()]);
+  const refresh=()=>{
+   const marked=folioMarks.has(key);
+   mark.setAttribute('aria-pressed',String(marked));
+   markCount.textContent=String(folioMarks.size);
+   folioText(mark,marked?'folioMarkRemove':'folioMarkAdd','aria-label');
+  };
+  mark.onclick=()=>{
+   if(!folioMarks.delete(key))folioMarks.set(key,{type,id});
+   refresh();
+  };
+  refresh();detail.append(mark);
+ }
  let wikiSourceShown=80,wikiUsageShown=80,wikiSourceRecord='';
  for(const [key,ru,en]of[['item','Экипировка','Equipment'],
   ['utility','Предметы эффектов','Effect items'],
@@ -5603,10 +5696,15 @@ function renderWikiWithSource(root,initialSourceError=null){
   if(wikiHomeOpen){
    const copyKey='home'+key[0].toUpperCase()+key.slice(1);
    const copy=wikiCoreCopyRows.find(row=>row[0]===copyKey);
+   const order=chapterTitles.size-1;
+   chapter.prepend(h('span',{class:'folio-emblem','aria-hidden':'true'},[
+    folioIcon('chapter-'+key,folioPaths[order])]));
    chapter.append(bindOwnerInterfaceText(h('span',{class:'wiki-home-description'}),
-    'wiki-ui',copyKey,copy[1],copy[2]),window.PandoraStudioIcons?.create('arrow-right'));
+    'wiki-ui',copyKey,copy[1],copy[2]),h('span',{class:'folio-number','aria-hidden':'true',
+     text:['I','II','III','IV','V','VI','VII','VIII','IX','X'][order]}));
   }
   const line=h('div',{class:'wiki-category-line'},[chapter]);
+  if(wikiHomeOpen)line.style.setProperty("--chapter-order",String(chapterTitles.size-1));
   if(adminEditing&&adminToken){
    const label=chapter.querySelector('.wiki-category-text');
    const startEdit=event=>{
@@ -5639,11 +5737,14 @@ function renderWikiWithSource(root,initialSourceError=null){
   const heading=bindOwnerInterfaceText(h('h3'),'wiki-ui','homeTitle',
    'Выбери раздел','Choose a chapter');
   const intro=wikiCoreCopyRows.find(row=>row[0]==='homeIntro');
-  const home=h('section',{class:'wiki-home','aria-labelledby':'wikiHomeTitle'},[
-   h('header',{class:'wiki-home-heading'},[
-    window.PandoraStudioIcons?.create('book'),h('div',{},[
-     heading,bindOwnerInterfaceText(h('p'),'wiki-ui','homeIntro',intro[1],intro[2])])]),
-   categories]);
+  const front=h('header',{class:'wiki-home-heading'},[
+   h('div',{class:'folio-portrait'},[h('img',{src:'assets/elf_f.webp',alt:''})]),
+   h('div',{class:'folio-rule','aria-hidden':'true',text:'✧'}),
+   h('span',{class:'folio-series',text:'Pandora Saga'}),
+   folioText(h('strong',{class:'folio-title'}),'folioTitle'),
+   bindOwnerInterfaceText(h('p'),'wiki-ui','homeIntro',intro[1],intro[2])]);
+  const index=h('div',{class:'folio-index'},[heading,categories]);
+  const home=h('section',{class:'wiki-home','aria-labelledby':'wikiHomeTitle'},[front,index]);
   heading.id='wikiHomeTitle';
   if(wikiIndex&&!initialSourceError){
    const input=guardEncyclopediaSearch(h('input',{type:'search',maxLength:120,
@@ -5684,6 +5785,7 @@ function renderWikiWithSource(root,initialSourceError=null){
     const query=input.value.trim();
     clear.hidden=!input.value;
     results.hidden=!query;categories.hidden=Boolean(query);
+    heading.hidden=Boolean(query);results.scrollTop=0;
     results.replaceChildren();hits=[];shown=0;
     if(!query)return;
     const normalized=query.toLocaleLowerCase();
@@ -5710,7 +5812,7 @@ function renderWikiWithSource(root,initialSourceError=null){
     findEntries();input.focus({preventScroll:true});
    };
    const finder=h('div',{class:'wiki-home-finder'},[
-    h('div',{class:'wiki-search-row'},[input,clear]),results]);
+    h('div',{class:'wiki-search-row'},[window.PandoraStudioIcons?.create('search'),input,clear])]);
    finder.addEventListener('keydown',event=>{
     if(event.isComposing)return;
     if(event.key==='Escape'&&input.value){
@@ -5719,7 +5821,12 @@ function renderWikiWithSource(root,initialSourceError=null){
      event.preventDefault();results.querySelector('[data-home-result]')?.click();
     }
    });
-   home.insertBefore(finder,categories);
+   front.append(finder);
+   // The results take the place of the chapter list on the right page.
+   index.append(results);
+   results.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();clear.click()}
+   });
    // RU can open before the verified English name table arrives. Invalidate
    // both the alias cache and the index's per-resolver cache in that case.
    if(!officialEnglish)void ensureEnglishCatalog({persistReconciled:false}).then(english=>{
@@ -7171,6 +7278,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   let chestProgression=null;
   const revealSelection=Boolean(rec&&revealSelected&&layout.dataset.wikiView==='browse');
   setWikiView(rec?'article':'browse');
+  detail.toggleAttribute("data-folio-motion",Boolean(revealSelected));
   if(!rec){
    const mark=window.PandoraStudioIcons?.create('book');if(mark)detail.append(mark);
    detail.append(bindOwnerInterfaceText(h('p'),'wiki-ui','selectPrompt',
@@ -7195,6 +7303,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   // A neutral label avoids falsely promising a category-specific destination.
   detail.append(wikiBackButton());
    if(validWikiCatalogOrigin(wikiCatalogOrigin))detail.append(catalogReturn);
+   noteArticle(type,id);
    if(['monster','map','npc','instance'].includes(type))detail.append(h('span',{class:'wiki-category-symbol','aria-hidden':'true',text:wikiGlyphs[type]}));
    const nameKey=type==='skill'?'skill.'+(rec.branch||'race')+'.'+id:
     ['item','chest'].includes(type)?'item.'+id:null;
