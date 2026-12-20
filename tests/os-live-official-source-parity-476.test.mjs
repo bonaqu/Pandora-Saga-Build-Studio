@@ -425,6 +425,22 @@ test('full audit adds semantic partial-export diagnostics without reclassifying 
  assert.match(markdown,/DRIFT counts raw representation differences/);
 });
 
+test('weapon PEN coverage distinguishes absent rows, missing fields, zero, invalid and changed values',async()=>{
+ const {source,local,audit}=partialExportAuditFixture();
+ const weapons=Object.values(local.items).filter(item=>item.slot==='weapon');
+ const count=weapons.length;
+ for(const [id,PEN] of [[51,0],[1482,local.items[1482].PEN+1],[1451,null]])
+  source.items[id]={id,PEN};
+ const report=await audit();
+ assert.deepEqual(report.semanticDiagnostics.weaponPen,{
+  weapons:count,localNumeric:count,missingItem:count-4,missingField:1,
+  retainedNumeric:count-3,equal:1,different:1,invalid:1
+ });
+ assert.match(officialSourceSummaryMarkdown(report),/Missing PEN on 1 existing items/);
+ const offline=await audit({unavailable:'items'});
+ assert.equal(offline.semanticDiagnostics.weaponPen,undefined);
+});
+
 test('semantic audit exposes a real supplied value change separately from omitted source coverage',async()=>{
  const {source,audit}=partialExportAuditFixture();
  source.items['1'].W++;

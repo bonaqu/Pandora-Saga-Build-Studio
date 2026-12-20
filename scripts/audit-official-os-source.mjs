@@ -34,6 +34,31 @@ const sourceRecordCount=(name,data)=>
 const deepCopy=value=>structuredClone(value);
 let currentSourceReview;
 
+// Compare by existing weapon ID, even when the response omits slot itself.
+// The merged snapshot is only a retention check, never the source of a match.
+function weaponPenCoverage(local,source,merged){
+ const valid=value=>Number.isSafeInteger(value)&&value>=0;
+ const counts={weapons:0,localNumeric:0,missingItem:0,missingField:0,
+  retainedNumeric:0,equal:0,different:0,invalid:0};
+ for(const [id,item] of Object.entries(local)){
+  if(item?.slot!=='weapon')continue;
+  counts.weapons++;
+  if(valid(item.PEN))counts.localNumeric++;
+  if(!Object.hasOwn(source,id))counts.missingItem++;
+  else if(!asObject(source[id])||String(source[id].id??id)!==id){counts.invalid++;continue}
+  else if(!Object.hasOwn(source[id],'PEN'))counts.missingField++;
+  else{
+   const pen=source[id].PEN;
+   if(!valid(pen))counts.invalid++;
+   else if(pen===item.PEN)counts.equal++;
+   else counts.different++;
+   continue;
+  }
+  if(valid(item.PEN)&&merged[id]?.PEN===item.PEN)counts.retainedNumeric++;
+ }
+ return counts;
+}
+
 // Additive diagnostics use the same partial-export adapter as the owner UI.
 // They never replace strict file parity, checksums, coherence checks or exits.
 export function summarizeOfficialSourceSemantics(official,local){
@@ -50,7 +75,7 @@ export function summarizeOfficialSourceSemantics(official,local){
     {window:host},{filename:'pandora-os-catalog-review.js',timeout:1000});
    currentSourceReview=host.PandoraOSCatalogReview;
   }
-  const {coverage}=currentSourceReview.prepareCurrentSource(local,official,[...OFFICIAL_GAMEDATA_SETS]);
+  const {coverage,snapshot}=currentSourceReview.prepareCurrentSource(local,official,[...OFFICIAL_GAMEDATA_SETS]);
   const datasets=OFFICIAL_GAMEDATA_SETS.map(name=>{
    const row=coverage.datasets[name];
    return {name,actualGameplayChanges:row.supportedChanges,
@@ -65,6 +90,7 @@ export function summarizeOfficialSourceSemantics(official,local){
    actualGameplayChanges:datasets.reduce((total,row)=>total+row.actualGameplayChanges,0),
    omittedRetained:{records:coverage.retainedRecords,fields:coverage.retainedFields},
    matchedCompactSummaries:coverage.matchedSummaries,
+   weaponPen:weaponPenCoverage(local.items,official.items,snapshot.items),
    unsupportedCount:coverage.unsupported.length,
    emptySourceDatasets:[...coverage.emptyDatasets],datasets};
  }catch(error){
@@ -367,7 +393,7 @@ export async function auditOfficialOsSnapshot({
 export function officialSourceSummaryMarkdown(report){
  if(!Array.isArray(report?.datasets)||!report?.summary)
   throw Error('Expected official source audit report');
- const semantic=report.semanticDiagnostics;
+ const semantic=report.semanticDiagnostics,pen=semantic?.weaponPen;
  const table=report.datasets.map(row=>{
   const matched=semantic?.datasets?.find(info=>info.name===row.name);
   const status=row.ok?'MATCH':row.sourceUnavailable?'UNAVAILABLE':
@@ -395,6 +421,12 @@ export function officialSourceSummaryMarkdown(report){
     semantic.omittedRetained.records+' records, '+semantic.omittedRetained.fields+' fields':'unknown')+'.',
    'Unresolved source values/schemas: '+(semantic.unsupportedCount??'unknown')+'.',
    'Semantic diagnostics cover compatible supplied values only. Omitted records and fields are retained, not revalidated; strict parity and source-coherence gates remain unchanged.'
+  ]:[]),
+  ...(pen?[
+   'Weapon PEN by local weapon ID: '+pen.localNumeric+'/'+pen.weapons+' numeric locally. '+
+    'OS supplied '+pen.equal+' equal, '+pen.different+' different, '+pen.invalid+' unusable. '+
+    'Missing PEN on '+pen.missingField+' existing items, '+pen.missingItem+' items absent. '+
+    'Numeric values retained for omissions: '+pen.retainedNumeric+'.'
   ]:[]),
   ...(report.snapshotConsistency?[
    'Source snapshot double-read: '+report.snapshotConsistency.status+' · '+report.snapshotConsistency.criterion+

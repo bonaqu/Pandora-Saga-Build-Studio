@@ -74,7 +74,9 @@ test('Wiki results and actions preserve live numbers beside independent owner-ed
   /const wikiCoreCopyRows=Object\.freeze\((\[[\s\S]*?\])\);/);
  assert.ok(source,'The production Wiki must share one source copy dictionary');
  const rows=runInNewContext('('+source[1]+')',{});
- assert.equal(rows.length,41);
+ assert.equal(rows.length,35);
+ assert.deepEqual(Array.from(rows,([key])=>key).filter(key=>key.startsWith('folio')),['folioTitle'],
+  'Only the title page caption remains editable from the folio additions');
  assert.match(wiki,/ownerInterfaceEditor\('wiki-ui',wikiCoreCopyRows/);
  for(const [key,ru,en] of expected){
   const entry=rows.find(row=>row[0]===key);

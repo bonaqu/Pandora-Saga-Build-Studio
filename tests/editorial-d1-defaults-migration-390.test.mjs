@@ -868,15 +868,14 @@ test('#390 current Wiki, Skill and Stats copy is audited without rewriting the i
   'repairAllocationChanged','attributeCaption','baseCaption','nextCostPrefix',
   'pointsSuffix','allocationFootnote'
  ]);
- const sourceOnlyWikiKeys=new Set(['folioTitle','folioRecent','folioMarks','folioEmptyRecent',
-  'folioEmptyMarks','folioMarkAdd','folioMarkRemove','widthAria','widthSplit','widthFull','catalogReturn',
+ const sourceOnlyWikiKeys=new Set(['folioTitle','widthAria','widthSplit','widthFull','catalogReturn',
   'chaptersReturn','homeTitle','homeIntro','homeItem','homeUtility','homeMonster',
   'homeMap','homeHonor','homeNpc','homeChest','homeInstance','homeSkill','homeSoul']);
  const reviewedWikiSourceOnly=[];
  const reviewedSourceOnly=[];
  const sql=renderEditorialDefaultsSQL(manifest);
  const sets=[
-  ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',41,82],
+  ['wikiCoreCopyRows','wiki-ui','wiki-core-authorial',35,70],
   ['skillUiCopyRows','skill-ui','skill-controls-authorial',2,4],
   ['statsUiCopyRows','stats-ui','hero-stats-authorial',28,56]
  ];

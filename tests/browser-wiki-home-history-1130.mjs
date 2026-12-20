@@ -96,9 +96,7 @@ export async function runWikiHomeHistory1130Smoke(browser,base){
   await page.waitForURL('**/#wiki/soul/101000');
   await page.locator('.wiki-page h3').first().waitFor({state:'visible'});
   assert.equal(await page.locator('.wiki-catalog-return').count(),0);
-  const bookmark=page.locator('.folio-bookmark');
-  await bookmark.click();
-  assert.equal(await bookmark.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.folio-tools,.folio-popover,.folio-bookmark').count(),0);
   await page.goBack();await result.waitFor({state:'visible',timeout:6000});
   assert.equal(await input.inputValue(),"Marksman's Soul");
   await input.click();await input.press('Escape');
@@ -109,21 +107,23 @@ export async function runWikiHomeHistory1130Smoke(browser,base){
   await page.locator('.wiki-home-finder .wiki-search-row button').click();
   await input.fill('меч');
   assert.ok(await page.locator('[data-home-result^="item:"]').count()>0);
-  const recent=page.locator('.folio-tools>button').first();
-  const marks=page.locator('.folio-tools>button').last();
-  const entry=page.locator('.folio-popover button').first();
-  await recent.click();assert.match(await entry.innerText(),/Душа стрелка/);
-  await entry.press('Escape');
-  assert.equal(await recent.getAttribute('aria-expanded'),'false');
-  await marks.click();await entry.click();
-  await page.waitForURL('**/#wiki/soul/101000');
-  assert.equal(await bookmark.getAttribute('aria-pressed'),'true');
-  await bookmark.click();
-  assert.equal(await bookmark.getAttribute('aria-pressed'),'false');
-  await page.goBack();await result.waitFor({state:'hidden'});
-  await input.waitFor({state:'visible'});
+  // The actual Back control must also restore results beyond the first batch.
+  const list=page.locator('.wiki-home-results');
+  await list.locator('.wiki-more').click();
+  const rows=list.locator('[data-home-result]');
+  const total=await rows.count();
+  assert.ok(total>15);
+  const last=rows.last(),key=await last.getAttribute('data-home-result');
+  await last.scrollIntoViewIfNeeded();
+  const top=await list.evaluate(node=>node.scrollTop);
+  assert.ok(top>0);
+  await last.click();
+  await page.locator('.wiki-page .wiki-return-button').click();
+  await last.waitFor({state:'visible'});
   assert.equal(await input.inputValue(),'меч');
-  await marks.click();assert.equal(await page.locator('.folio-popover p:visible').count(),1);
+  assert.equal(await rows.count(),total);
+  assert.equal(await last.getAttribute('data-home-result'),key);
+  await page.waitForFunction(y=>Math.abs((document.querySelector('.wiki-home-results')?.scrollTop??-10)-y)<=1,top,{timeout:5000});
  });
 
  await run('closed-home-hero-origin',async page=>{
