@@ -51,7 +51,13 @@ export async function runSharedLibraryImportSmoke(browser,base){
    document.querySelector('#profileTrigger')?.dataset.accountBootstrap==='verified'&&
    localStorage.getItem('ps-build-owner-scope.v1')==='account:'+username,
    username,{timeout:30000});
+  // Account verification can precede the startup checkpoint that persists
+  // the empty owned library. Take the baseline only after that checkpoint.
+  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+  await page.waitForFunction(()=>localStorage.getItem('ps-build-library.v1')!==null,
+   null,{timeout:15000});
   const beforeImport=await page.evaluate(()=>localStorage.getItem('ps-build-library.v1'));
+  assert.deepEqual(JSON.parse(beforeImport),[],'Empty account before shared preview');
   // Only the wall-clock source changes, after account bootstrap. Timers and
   // authentication remain real; imported copies are created on confirmation.
   await page.evaluate(()=>{Date.now=()=>1000});
