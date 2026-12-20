@@ -152,6 +152,7 @@ async function showcase(browser,base){
   assert.ok(!(await read()).souls?.[0]?.[2],'Inspecting a Soul is reversible');
   await root.locator('[data-apply-soul]').click();
   const first=(await read()).souls[0][2];
+  assert.ok(await root.locator('[data-apply-soul]').isDisabled(),'No replacement is armed after insertion');
   await cards.nth(1).click();
   assert.deepEqual((await read()).souls[0][2],first);
   await root.locator('[data-apply-soul]').click();

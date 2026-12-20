@@ -68,13 +68,16 @@ function summary(record,icon,kind='item',context=null){
  const locale=english?'en':'ru',tr=(ru,en)=>english?en:ru;
  const wrap=el('div',{class:'stage-rich-summary'}),head=el('div',{class:'stage-rich-head'});
  const src=icon(record,kind);
- if(src){const img=el('img',{src,alt:''});img.onerror=()=>img.replaceWith(el('span',{text:'✦'}));head.append(img)}
+ const art=context?.showcase?el('span',{class:'seal','aria-hidden':'true'}):head;
+ if(src){
+  const img=el('img',{src,alt:''});
+  img.onerror=()=>img.replaceWith(el('span',{text:'✦'}));
+  art.append(img);
+ }
  if(context?.showcase){
-  const seal=el('span',{class:'seal','aria-hidden':'true'});
-  seal.append(...head.childNodes);
-  if(!src)seal.textContent='✧';
-  if(context.refinement>0)seal.append(el('em',{text:'+'+context.refinement}));
-  head.append(seal);
+  if(!src)art.textContent='✧';
+  if(context.refinement>0)art.append(el('em',{text:'+'+context.refinement}));
+  head.append(art);
  }
  const baseName=presenter?.displayName(record,tr('Без названия','Unnamed item'),locale)||tr('Без названия','Unnamed item');
  const shownName=kind==='item'&&context?
@@ -479,7 +482,7 @@ function soulUnavailableCopy(slot,capacity,english=false){
 // The catalogue and Soul grid share a selection strip. An item has a
 // one-click shortcut, while a Soul must be confirmed for the current socket.
 function showcaseSort(kind,selected,change){
- const en=document.documentElement.lang==='en';
+ const en=document.documentElement?.lang==='en';
  const options=[['default','По умолчанию','Default'],['name','По имени','By name']];
  if(kind!=='soul')options.push(['level','По уровню','By level']);
  if(kind==='socketed')options.push(['capacity','По гнёздам','By sockets']);
@@ -519,7 +522,11 @@ function showcaseApproval({label,apply,soul=false}){
  });
  function track(button,data){
   const choice={...data,button};
-  if(!current)select(choice);
+  // After installation keep the socket's actual Soul in the strip.
+  // Never pre-arm a replacement with an unrelated first result.
+  if(soul&&data.occupied){
+   if(data.same&&!current)select(choice);
+  }else if(!current)select(choice);
   if(soul){
    button.addEventListener('click',event=>{
     if(!event.target.closest('.wiki-inline-input'))select(choice);
@@ -714,16 +721,16 @@ function render(root,api){
  function sockets(inProperties){
   const row=el('div',{class:'stage-rich-sockets'});
   for(let i=0;i<cap;i++){
-   const value=positions[i],soul=value&&api.catalog.souls?.[String(value.id)];
+   const value=positions[i],live=value&&api.catalog.souls?.[String(value.id)],soul=live||value;
    const selected=!inProperties&&i===api.selectedSocket;
    const button=el('button',{type:'button',class:selected?'selected':'',
     ...(inProperties?{'data-open-socket':i}:{'aria-pressed':String(selected),'data-socket-index':i}),
     onclick:()=>api.openSocket(i)});
    const soulName=soul?(globalThis.PandoraItemPresentation?.displayName(soul,
     tr('Душа','Soul'),english?'en':'ru')||soul.name||tr('Душа','Soul')):
-    value?.name||copy('pickerEmptySoul','пусто','empty');
+    copy('pickerEmptySoul','пусто','empty');
    bind(button,'pickerSoulSlotAria','Слот души','Soul slot','aria-label',' '+(i+1)+': '+soulName);
-   if(!value)button.dataset.soulEmptySlot=String(i+1);
+   if(!soul)button.dataset.soulEmptySlot=String(i+1);
    const src=soul&&icons(soul,'soul');
    const art=el('span',{class:'showcase-orb'});
    if(src){const image=el('img',{src,alt:''});image.onerror=()=>image.replaceWith('✦');art.append(image)}
@@ -731,7 +738,7 @@ function render(root,api){
    const caption=bind(el('small',{}),'pickerSoulSlotCaption','Слот','Slot','text',' '+(i+1));
    button.append(art,el('span',{class:'showcase-socket-label'},[caption,
     el('b',{text:value?soulName:tr('Свободно','Empty')})]));
-   row.append(button);attachPreview(button,soul,icons,'soul');
+   row.append(button);attachPreview(button,live,icons,'soul');
   }
   return row;
  }
@@ -773,7 +780,7 @@ function render(root,api){
     frame.append(editable(el('small',{class:'stage-socket-capacity-hint',
      text:copy('socketOverflowHint',ru,en)}),'socketOverflowHint',ru,en));
    }
-   if(Number.isInteger(cap))frame.querySelector('legend').after(count());
+   if(Number.isInteger(cap))frame.append(count());
    tools.append(frame);
    if(plan.canSocket(slot,record,cap))tools.append(sockets(true));
   }
@@ -788,6 +795,8 @@ function render(root,api){
    tools.append(forgeFrame);
    // Item properties expose actual grade; inferred weapon math stays out of the editor.
    const model=globalThis.PandoraEnchantModel,choice=model.normalize(gems);
+   const elementIcons={fire:'🔥',ice:'❄️',lightning:'⚡',poison:'☠️',
+    light:'☀️',dark:'🌑',rainbow:'🌈'};
    const elementPaths={
     fire:'M13 2q2 5-3 10-2-2-2-5-5 4-3 10 2 6 8 5 7-1 6-9-1-5-6-11z',
     ice:'M12 2v20M3 7l18 10M3 17L21 7M9 4l3 3 3-3M9 20l3-3 3 3M5 11l2-2V6M17 18v-3l3-2M4 13l3 2v3M17 6v3l3 2',
@@ -807,11 +816,12 @@ function render(root,api){
     for(const option of entries){
      const glyph=key==='element'?globalThis.PandoraStudioIcons?.create(option.id,
       {paths:[elementPaths[option.id]],cssClass:'showcase-element'}):null;
+     const iconText=key==='element'&&!glyph?(elementIcons[option.id]||'✦')+' ':'';
      const captionKey='gem.'+key+'.'+option.id;
      // An existing D1 rename must affect both the text and accessible name.
      const name=copy(captionKey,option.ru,option.en);
      const button=el('button',{type:'button',
-      text:name,
+      text:iconText+name,
       class:choice?.[key]===option.id?'chosen':'',
       'aria-pressed':String(choice?.[key]===option.id),
       'data-enchant-key':key,'data-enchant-value':option.id,
@@ -822,7 +832,7 @@ function render(root,api){
       }});
      bind(button,editKey,baseRu,baseEn,'aria-label',': '+name);
      if(glyph&&!api.canEdit)button.prepend(glyph);
-     line.append(labeledAction(button,captionKey,option.ru,option.en,glyph));
+     line.append(labeledAction(button,captionKey,option.ru,option.en,glyph||iconText));
     }
     box.append(line);return box;
    };
@@ -919,7 +929,7 @@ function render(root,api){
     const note=showcaseNote(rec,'soul',english?'en':'ru');
     if(note)button.append(el('small',{class:'showcase-effect',text:note}));
     next.track(button,{record:rec,name,subtitle:copy('pickerSoulSlotCaption','Слот','Slot')+' '+(api.selectedSocket+1),
-     same:String(positions[api.selectedSocket]?.id)===String(rec.id)});
+     occupied:Boolean(positions[api.selectedSocket]),same:String(positions[api.selectedSocket]?.id)===String(rec.id)});
     // No extra wrapper: keep the real list grid and the clicked More control.
     if(paging.parentNode===list)list.insertBefore(row,paging);
     else list.append(row);
