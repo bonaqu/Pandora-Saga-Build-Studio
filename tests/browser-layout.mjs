@@ -189,7 +189,7 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
      '#originStats .origin-stat-input','#originStats .stat-step-decrement',
      '#originStats .stat-step-increment','[data-race-preview]',
      '[data-race-gender]','#originRaceConfirm','#originPassives .origin-passive',
-     '#classGrid button','.hero-actions button',
+     '#classGrid button','.hero-actions button','#portraitBookOpen',
      '.equipment-rail .equipment-slot','#pathResetConfirm button'];
     const controls=important.flatMap(selector=>[...document.querySelectorAll(selector)]
      .filter(isShown).map(node=>{
@@ -207,6 +207,13 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
       .filter(isShown).map(node=>({tab:node.dataset.originSection,scrollTop:node.scrollTop,
        overflow:node.scrollHeight-node.clientHeight})),
      portrait:rect(document.querySelector('.portrait-frame')),
+     portraitImage:rect(document.querySelector('#hero')),
+     bookEntry:rect(document.querySelector('#portraitBookOpen')),
+     rails:[...document.querySelectorAll('.equipment-rail')].map(rail=>({
+      side:rail.id,slots:[...rail.querySelectorAll('.equipment-slot')].map(node=>({
+       slot:Number(node.dataset.slotIndex),...rect(node)
+      }))
+     })),
      heroFit:getComputedStyle(document.querySelector('#hero')).objectFit};
    });
    rows.push({screen:'compact-home-'+locale+'-'+label,...geometry});
@@ -244,6 +251,28 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     assert.ok(geometry.portrait.height>=300&&geometry.portrait.width>=300,
      `${locale}/${label}: fit must preserve a useful portrait size`);
     assert.equal(geometry.heroFit,'contain');
+    const left=geometry.panels.find(panel=>panel.selector==='.workspace>.left');
+    const right=geometry.panels.find(panel=>panel.selector==='.workspace>.right');
+    assert.ok(Math.abs(left.width-right.width)<=1,
+     `${locale}/${label}: equally sized side panels must preserve the viewport's visual centre`);
+    assert.ok(Math.abs(geometry.portrait.left+geometry.portrait.width/2-geometry.viewport.width/2)<=1,
+     `${locale}/${label}: the hero must be centred in the whole viewport`);
+    assert.ok(geometry.bookEntry.height>=20&&geometry.bookEntry.height<=21,
+     `${locale}/${label}: the Hero Book caption must stay a thin 20–21px strip`);
+    assert.ok(Math.abs(geometry.bookEntry.top-geometry.portraitImage.bottom)<=1,
+     `${locale}/${label}: the image and Book caption must share one continuous frame`);
+    assert.ok(Math.abs(geometry.bookEntry.width-geometry.portraitImage.width)<=1);
+    assert.deepEqual(Object.fromEntries(geometry.rails.map(rail=>
+     [rail.side,rail.slots.map(slot=>slot.slot)])),{
+      railLeft:[0,2,3,4,5,6],railRight:[1,7,8,9,10,11,12,13]
+     },`${locale}/${label}: preserve the six left and eight right slots in their original order`);
+    for(const rail of geometry.rails)for(const slot of rail.slots){
+     assert.ok(slot.width<=60&&slot.height<=60,
+      `${locale}/${label}: equipment must keep the original compact tiles`);
+     assert.ok(rail.side==='railLeft'?slot.right<=geometry.portrait.left:
+      slot.left>=geometry.portrait.right,
+      `${locale}/${label}: equipment tiles must remain beside the portrait`);
+    }
    }catch(error){
     await page.screenshot({path:`artifacts/layout/compact-home-${locale}-failure.jpg`,
      type:'jpeg',quality:80,fullPage:true,animations:'disabled'});
@@ -291,6 +320,58 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
    assert.equal(initialGroups.heads.length,5);
    assert.ok(initialGroups.heads.every(group=>group.inside),
     locale+': every initial group heading must be completely visible');
+
+   // Both parts of the shared portrait entry open the existing Book. The
+   // original slot auto flow remains empty→choose / equipped→details.
+   const appearanceBefore=await current();
+   const opener=page.locator('#portraitBookOpen'),hero=page.locator('#hero');
+   assert.equal(await opener.innerText(),locale==='en'?'Hero Book':'Книга героя');
+   assert.equal(await page.locator('#jumpEquipment').count(),0,
+    'The retired extra item action must be absent, not merely hidden');
+   for(const target of [opener,hero]){
+    await target.click();
+    await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible',timeout:15000});
+    assert.equal(await opener.isHidden(),true,'An open Book must hide its portrait caption');
+    assert.equal(await hero.getAttribute('aria-expanded'),'true');
+    await page.keyboard.press('Escape');
+    await page.locator('#stageAttributes').waitFor({state:'hidden'});
+    assert.equal(await opener.isVisible(),true);
+    assert.equal(await opener.getAttribute('aria-expanded'),'false');
+    assert.equal(await target.evaluate(node=>document.activeElement===node),true,
+     'Closing the Book must restore focus to the control that opened it');
+   }
+   await hero.focus();
+   await page.keyboard.press('Enter');
+   await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
+   await page.keyboard.press('Escape');
+   assert.equal(await hero.evaluate(node=>document.activeElement===node),true);
+   await opener.press('Space');
+   await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
+   await page.keyboard.press('Escape');
+   assert.equal(await opener.evaluate(node=>document.activeElement===node),true);
+   for(const [slot,view] of [[1,'choose'],[0,'details']]){
+    await page.locator(`.equipment-rail [data-slot-index="${slot}"]`).click();
+    await page.locator('#stagePicker').waitFor({state:'visible'});
+    assert.equal(await page.locator('#stagePicker').getAttribute('data-view'),view);
+    assert.equal(await opener.isHidden(),true,'An open item picker must hide the Book caption');
+    assert.equal(await page.locator('#stageAttributes').isHidden(),true);
+    // Hovering equipped gear can give its preview first use of Escape.
+    // Close via the picker itself, then check focus on the rebuilt rail.
+    await page.locator('#stagePicker .stage-picker-head>button:last-child').click();
+    await page.locator('#stagePicker').waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.slotIndex),String(slot));
+    assert.equal(await opener.isVisible(),true);
+   }
+   const weapon=page.locator('.equipment-rail [data-slot-index="0"]');
+   assert.equal(await weapon.locator('.stage-enhance').innerText(),'+3');
+   assert.equal(await weapon.locator('.stage-sockets').count(),1,
+    'The equipped weapon keeps its actual Soul-capacity marker');
+   await weapon.click({button:'right'});
+   await page.locator('[data-gear-context-action="properties"]').waitFor({state:'visible'});
+   await page.keyboard.press('Escape');
+   assert.deepEqual(await current(),appearanceBefore,
+    'Book and equipment navigation must preserve the complete saved hero');
+   await fit('900-appearance-navigation');
 
    // The branch list is now the scroll container. A focused milestone must
    // escape that clipping ancestor, stay in the viewport, and clean up when

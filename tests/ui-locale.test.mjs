@@ -5,6 +5,23 @@ import {runInNewContext} from 'node:vm';
 const source=readFileSync(new URL('../pandora-studio-ui-locale.js',import.meta.url),'utf8');
 const scope={};scope.window=scope;runInNewContext(source,scope);
 const locale=scope.PandoraUILocale;
+test('equipment guide describes both slot states while respecting owner and newer staged copy',()=>{
+ const key='guideedit.book.ui.label.appearance-guide';
+ const legacy={ru:'Нажми на слот для выбора вещи, на портрет — для Книги героя.',
+  en:'Select an equipment slot for items, or the portrait for the Hero Book.'};
+ const sample={PandoraEditorialDefaults:{value:(id,lang)=>id===key?legacy[lang]:undefined}};
+ sample.window=sample;
+ runInNewContext(source,sample);
+ const ui=sample.PandoraUILocale;
+ assert.match(ui.text('appearanceGuide','ru'),/Пустой слот.*выбор.*Надетая вещь.*свойства/);
+ assert.match(ui.text('appearanceGuide','en'),/Empty slot.*choose.*Equipped item.*properties/);
+ ui.setOverrides({[key]:JSON.stringify({ru:legacy.ru,en:'Custom help'})});
+ assert.equal(ui.text('appearanceGuide','ru'),legacy.ru);
+ assert.equal(ui.text('appearanceGuide','en'),'Custom help');
+ ui.setOverrides({});
+ sample.PandoraEditorialDefaults.value=()=> 'Updated translation';
+ assert.equal(ui.text('appearanceGuide','en'),'Updated translation');
+});
 test('exact user interface keys translate to English without rewriting unknown game names',()=>{
  assert.equal(locale.text('heroLevel','en'),'Hero level');
  assert.equal(locale.ui('Подтвердить перезапись','en'),'Confirm overwrite');

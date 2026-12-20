@@ -819,7 +819,7 @@ test('#390 Path requirements and unlock status copy never include thresholds or 
   assert.ok(!manifest.records.some(row=>row.recordKey==='guideedit.book.'+key));
 });
 
-test('#390 Workbench catalog contains only five mounted hints, with old D1 CAS untouched',()=>{
+test('#390 Workbench exposes four mounted hints and retains archived item shortcut defaults',()=>{
  const app=read('pandora-studio-app.js');
  const source=app.match(/const WORKBENCH_HINTS=(\[[\s\S]*?\]);/);
  const excluded=app.match(
@@ -827,11 +827,13 @@ test('#390 Workbench catalog contains only five mounted hints, with old D1 CAS u
  assert.ok(source&&excluded);
  const hints=runInNewContext('('+source[1]+')',{});
  const suppressed=runInNewContext('('+excluded[1]+')',{});
- assert.equal(hints.length,5);
+ assert.equal(hints.length,4);
  assert.equal(suppressed.length,5);
- assert.equal(manifest.stats.cohorts['workbench-hover-hints'],10);
+ assert.equal(manifest.stats.cohorts['workbench-hover-hints'],8);
  assert.equal(hints.map(row=>row[1]).join('|'),
-  'hintPortrait|hintWeapon|hintNewBuild|hintSaveBuild|hintReset');
+  'hintPortrait|hintNewBuild|hintSaveBuild|hintReset');
+ assert.deepEqual(manifest.records.filter(row=>
+  row.recordKey==='guideedit.book.equipment.hint-weapon').map(row=>row.field).sort(),['en','ru']);
  for(const [section,key,selector,ru,en] of hints){
   assert.ok(!suppressed.includes(selector));
   const recordKey='guideedit.book.'+section+'.'+
@@ -1147,7 +1149,7 @@ test('issue 390: current public reads and CAS writes remain on the existing over
  assert.match(worker,/if\(path==='\/api\/admin\/override'&&method==='POST'\)/);
  assert.match(locale,/contentOverrides\['guideedit\.book\.'\+id\]/);
  assert.match(locale,/const fallback=defaults\[lang==='en'\?1:0\]/);
- assert.match(locale,/typeof saved==='string'&&saved\.trim\(\)&&saved\.length<=max\?saved:/);
+ assert.match(locale,/if\(typeof saved==='string'&&saved\.trim\(\)&&saved\.length<=max\)return saved;/);
  assert.match(locale,/typeof staged==='string'&&staged\.trim\(\)&&staged\.length<=max\?staged:fallback/);
  // A staged migration manifest is not an excuse to silently switch site
  // text reads or deploy a new default snapshot on the live Worker.

@@ -2929,8 +2929,10 @@ function renderSlotRails(){
  }
 }
 let heroBookLoadGeneration=0;
+let heroBookOpenerId='hero';
 function focusHeroBookOpener(){
- ($('portraitBookOpen')||$('hero'))?.focus({preventScroll:true});
+ const opener=$(heroBookOpenerId);
+ (opener&&!opener.hidden?opener:$('hero'))?.focus({preventScroll:true});
 }
 function renderStageAttributes(calculated=undefined,liveRefresh=false){
  const root=$('stageAttributes');if(!root)return;
@@ -2950,7 +2952,11 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
  $('stageBuffToggle')?.setAttribute('aria-expanded',String(stageAttributesPage==='buffs'&&show));
  $('hero')?.setAttribute('aria-expanded',String(show));
  const opener=$('portraitBookOpen');
- if(opener){opener.hidden=show||stageSlotPickerOpen;opener.setAttribute('aria-expanded',String(show))}
+ if(opener){
+  const editingCaption=opener.nextElementSibling?.classList.contains('ui-content-edit-host');
+  opener.hidden=show||stageSlotPickerOpen||Boolean(editingCaption);
+  opener.setAttribute('aria-expanded',String(show));
+ }
  if(!show){heroBookLoadGeneration++;return;}
  if(!window.PandoraHeroBookLoader?.ready?.()){
   const generation=++heroBookLoadGeneration;
@@ -14953,7 +14959,6 @@ function renderCatalogStatus(){
 // Historical owner CAS overrides remain in D1 and can still be reviewed.
 const WORKBENCH_HINTS=[
  ['equipment','hintPortrait','#hero','Открыть Книгу героя с рассчитанными характеристиками.','Open the Hero Book with calculated stats.'],
- ['equipment','hintWeapon','#jumpEquipment','Выбрать или сменить оружие. Для других вещей нажми на нужный слот.','Change weapons. Choose another gear slot for other items.'],
  ['equipment','hintNewBuild','#newBuildQuick','Открыть создание нового билда.','Open the New Build workflow.'],
  ['equipment','hintSaveBuild','#snapshot','Открыть «Мои билды», чтобы сохранить текущего героя.','Open My Builds to save the current hero.'],
  ['path','hintReset','#pathResetPoints','Сбросить вложенные очки веток для нового распределения.','Reset allocated branch points for redistribution.']
@@ -15330,10 +15335,7 @@ if($('originLevelNumber')){
  number.addEventListener('change',commit);
  window.PandoraNumericField?.registerCommit(number,commit);
 }
-$('swapGender').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=1-state.gender;racePreviewIndex=selectedPortraitIndex(state.race,state.gender);persist();render()};$('jumpEquipment').onclick=()=>{
- selectedSlot=0;stageSlotQuery='';stageSlotView=state.equipment?.[0]?'details':'choose';
- stageSlotPickerOpen=true;renderSlotRails();renderStagePicker(true);saveView();
-};
+$('swapGender').onclick=()=>{if(!window.PandoraUIPlanner.raceHasGender(races,state.race))return;state.gender=1-state.gender;racePreviewIndex=selectedPortraitIndex(state.race,state.gender);persist();render()};
 if($('stageAttributeToggle'))$('stageAttributeToggle').onclick=()=>{
  stageAttributesPage=stageAttributesPage?null:'summary';renderStageAttributes();saveView()
 };
@@ -15341,8 +15343,9 @@ if($('stageBuffToggle'))$('stageBuffToggle').onclick=()=>{
  stageAttributesPage=stageAttributesPage==='buffs'?null:'buffs';
  renderStageAttributes();saveView();
 };
-const openHeroBook=()=>{
+const openHeroBook=event=>{
  if(stageSlotPickerOpen)return;
+ heroBookOpenerId=event?.currentTarget?.id==='portraitBookOpen'?'portraitBookOpen':'hero';
  stageAttributesPage='summary';renderStageAttributes();saveView();
 };
 if($('portraitBookOpen'))$('portraitBookOpen').onclick=openHeroBook;

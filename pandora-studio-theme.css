@@ -442,40 +442,12 @@ a.wiki-link:hover{text-decoration:none}
 .stat-brief-vitals{color:#e9c48a;font-size:13px;font-weight:600;padding:5px 0}
 .stat-visual-cap:empty{display:none}
 
-/* 2026.10.30.48: balanced columns and a centered, comfortably wide hero on desktop.
-   Keep equipment rails beside the portrait instead of the stage edges. */
-@media(min-width:1420px){
- .workspace{grid-template-columns:minmax(250px,280px) minmax(0,1fr) minmax(250px,280px);gap:13px}
- .workspace .stage-inner{--hero-width:min(clamp(450px,36vw,565px),calc(100% - 140px))}
- .workspace .stage-inner .portrait-frame{width:var(--hero-width);max-width:var(--hero-width);height:min(100%,760px);margin-inline:auto;flex-shrink:0}
- .workspace .stage-inner .left-rail{left:calc((100% - var(--hero-width))/2 - 63px)}
- .workspace .stage-inner .right-rail{right:calc((100% - var(--hero-width))/2 - 63px)}
-}
-@media(min-width:1201px) and (max-width:1419px){
- .workspace{grid-template-columns:minmax(245px,280px) minmax(0,1fr) minmax(245px,280px)}
- .workspace .stage-inner .portrait-frame{width:min(78%,480px);max-width:calc(100% - 124px);margin-inline:auto}
-}
 .origin-stat-result{display:flex;flex-direction:column;align-items:center}
 .origin-stat-result small{font-size:9px;color:#ab9376}
 .origin-stat-summary.over-budget,.stat-editor-overview.over-budget .stat-total{color:#e89a87}
 .origin-stat-row button:disabled,.stat-visual-controls button:disabled{opacity:.4;cursor:not-allowed}
 .stat-base-note{display:block;color:#c9aa7e;font-size:11px}
 
-/* 2026.10.30.49: restore the accepted wide Hero Path; maintain visual portrait focus. */
-@media(min-width:1680px){
- .workspace{grid-template-columns:300px minmax(0,1fr) 430px;gap:13px}
- .workspace .stage-inner{--hero-width:min(clamp(440px,36vw,565px),calc(100% - 260px))}
- .workspace .stage-inner .portrait-frame{width:var(--hero-width);max-width:var(--hero-width);transform:translateX(65px)}
- .workspace .stage-inner .left-rail{left:calc((100% - var(--hero-width))/2 + 2px)}
- .workspace .stage-inner .right-rail{right:calc((100% - var(--hero-width))/2 - 128px)}
-}
-@media(min-width:1420px) and (max-width:1679px){
- .workspace{grid-template-columns:280px minmax(0,1fr) 360px;gap:13px}
- .workspace .stage-inner{--hero-width:min(clamp(420px,34vw,505px),calc(100% - 218px))}
- .workspace .stage-inner .portrait-frame{width:var(--hero-width);max-width:var(--hero-width);transform:translateX(40px)}
- .workspace .stage-inner .left-rail{left:calc((100% - var(--hero-width))/2 - 23px)}
- .workspace .stage-inner .right-rail{right:calc((100% - var(--hero-width))/2 - 103px)}
-}
 .stage-rich-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 .stage-enchant-inline{margin:5px 0;padding:7px}
 .stage-enchant-inline .stage-enchant-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
@@ -909,8 +881,6 @@ main{padding-top:10px}
 }
 
 /* Results book occupies the existing portrait canvas; rails and dimensions stay untouched. */
-.workspace>.stage .portrait-frame>img#hero:not(.admin-edit){cursor:pointer}
-.workspace>.stage .portrait-frame>img#hero:focus-visible{outline:3px solid #f9ce85;outline-offset:-7px}
 .stage-attributes button:focus-visible,.stage-attributes select:focus-visible{outline:2px solid #ffd99c;outline-offset:2px}
 .stage-attributes{gap:8px;padding:12px 13px 13px;
  background:radial-gradient(ellipse at 30% 0%,#4e3321 0,#241913 43%,#17110d 100%);
@@ -1055,10 +1025,47 @@ main{padding-top:10px}
 .stage-skill-effect-row span{min-width:0;flex:1;overflow-wrap:anywhere}
 .stage-skill-effect-row strong{flex:none;font-variant-numeric:tabular-nums;color:#f8d498;font-size:12px}
 
-/* The book is opened only through the hero portrait. Uniform navigation controls. */
+/* The portrait and its thin caption are one visual entry to the Hero Book.
+   Keep both real controls and the existing picker/book overlays in the frame. */
 #legacyBuffControls,#legacyBuffControls[hidden]{display:none!important}
+.portrait-frame{
+ display:grid;grid-template-rows:minmax(0,1fr) 21px;
+}
+.portrait-frame:is(.picking,.attributes){grid-template-rows:minmax(0,1fr)}
+.workspace>.stage .portrait-frame:has(>.stage-book-opener+.ui-content-edit-host){
+ grid-template-rows:minmax(0,1fr) auto;
+}
+.workspace>.stage .portrait-frame>.stage-book-opener+.ui-content-edit-host{
+ grid-row:2;min-width:0;width:100%;max-width:none;min-height:34px;
+ position:relative;z-index:3;
+}
+.portrait-frame:is(.picking,.attributes)>.stage-book-opener,
+.portrait-frame:is(.picking,.attributes)>.stage-book-opener+.ui-content-edit-host{display:none!important}
+.workspace>.stage .portrait-frame>img#hero{min-height:0;grid-row:1}
 .workspace>.stage .portrait-frame>img#hero,
 .workspace>.stage .portrait-frame>img#hero:not(.admin-edit){cursor:default!important}
+.workspace>.stage .portrait-frame>.stage-book-opener{
+ grid-row:2;display:block;width:100%;height:21px;min-height:0;
+ margin:0;padding:0 10px;border:0;border-top:1px solid #8e6a43;
+ border-radius:0;background:linear-gradient(#3d2c1e,#251b13);
+ color:#e7c493;font:600 12px/20px Manrope,Arial,sans-serif;
+ text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ position:relative;z-index:3;cursor:pointer;
+}
+.workspace>.stage .portrait-frame>.stage-book-opener[hidden]{display:none}
+.workspace>.stage .portrait-frame:not(.picking):not(.attributes):hover,
+.workspace>.stage .portrait-frame:has(>img#hero:focus-visible,>.stage-book-opener:focus-visible){
+ border-color:#efc98b;box-shadow:0 5px 35px #000c,0 0 0 1px #e3b97688;
+}
+.workspace>.stage .portrait-frame:not(.picking):not(.attributes):hover>.stage-book-opener,
+.workspace>.stage .portrait-frame:has(>img#hero:focus-visible,>.stage-book-opener:focus-visible)>.stage-book-opener{
+ background:linear-gradient(#57402a,#382718);color:#ffe0ac;
+}
+.workspace>.stage .portrait-frame:has(>img#hero:focus-visible,>.stage-book-opener:focus-visible){
+ outline:2px solid #f9ce85;outline-offset:3px;
+}
+.workspace>.stage .portrait-frame>img#hero:focus-visible,
+.workspace>.stage .portrait-frame>.stage-book-opener:focus-visible{outline:none}
 .stage-attribute-head{grid-template-columns:36px minmax(0,1fr) 36px 36px;gap:5px}
 .stage-attribute-head .stage-book-arrow,
 .stage-attribute-head .stage-book-close{
@@ -2234,6 +2241,11 @@ html[lang="en"] .stage-result-tile[data-source-confidence="legacy-model"]>strong
  content:" · model";
 }
 
+@media(min-width:1420px){
+ .workspace{gap:13px}
+ .workspace .stage-inner .portrait-frame{flex-shrink:0}
+}
+
 /* 0.1132 — approved compact accordion workbench. The actual header and
    footer take their natural space; the editor receives the remaining height.
    No document clipping: long lists, expanded thresholds and skill details
@@ -2355,7 +2367,7 @@ html[lang="en"] .stage-result-tile[data-source-confidence="legacy-model"]>strong
  .right .path-point-controls .path-point-name::before{display:none}
 }
 @media(min-width:1680px){
- .workspace{grid-template-columns:292px minmax(0,1fr) 462px}
+ .workspace{grid-template-columns:377px minmax(0,1fr) 377px}
 }
 
 /* Rich milestone previews are hosted above the list scroller. Their live
