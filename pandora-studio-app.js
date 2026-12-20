@@ -14955,10 +14955,10 @@ function renderCatalogStatus(){
  }
 }
 // Only mounted, meaningful action help belongs to the editable hover
-// catalog. Five retired Origin/Path tab hints are not user-facing copy.
+// catalog. The portrait has its own visible Book caption and accessible name.
+// Do not bind a tooltip or an editor for its historical D1 key.
 // Historical owner CAS overrides remain in D1 and can still be reviewed.
 const WORKBENCH_HINTS=[
- ['equipment','hintPortrait','#hero','Открыть Книгу героя с рассчитанными характеристиками.','Open the Hero Book with calculated stats.'],
  ['equipment','hintNewBuild','#newBuildQuick','Открыть создание нового билда.','Open the New Build workflow.'],
  ['equipment','hintSaveBuild','#snapshot','Открыть «Мои билды», чтобы сохранить текущего героя.','Open My Builds to save the current hero.'],
  ['path','hintReset','#pathResetPoints','Сбросить вложенные очки веток для нового распределения.','Reset allocated branch points for redistribution.']

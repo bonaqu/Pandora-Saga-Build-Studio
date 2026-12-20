@@ -60,10 +60,9 @@ test('build overwrite preserves active record and guest draft has distinct save 
 test('Workbench publishes only meaningful independent hover help; retired CAS remains valid',()=>{
  const app=read('pandora-studio-app.js'),equip=read('pandora-studio-equipment-ui.js');
  for(const [section,key] of [
-  ['equipment','hintPortrait'],
   ['equipment','hintNewBuild'],['equipment','hintSaveBuild'],['path','hintReset']
  ])assert.match(app,new RegExp("'"+section+"','"+key+"'"));
- assert.doesNotMatch(app,/'equipment','hintWeapon'|jumpEquipment/);
+ assert.doesNotMatch(app,/'equipment','hint(?:Weapon|Portrait)'|jumpEquipment/);
  for(const key of ['hintRace','hintClass','hintStats','hintGrowth','hintSkills'])
   assert.doesNotMatch(app,new RegExp("'(?:origin|path)','"+key+"'"));
  assert.match(app,/renderWorkbenchHintEditors\(\)/);
@@ -71,7 +70,7 @@ test('Workbench publishes only meaningful independent hover help; retired CAS re
  assert.match(app,/ownerCopy\(section,key,ru,en\)/);
  assert.match(app,/window\.PandoraGuideTooltip\?\.attach\?\.\(node,hint,\{hoverDelay:350\}\)/);
  assert.match(equip,/copy\('hint\.'\+key,\.\.\.hints\[key\]\)/);
- for(const key of ['book.origin.hint-race','book.equipment.hint.choose',
+ for(const key of ['book.origin.hint-race','book.equipment.hint.choose','book.equipment.hint-portrait',
   'book.path.hint-skills','book.path.hint-reset'])
   assert.equal(host.PandoraHonorGuide.validOverride(key,
    JSON.stringify({ru:'Подсказка',en:'Hint'})),true);

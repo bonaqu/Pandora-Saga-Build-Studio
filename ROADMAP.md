@@ -1,6 +1,6 @@
 # Pandora Saga Build Studio — план разработки
 
-**Updated:** 2026-12-20 · **Latest source release:** 0.1135.0 (`2026.12.20.1135`)
+**Updated:** 2026-12-20 · **Latest source release:** 0.1136.0 (`2026.12.20.1136`)
 
 **Выпуск:** Node + Chromium на точном SHA PR; после публикации — read-only Pages, Worker и D1. Без cron.
 
