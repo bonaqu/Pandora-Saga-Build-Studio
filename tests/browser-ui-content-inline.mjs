@@ -3347,10 +3347,19 @@ export async function runUIContentInlineSmoke(browser,base){
    [' A',' B']);
   const selectionBefore=await compare.locator('[data-compare-select]').evaluateAll(
    fields=>fields.map(field=>field.value));
+  const pickerClicks=await compare.evaluateHandle(panel=>{
+   const probe={count:0};
+   panel.querySelector('[data-compare-select="A"]').addEventListener('click',()=>probe.count++);
+   return probe;
+  });
   await prefixes.first().dblclick();
   const editPrefix=compare.locator(
    '.build-compare-select-label .account-copy-edit-host [contenteditable]');
   await editPrefix.waitFor({state:'visible'});
+  await editPrefix.click();
+  assert.equal(await pickerClicks.evaluate(probe=>probe.count),0,
+   'Editing the caption must not dispatch clicks to the native build picker');
+  await pickerClicks.dispose();
   await editPrefix.fill('Saved character');
   await editPrefix.press('Tab');
   await page.waitForFunction(()=>[...document.querySelectorAll(

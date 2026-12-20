@@ -10943,6 +10943,14 @@ function renderBuildComparison(host,onSelection=()=>{}){
      text:copy('compareBuildCaption')}),
     h('span',{'data-compare-letter':letter,text:' '+letter})]),
    select]);
+  // Chromium can forward both caption clicks to the label's select. Its
+  // open picker then consumes Tab instead of blurring the inline editor.
+  // Keep the select, fixed letter and ordinary guest label native.
+  field.addEventListener('click',event=>{
+   if(adminEditing&&adminToken&&event.target.closest?.(
+    '[data-owner-copy-key="compareBuildCaption"],.account-copy-edit-host'))
+    event.preventDefault();
+  });
   const options=()=>{
    select.replaceChildren(h('option',{value:'',
     text:copy('compareChooseSavedBuild')}));
