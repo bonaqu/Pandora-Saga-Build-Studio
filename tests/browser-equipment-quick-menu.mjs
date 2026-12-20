@@ -255,30 +255,18 @@ export async function runEquipmentQuickMenuSmoke(browser,base){
    .getAttribute('aria-label'),'Свойства предмета');
   assert.equal(await page.locator('#stagePicker .stage-rich-fields dd[data-soul-fill]')
    .innerText(),'1/2');
-  // The original renderer accidentally attached the help popup to the DOM root.
-  const chooseTab=page.locator('#stagePicker [data-stage-tab="choose"]');
-  const soulsTab=page.locator('#stagePicker [data-stage-tab="souls"]');
-  const guide=page.locator('#stage-guide-tooltip');
-  assert.equal(await chooseTab.getAttribute('aria-description'),
-   'Выбрать или сменить предмет в этом слоте.');
-  assert.equal(await chooseTab.getAttribute('data-guide-hint'),
-   'Выбрать или сменить предмет в этом слоте.');
+  // The labels still have screen-reader descriptions, without visual tips.
+  for(const key of ['choose','details','souls']){
+   const tab=page.locator('#stagePicker [data-stage-tab="'+key+'"]');
+   assert.ok(await tab.getAttribute('aria-description'));
+   assert.equal(await tab.getAttribute('title'),null);
+   assert.equal(await tab.getAttribute('data-guide-hint'),null);
+   await tab.hover();await tab.focus();
+   await page.waitForTimeout(380);
+   assert.equal(await page.locator('#stage-guide-tooltip:visible').count(),0,key);
+   assert.equal(await tab.getAttribute('aria-describedby'),null);
+  }
   await page.mouse.move(2,2);
-  await chooseTab.hover();
-  await guide.waitFor({state:'visible',timeout:5000});
-  assert.equal((await guide.innerText()).trim(),'Выбрать или сменить предмет в этом слоте.');
-  assert.match(await chooseTab.getAttribute('aria-describedby'),/stage-guide-tooltip/);
-  await page.keyboard.press('Escape');
-  await guide.waitFor({state:'hidden'});
-  assert.equal(await chooseTab.getAttribute('aria-describedby'),null);
-  assert.equal(await page.locator('#stagePicker [data-stage-tab="details"]')
-   .getAttribute('aria-pressed'),'true','Escape must keep Properties open');
-  await page.mouse.move(2,2);
-  await soulsTab.hover();
-  await guide.waitFor({state:'visible',timeout:5000});
-  assert.equal((await guide.innerText()).trim(),'Вставить, заменить или снять душу.');
-  await page.mouse.move(2,2);
-  await guide.waitFor({state:'hidden'});
   await closeSettings();
 
   await right(pants);

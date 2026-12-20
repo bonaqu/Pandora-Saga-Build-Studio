@@ -227,11 +227,12 @@ export async function runOwnerEquipmentInlineSmoke(browser,base){
   await hintValue.locator('[data-owner-text-field]').fill('Edited equipment details hint');
   await hintValue.locator('[data-owner-text-field]').press('Tab');
   await page.waitForFunction(()=>document.querySelector(
-   '#stagePicker [data-stage-tab="details"]')?.dataset.guideHint===
+   '#stagePicker [data-stage-tab="details"]')?.getAttribute('aria-description')===
    'Edited equipment details hint',null,{timeout:12000});
   assert.deepEqual(JSON.parse(values[hintKey]),{en:'Edited equipment details hint'});
   const detailsTab=page.locator('#stagePicker [data-stage-tab="details"]');
   assert.equal(await detailsTab.getAttribute('aria-description'),'Edited equipment details hint');
+  assert.equal(await detailsTab.getAttribute('data-guide-hint'),null,'Editing must not reattach popups');
   assert.equal(await detailsTab.getAttribute('aria-pressed'),'true');
   await page.evaluate(()=>{window.__equipmentHintTab=
    document.querySelector('#stagePicker [data-stage-tab="details"]')});
@@ -240,7 +241,7 @@ export async function runOwnerEquipmentInlineSmoke(browser,base){
    await page.locator('#ownerDock [data-owner-collapse]').click();
   await page.locator('#ownerDock [data-owner-undo]').click();
   await page.waitForFunction(()=>document.querySelector(
-   '#stagePicker [data-stage-tab="details"]')?.dataset.guideHint===
+   '#stagePicker [data-stage-tab="details"]')?.getAttribute('aria-description')===
    'View properties, refinement and Soul sockets.',null,{timeout:12000});
   assert.equal(Object.hasOwn(values,hintKey),false);
   assert.equal(await page.evaluate(()=>window.__equipmentHintTab===

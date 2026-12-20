@@ -173,7 +173,7 @@ test('three onboarding steps and equipment tabs have bilingual help',()=>{
  assert.match(equipment,/const hints=equipmentTabHints/);
  for(const id of ['choose','details','souls'])
   assert.match(registry[1],new RegExp(id+':\\['));
- assert.match(equipment,/PandoraGuideTooltip\?\.attach\(button,actionHelp,/);
+ assert.match(equipment,/bind\(button,'hint\.'\+key,\.\.\.hints\[key\],'aria-description'\)/);
 });
 }
 

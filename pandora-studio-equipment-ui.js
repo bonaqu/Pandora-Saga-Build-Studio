@@ -672,11 +672,8 @@ function render(root,api){
   if(returningToDetails){
    button.setAttribute('aria-label',tr('Перейти к свойствам','Go to properties'));
   }else{
-   const actionHelp=copy('hint.'+key,...hints[key]);
+   // Keep the editable screen-reader description without a floating popup.
    bind(button,'hint.'+key,...hints[key],'aria-description');
-   // render(root) receives a DOM node, not the global tooltip controller.
-   // Reuse the shared popup for pointer, keyboard and touch.
-   globalThis.PandoraGuideTooltip?.attach(button,actionHelp,{hoverDelay:300});
   }
   (key==='choose'?chooseGroup:settingsGroup).append(labeledAction(
    button,'tab.'+key,ru,en,actionIcon(key,{forward:returningToDetails})));
