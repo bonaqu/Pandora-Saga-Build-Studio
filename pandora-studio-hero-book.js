@@ -957,7 +957,9 @@ function profileNumber(attrs,onChange){
 function profileField(label,input,commit,english,fieldName){
  const step=direction=>{
   const verb=direction>0?(english?'Increase':'Увеличить'):(english?'Decrease':'Уменьшить');
-  return make('button',{type:'button',class:'chronicle-step',
+  // The number input already supports ArrowUp/ArrowDown. Keep Tab and
+  // Shift+Tab moving between fields, skipping redundant pointer controls.
+  return make('button',{type:'button',class:'chronicle-step',tabindex:-1,
    'aria-label':verb+' · '+fieldName,
    onclick:()=>{
     if(input.disabled||!input.isConnected)return;

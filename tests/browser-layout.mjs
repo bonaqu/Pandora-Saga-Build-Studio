@@ -591,6 +591,22 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
    await fit('900-final');
    await page.screenshot({path:`artifacts/layout/compact-home-${locale}-1920x900.jpg`,
     type:'jpeg',quality:85,fullPage:false,animations:'disabled'});
+   // The wide reader has extra pointer controls. They must not interrupt
+   // native keyboard navigation between the priest's numeric fields.
+   await hero.click();
+   await page.locator('#stageAttributes [data-book-page="buffs"]').click();
+   await page.locator('[data-book-setting="priestEnabled"]').check();
+   const spirit=page.locator('[data-book-setting="priestSpi"]');
+   await spirit.press('Tab');
+   assert.equal(await page.evaluate(()=>document.activeElement.dataset.bookSetting),'priestBlessing');
+   await page.keyboard.press('Shift+Tab');
+   assert.equal(await spirit.evaluate(node=>document.activeElement===node),true);
+   const steps=page.locator('.chronicle-field:has([data-book-setting="priestSpi"]) .chronicle-step');
+   const before=Number(await spirit.inputValue());
+   await steps.last().click();
+   assert.equal(Number(await spirit.inputValue()),before+1);
+   await steps.first().click();
+   assert.equal(Number(await spirit.inputValue()),before);
    assert.deepEqual(errors,[],locale+': populated home browser exceptions');
    console.log(`Compact home layout passed ${locale}: populated Predator50, 1920x850/900/930/1080, `+
     'all groups/origin tabs, manual/auto mastery, floating milestones, skill scrolling and preserved draft');
