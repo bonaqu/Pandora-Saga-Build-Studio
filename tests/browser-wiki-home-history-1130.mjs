@@ -127,6 +127,8 @@ export async function runWikiHomeHistory1130Smoke(browser,base){
   await openHome(page,base);
   await page.locator('#dockClose').click();
   assert.equal((await viewState(page)).open,false);
+  assert.equal(await page.locator('#dockClose').isVisible(),false,
+   'The inert exit animation must not expose a second close action');
   await page.locator('#pathSkillsTab').click();
   await page.locator('#pathSkillSearch').fill('Двойной удар');
   await page.locator('#pathSkillGallery [data-skill-id="110101001"]').click();

@@ -992,7 +992,11 @@
 .wiki-list:not(.wiki-gear-grid)>.wiki-link{background:transparent;border-color:transparent;
  border-bottom-color:var(--folio-line);border-radius:0;margin:0;padding:10px}
 .wiki-list:not(.wiki-gear-grid)>.wiki-link:is(.selected,:hover){background:#cc985830;box-shadow:inset 3px 0 #e1af65}
-.wiki-list .wiki-catalog-row-name{font:700 17px/1.25 var(--folio-serif);color:#f3d9a8}
+/* The history entry, not a transient layout anchor, owns the list offset.
+   Grid labels keep the UI font so loading the display face cannot move a tile. */
+.wiki-layout .wiki-list{overflow-anchor:none}
+.wiki-list .wiki-catalog-row-name{color:#f3d9a8}
+.wiki-list:not(.wiki-gear-grid) .wiki-catalog-row-name{font:700 17px/1.25 var(--folio-serif)}
 .wiki-list .wiki-list-icon{border-radius:4px;background:#1f110b80}
 .wiki-layout:not(.wiki-layout-honor)>.wiki-page{background:linear-gradient(90deg,#1308048c,transparent 4%),var(--folio-leaf);
  box-shadow:inset 0 0 30px #170b0663,inset 0 0 0 3px #57371f;border:1px solid #977144;
@@ -1057,6 +1061,8 @@
    width:auto;min-height:0;max-height:none;overflow:hidden;flex-direction:column;
    margin-block:0;pointer-events:none;opacity:0;transform:scale(.9) rotateX(10deg);
    transition:opacity .25s ease,transform .25s ease,display .25s allow-discrete}
+  #detailPanel:not(.is-open):has(.wiki-home,.wiki-layout) :is(#dockClose,.folio-tools){
+   visibility:hidden}
   #detailPanel:not(.is-open):has(.wiki-layout){padding:clamp(12px,2vw,24px)}
   #detailPanel:not(.is-open):has(.wiki-home,.wiki-layout)>.detail-title{
    display:flex;flex-shrink:0;align-items:center;justify-content:space-between}
