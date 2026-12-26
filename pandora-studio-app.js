@@ -7657,7 +7657,8 @@ function renderWikiWithSource(root,initialSourceError=null){
         editWikiValue(dd,rec.kind,{type:'select',options:options.filter(x=>present.has(x.value)),
          onCommit:next=>saveWikiItemField(id,'kind',next)});
        }else editWikiValue(dd,value,{type:'number',max:key==='soulslot'?3:100000,
-        integer:key==='soulslot',onCommit:next=>saveWikiItemField(id,key,next)});
+        integer:key==='soulslot'||key==='PEN',strictInteger:key==='PEN',
+        numericLabel:key==='PEN'?fieldName:null,onCommit:next=>saveWikiItemField(id,key,next)});
       };
      }
      dl.append(dt,dd);
@@ -7677,8 +7678,20 @@ function renderWikiWithSource(root,initialSourceError=null){
        for(const [label,,key] of missing)
         select.append(h('option',{value:key,text:label}));
        add.replaceWith(select);
-       select.onchange=()=>{if(select.value)void saveWikiItemField(id,
-        select.value,0).catch(e=>showStudioToast(e.message,'warning'))};
+       select.onchange=()=>{
+        if(!select.value)return;
+        if(select.value!=='PEN'){
+         void saveWikiItemField(id,select.value,0).catch(e=>showStudioToast(e.message,'warning'));
+         return;
+        }
+        // Unknown PEN and a confirmed zero have different attack ranges.
+        const label=window.PandoraItemPresentation.fieldLabel('PEN',lang,override);
+        const dt=h('dt',{'data-item-field':'PEN',text:label}),dd=h('dd');
+        select.onblur=null;select.remove();dl.append(dt,dd);
+        editWikiValue(dd,'',{type:'number',integer:true,strictInteger:true,
+         numericLabel:label,returnFocus:add,onCommit:next=>saveWikiItemField(id,'PEN',next),
+         onFinished:()=>{dt.remove();dd.remove();if(dl.isConnected)dl.after(add)}});
+       };
        select.onblur=()=>{if(select.isConnected)select.replaceWith(add)};
        select.focus();
       };
@@ -15163,6 +15176,9 @@ async function showCatalogImport(event){
   request:(path,body)=>apiRequest(path,body,adminToken),
   apiBase:API,modal,h,lang,
   canEdit:Boolean(adminEditing&&adminToken),
+  // Show the same effective weapon stats as the Hero Book. Editorial patches
+  // remain separate from the catalog used to plan a D1 publication.
+  displayItems:items=>window.PandoraStudioItemOwnerEditor.applyItems(items,override),
   canCommit:canContinue,
   copyLabel:(key,ru,en)=>ownerCopy('catalog-sync',key,ru,en),
   // One semantic binding updates live ARIA after D1 CAS Save or Undo; the

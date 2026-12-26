@@ -38,6 +38,7 @@ export async function runWikiOwnerEnglishSyncSmoke(browser,base){
    if(key==='legacyLocale')return json({});
    const content=JSON.parse(readFileSync(
     new URL('../data/os/'+name+'.json',import.meta.url),'utf8'));
+   if(name==='items')for(const id of [251,451])content[id].PEN=null;
    return route.fulfill({status:200,headers:{
     ...headers,'access-control-expose-headers':'X-PS-Catalog-Snapshot, X-PS-Catalog',
     'x-ps-catalog-snapshot':'ps-browser-snapshot',
@@ -116,6 +117,40 @@ export async function runWikiOwnerEnglishSyncSmoke(browser,base){
   assert.equal(JSON.parse(values['guideedit.book.origin.heading']).en,'Hero origin');
   assert.equal(JSON.parse(values['guideedit.honor.rank.1']).benefitEn,
    'Rank privileges: Ability to create a guild.');
+  await modal.locator('button.close').click();
+  await page.locator('#ownerDock [data-owner-collapse]').click();
+  // Missing numeric fields are shared between the two languages. Selecting
+  // PEN must start a blank draft, never publish a guessed zero.
+  for(const [id,label,pen] of [[251,'Penetration',0],[451,'Пробитие',63]]){
+   if(id===451){
+    await page.locator('#dockClose').click();
+    await page.locator('#locale [data-locale="ru"]').click();
+    await page.waitForFunction(()=>document.documentElement.lang==='ru');
+   }
+   await page.goto(base+'/#wiki/item/'+id,{waitUntil:'domcontentloaded'});
+   const before=writes.length,add=page.locator('.wiki-item-add-field');
+   const input=page.getByRole('spinbutton',{name:label,exact:true});
+   const start=async()=>{
+    await add.click();
+    await page.locator('select.wiki-inline-select').selectOption('PEN');
+    assert.equal(await page.locator('dt[data-item-field="PEN"]').innerText(),label);
+    assert.equal(await input.inputValue(),'');
+    assert.ok(await input.evaluate(control=>document.activeElement===control));
+   };
+   await start();await input.press('Tab');
+   await start();await input.fill('16.5');await input.press('Enter');
+   assert.ok(await input.evaluate(control=>!control.validity.valid));
+   await input.fill('27');await input.press('Escape');
+   await start();assert.equal(writes.length,before);
+   await input.fill(String(pen));await input.press(id===251?'Enter':'Tab');
+   const value=page.locator('dt[data-item-field="PEN"] + dd');
+   await value.filter({hasText:String(pen)}).waitFor({state:'visible'});
+   assert.deepEqual(JSON.parse(values['itemedit.'+id]),{PEN:pen});
+   await value.dblclick();await input.fill('0.5');await input.press('Tab');
+   assert.ok(await input.evaluate(control=>!control.validity.valid));
+   await input.press('Escape');
+   assert.equal(writes.length,before+1);
+  }
   assert.deepEqual(errors,[]);
   console.log('Chromium owner EN sync: read-only fallback, explicit review, D1 writes only on click, 4 translated fields');
  }finally{await context.close()}

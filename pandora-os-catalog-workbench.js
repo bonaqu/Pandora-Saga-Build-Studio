@@ -145,7 +145,7 @@
   // Administrator-only review. UI selection is never a D1 write.
   // The Worker validates the auth token and the expected active snapshot.
   async function open({request, apiBase, modal, h, afterCommit=()=>{},afterPublish, getHero=()=>null,
-    lang='ru',canEdit=false,copyLabel,editLabel:bindEditor,
+    lang='ru',canEdit=false,copyLabel,editLabel:bindEditor,displayItems=items=>items,
     bindCopy:bindAccessibleCopy,createCopyEditor,canCommit=()=>true}) {
     const tr=(ru,en)=>lang==='en'?en:ru;
     let busy=false;
@@ -528,14 +528,22 @@
         const en=names[key]?.[id]?.n||oldNames[key]?.[id]?.n;
         return String((lang==='en'?en||ru:ru||en)||fallback).slice(0,130);
       };
-      const missingPen=Object.values(old.items||{}).filter(row=>row?.slot==='weapon'&&
-        !Number.isSafeInteger(row.PEN)&&!Number.isSafeInteger(next.items?.[row.id]?.PEN));
+      // Availability is based on what a player sees now. A proposed source
+      // value cannot fill a gap until it has actually been published.
+      const missingPen=Object.values(displayItems(old.items||{})).filter(row=>row?.slot==='weapon'&&
+        (!Number.isSafeInteger(row.PEN)||row.PEN<0));
       if(missingPen.length){
-        penNotice.replaceChildren(h('summary',{text:tr('Без точного минимума атаки · ',
-         'Minimum attack unknown · ')+missingPen.length}),
-         h('p',{text:tr('У этого оружия нет значения пробития (PEN) ни в D1, ни в ответе игры. В Книге героя видна только верхняя граница. Когда OS передаст PEN, его можно будет выбрать при сверке.',
-          'Neither D1 nor the game supplied penetration (PEN) for these weapons. The Hero Book shows only maximum attack. If OS supplies PEN, review it in a future comparison.')}),
-         h('ul',{},missingPen.map(({id})=>h('li',{text:label('items',id,'')+' · №'+id}))));
+        const row=['penSummary','Без точного минимума атаки','Minimum attack unknown'];
+        const caption=h('span',{class:'os-sync-disclosure-caption',text:copy(...row)});
+        const heading=h('summary',{},[caption,h('span',{class:'os-sync-disclosure-runtime-count',
+         text:' · '+missingPen.length})]);
+        bindDisclosureCaption(heading,caption,row[0],row);
+        penNotice.replaceChildren(heading,
+         authored('p',{},'penHelp',
+          'Для этих предметов в D1 не задано пробитие (PEN). В Книге героя показана только верхняя граница атаки. Если знаешь точное значение, открой предмет в энциклопедии и выбери «+ Параметр предмета» → «Пробитие». Затем повтори сверку.',
+          'These weapons have no valid penetration (PEN) in D1. The Hero Book shows maximum attack only. If you know the exact value, open the encyclopedia entry and choose “+ Item field” → “Penetration”. Then check again.'),
+         h('ul',{},missingPen.map(({id,name,nameEn})=>h('li',{text:
+          (lang==='en'?nameEn||oldNames.items?.[id]?.n||name:name)+' · №'+id}))));
         penNotice.hidden=false;
       }
       if(!issues.length)return;

@@ -12,7 +12,9 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
  const ownerMonster=JSON.stringify({name:'Авторский Квеллис 1130',nameEn:'Owner Quellis 1130'});
  const ownerItem=JSON.stringify({name:'Авторская Спата 1130',nameEn:'Owner Gladius 1130'});
  const fixture=createCatalogD1Fixture({overrides:{
-  'wikiedit.monster.600':ownerMonster,'itemedit.1':ownerItem
+  'wikiedit.monster.600':ownerMonster,'itemedit.1':ownerItem,
+  ...(!sourceSnapshot?{'itemedit.251':JSON.stringify({PEN:0}),
+   'guideedit.book.catalog-sync.pen-summary':JSON.stringify({ru:'Нет пробития у оружия'})}:{})
  }});
  const source=structuredClone(sourceSnapshot||fixture.catalog);
  // Observed official metadata shape (13 December 2026): all other data
@@ -252,6 +254,15 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   assert.match(await page.locator('.os-sync-source-evidence').innerText(),/одинаковые значения всех 17 файлов/);
   assert.equal(await page.locator('.os-sync-record input:checked').count(),0);
   assert.equal(catalogWrites().length,0,'Review and source comparison remain read-only');
+  const missingPen=page.locator('.os-sync-pen-notice');
+  await missingPen.locator('summary').press('Enter');
+  assert.match(await missingPen.locator('summary').innerText(),/Нет пробития у оружия · 14/);
+  assert.equal(await missingPen.locator('li').count(),14);
+  assert.doesNotMatch(await missingPen.innerText(),/№251\b/,'A saved zero is not missing');
+  assert.match(await missingPen.innerText(),/№451\b/);
+  await missingPen.locator('[data-owner-copy-id="penHelp"]').press('F2');
+  await missingPen.locator('.wiki-inline-input').press('Escape');
+  await missingPen.locator('summary').press('Enter');
   const pending=page.locator('.os-sync-source-coverage');
   await pending.locator(':scope > summary').click();
   const searchPending=pending.locator('input[type=search]');
