@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -38,7 +39,7 @@ test('individual Soul variants remain independent of quantity and roll',()=>{
  ]);
  assert.equal(items[21001].soulslot,0);
 });
-test('all 586 current chest item-reward records remain traceable',()=>{
+test('all current chest item-reward records remain traceable',()=>{
  let scanned=0;
  for(const chest of [...chestSource.boxes,...chestSource.npc])
   for(const [rollIndex,group] of chest.rolls.entries())
@@ -51,7 +52,7 @@ test('all 586 current chest item-reward records remain traceable',()=>{
      row.soul===(Number.isSafeInteger(reward.soul)&&reward.soul>=0&&reward.soul<=3?reward.soul:null)),
      'Lost source record '+chest.i+':'+rollIndex+':'+reward.i);
    }
- assert.equal(scanned,586);
+ assert.equal(scanned,chestTotals.itemRewards);
 });
 test('explicit malformed quantity is not silently converted to a source number',()=>{
  const changed=structuredClone(chestSource),box=changed.boxes.find(x=>x.i===80106);

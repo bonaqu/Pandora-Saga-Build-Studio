@@ -49,3 +49,20 @@ test('every manifest entry points to actual verified WebP with its own skill, it
  assert.ok(Object.keys(manifest.icons.souls).length>0,
   'original Souls must use shared OS item source and self-hosted Soul filenames');
 });
+
+test('all 14 ice weapons use their exact local OS artwork, independent of fire weapons',()=>{
+ const items=read('items');
+ const images=new Set();
+ for(const id of [251,451,651,851,1051,1251,1492,1651,1861,2041,2261,2441,2651,2851]){
+  const stem=items[id].icon;
+  assert.equal(stem,'I_'+String(id).padStart(6,'0')+'_00');
+  const path=manifest.icons.items[stem];
+  assert.equal(path,'assets/items/icons/'+stem+'.webp');
+  const image=readFileSync(new URL(path,root));
+  assert.ok(isWebP(image),path);
+  const firePath=manifest.icons.items[items[id+1].icon];
+  assert.ok(!image.equals(readFileSync(new URL(firePath,root))),'Fire artwork on ice weapon '+id);
+  images.add(image.toString('base64'));
+ }
+ assert.equal(images.size,14);
+});

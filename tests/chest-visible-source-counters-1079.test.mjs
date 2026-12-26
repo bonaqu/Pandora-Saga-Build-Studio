@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -52,9 +53,9 @@ test('compact UI does not create per-item or bulk expansion buttons',()=>{
  assert.ok(!app.includes('wiki-chest-socket-toggle'));
  assert.ok(!app.includes('wiki-chest-socket-bulk'));
 });
-test('full source retains all 45 chests, 592 rows and 35 compact groups',()=>{
- assert.equal(boxes.length,45);
- assert.equal(boxes.reduce((sum,c)=>sum+c.rolls.reduce((n,g)=>n+g.length,0),0),592);
+test('full source retains all chests and rewards and 35 compact groups',()=>{
+ assert.equal(boxes.length,chestTotals.all);
+ assert.equal(boxes.reduce((sum,c)=>sum+c.rolls.reduce((n,g)=>n+g.length,0),0),chestTotals.rewards);
  assert.equal(get(51036).rolls.flat().length,140);
  assert.equal(140-groups.reduce((n,g)=>n+g.entries.length-1,0),82);
 });

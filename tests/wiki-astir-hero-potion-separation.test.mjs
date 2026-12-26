@@ -49,14 +49,29 @@ test('Phoenix uses inline help and no browser-native title tooltip',()=>{
  assert.match(app,/wiki-phoenix-explanation/);
 });
 
-test('elemental tab classifies only actual weapon names, not unrelated items',()=>{
+test('elemental catalog uses verified collection descriptions in both locales',()=>{
  const weapons=Object.values(items).filter(x=>x.slot==='weapon');
- const fire=weapons.filter(x=>cond.elementOf(x)==='fire');
- assert.ok(fire.some(x=>x.id===452));
- assert.ok(fire.some(x=>x.id===1862));
+ const en=JSON.parse(read('data/os/strings.en.json')).items;
+ const expected={
+  fire:[252,452,652,852,1052,1252,1493,1652,1862,2042,2262,2442,2652,2852],
+  ice:[251,451,651,851,1051,1251,1492,1651,1861,2041,2261,2441,2651,2851]
+ };
+ for(const [element,ids] of Object.entries(expected)){
+  const members=weapons.filter(x=>cond.elementOf(x)===element);
+  assert.deepEqual(members.map(x=>x.id),ids);
+  for(const item of members){
+   const translated={...item,name:en[item.id].n,desc:en[item.id].d,sourceDesc:item.desc};
+   assert.equal(cond.elementOf(translated),element);
+   assert.equal(cond.parse(translated)?.element,element);
+  }
+ }
+ const legacyWand={...items['2651'],desc:'Жезл, закаленный морозом. В нем бьется леденящая сила.<br><br>'+
+  'Точность +3, ЛВК +3, СД +1, ИНТ +3.<br>При усовершенствовании с помощью самоцвета льда больше, чем на +6, есть 3% шанс при ударе заморозить противника.<br>'};
+ assert.equal(cond.elementOf(legacyWand),null);
+ assert.equal(cond.parse(legacyWand).rows[0].value,3);
  assert.equal(cond.elementOf(items['51038']),null);
  assert.equal(cond.elementOf(items['50024']),null);
- for(const id of ['24','1841','2612','2651'])assert.equal(cond.elementOf(items[id]),null,
+ for(const id of ['24','1841','2612','299'])assert.equal(cond.elementOf(items[id]),null,
   'Ordinary or dropped elemental-named weapon is not in the collection: '+id);
  const app=read('pandora-studio-app.js');
  assert.match(app,/Стихийное оружие/);

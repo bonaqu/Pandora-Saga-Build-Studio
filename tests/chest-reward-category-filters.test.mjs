@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -15,8 +16,8 @@ const chestIds=new Set(chests.map(row=>String(row.i)));
 const box=id=>chests.find(row=>String(row.i)===String(id));
 const plain=obj=>JSON.parse(JSON.stringify(obj));
 
-test('all 45 original chest inventories are indexed without dropping any reward',()=>{
- assert.ok(chests.length>=45,'Current and future chest inventories are supported');
+test('all original chest inventories are indexed without dropping any reward',()=>{
+ assert.ok(chests.length>=chestTotals.all,'Current and future chest inventories are supported');
  const before=JSON.stringify([chests,items,souls]);
  for(const chest of chests){
   const expected=chest.rolls.flat().length;

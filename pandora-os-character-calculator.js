@@ -233,7 +233,7 @@ function refinementEffects(record,grade){
 // Official current OS itemForth level snapshots override narrative parsing.
 // Official OS itemForth rows are cumulative breakpoint snapshots: a +3
 // bonus remains at +4 and +5, until a new breakpoint appears. The checked-in
-// 172 items never remove a previous effect channel at a higher breakpoint.
+// items never remove a previous effect channel at a higher breakpoint.
 // [] is authoritative zero below the first step; null means no OS Forth row.
 // Only validated grade boundaries may affect numeric character results.
 // Invalid source gates are excluded rather than treated as unrestricted.
@@ -278,6 +278,14 @@ function forthSnapshotAtGrade(itemForth,id,grade){
 // Ordinary vs magical gem type is not inferred where descriptions do not
 // distinguish it; a wrong/missing element never qualifies.
 const ELEMENT_GATED_FORTH=Object.freeze({
+ // Ice Blast, its freeze roll and the ordinary Freeze chance are described
+ // separately. Never add those rolls to innate EP_IMMUNE_NUMB resistance.
+ ...Object.fromEntries([251,451,651,851,1051,1251,1492,2041,2261,2441]
+  .map(id=>[id,{element:'ice',minGrade:7,codes:['EP_TOHIT_CONST']}])),
+ 1651:{element:'ice',minGrade:7,codes:['EP_COLD_RESISTANCE_CONST']},
+ 1861:{element:'ice',minGrade:7,codes:['EP_TOHIT_CONST','EP_RACE_MANA_COSTCUT']},
+ 2651:{element:'ice',minGrade:7,codes:['EP_INTELIGENCE_CONST','EP_RACE_MANA_COSTCUT','EP_COLD_RESISTANCE_CONST']},
+ 2851:{element:'ice',minGrade:7,codes:['EP_INTELIGENCE_CONST','EP_RACE_MANA_COSTCUT']},
  // The current Forth rows for these ten fire weapons describe only Burn;
  // gate the exact triggered skill, never an unrelated future proc.
  ...Object.fromEntries([252,452,652,852,1052,1252,1493,2042,2262,2442]
@@ -311,6 +319,22 @@ function equippedElementForth(itemForth,records,gemSelections){
   const equipped=[...equippedTuples(records)].filter(([source,record])=>
    source==='item:'+id&&record?.id===Number(id));
   if(!equipped.length)continue;
+  const byGrade=itemForth[id];
+  if(!byGrade||typeof byGrade!=='object'||Array.isArray(byGrade))continue;
+  if(id==='2651'){
+   // Before the winter update this ID had unconditional INT/MP at +6
+   // and +7. Keep that intact for the old catalogue. If snapshots are
+   // mixed, neither the old nor the new upgrade bonus can be trusted.
+   const oldTable=Array.isArray(byGrade[6])&&byGrade[6].some(e=>e?.func==='EP_MAXMANA_SCALE');
+   const oldWand=equipped.every(([,item])=>
+    /самоцвета льда больше, чем на \+6|enhanced beyond \+6 with an Ice Gem/i.test(item.sourceDesc??item.desc));
+   if(oldWand!==oldTable){
+    if(result===itemForth)result={...itemForth};
+    result[id]={};
+    continue;
+   }
+   if(oldWand)continue;
+  }
   // One exact equipped item, grade and one selection for its own slot.
   // Reject stale, ambiguous, malformed, wrong-slot or foreign identities.
   if(equipped.length===1&&equipped[0][1].slot===slot){
@@ -318,8 +342,6 @@ function equippedElementForth(itemForth,records,gemSelections){
    if(Number.isInteger(grade)&&grade>=(rule.minGrade??0)&&grade<=10&&
     matchingElementGem(gemSelections,slot,Number(id),grade,rule.element))continue;
   }
-  const byGrade=itemForth[id];
-  if(!byGrade||typeof byGrade!=='object'||Array.isArray(byGrade))continue;
   // Do not turn malformed source data into a healthy snapshot by filtering
   // away invalid rows; the existing authoritative validation still applies.
   const filtered=Object.fromEntries(Object.entries(byGrade).map(([grade,rows])=>

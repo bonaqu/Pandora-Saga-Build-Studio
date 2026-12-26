@@ -114,9 +114,9 @@ test('invalid saved refinement grade cannot silently yield MATK from +5 magic ti
  assert.equal(actual.refinement,tables.magicPlus['5'].ratio);
 });
 
-test('all 29 actual staves/wands stay numeric and usable across 1392 grade/stat cases',()=>{
+test('all 30 actual staves/wands stay numeric and usable across 1440 grade/stat cases',()=>{
  const weapons=Object.values(items).filter(item=>['STAFF','WAND'].includes(item.kind));
- assert.equal(weapons.length,29);
+ assert.equal(weapons.length,30);
  let cases=0;
  for(const weapon of weapons){
   assert.ok(Number.isSafeInteger(weapon.id));
@@ -132,5 +132,5 @@ test('all 29 actual staves/wands stay numeric and usable across 1392 grade/stat 
      cases++;
     }
  }
- assert.equal(cases,1392);
+ assert.equal(cases,1440);
 });

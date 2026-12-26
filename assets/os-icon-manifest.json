@@ -1,5 +1,5 @@
 {
-  "createdAt": "2026-11-29T11:43:03.891Z",
+  "createdAt": "2026-12-26T16:05:40.912Z",
   "icons": {
     "skills": {
       "skill_100000501": "assets/skills/icons/skill_100000501.webp",
@@ -305,6 +305,7 @@
       "I_000222_00": "assets/items/icons/I_000222_00.webp",
       "I_000231_00": "assets/items/icons/I_000231_00.webp",
       "I_000241_00": "assets/items/icons/I_000241_00.webp",
+      "I_000251_00": "assets/items/icons/I_000251_00.webp",
       "I_000252_00": "assets/items/icons/I_000252_00.webp",
       "I_000401_00": "assets/items/icons/I_000401_00.webp",
       "I_000402_00": "assets/items/icons/I_000402_00.webp",
@@ -315,6 +316,7 @@
       "I_000431_00": "assets/items/icons/I_000431_00.webp",
       "I_000432_00": "assets/items/icons/I_000432_00.webp",
       "I_000441_00": "assets/items/icons/I_000441_00.webp",
+      "I_000451_00": "assets/items/icons/I_000451_00.webp",
       "I_000452_00": "assets/items/icons/I_000452_00.webp",
       "I_000601_00": "assets/items/icons/I_000601_00.webp",
       "I_000602_00": "assets/items/icons/I_000602_00.webp",
@@ -323,6 +325,7 @@
       "I_000621_00": "assets/items/icons/I_000621_00.webp",
       "I_000631_00": "assets/items/icons/I_000631_00.webp",
       "I_000641_00": "assets/items/icons/I_000641_00.webp",
+      "I_000651_00": "assets/items/icons/I_000651_00.webp",
       "I_000652_00": "assets/items/icons/I_000652_00.webp",
       "I_000801_00": "assets/items/icons/I_000801_00.webp",
       "I_000811_00": "assets/items/icons/I_000811_00.webp",
@@ -331,6 +334,7 @@
       "I_000831_00": "assets/items/icons/I_000831_00.webp",
       "I_000832_00": "assets/items/icons/I_000832_00.webp",
       "I_000841_00": "assets/items/icons/I_000841_00.webp",
+      "I_000851_00": "assets/items/icons/I_000851_00.webp",
       "I_000852_00": "assets/items/icons/I_000852_00.webp",
       "I_000860_00": "assets/items/icons/I_000860_00.webp",
       "I_001001_00": "assets/items/icons/I_001001_00.webp",
@@ -341,6 +345,7 @@
       "I_001021_00": "assets/items/icons/I_001021_00.webp",
       "I_001031_00": "assets/items/icons/I_001031_00.webp",
       "I_001041_00": "assets/items/icons/I_001041_00.webp",
+      "I_001051_00": "assets/items/icons/I_001051_00.webp",
       "I_001052_00": "assets/items/icons/I_001052_00.webp",
       "I_001091_00": "assets/items/icons/I_001091_00.webp",
       "I_001201_00": "assets/items/icons/I_001201_00.webp",
@@ -349,6 +354,7 @@
       "I_001221_00": "assets/items/icons/I_001221_00.webp",
       "I_001231_00": "assets/items/icons/I_001231_00.webp",
       "I_001241_00": "assets/items/icons/I_001241_00.webp",
+      "I_001251_00": "assets/items/icons/I_001251_00.webp",
       "I_001252_00": "assets/items/icons/I_001252_00.webp",
       "I_001401_00": "assets/items/icons/I_001401_00.webp",
       "I_001411_00": "assets/items/icons/I_001411_00.webp",
@@ -359,6 +365,7 @@
       "I_001461_00": "assets/items/icons/I_001461_00.webp",
       "I_001482_00": "assets/items/icons/I_001482_00.webp",
       "I_001491_00": "assets/items/icons/I_001491_00.webp",
+      "I_001492_00": "assets/items/icons/I_001492_00.webp",
       "I_001493_00": "assets/items/icons/I_001493_00.webp",
       "I_001601_00": "assets/items/icons/I_001601_00.webp",
       "I_001611_00": "assets/items/icons/I_001611_00.webp",
@@ -366,6 +373,7 @@
       "I_001621_00": "assets/items/icons/I_001621_00.webp",
       "I_001631_00": "assets/items/icons/I_001631_00.webp",
       "I_001641_00": "assets/items/icons/I_001641_00.webp",
+      "I_001651_00": "assets/items/icons/I_001651_00.webp",
       "I_001652_00": "assets/items/icons/I_001652_00.webp",
       "I_001801_00": "assets/items/icons/I_001801_00.webp",
       "I_001802_00": "assets/items/icons/I_001802_00.webp",
@@ -378,6 +386,7 @@
       "I_001831_00": "assets/items/icons/I_001831_00.webp",
       "I_001841_00": "assets/items/icons/I_001841_00.webp",
       "I_001851_00": "assets/items/icons/I_001851_00.webp",
+      "I_001861_00": "assets/items/icons/I_001861_00.webp",
       "I_001862_00": "assets/items/icons/I_001862_00.webp",
       "I_002001_00": "assets/items/icons/I_002001_00.webp",
       "I_002002_00": "assets/items/icons/I_002002_00.webp",
@@ -387,6 +396,7 @@
       "I_002021_00": "assets/items/icons/I_002021_00.webp",
       "I_002022_00": "assets/items/icons/I_002022_00.webp",
       "I_002031_00": "assets/items/icons/I_002031_00.webp",
+      "I_002041_00": "assets/items/icons/I_002041_00.webp",
       "I_002042_00": "assets/items/icons/I_002042_00.webp",
       "I_002201_00": "assets/items/icons/I_002201_00.webp",
       "I_002202_00": "assets/items/icons/I_002202_00.webp",
@@ -397,12 +407,14 @@
       "I_002223_00": "assets/items/icons/I_002223_00.webp",
       "I_002224_00": "assets/items/icons/I_002224_00.webp",
       "I_002231_00": "assets/items/icons/I_002231_00.webp",
+      "I_002261_00": "assets/items/icons/I_002261_00.webp",
       "I_002262_00": "assets/items/icons/I_002262_00.webp",
       "I_002401_00": "assets/items/icons/I_002401_00.webp",
       "I_002402_00": "assets/items/icons/I_002402_00.webp",
       "I_002411_00": "assets/items/icons/I_002411_00.webp",
       "I_002421_00": "assets/items/icons/I_002421_00.webp",
       "I_002431_00": "assets/items/icons/I_002431_00.webp",
+      "I_002441_00": "assets/items/icons/I_002441_00.webp",
       "I_002442_00": "assets/items/icons/I_002442_00.webp",
       "I_002601_00": "assets/items/icons/I_002601_00.webp",
       "I_002602_00": "assets/items/icons/I_002602_00.webp",
@@ -424,6 +436,7 @@
       "I_002822_00": "assets/items/icons/I_002822_00.webp",
       "I_002831_00": "assets/items/icons/I_002831_00.webp",
       "I_002841_00": "assets/items/icons/I_002841_00.webp",
+      "I_002851_00": "assets/items/icons/I_002851_00.webp",
       "I_002852_00": "assets/items/icons/I_002852_00.webp",
       "I_002855_00": "assets/items/icons/I_002855_00.webp",
       "I_002857_00": "assets/items/icons/I_002857_00.webp",
@@ -1155,13 +1168,16 @@
       "I_105000_00": "assets/items/icons/I_105000_00.webp",
       "I_106000_00": "assets/items/icons/I_106000_00.webp",
       "I_107000_00": "assets/items/icons/I_107000_00.webp",
+      "I_250064_00": "assets/items/icons/I_250064_00.webp",
       "I_300001_00": "assets/items/icons/I_300001_00.webp",
       "I_300002_00": "assets/items/icons/I_300002_00.webp",
       "I_300003_00": "assets/items/icons/I_300003_00.webp",
-      "I_300004_00": "assets/items/icons/I_300004_00.webp",
       "I_300005_00": "assets/items/icons/I_300005_00.webp",
       "I_300013_00": "assets/items/icons/I_300013_00.webp",
+      "I_300016_00": "assets/items/icons/I_300016_00.webp",
       "I_094087_00": "assets/items/icons/I_094087_00.webp",
+      "I_011218_00": "assets/items/icons/I_011218_00.webp",
+      "I_011219_00": "assets/items/icons/I_011219_00.webp",
       "I_011301_00": "assets/items/icons/I_011301_00.webp",
       "I_011302_00": "assets/items/icons/I_011302_00.webp",
       "I_011303_00": "assets/items/icons/I_011303_00.webp",
@@ -1172,10 +1188,17 @@
       "I_012302_00": "assets/items/icons/I_012302_00.webp",
       "I_012303_00": "assets/items/icons/I_012303_00.webp",
       "I_012304_00": "assets/items/icons/I_012304_00.webp",
+      "I_012705_00": "assets/items/icons/I_012705_00.webp",
+      "I_012706_00": "assets/items/icons/I_012706_00.webp",
       "I_013301_00": "assets/items/icons/I_013301_00.webp",
       "I_013302_00": "assets/items/icons/I_013302_00.webp",
       "I_013303_00": "assets/items/icons/I_013303_00.webp",
       "I_013304_00": "assets/items/icons/I_013304_00.webp",
+      "I_013705_00": "assets/items/icons/I_013705_00.webp",
+      "I_013706_00": "assets/items/icons/I_013706_00.webp",
+      "I_014091_00": "assets/items/icons/I_014091_00.webp",
+      "I_014092_00": "assets/items/icons/I_014092_00.webp",
+      "I_014093_00": "assets/items/icons/I_014093_00.webp",
       "I_014301_00": "assets/items/icons/I_014301_00.webp",
       "I_014302_00": "assets/items/icons/I_014302_00.webp",
       "I_014303_00": "assets/items/icons/I_014303_00.webp",
@@ -2515,7 +2538,52 @@
     },
     {
       "kind": "items",
+      "stem": "I_001843_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_081001_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
       "stem": "I_050011_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_051061_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_081003_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_081002_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_300004_01",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_300006_01",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_300014_01",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_300015_01",
       "error": "HTTP 404"
     },
     {
@@ -2535,7 +2603,17 @@
     },
     {
       "kind": "items",
+      "stem": "I_011957_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
       "stem": "I_011307_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_011314_00",
       "error": "HTTP 404"
     },
     {
@@ -2545,7 +2623,37 @@
     },
     {
       "kind": "items",
+      "stem": "I_012314_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_012957_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_012958_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
       "stem": "I_013305_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_013314_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_013957_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_013958_00",
       "error": "HTTP 404"
     },
     {
@@ -2555,7 +2663,52 @@
     },
     {
       "kind": "items",
+      "stem": "I_014314_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_014957_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_014958_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_015118_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_015119_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_015120_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
       "stem": "I_015305_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_015314_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_015957_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_015958_00",
       "error": "HTTP 404"
     },
     {
@@ -2582,16 +2735,26 @@
       "kind": "items",
       "stem": "I_018113_00",
       "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_018114_00",
+      "error": "HTTP 404"
+    },
+    {
+      "kind": "items",
+      "stem": "I_018902_00",
+      "error": "HTTP 404"
     }
   ],
   "count": {
-    "expected": 1474,
-    "present": 1199,
-    "missing": 275,
-    "known404": 275,
+    "expected": 1525,
+    "present": 1222,
+    "missing": 303,
+    "known404": 303,
     "unverified": 0,
-    "processed": 20,
-    "planned": 20
+    "processed": 52,
+    "planned": 52
   },
   "displayAliases": {
     "skills": {

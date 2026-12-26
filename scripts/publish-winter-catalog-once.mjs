@@ -1,0 +1,264 @@
+// One reviewed transition from 8fb09e5c0aa2c22fbdbbc8ad53fabaf3fadfc5ad.
+// The archive supplies the approved delta. The active D1 snapshot supplies
+// every untouched physical record, including legacyLocale and its metadata.
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import '../pandora-os-catalog-import.js';
+
+const {files,datasets,normalize}=globalThis.PandoraCatalogImport;
+const ACCOUNT='57ac934cd0f0a7f5e8533177d612f893';
+const DATABASE='0f8fbcd8-be06-414c-844b-a2091fdf6784';
+const API='https://api.cloudflare.com/client/v4/accounts/'+ACCOUNT+'/d1/database/'+DATABASE+'/query';
+const PUBLIC='https://ps-build-studio-cloud.bonaqu.workers.dev/api/catalog/';
+const FLAG='--publish-owner-authorized-winter-20261226';
+export const BASE='ps-b5dd95b0eeb04b6b94eb4fa80b173519';
+export const BEFORE='83d24d33927c62ca8307e5501a3689ec940fa1d14b58f3a069ac68c5ab5f46dd';
+export const AFTER='b00456a6a86cdecaa03e02f43b628c3cee67bc11f993a63eb10d5b51cbe221f7';
+const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?
+ Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
+const canonical=value=>JSON.stringify(canon(value));
+export const digest=value=>createHash('sha256').update(canonical(value)).digest('hex');
+export const TARGET='ps-'+digest([BASE,BEFORE,AFTER]).slice(0,32);
+const ensure=(ok,message)=>{if(!ok)throw Error(message)};
+const parse=text=>{try{return JSON.parse(text)}catch{throw Error('Invalid catalog JSON')}};
+const read=path=>parse(readFileSync(new URL('../data/'+path+'.json',import.meta.url),'utf8'));
+const legacy=read('localization/legacy-approved.v1');
+export function approvedSource(){
+ const source=Object.fromEntries(files.map(k=>[k,read('os/'+k)]));
+ ensure(digest(source)===AFTER,'Unreviewed source catalog');
+ normalize(source,legacy);
+ return source;
+}
+export function verifyPublic({snapshot,catalog},required){
+ const expected=snapshot===BASE?BEFORE:snapshot===TARGET?AFTER:null;
+ ensure(expected&&(!required||required===snapshot),'Unexpected public D1 snapshot');
+ ensure(digest(catalog)===expected,'Unreviewed public catalog data');
+ return snapshot;
+}
+export async function publicRead(fetchSource=fetch){
+ const catalog={};let snapshot;
+ for(const key of files){
+  const name=key==='strings.en'?'stringsEn':key;
+  const response=await fetchSource(PUBLIC+name+'.json?winter='+Date.now(),{
+   redirect:'error',cache:'no-store',signal:AbortSignal.timeout(25000)});
+  const id=response.headers.get('x-ps-catalog-snapshot');
+  ensure(response.ok&&response.headers.get('x-ps-catalog')==='d1'&&id&&
+   (!snapshot||snapshot===id),'Missing or mixed D1 provenance for '+name);
+  snapshot=id;catalog[key]=parse(await response.text());
+ }
+ return {snapshot,catalog};
+}
+async function confirmPublic(){
+ for(let n=0;n<5;n++){
+  try{return verifyPublic(await publicRead(),TARGET)}
+  catch(e){if(n===4)throw e;await new Promise(r=>setTimeout(r,3000))}
+ }
+}
+// This is the only production binding. SQL execution in tests requires
+// an explicitly supplied local adapter and never consults this binding.
+function authorizedQuery(){
+ const env=process.env;
+ ensure(env.GITHUB_ACTIONS==='true'&&env.GITHUB_REPOSITORY==='bonaqu/Pandora-Saga-Build-Studio'&&
+  env.GITHUB_REF==='refs/heads/bonaqu_projects'&&env.CLOUDFLARE_ACCOUNT_ID===ACCOUNT&&
+  env.PS_D1_DATABASE_ID===DATABASE&&env.CLOUDFLARE_API_TOKEN?.length>=16,
+  'Wrong publication context, target or unavailable authorization');
+ return async(sql,params=[])=>{
+  const response=await fetch(API,{method:'POST',redirect:'error',
+   headers:{Authorization:'Bearer '+env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json'},
+   body:JSON.stringify({sql,params:params.map(String)}),signal:AbortSignal.timeout(45000)});
+  const body=await response.json().catch(()=>null);
+  ensure(response.ok&&body?.success===true&&body.result?.length===1&&body.result[0]?.success===true,
+   'D1 request unsuccessful (HTTP '+response.status+')');
+  return body.result[0];
+ };
+}
+const columns='dataset,record_key,name,kind,slot,is_costume_overlay,payload';
+const id=row=>row.dataset+'/'+row.record_key;
+const keyOrder=(a,b)=>a.record_key<b.record_key?-1:a.record_key>b.record_key?1:0;
+const state=async query=>(await query(
+ 'SELECT snapshot,published_at,expected_counts FROM catalog_current WHERE id=1')).results[0];
+async function readRows(query,snapshot,counts){
+ ensure(Object.keys(counts).length===datasets.length&&datasets.every(k=>
+  Number.isSafeInteger(counts[k])&&counts[k]>0&&counts[k]<=10000),'Invalid expected_counts');
+ const expected=Object.values(counts).reduce((a,b)=>a+b,0);
+ const rows=new Map(),observed=Object.fromEntries(datasets.map(k=>[k,0]));
+ // Bounded pages keep D1 response sizes small. Neither comparisons nor
+ // updates depend on the order in which a dataset was originally inserted.
+ for(let offset=0;offset<=expected;offset+=250){
+  const page=(await query('SELECT '+columns+' FROM catalog_entries WHERE snapshot=? '+
+   'ORDER BY dataset,record_key LIMIT 250 OFFSET ?',[snapshot,offset])).results;
+  for(const row of page){
+   ensure(Object.hasOwn(observed,row.dataset)&&!rows.has(id(row))&&
+    typeof row.record_key==='string'&&typeof row.payload==='string','Invalid D1 row or duplicate');
+   observed[row.dataset]++;rows.set(id(row),row);
+  }
+  if(page.length<250)break;
+ }
+ ensure(canonical(observed)===canonical(counts),'D1 row counts do not match expected_counts');
+ return rows;
+}
+function assertContent(rows,catalog){
+ const by=Object.fromEntries(datasets.map(k=>[k,[]]));
+ for(const row of rows.values())by[row.dataset].push(row);
+ for(const group of Object.values(by))group.sort(keyOrder);
+ const payload=row=>parse(row.payload);
+ const only=group=>{
+  ensure(group.length===1&&group[0].record_key==='all','Invalid singleton record');
+  return payload(group[0]);
+ };
+ for(const key of files){
+  const k=key==='strings.en'?'stringsEn':key,group=by[k];
+  let value;
+  if(k==='meta')value=only(group);
+  else if(k==='trades')value={trades:group.map(payload),...only(by.tradeMeta)};
+  else if(k==='instances')value=group.map(payload);
+  else if(['tables','expertise','chests','stringsEn'].includes(k))
+   value=parse(group.map(payload).map((part,i)=>{
+    ensure(part.chunk===i&&typeof part.data==='string','Malformed D1 chunk '+k);
+    return part.data;
+   }).join(''));
+  else value=Object.fromEntries(group.map(row=>[row.record_key,payload(row)]));
+  ensure(digest(value)===digest(catalog[key]),'Authenticated D1 mismatch for '+k);
+ }
+ ensure(by.legacyLocale.length>=1000,'Legacy localization missing');
+ for(const row of by.legacyLocale)payload(row);
+}
+function rowFor(dataset,{key,value}){
+ const kind=dataset==='items'?String(value.kind||''):'';
+ return {dataset,record_key:key,name:String(value.name||'').slice(0,240),
+  kind:kind.slice(0,60),slot:String(value.slot||'').slice(0,40),
+  is_costume_overlay:Number(kind.startsWith('DECO_')),payload:JSON.stringify(value)};
+}
+function prepare(original,before,after,oldCounts){
+ const prior=normalize(before,legacy),next=normalize(after,legacy);
+ const planned=new Map(original),changes=[],counts={...oldCounts};
+ for(const k of datasets){
+  if(k==='legacyLocale')continue;
+  const sourceKey=k==='tradeMeta'?'trades':k==='stringsEn'?'strings.en':k;
+  if(digest(before[sourceKey])===digest(after[sourceKey]))continue;
+  const oldKeys=new Set(prior.entries[k].map(entry=>entry.key));
+  ensure(oldKeys.size===oldCounts[k]&&[...oldKeys].every(key=>original.has(k+'/'+key)),
+   'Unexpected physical keys in '+k);
+  for(const entry of next.entries[k]){
+   const row=rowFor(k,entry),prev=original.get(id(row));
+   oldKeys.delete(entry.key);
+   if(prev&&canonical(parse(prev.payload))===canonical(entry.value))continue;
+   planned.set(id(row),row);changes.push(row);
+  }
+  ensure(!oldKeys.size,'Deleting existing records is forbidden in '+k);
+  counts[k]=next.counts[k];
+ }
+ assertContent(planned,after);
+ return {planned,changes,counts};
+}
+function assertExact(rows,planned){
+ ensure(rows.size===planned.size,'Wrong physical row count');
+ for(const [key,row] of planned)
+  ensure(canonical(rows.get(key))===canonical(row),'Unapproved physical change in '+key);
+}
+function batches(changes){
+ const list=[];let batch=[];
+ for(const row of changes){
+  ensure(Buffer.byteLength(JSON.stringify(row))<24000,'Oversized catalog record');
+  if(batch.length>=25||Buffer.byteLength(JSON.stringify([...batch,row]))>42000){
+   list.push(batch);batch=[];
+  }
+  batch.push(row);
+ }
+ if(batch.length)list.push(batch);
+ return list;
+}
+const currentGuard='EXISTS(SELECT 1 FROM catalog_current WHERE id=1 AND snapshot=? AND published_at=? AND expected_counts=?)';
+const copySQL='INSERT INTO catalog_entries(snapshot,'+columns+') SELECT ?,'+columns+
+ ' FROM catalog_entries WHERE snapshot=? AND '+currentGuard+
+ ' AND NOT EXISTS(SELECT 1 FROM catalog_entries WHERE snapshot=?)';
+const fields=columns.split(',').map(col=>"json_extract(value,'$."+col+"')").join(',');
+const changeSQL='INSERT INTO catalog_entries(snapshot,'+columns+') SELECT ?,'+fields+
+ ' FROM json_each(?) WHERE '+currentGuard+
+ ' ON CONFLICT(snapshot,dataset,record_key) DO UPDATE SET name=excluded.name,kind=excluded.kind,'+
+ 'slot=excluded.slot,is_costume_overlay=excluded.is_costume_overlay,payload=excluded.payload';
+const casSQL='UPDATE catalog_current SET snapshot=?,published_at=?,expected_counts=? '+
+ 'WHERE id=1 AND snapshot=? AND published_at=? AND expected_counts=? '+
+ 'AND (SELECT COUNT(*) FROM catalog_entries WHERE snapshot=?)=?+0 '+
+ // Close the verification-to-switch race in SQLite itself. Every reviewed
+ // replacement must be present. All other staged rows must match the source
+ // byte-for-byte, including nullable columns and D1-only legacy strings.
+ 'AND (WITH reviewed AS (SELECT '+fields+' FROM json_each(?)) SELECT '+
+ 'NOT EXISTS(SELECT * FROM reviewed EXCEPT SELECT '+columns+' FROM catalog_entries WHERE snapshot=?) '+
+ 'AND NOT EXISTS(SELECT '+columns+' FROM catalog_entries WHERE snapshot=? '+
+ 'EXCEPT SELECT '+columns+' FROM catalog_entries WHERE snapshot=? EXCEPT SELECT * FROM reviewed))';
+function checkChanges(result,count){
+ ensure(Number(result?.meta?.changes)===count,'Unexpected D1 change count');
+}
+// An injected SQL adapter makes the real staging, verification and CAS path
+// testable in SQLite. No credential, HTTP call or active-target override here.
+export async function transition(query,before,after,report=()=>{}){
+ const active=await state(query);
+ ensure(active?.snapshot===BASE,'Unexpected authenticated snapshot');
+ const lease=[BASE,active.published_at,active.expected_counts];
+ const original=await readRows(query,BASE,parse(active.expected_counts));
+ assertContent(original,before);
+ const {planned,changes,counts}=prepare(original,before,after,parse(active.expected_counts));
+ ensure(changes.length>0,'Missing publication delta');
+ const previous=(await query('SELECT COUNT(*) AS n FROM catalog_entries WHERE snapshot=?',[TARGET])).results[0];
+ ensure(Number(previous.n)===0,'Target already exists, refusing to overwrite or replay');
+ // A single atomic copy also claims the stage. A competing run which loses
+ // this race must neither update nor clean up somebody else's staged rows.
+ checkChanges(await query(copySQL,[TARGET,BASE,...lease,TARGET]),original.size);
+ let attempted=false;
+ try{
+  for(const batch of batches(changes))
+   checkChanges(await query(changeSQL,[TARGET,JSON.stringify(batch),...lease]),batch.length);
+  const staged=await readRows(query,TARGET,counts);
+  assertExact(staged,planned);assertContent(staged,after);
+  const published=Date.now(),serialized=JSON.stringify(counts);
+  const params=[TARGET,published,serialized,...lease,TARGET,planned.size,JSON.stringify(changes),TARGET,TARGET,BASE];
+  // The SQL is constant size. Only this atomic predicate binds the whole
+  // delta. Even the JSON-escaped request must remain under 800 KiB.
+  ensure(Buffer.byteLength(JSON.stringify({sql:casSQL,params}))<800*1024,'CAS request too large');
+  attempted=true;
+  const switched=await query(casSQL,params).catch(()=>{
+   throw Error('CAS outcome unknown. Check the active snapshot before retrying');
+  });
+  ensure(Number(switched?.meta?.changes)===1,'D1 CAS lost or staging incomplete, inspect target');
+  report('D1 CAS confirmed for '+TARGET+'. Checking authenticated data.');
+  const latest=await state(query);
+  ensure(latest?.snapshot===TARGET&&String(latest.published_at)===String(published)&&
+   latest.expected_counts===serialized,'D1 pointer changed after CAS');
+  const readback=await readRows(query,TARGET,counts);
+  assertExact(readback,planned);assertContent(readback,after);
+  ensure((await state(query))?.snapshot===TARGET,'D1 changed during authenticated readback');
+  report('Verified all 19 D1 datasets. Changed physical rows: '+changes.length);
+ }catch(error){
+  if(!attempted)await query('DELETE FROM catalog_entries WHERE snapshot=? AND '+currentGuard,[TARGET,...lease]);
+  // Once CAS was sent a timeout cannot tell us whether the pointer moved.
+  // Never delete a possibly activated or previously activated snapshot.
+  throw error;
+ }
+}
+async function main(flag){
+ ensure(['--preflight',FLAG,'--verify-published'].includes(flag),'Exact publication flag required');
+ const after=approvedSource();
+ if(flag==='--verify-published'){await confirmPublic();console.log('Public D1 verified 17/17');return}
+ const query=flag===FLAG?authorizedQuery():null;
+ const live=await publicRead();
+ const snapshot=verifyPublic(live);
+ if(flag==='--preflight'){console.log('Public D1 verified 17/17 at '+snapshot);return}
+ if(snapshot===TARGET){
+  const active=await state(query);
+  ensure(active?.snapshot===TARGET,'Inconsistent active pointer');
+  const rows=await readRows(query,TARGET,parse(active.expected_counts));
+  assertContent(rows,after);
+  ensure((await state(query))?.snapshot===TARGET,'D1 changed during repeated verification');
+  console.log('Already published and verified. No writes.');return;
+ }
+ await transition(query,live.catalog,after,console.log);
+ try{await confirmPublic()}
+ catch(e){throw Error('D1 activated. Public verification still incomplete: '+e.message)}
+ console.log('Public D1 verified 17/17 at '+TARGET);
+}
+if(process.argv[1]===fileURLToPath(import.meta.url))
+ main(process.argv.length===3?process.argv[2]:'').catch(error=>{
+  console.error(error.message);process.exitCode=1;
+ });

@@ -145,7 +145,7 @@
   // Administrator-only review. UI selection is never a D1 write.
   // The Worker validates the auth token and the expected active snapshot.
   async function open({request, apiBase, modal, h, afterCommit=()=>{},afterPublish, getHero=()=>null,
-    lang='ru',canEdit=false,copyLabel,editLabel:bindEditor,
+    lang='ru',canEdit=false,copyLabel,editLabel:bindEditor,displayItems=items=>items,
     bindCopy:bindAccessibleCopy,createCopyEditor,canCommit=()=>true}) {
     const tr=(ru,en)=>lang==='en'?en:ru;
     let busy=false;
@@ -486,15 +486,21 @@
     // Measured facts from both reads. Do not mix in tentative removals,
     // fabricated source totals or mutable owner captions.
     const retainedDetails=h('details',{class:'os-sync-retained',hidden:true});
+    const sectionNames={items:'Items',monsters:'Monsters',itemForth:'Enhancement',
+      trades:'NPC exchanges',tables:'Game tables',skills:'Skills',souls:'Souls',drops:'Drops',
+      maps:'Maps',chests:'Chests','strings.en':'English translations',classes:'Classes',
+      expertise:'Mastery',racialPassives:'Racial abilities',unison:'Sets',instances:'Dungeons',
+      meta:'Server settings'};
+    const section=k=>(lang==='en'?sectionNames[k]:review.labels[k])||k;
     function renderRetained(coverage){
       const {retainedRecords,retainedFields,matchedSummaries,emptyDatasets}=coverage;
       if(!retainedRecords&&!retainedFields&&!emptyDatasets.length)return;
-      const title=h('summary',{text:tr('Выгрузка неполная. Сохранены записи — ',
+      const title=h('summary',{text:tr('Выгрузка неполная. В D1 оставлены без изменений записи — ',
        'Partial export. Retained records — ')+retainedRecords+
         tr(', поля — ',', fields — ')+retainedFields});
       const hint=h('p',{text:tr(
-        'Эти данные отсутствуют в ответе OS. Проверить их актуальность по этому ответу нельзя. Сопоставлено кратких значений — ',
-        'These values are missing from the OS response and could not be revalidated. Matched compact values — ')+matchedSummaries+
+        'Игра не прислала эти записи или отдельные свойства. Они останутся в D1, но проверить их актуальность пока нельзя. В число записей входят и переводы. Совпало кратких значений — ',
+        'OS omitted these records or individual fields. They remain in D1, but their accuracy could not be checked. The records include translations. Matched summaries — ')+matchedSummaries+
         (emptyDatasets.length?tr('. Пустые файлы — ','. Empty datasets — ')+emptyDatasets.join(', '):'')});
       const headers=[tr('Файл','File'),tr('Записи','Records'),tr('Поля','Fields'),
         tr('Изменения','Changes')];
@@ -506,9 +512,109 @@
       retainedDetails.hidden=false;
     }
     const sourceCoverageList=h('div',{class:'os-sync-source-coverage-list'});
+    const skippedCount=h('span',{class:'os-sync-disclosure-runtime-count'});
     const sourceCoverageDetails=h('details',{class:'os-sync-source-coverage',hidden:true},[
       disclosureCaption('sourceCoverageSummary'),sourceCoverageList
     ]);
+    sourceCoverageDetails.firstElementChild.append(skippedCount);
+    // Keep diagnostics read-only, scoped to the comparison. Never feed their
+    // names, reasons or suggested actions back into the candidate snapshot.
+    const penNotice=h('details',{class:'os-sync-pen-notice',hidden:true});
+    function renderPending(next,old,coverage){
+      const issues=coverage.unsupported;
+      const names=next['strings.en']||{},oldNames=old['strings.en']||{};
+      const label=(key,id,fallback)=>{
+        const ru=next[key]?.[id]?.name||old[key]?.[id]?.name;
+        const en=names[key]?.[id]?.n||oldNames[key]?.[id]?.n;
+        return String((lang==='en'?en||ru:ru||en)||fallback).slice(0,130);
+      };
+      // Availability is based on what a player sees now. A proposed source
+      // value cannot fill a gap until it has actually been published.
+      const missingPen=Object.values(displayItems(old.items||{})).filter(row=>row?.slot==='weapon'&&
+        (!Number.isSafeInteger(row.PEN)||row.PEN<0));
+      if(missingPen.length){
+        const row=['penSummary','Без точного минимума атаки','Minimum attack unknown'];
+        const caption=h('span',{class:'os-sync-disclosure-caption',text:copy(...row)});
+        const heading=h('summary',{},[caption,h('span',{class:'os-sync-disclosure-runtime-count',
+         text:' · '+missingPen.length})]);
+        bindDisclosureCaption(heading,caption,row[0],row);
+        penNotice.replaceChildren(heading,
+         authored('p',{},'penHelp',
+          'Для этих предметов в D1 не задано пробитие (PEN). В Книге героя показана только верхняя граница атаки. Если знаешь точное значение, открой предмет в энциклопедии и выбери «+ Параметр предмета» → «Пробитие». Затем повтори сверку.',
+          'These weapons have no valid penetration (PEN) in D1. The Hero Book shows maximum attack only. If you know the exact value, open the encyclopedia entry and choose “+ Item field” → “Penetration”. Then check again.'),
+         h('ul',{},missingPen.map(({id,name,nameEn})=>h('li',{text:
+          (lang==='en'?nameEn||oldNames.items?.[id]?.n||name:name)+' · №'+id}))));
+        penNotice.hidden=false;
+      }
+      if(!issues.length)return;
+      skippedCount.textContent=tr(' · Пропущено — ',' · Skipped — ')+issues.length;
+      const groups=new Map();
+      for(const issue of issues){
+        const {dataset:k,path,reason,source:s}=issue;
+        const parts=path.slice(k.length+1).split('.'),id=parts[0],slot=s?.slot;
+        const isNew=reason==='incomplete-new-record';
+        let title=section(k),number=parts.find(v=>/^\d+$/.test(v)),note;
+        if(k==='trades'&&s?.i)title=label('items',s.i,title);
+        else if(k==='itemForth')title=label('items',id,title)+(parts[1]?' +'+parts[1]:'');
+        else if(k==='tables'&&id==='zoneDrops')title=tr('Добыча на карте','Map drops')+' · '+label('maps',parts[1],'');
+        else title=label(k,id,s?.name||s?.n||title);
+        const absent=issue.missing||[];
+        if(reason==='missing-weapon-pen')note=tr('Игра прислала пустое пробитие. Сохранено значение из D1.','The game supplied empty PEN. The existing D1 value is retained.');
+        else if(isNew&&k==='items'){
+          const why=[];
+          if(slot==='weapon'&&absent.includes('PEN'))why.push(tr('пробитие (PEN)','penetration (PEN)'));
+          if(absent.includes('effects'))why.push(tr('полный список эффектов','full effect list'));
+          if(slot&&absent.includes('soulslot'))why.push(tr('число гнёзд','socket count'));
+          note=why.length?tr('OS не передала ','OS omitted ')+why.join(', ')+'.':
+           tr('В карточке нет всех полей для добавления предмета.','The item record lacks required fields.');
+        }else if(isNew&&k==='monsters')note=tr('Есть карточка добычи. Для полного профиля нужны здоровье, характеристики и сопротивления.',
+         'The drop listing lacks health, stats and resistances required for a full profile.');
+        else if(isNew&&k==='trades'&&absent.includes('npc'))note=tr('В рецепте не указан персонаж для обмена.','No exchange NPC is listed in this recipe.');
+        else if(reason==='compact-stats-without-canonical-effects')note=tr('Есть итоговый бонус. Нужна проверка его условий и составляющих.','The total bonus is available. Its components and conditions need review.');
+        else if(k==='tables'&&id==='zoneDrops')note=tr('Изменились правила добычи. Сверь монстров, награды и шансы на карте.','Drop rules changed. Check the monsters, rewards and odds for this map.');
+        else note=tr('Проверь формат и значение в исходном файле. Данные в D1 сохранены.','Check the format and value in the source file. D1 values are retained.');
+        const group=groups.get(k)||[];
+        group.push({title,number,note,path,reason,absent,query:[title,path,reason,note,section(k),s?.name,...absent].join(' ').toLowerCase()});
+        groups.set(k,group);
+      }
+      const filter=h('input',{type:'search',class:'os-sync-pending-search',
+       'aria-label':tr('Найти пропущенную запись','Find a skipped entry'),
+       placeholder:tr('Название, номер или параметр…','Name, ID or field…')});
+      const result=h('div',{class:'os-sync-pending-groups',tabindex:'0',role:'region','aria-label':tr('Пропущенные данные','Skipped data')});
+      const total=h('output',{'aria-live':'polite'});
+      const renderGroups=()=>{
+        result.replaceChildren();result.scrollTop=0;
+        const q=filter.value.toLowerCase().trim().replace(/^[№#]\s*/,'');
+        let count=0;
+        for(const [k,rows]of groups){
+          const visible=rows.filter(row=>/^\d+$/.test(q)?row.number===q:row.query.includes(q));
+          if(!visible.length)continue;
+          const panel=h('details',{class:'os-sync-pending-group'},[
+            h('summary',{},[h('strong',{text:section(k)}),h('span',{text:String(visible.length)})])]);
+          panel.open=Boolean(q)||!count;count+=visible.length;
+          for(const row of visible){
+            const entry=h('details',{class:'os-sync-pending-entry'});
+            entry.append(h('summary',{},[
+              h('strong',{text:row.title}),h('small',{text:row.number?'№'+row.number:''}),
+              h('span',{text:row.note})]),
+             h('code',{text:row.path+' · '+row.reason}));
+            if(row.absent.length)entry.append(h('p',{text:tr('Отсутствующие поля — ','Missing fields — ')+row.absent.join(', ')}));
+            panel.append(entry);
+          }
+          result.append(panel);
+        }
+        total.textContent=count+' / '+issues.length;
+        if(!count)result.append(h('p',{text:tr('Ничего не найдено. Измени запрос.','No results. Try another search.')}));
+      };
+      filter.addEventListener('input',renderGroups);
+      sourceCoverageList.append(authored('p',{},'skippedEntryHelp',
+       'Эти данные пропущены при сверке. Раскрой строку, чтобы увидеть поля для проверки. После уточнения данных повтори сверку.',
+       'These entries were skipped. Expand a row to see which fields need review. Compare again once the missing data is available.'),
+       h('div',{class:'os-sync-pending-toolbar'},[filter,total]),result);
+      sourceCoverageDetails.hidden=false;
+      sourceCoverageDetails.open=false;
+      renderGroups();
+    }
     const status = h('p', {class:'os-sync-status',role:'status'});
     // The durable backup belongs to an already-published snapshot, including
     // when this panel has only been opened or used for a read-only comparison.
@@ -740,7 +846,7 @@
     if(clearControl!==clearSearch)clearControl.classList.add('os-sync-search-clear-editor');
     searchField.insertBefore(clearControl,
      searchField.querySelector('.os-sync-secondary-pencil'));
-    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,sourceCoverageDetails,retainedDetails,summary,status,
+    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,sourceCoverageDetails,penNotice,retainedDetails,summary,status,
       action(retryReadback,'retryReadback','Проверить публикацию повторно','Recheck published catalog'),backupBanner,diagnostic,progress,
       filters,overview,searchField,results);
     for(const element of [filters,overview,searchField,results])element.hidden=true;
@@ -1142,7 +1248,7 @@
       const groups=importer.files.filter(name=>changes.some(row=>row.dataset===name));
       const ordered=[...groups.filter(name=>name!=='meta'),...groups.filter(name=>name==='meta')];
       overviewValues.textContent=ordered.length?' '+
-        ordered.map(name=>(review.labels[name]||name)+' · '+
+        ordered.map(name=>section(name)+' · '+
           changes.filter(row=>row.dataset===name).length).join('   •   '):'';
       overview.hidden=!reviewing||!changes.length;
       for(const panel of results.querySelectorAll('.os-sync-group')){
@@ -1186,7 +1292,7 @@
         .replace(/<item\s+([0-9]{1,12})\s*\/?>/gi,(_,id)=>referenceName(id)||' ')
         .replace(/<br\s*\/?>/gi,' ');
       const text=[
-        review.labels[change.dataset]||change.dataset,
+        review.labels[change.dataset]||change.dataset,sectionNames[change.dataset],
         change.title,description.title,description.titleEn,description.summary,description.summaryEn,
         ...description.rows.flatMap(field=>[
           field.label,field.labelEn||'',field.noteEn||'',field.linkedItemName||'',
@@ -1480,7 +1586,7 @@
         const groupCaption=h('span',{class:'os-sync-status-copy',
           text:copy(groupStatusKey,groupStatusRow[1],groupStatusRow[2])});
         const groupHeading=h('summary',{class:'os-sync-group-heading'},[
-          h('strong',{text:review.labels[name]||name}),
+          h('strong',{text:section(name)}),
           h('span',{class:'os-sync-count'},[
             h('span',{class:'os-sync-group-runtime-count',text:selected+' / '+group.length}),
             document.createTextNode(' '),groupCaption
@@ -1639,6 +1745,7 @@
       diagnostic.hidden=true;diagnosticText.textContent='';
       baseline=null;upstream=null;legacy=null;legacyRows=null;activeSnapshot=null;
       retainedDetails.hidden=true;retainedDetails.open=false;retainedDetails.replaceChildren();
+      penNotice.hidden=true;penNotice.open=false;penNotice.replaceChildren();
       sourceCoverage=null;sourceCoverageDetails.hidden=true;sourceCoverageList.replaceChildren();
       reviewStale=false;
       sourceEvidenceBanner.hidden=true;sourceEvidenceBanner.textContent='';
@@ -1694,13 +1801,8 @@
             throw Error(tr('Игровой каталог обновился во время проверки. Повтори сверку.','Game data changed during comparison. Run the check again.'));
           if(evidence.derivedCounts.length||evidence.derivedLocaleCounts.length||!evidence.hasFingerprints){
             sourceEvidenceBanner.textContent=tr(
-              'Источник не публикует часть прежних метаданных. Количества измерены по полученным JSON; исходные сведения и отсутствующие контрольные суммы не подменялись. ',
-              'The source omits some older metadata. Counts were measured from the received JSON; original metadata and missing fingerprints were not replaced. ')+
-              tr(
-                'Повторное чтение подтвердило одинаковые значения всех 17 файлов. ',
-                'A second read confirmed identical values in all 17 files. ')+
-              tr('Отсутствующие в выгрузке записи и свойства будут сохранены. Сравниваются только переданные значения.',
-                'Records and properties omitted from the export will be retained. Only supplied values are compared.');
+             'Повторное чтение подтвердило одинаковые значения всех 17 файлов. Сравнены только полученные от игры данные.',
+             'The second read matched all 17 files. Only data supplied by the game was compared.');
             sourceEvidenceBanner.hidden=false;
           }
         }else importer.normalize(next,approved);
@@ -1744,20 +1846,11 @@
              ' Отсутствующие записи не предлагаются к удалению.',
              ' Omitted records are not proposed for removal.');
           renderRetained(sourceCoverage);
-          if(sourceCoverage.requiresReview){
-            sourceEvidenceBanner.textContent+=tr(' Не удалось сопоставить часть переданных значений: ',
-              'Some supplied values could not be compared: ')+sourceCoverage.unsupported.length+
-              tr('. Они не включены в изменения; существующие значения сохранены.',
-                '. They are excluded from changes; existing values are retained.');
-            sourceCoverageDetails.hidden=false;
-            for(const issue of sourceCoverage.unsupported){
-              // Source paths/reasons are immutable diagnostics, not editable
-              // authorial captions or executable markup.
-              const reason=tr('Формат или соответствие значения не подтверждены',
-                'The value format or mapping could not be verified');
-              sourceCoverageList.append(h('p',{text:issue.path+' — '+reason+' ('+issue.reason+')'}));
-            }
-          }
+          renderPending(next,old,sourceCoverage);
+          if(sourceCoverage.requiresReview)
+            sourceEvidenceBanner.textContent+=tr(' Пропущено при сравнении — ',' Skipped during comparison — ')+
+             sourceCoverage.unsupported.length+tr('. Эти данные не попадут в обновление. Каталог D1 пока не изменён.',
+              '. These values are excluded from this update. D1 has not changed.');
         }
         const oldSha=old.meta?.sha||{},newSha=next.meta?.sha||{};
         const fingerprintCount=[...new Set([...Object.keys(oldSha),...Object.keys(newSha)])]

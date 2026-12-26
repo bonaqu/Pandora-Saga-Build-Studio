@@ -172,8 +172,8 @@
       retainedFields:0,matchedSummaries:0,presentationFields:0,emptyDatasets:[],unsupported:[],requiresReview:false};
     let dataset,stats;
     const retained=(kind,amount=1)=>{stats[kind]+=amount;coverage[kind]+=amount};
-    const unsupported=(path,reason,before,source)=>{
-      const issue={dataset,path:path.join('.'),reason,
+    const unsupported=(path,reason,before,source,missing)=>{
+      const issue={dataset,path:path.join('.'),reason,...(missing?{missing}:{}),
         ...(before!==undefined?{published:clone(before)}:{}),source:clone(source)};
       stats.unsupported.push(issue);coverage.unsupported.push(issue);
       return clone(before);
@@ -437,6 +437,9 @@
     const merge=(before,source,path)=>{
       const name=path.join('.'),field=path.at(-1);
       if(source===null){
+        // A missing measurement is not a reset. Explicit numeric 0 remains valid.
+        if(path.length===3&&path[0]==='items'&&field==='PEN'&&Number.isSafeInteger(before))
+          return unsupported(path,'missing-weapon-pen',before,source);
         const nullable=path.length===3&&(
           path[0]==='skills'&&(nullableSkillFields.has(field)||field==='desc')||
           path[0]==='items'&&nullableItemFields.has(field)||
@@ -450,7 +453,8 @@
         return unsupported(path,'invalid-canonical-field-type',before,source);
       const newRequired=before===undefined?requiredNewFields(path):null;
       if(newRequired&&(!plain(source)||newRequired.some(key=>!Object.hasOwn(source,key))))
-        return unsupported(path,'incomplete-new-record',before,source);
+        return unsupported(path,'incomplete-new-record',before,source,
+          newRequired.filter(key=>!plain(source)||!Object.hasOwn(source,key)));
       if(path.length===2&&sourceRecordFields[path[0]]&&plain(source)&&Object.hasOwn(source,'id')&&
         (String(source.id)!==path[1]||path[0]!=='classes'&&
           (!Number.isSafeInteger(source.id)||source.id<1)))

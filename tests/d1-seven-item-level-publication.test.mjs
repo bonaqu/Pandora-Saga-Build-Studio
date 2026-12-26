@@ -11,13 +11,12 @@ const currentMeta=JSON.parse(readFileSync(
 // This publisher is retired and intentionally rejects any post-2026-11-17
 // catalog growth. Its historical 1,140-record fixture must stay immutable:
 // never relax the production CAS guard or retarget it to today's D1.
-const newerIds=['66001','66002','66003','66004','66005','66006',
- '66007','66008','66009','66010','15911307','15912305','15913305',
- '15914305','15915305','15918109','15918110','15918111',
- '15918112','15918113'];
-const newSet=new Set(newerIds);
-const source=Object.fromEntries(Object.entries(currentItems)
- .filter(([id])=>!newSet.has(id)));
+const source=JSON.parse(readFileSync(
+ new URL('../data/catalog-review/ps-ca9a604163b54a2da5c83ea55077ef96/items.json',import.meta.url),'utf8'));
+for(const id of IDS){
+ assert.equal(source[id].level,55);
+ source[id].level=50;
+}
 const clone=x=>structuredClone(x);
 const oldCatalog=()=>{
  const result=clone(source);
@@ -26,8 +25,8 @@ const oldCatalog=()=>{
 };
 test('retired publisher still verifies exactly seven historical level-50 IDs',()=>{
  assert.equal(Object.keys(currentItems).length,currentMeta.counts.items);
- assert.equal(Object.keys(currentItems).length-Object.keys(source).length,newerIds.length);
- assert.ok(newerIds.every(id=>currentItems[id]&&!source[id]));
+ assert.throws(()=>validateItems(source,currentItems),/count or shape/);
+ assert.ok(Object.keys(source).every(id=>currentItems[id]));
  assert.equal(Object.keys(source).length,EXPECTED_COUNT);
  assert.deepEqual(IDS,['19010','19011','20027','20028','21019','21020','22022']);
  for(const id of IDS){

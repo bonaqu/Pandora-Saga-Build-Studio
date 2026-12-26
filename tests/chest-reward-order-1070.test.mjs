@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -47,7 +48,7 @@ test('unknown, missing and invalid chance stay at the end in both directions',()
  assert.deepEqual(indices(M.orderedRewards(data,'unknown')),[1,4,7,3,0,2,5,6]);
 });
 
-test('all 45 source chests preserve rows, group membership and record bytes',()=>{
+test('all source chests preserve rows, group membership and record bytes',()=>{
  const before=JSON.stringify(catalog);
  let total=0;
  for(const box of boxes){
@@ -60,7 +61,7 @@ test('all 45 source chests preserve rows, group membership and record bytes',()=
    }
   }
  }
- assert.equal(boxes.length,45);assert.equal(total,592);
+ assert.equal(boxes.length,chestTotals.all);assert.equal(total,chestTotals.rewards);
  assert.equal(JSON.stringify(catalog),before);
 });
 

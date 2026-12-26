@@ -11,11 +11,11 @@ const base={tables:load('tables'),classes:load('classes'),skills:load('skills'),
  items:load('items'),maps:load('maps'),monsters:load('monsters')};
 const change=fn=>{const after={...base,tables:structuredClone(base.tables)};
  fn(after.tables.zoneDrops);return {after,report:safety.compatibility(base,after)};};
-test('whole source contains 11 zones / 285 rules / 1091 item links with no broken refs',()=>{
+test('whole source contains 12 zones / 305 rules / 1111 item links with no broken refs',()=>{
  const zones=base.tables.zoneDrops;
- assert.equal(zones.length,11);
- assert.equal(zones.reduce((sum,z)=>sum+z.rows.length,0),285);
- assert.equal(zones.reduce((sum,z)=>sum+z.rows.reduce((n,row)=>n+row.items.length,0),0),1091);
+ assert.equal(zones.length,12);
+ assert.equal(zones.reduce((sum,z)=>sum+z.rows.length,0),305);
+ assert.equal(zones.reduce((sum,z)=>sum+z.rows.reduce((n,row)=>n+row.items.length,0),0),1111);
  const check=safety.sourceGraphIntegrity(base,base);
  assert.equal(check.ok,true);
  assert.equal(check.newBroken,0);
@@ -33,7 +33,7 @@ test('two zone-wide hooks have no monster ID and remain valid source data',()=>{
  assert.equal(report.entries[0].contract,'table.zone-drop-parameters');
  assert.equal(safety.sourceGraphIntegrity(base,after).ok,true);
 });
-test('all 285 source-only rule weight updates preserve original identities',()=>{
+test('all 305 source-only rule weight updates preserve original identities',()=>{
  const prev=JSON.stringify(base);
  const {after,report}=change(zones=>{
   for(const z of zones)for(const r of z.rows)r.base+=0.01;

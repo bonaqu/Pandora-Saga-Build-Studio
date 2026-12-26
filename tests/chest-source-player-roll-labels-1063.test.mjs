@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,8 +10,8 @@ const sources=[...data.boxes,...data.npc];
 const byId=id=>sources.find(box=>box.i===id);
 const host={};Function('window',read('pandora-studio-chest-presentation.js'))(host);
 const view=host.PandoraStudioChestPresentation;
-test('45 source chests retain 28 independently grouped reward definitions',()=>{
- assert.equal(sources.length,45);
+test('source chests retain 28 independently grouped reward definitions',()=>{
+ assert.equal(sources.length,chestTotals.all);
  assert.equal(sources.filter(box=>box.rolls.length>1).length,28);
 });
 test('Scout level-15 chest preserves five independent guaranteed rolls',()=>{

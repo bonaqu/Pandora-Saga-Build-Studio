@@ -3,6 +3,8 @@ import {readFileSync} from 'node:fs';
 
 // Browser Back must restore the last viewed article, not a reset chapter.
 export async function runWikiReturn799Smoke(browser,base){
+ const maps=JSON.parse(readFileSync(new URL('../data/os/maps.json',import.meta.url),'utf8'));
+ const rosterSize=new Set(maps['2001001'].mobs).size;
  const context=await browser.newContext({viewport:{width:1250,height:850}});
  await context.route('**/*',route=>
   route.request().url().startsWith(base+'/')?route.continue():route.abort());
@@ -83,12 +85,13 @@ export async function runWikiReturn799Smoke(browser,base){
    await page.locator('[data-wiki-record="2001001"]').click();
    const anchor=article.locator('.wiki-map-jump[data-map-section="monsters"]');
    await anchor.waitFor({state:'visible'});
-   assert.match(await anchor.innerText(),/30/);
+   assert.equal(Number((await anchor.innerText()).match(/(\d+)\s*$/)?.[1]),rosterSize);
+   assert.equal(await article.locator('.wiki-map-monsters .wiki-mob-row').count(),rosterSize);
    await anchor.click();
    const rosterQuery=article.locator('[name="monster-roster-filter"]');
    await rosterQuery.fill('койот');
    const visible=article.locator('.wiki-map-monsters .wiki-mob-row:not([hidden])');
-   const count=await visible.count();assert.ok(count>0&&count<30);
+   const count=await visible.count();assert.ok(count>0&&count<rosterSize);
    const monster=visible.locator('a.wiki-link').first();
    await monster.scrollIntoViewIfNeeded();
    const mapPosition=await page.evaluate(()=>({inner:document.querySelector('#detailContent').scrollTop,

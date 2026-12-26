@@ -36,7 +36,7 @@ const extraLabels={
  EP_IMMUNE_DISEASE:'Невосприимчивость к болезни',
  EP_IMMUNE_EVIL:'Защита от злых чар',
  EP_IMMUNE_KNOCKBACK:'Невосприимчивость к отбрасыванию',
- EP_IMMUNE_NUMB:'Невосприимчивость к онемению',
+ EP_IMMUNE_NUMB:'Сопротивляемость заморозке',
  EP_IMMUNE_RAVING:'Невосприимчивость к помешательству',
  EP_IMMUNE_SILENCE:'Невосприимчивость к молчанию',
  EP_IMMUNE_SLEEP:'Невосприимчивость ко сну',

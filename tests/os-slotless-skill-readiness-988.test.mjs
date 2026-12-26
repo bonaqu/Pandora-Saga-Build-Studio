@@ -51,9 +51,9 @@ test('entire current catalog blocks false slotted grants without touching wearab
   }
  }
  assert.equal(checked,meta.counts.items*28*4);
- assert.equal(slotless,566,'Ten new UTENSIL materials are slotless');
- assert.equal(wearables,594,'Ten new decorations are wearable');
- assert.equal(wronglyGranted,2808,
+ assert.equal(slotless,577,'Winter materials, tickets and cakes stay slotless');
+ assert.equal(wearables,641,'Includes winter weapons and decorations');
+ assert.equal(wronglyGranted,2824,
   'only previously class-and-level-eligible slotless rows were false grants');
  assert.ok(expectedWearable>0);
 });

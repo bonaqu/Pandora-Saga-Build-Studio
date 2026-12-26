@@ -8,8 +8,17 @@ const root={};
 Function('window',read('pandora-studio-item-owner-editor.js'))(root);
 const presenter=root.PandoraStudioItemOwnerEditor;
 
-test('all 83 current source effect codes have English descriptions with no raw game codes',()=>{
+test('83 recognized item effects are translated, the seasonal opcode stays neutral in both locales',()=>{
  const seen=new Set(Object.values(items).flatMap(item=>(item.effects||[]).map(effect=>effect.func)));
+ // Both event weapons share the opcode, but their text describes different
+ // actions. Neither item description establishes an independent bonus.
+ const unknown='EP_ONHIT_AURA_CLEAR';
+ assert.deepEqual(Object.values(items).filter(item=>item.effects?.some(e=>e.func===unknown))
+  .map(item=>item.id),[298,299]);
+ assert.equal(presenter.effectDisplayLabel(unknown,'en'),'Item effect');
+ assert.equal(presenter.effectDisplayLabel(unknown,'ru'),'Игровой эффект');
+ assert.equal(presenter.effectHasDisplayAmount(unknown),false);
+ assert.equal(seen.delete(unknown),true);
  assert.equal(seen.size,83);
  for(const code of seen){
   const english=presenter.effectDisplayLabel(code,'en');

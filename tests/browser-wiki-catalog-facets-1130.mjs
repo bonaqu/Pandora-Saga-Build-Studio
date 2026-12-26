@@ -113,7 +113,7 @@ export async function runWikiCatalogFacets1130Smoke(browser,base){
 
    await chapter('map');
    const north=page.locator('.wiki-list [data-wiki-record="2001001"]');
-   assert.match(await north.innerText(),/30/);assert.match(await north.innerText(),/1–38/);
+   assert.match(await north.innerText(),/31/);assert.match(await north.innerText(),/1–38/);
    await chapter('npc');
    await picker('location').selectOption('map:astir-kingdom');await picker('purpose').selectOption('chest');
    assert.equal(await records().count(),1);

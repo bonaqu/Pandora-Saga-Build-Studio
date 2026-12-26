@@ -1234,13 +1234,29 @@ const MONSTER_SOURCE_TEXT=Object.freeze(['name','nameEn','desc','descEn']);
 const MONSTER_KNOWN_FIELDS=new Set([
  'id',...MONSTER_SOURCE_FIELDS,...MONSTER_SOURCE_TEXT,'iconId'
 ]);
-function monsterSourceIssue(id,record){
+// The OS drop feed also supplies identity-only entries. Require the exact
+// projection and linked loot. Never fill missing HP or resistances with zero.
+const dropIdentity=row=>validObject(row)&&Object.keys(row).every(k=>
+ ['id','name','level','lvMod'].includes(k));
+function monsterSourceIssue(id,record,previous,loot){
  if(!validObject(record))return 'Запись монстра должна быть объектом';
  if(!Number.isSafeInteger(record.id)||record.id<=0||String(record.id)!==String(id))
   return 'Идентификатор монстра не совпадает с ключом записи';
  if(typeof record.name!=='string'||!record.name.trim())
   return 'Нет исходного названия монстра';
- for(const field of MONSTER_SOURCE_NUMBERS){
+ const identity=dropIdentity(record);
+ if(identity){
+  if(!Array.isArray(loot?.d)||!loot.d.length)return 'Нет связанной таблицы добычи монстра';
+  // A full entry may only transition to the short form on the reviewed
+  // seasonal ID reuse. A truncated update for the same mob remains invalid.
+  if(previous&&!dropIdentity(previous)){
+   const replaced={43104:['Тыквенный корнеход','Ледяной голем'],
+    43105:['Тыквенный костяк','Ледяной элементаль'],43106:['Собиратель душ','Ледяной титан']}[id];
+   if(!replaced||previous.name!==replaced[0]||record.name!==replaced[1]||
+      previous.level!==record.level)return 'Нельзя удалять известные характеристики монстра';
+  }
+ }
+ for(const field of identity?['level','lvMod']:MONSTER_SOURCE_NUMBERS){
   // lvMod is absent on most current records. Do not supply a game value.
   if(field==='lvMod'&&!Object.hasOwn(record,field))continue;
   const value=record[field];
@@ -1252,6 +1268,7 @@ function monsterSourceIssue(id,record){
  for(const field of MONSTER_SOURCE_TEXT)
   if(Object.hasOwn(record,field)&&typeof record[field]!=='string')
    return 'Неверный исходный текст монстра: '+field;
+ if(identity)return '';
  if(!validObject(record.resists))return 'Нет исходных сопротивлений монстра';
  for(const field of MONSTER_SOURCE_RESISTS){
   const value=record.resists[field];
@@ -1489,7 +1506,7 @@ function compatibility(before,after){
     const contract=MONSTER_SOURCE_CONTRACTS.find(x=>
      x.matches(id,a,b,before,after));
     const retained=Object.hasOwn(newData,id);
-    const invalid=retained?monsterSourceIssue(id,b):'';
+    const invalid=retained?monsterSourceIssue(id,b,a,after.drops?.[id]):'';
     // Removing an unfamiliar property/channel also changes its semantics.
     // A simultaneous known numeric edit must not auto-approve that removal.
     const unsupported=retained&&(!knownMonsterSourceShape(b)||
@@ -2373,7 +2390,7 @@ function checkMonsterSources(before,after){
    // A retained or newly added row must still have complete known fields.
    if(!Object.hasOwn(newMonsters,id))continue;
    inspected++;
-   const detail=monsterSourceIssue(id,newMonsters[id]);
+   const detail=monsterSourceIssue(id,newMonsters[id],oldMonsters[id],after.drops?.[id]);
    if(detail)entries.push({dataset:'monsters',id,detail,
     name:String(newMonsters[id]?.name||oldMonsters[id]?.name||id).slice(0,85)});
   }

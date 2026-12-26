@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -24,8 +25,8 @@ test('Russian game bonuses display the in-game abbreviations without changing EP
 test('all known 12 real location chests and their reward sources appear in encyclopedia',()=>{
  const chests=JSON.parse(file('data/os/chests.json'));
  const items=JSON.parse(file('data/os/items.json'));
- assert.equal(chests.npc.length,12);
- assert.equal(chests.boxes.length,33);
+ assert.equal(chests.npc.length,chestTotals.npc);
+ assert.equal(chests.boxes.length,chestTotals.boxes);
  const a=chests.npc[0],reward=a.rolls.flat().find(x=>x.i!=null);
  const data={chests,items,monsters:{},drops:{},maps:{},instances:[],
   trades:{trades:[],npcs:{},mapNames:{}},skills:{},souls:{},tables:{}};

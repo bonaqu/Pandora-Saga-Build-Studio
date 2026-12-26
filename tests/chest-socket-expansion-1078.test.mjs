@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -27,12 +28,12 @@ test('source identity and chance survive filtering and independent view expansio
  assert.deepEqual(belt().map(x=>[x.soul,x.p]),[[1,0.45],[2,0.46],[3,0.35]]);
  assert.equal(JSON.stringify(catalog),before);
 });
-test('all 45 official source chests retain all 592 independent reward rows',()=>{
+test('all official source chests retain all independent reward rows',()=>{
  let actual=0;
  for(const chest of boxes)for(const rows of chest.rolls){actual+=rows.length;
   assert.equal(M.orderedRewards(rows,'source').length,rows.length);
  }
- assert.equal(boxes.length,45);assert.equal(actual,592);
+ assert.equal(boxes.length,chestTotals.all);assert.equal(actual,chestTotals.rewards);
 });
 test('compact Soul groups keep every original source row without redundant expand buttons',()=>{
  const app=read('pandora-studio-app.js');

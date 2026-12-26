@@ -5993,8 +5993,9 @@ function renderWikiWithSource(root,initialSourceError=null){
     ['belt','Пояса','Belts'],['ear','Серьги','Earrings']];
   const typeSelect=h('select',{class:'wiki-equipment-type',
    'aria-label':wt('Вид предметов','Item type'),onchange:event=>{
+    const wasElemental=wikiItemType==='elemental';
     wikiItemType=event.target.value;wikiShown=100;wikiSelection={...wikiSelection,id:null,highlight:null};
-    if(wikiItemType==='elemental'||wikiItemType==='utility')renderDetails();
+    if(wasElemental||wikiItemType==='elemental'||wikiItemType==='utility')renderDetails();
     else if(wikiIndex){for(const button of categories.querySelectorAll('[data-wiki-chapter]'))
      button.classList.toggle('chosen',button.dataset.wikiChapter==='item');draw()}
    }});
@@ -7043,12 +7044,13 @@ function renderWikiWithSource(root,initialSourceError=null){
    }).allowed&&window.PandoraUIPlanner.raceCompatible(rec,state.race,state.gender);
   const utilityCategories=item=>window.PandoraWikiData.utilityCategories(item,wikiData?.skills);
   const isUtilityItem=item=>utilityCategories(item).length>0;
+  const matchesWeaponElement=item=>{
+   const element=window.PandoraConditionalItemBonuses?.elementOf?.(item);
+   return Boolean(element)&&(wikiElementFilter==='all'||element===wikiElementFilter);
+  };
   const isVisibleItem=(item,kind)=>kind==='all'?true:
    kind==='equipment'?slotKeys.includes(item.slot):
-   kind==='elemental'?item.slot==='weapon'&&
-    Boolean(window.PandoraConditionalItemBonuses?.elementOf?.(item))&&
-    (wikiElementFilter==='all'||
-     window.PandoraConditionalItemBonuses.elementOf(item)===wikiElementFilter):
+   kind==='elemental'?matchesWeaponElement(item):
    kind==='utility'?isUtilityItem(item)&&
     (wikiEffectFilter==='all'||utilityCategories(item).includes(wikiEffectFilter)):
     item.slot===kind;
@@ -7114,7 +7116,7 @@ function renderWikiWithSource(root,initialSourceError=null){
      if(type==='skill')return filterModel.matches(id,wikiSkillFilter);
      if(type!=='item')return true;
      if(!isVisibleItem(rec,wikiItemType))return false;
-     return ['all','elemental','utility'].includes(wikiItemType)||wikiItemEligibility==='all'||
+     return ['all','utility'].includes(wikiItemType)||wikiItemEligibility==='all'||
       heroCompatible(rec,state.level);
     });
    if(type==='skill'&&wikiSkillFilter==='racial'&&!wikiSearch)
@@ -7655,7 +7657,8 @@ function renderWikiWithSource(root,initialSourceError=null){
         editWikiValue(dd,rec.kind,{type:'select',options:options.filter(x=>present.has(x.value)),
          onCommit:next=>saveWikiItemField(id,'kind',next)});
        }else editWikiValue(dd,value,{type:'number',max:key==='soulslot'?3:100000,
-        integer:key==='soulslot',onCommit:next=>saveWikiItemField(id,key,next)});
+        integer:key==='soulslot'||key==='PEN',strictInteger:key==='PEN',
+        numericLabel:key==='PEN'?fieldName:null,onCommit:next=>saveWikiItemField(id,key,next)});
       };
      }
      dl.append(dt,dd);
@@ -7675,15 +7678,32 @@ function renderWikiWithSource(root,initialSourceError=null){
        for(const [label,,key] of missing)
         select.append(h('option',{value:key,text:label}));
        add.replaceWith(select);
-       select.onchange=()=>{if(select.value)void saveWikiItemField(id,
-        select.value,0).catch(e=>showStudioToast(e.message,'warning'))};
+       select.onchange=()=>{
+        if(!select.value)return;
+        if(select.value!=='PEN'){
+         void saveWikiItemField(id,select.value,0).catch(e=>showStudioToast(e.message,'warning'));
+         return;
+        }
+        // Unknown PEN and a confirmed zero have different attack ranges.
+        const label=window.PandoraItemPresentation.fieldLabel('PEN',lang,override);
+        const dt=h('dt',{'data-item-field':'PEN',text:label}),dd=h('dd');
+        select.onblur=null;select.remove();dl.append(dt,dd);
+        editWikiValue(dd,'',{type:'number',integer:true,strictInteger:true,
+         numericLabel:label,returnFocus:add,onCommit:next=>saveWikiItemField(id,'PEN',next),
+         onFinished:()=>{dt.remove();dd.remove();if(dl.isConnected)dl.after(add)}});
+       };
        select.onblur=()=>{if(select.isConnected)select.replaceWith(add)};
        select.focus();
       };
       detail.append(add);
      }
     }
-    if((rec.effects?.length||0)>0||(adminEditing&&adminToken)){
+    // Enhancement text is available even when the source omits base effects.
+    const conditionalRules=window.PandoraConditionalItemBonuses;
+    const conditional=conditionalRules?.parse?.(rec);
+    const proc=conditional?.iceBlast||conditional?.phoenix;
+    const showEnhancements=conditional?.rows?.length||proc;
+    if(rec.effects?.length||(adminEditing&&adminToken)||showEnhancements){
      const effectRows=rec.effects||[];
      const itemEditor=window.PandoraStudioItemOwnerEditor;
      const effectOptions=adminEditing&&adminToken?
@@ -7702,7 +7722,8 @@ function renderWikiWithSource(root,initialSourceError=null){
      const update=(index,patch)=>saveWikiItemField(id,'effects',
       effectRows.map((effect,i)=>i===index?{...effect,...patch}:effect));
      const list=h('div',{class:'wiki-owner-effects'});
-     list.append(itemBind(h('h4'),rec.slot==null?'itemEffects':'itemBonuses'));
+     if(effectRows.length||(adminEditing&&adminToken))
+      list.append(itemBind(h('h4'),rec.slot==null?'itemEffects':'itemBonuses'));
      if(structureRepair)list.append(h('p',{
       class:'wiki-structure-repair-note',
       text:wt('Показатель ремонта сооружения — не восстановление ОЗ персонажа.',
@@ -7734,9 +7755,9 @@ function renderWikiWithSource(root,initialSourceError=null){
          (key==='a'&&effect.func==='EP_DESTINED_POISON')))
          value.append(h('small',{text:key==='a'?
           wt('Неизвестный параметр','Unknown effect parameter'):label}));
-        const signed=/^EP_(?:MAXLIFE|MAXMANA|STRENGTH|VITARITY|AGILITY|DEXTERITY|SPIRITUAL|INTELIGENCE|ARMORCLASS|TOHIT|CRITICALRATE|DAMAGERATE|FIRE_RESISTANCE|COLD_RESISTANCE|MAGIC_RESISTANCE|ATTACKINTERVAL|DARK_RESISTANCE|HOLY_RESISTANCE|POISON_RESISTANCE|MOVESPEED|AVOIDANCE|DESTINE_WARDING|ELEMENT_DAMAGE|VOLUME_EXP|IMMUNE_BURN|IMMUNE_VIT_TYPE|SKILL_BENCH)/.test(effect.func);
+        const signed=/^EP_(?:MAXLIFE|MAXMANA|STRENGTH|VITARITY|AGILITY|DEXTERITY|SPIRITUAL|INTELIGENCE|ARMORCLASS|TOHIT|CRITICALRATE|DAMAGERATE|FIRE_RESISTANCE|COLD_RESISTANCE|MAGIC_RESISTANCE|ATTACKINTERVAL|DARK_RESISTANCE|HOLY_RESISTANCE|POISON_RESISTANCE|MOVESPEED|AVOIDANCE|DESTINE_WARDING|ELEMENT_DAMAGE|VOLUME_EXP|IMMUNE_BURN|IMMUNE_NUMB|IMMUNE_VIT_TYPE|SKILL_BENCH)/.test(effect.func);
         const percentage=key==='a'&&(/_SCALE$/.test(effect.func)||
-         ['EP_IMMUNE_BURN','EP_IMMUNE_VIT_TYPE','EP_SKILL_BENCH','EP_SKILL_DELAY'].includes(effect.func));
+         ['EP_IMMUNE_BURN','EP_IMMUNE_VIT_TYPE','EP_SKILL_BENCH','EP_SKILL_DELAY','EP_IMMUNE_NUMB'].includes(effect.func));
         const formatted=initial==null?'—':
          (signed&&Number(initial)>0?'+'+initial:String(initial))+(percentage?'%':'');
         const number=h('strong',{text:formatted});
@@ -7816,8 +7837,7 @@ function renderWikiWithSource(root,initialSourceError=null){
       };
       list.append(plus);
      }
-     const conditional=window.PandoraConditionalItemBonuses?.parse?.(rec);
-     if(conditional&&(conditional.rows.length||conditional.phoenix)){
+     if(showEnhancements){
       const section=h('section',{class:'wiki-conditional-bonuses'});
       section.append(h('h4',{text:wt('Бонусы заточки','Enhancement bonuses')}),
        h('p',{class:'wiki-conditional-condition',text:
@@ -7826,22 +7846,24 @@ function renderWikiWithSource(root,initialSourceError=null){
        const line=h('div',{class:'wiki-owner-effect wiki-conditional-row'});
        line.append(h('span',{class:'wiki-owner-effect-name',text:wt(bonus.name,bonus.nameEn||bonus.name)}),
         h('span',{class:'wiki-owner-effect-value'},[
-         h('strong',{text:(bonus.absolute?'':'+')+bonus.value+(bonus.unit==='%'?'%':'')})
+         h('strong',{text:(bonus.absolute||bonus.value<=0?'':'+')+bonus.value+(bonus.unit==='%'?'%':'')})
         ]));
        section.append(line);
       }
-      if(conditional.phoenix){
-       const flame=conditional.phoenix;
+      if(proc){
+       const ice=Boolean(conditional.iceBlast);
+       const name=ice?wt('Ледяной взрыв','Ice Blast'):wt('Пламя феникса','Phoenix Flame');
+       const explanation=ice?conditionalRules.iceBlastExplanation(proc,lang==='en'):
+        conditionalRules.phoenixExplanation(proc,lang==='en');
        const line=h('div',{class:'wiki-owner-effect wiki-conditional-row'});
-       const explanation=window.PandoraConditionalItemBonuses.phoenixExplanation(flame);
        const title=h('span',{class:'wiki-owner-effect-name'});
        const term=h('span',{class:'wiki-conditional-term',tabindex:'0',
-        'aria-label':'Пламя феникса. '+explanation,
-        text:wt('Пламя феникса','Phoenix Flame')});
+        'aria-label':explanation,text:name});
        title.append(h('span',{text:wt('Шанс призвать ','Chance to summon ')}),term);
+       if(proc.spellHit)title.append(wt(' при попадании заклинанием',' on a magic hit'));
        line.append(title,h('span',{class:'wiki-owner-effect-value'},[
-        h('strong',{text:'+'+flame.chance+'%'})]));
-       const tip=h('div',{class:'wiki-phoenix-explanation',role:'note',
+        h('strong',{text:'+'+proc.chance+'%'})]));
+       const tip=h('div',{class:ice?'wiki-ice-explanation':'wiki-phoenix-explanation',role:'note',
         text:explanation});section.append(line,tip);
       }
       list.append(section);
@@ -15154,6 +15176,9 @@ async function showCatalogImport(event){
   request:(path,body)=>apiRequest(path,body,adminToken),
   apiBase:API,modal,h,lang,
   canEdit:Boolean(adminEditing&&adminToken),
+  // Show the same effective weapon stats as the Hero Book. Editorial patches
+  // remain separate from the catalog used to plan a D1 publication.
+  displayItems:items=>window.PandoraStudioItemOwnerEditor.applyItems(items,override),
   canCommit:canContinue,
   copyLabel:(key,ru,en)=>ownerCopy('catalog-sync',key,ru,en),
   // One semantic binding updates live ARIA after D1 CAS Save or Undo; the

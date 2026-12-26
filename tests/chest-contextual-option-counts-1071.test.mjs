@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -42,13 +43,13 @@ test('invalid future source p is always sorted after legitimate 0–100 values',
  assert.deepEqual(M.orderedRewards(source,'chance-desc').map(x=>x.index),[4,1,0,2,3,5,6]);
  assert.deepEqual(M.orderedRewards(source,'source').map(x=>x.index),[0,1,2,3,4,5,6]);
 });
-test('full source snapshot 45 chests / 592 rows untouched by sorting',()=>{
+test('full source snapshot chests and rewards untouched by sorting',()=>{
  const before=JSON.stringify(catalog);let total=0;
  for(const box of boxes)for(const group of box.rolls){
   total+=group.length;
   for(const mode of M.rewardSortModes)assert.equal(M.orderedRewards(group,mode).length,group.length);
  }
- assert.equal(boxes.length,45);assert.equal(total,592);
+ assert.equal(boxes.length,chestTotals.all);assert.equal(total,chestTotals.rewards);
  assert.equal(JSON.stringify(catalog),before);
 });
 test('exact same app predicate drives real filtering and prospective counts',()=>{

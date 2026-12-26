@@ -13,7 +13,7 @@ Object.defineProperty(host,'PandoraOSTargetDamage',{get(){
 vm.runInNewContext(read('pandora-studio-catalog-safety.js'),{window:host});
 const S=host.PandoraCatalogSafety;
 const load=name=>JSON.parse(read('data/os/'+name+'.json'));
-const current={monsters:load('monsters'),tables:load('tables')};
+const current={monsters:load('monsters'),tables:load('tables'),drops:load('drops')};
 const mutate=fn=>{
  const next=structuredClone(current);fn(next);return next;
 };
@@ -267,4 +267,19 @@ test('a valid cached preview cannot authorize a malformed combined snapshot',()=
  assert.deepEqual(run.calls.source,[valid,malformed]);
  assert.equal(run.calls.normalize,0);
  assert.equal(run.calls.audit,0);
+});
+
+test('drop-only identities require matching loot, exact fields and no loss of full records',()=>{
+ const small={id:43207,name:'Снеговик-бегун',level:1};
+ assert.deepEqual(current.monsters[43207],small);
+ const check=(old,row,drops=current.drops)=>S.checkMonsterSources(
+  {monsters:old},{monsters:{[row.id]:row},drops}).ok;
+ assert.equal(check({},small),true);
+ assert.equal(check({},small,{}),false);
+ assert.equal(check({},{...small,life:100}),false);
+ assert.equal(check({},{...small,lvMod:-1}),false);
+ assert.equal(check({},{...small,level:0}),false);
+ const old=current.monsters[22104];
+ assert.equal(check({22104:old},{id:22104,name:old.name,level:old.level},
+  {22104:current.drops[43207]}),false);
 });

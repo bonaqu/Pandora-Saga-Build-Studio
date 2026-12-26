@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -80,10 +81,10 @@ test('exact source position fails if original grade changes after index build',(
  const v=make(10);v.rolls[0][0].plus=9;
  assert.equal(M.rewardSourcePosition(v.source,v.rolls),null);
 });
-test('all 592 current chest reward rows stay source-referenced without mutation',()=>{
+test('all current chest reward rows stay source-referenced without mutation',()=>{
  const original=JSON.stringify(catalog);
  const boxes=[...catalog.boxes,...catalog.npc];
- assert.equal(boxes.length,45);
+ assert.equal(boxes.length,chestTotals.all);
  let count=0;
  for(const chest of boxes){
   const idx=env.PandoraWikiData.build({chests:{
@@ -99,7 +100,7 @@ test('all 592 current chest reward rows stay source-referenced without mutation'
      (rollIndex+1)+':'+rewardIndex);
    }
  }
- assert.equal(count,592);
+ assert.equal(count,chestTotals.rewards);
  assert.equal(JSON.stringify(catalog),original);
 });
 test('UI explicitly displays verified zero/10 without touching Hero Book gameplay',()=>{

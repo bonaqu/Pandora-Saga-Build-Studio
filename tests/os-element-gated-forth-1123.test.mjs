@@ -7,6 +7,12 @@ const C=env.PandoraOSCalculator;
 const load=p=>JSON.parse(read('data/os/'+p+'.json'));
 const items=load('items'),itemForth=load('itemForth'),classes=load('classes'),tables=load('tables'),en=load('strings.en');
 const rules=[
+ ...[251,451,651,851,1051,1251,1492,2041,2261,2441].map(id=>
+  [id,'ice',7,['EP_TOHIT_CONST'],/Ice Gem/i]),
+ [1651,'ice',7,['EP_COLD_RESISTANCE_CONST'],/Ice Gem/i],
+ [1861,'ice',7,['EP_TOHIT_CONST','EP_RACE_MANA_COSTCUT'],/Ice Gem/i],
+ [2651,'ice',7,['EP_INTELIGENCE_CONST','EP_RACE_MANA_COSTCUT','EP_COLD_RESISTANCE_CONST'],/Ice Gem/i],
+ [2851,'ice',7,['EP_INTELIGENCE_CONST','EP_RACE_MANA_COSTCUT'],/Ice Gem/i],
  [1641,'light',7,['EP_DAMAGERATE_SCALE','EP_ARMORCLASS_SCALE'],/Light gem/i],
  [1652,'fire',7,['EP_FIRE_RESISTANCE_CONST'],/Fire gem/i],
  [2652,'fire',7,['EP_SPIRITUAL_CONST','EP_FIRE_RESISTANCE_CONST'],/Fire gem/i],
@@ -33,7 +39,7 @@ function character(id,grade,gemSelections=[],forth=itemForth){
 const omit=(id,codes)=>({...itemForth,[id]:Object.fromEntries(
  Object.entries(itemForth[id]).map(([grade,rows])=>[grade,
   rows.filter(row=>!codes.includes(row.func))]))});
-test('eight canonical elemental conditions match current RU/EN descriptions and Forth rows',()=>{
+test('22 elemental conditions match current RU/EN descriptions and Forth rows',()=>{
  for(const [id,element,min,codes,english] of rules){
   const record=items[id];
   assert.equal(record.id,id);assert.equal(record.slot,'weapon');
@@ -45,10 +51,10 @@ test('eight canonical elemental conditions match current RU/EN descriptions and 
   assert.ok(codes.every(code=>Object.values(itemForth[id]).flat().some(row=>row.func===code)));
  }
 });
-test('792 equipped-character vectors require exact selected element and item/grade identity',()=>{
+test('2178 equipped-character vectors require exact selected element and item/grade identity',()=>{
  const original=JSON.stringify(itemForth);let count=0;
  for(const [id,element,min,codes] of rules)for(let grade=0;grade<=10;grade++){
-  const correct=gem(id,grade,element),wrong=gem(id,grade,'ice');
+  const correct=gem(id,grade,element),wrong=gem(id,grade,element==='ice'?'fire':'ice');
   const inactive=omit(id,codes);
   const cases=[
    ['correct physical',[correct],true],
@@ -72,7 +78,7 @@ test('792 equipped-character vectors require exact selected element and item/gra
    count++;
   }
  }
- assert.equal(count,792);
+ assert.equal(count,2178);
  assert.equal(JSON.stringify(itemForth),original,'raw source remains immutable');
 });
 test('actual +10 examples suppress only the documented elemental bonus',()=>{
@@ -81,6 +87,13 @@ test('actual +10 examples suppress only the documented elemental bonus',()=>{
  assert.deepEqual([none.combat.defense.known,light.combat.defense.known],[69,73]);
  assert.equal(none.combat.defense.verified,false);assert.equal(light.combat.defense.verified,false);
  for(const [id,element,select,amount] of [
+  [251,'ice',x=>x.combat.accuracy.equipment,28],
+  [1651,'ice',x=>x.resistances.elements.ice,12],
+  [1861,'ice',x=>x.combat.manaCost.equipment,8],
+  [2261,'ice',x=>x.combat.accuracy.equipment,20],
+  [2651,'ice',x=>x.resistances.elements.ice,16],
+  [2651,'ice',x=>x.stats.int,4],
+  [2851,'ice',x=>x.stats.int,4],
   [1652,'fire',x=>x.resistances.elements.fire,12],
   [2652,'fire',x=>x.resistances.elements.fire,16],
   [2652,'fire',x=>x.stats.spi,4],
@@ -117,4 +130,24 @@ test('source inspection and independent Forth rows remain unchanged',()=>{
  const invalid=character(2653,10,[],bad);
  // Filtering must not turn a malformed tier into a usable earlier/other row.
  assert.equal(invalid.stats.int,character(2653,10,[],{...itemForth,2653:{}}).stats.int);
+});
+test('Frost Wand distinguishes the legacy unconditional table from the winter release with the same ID',()=>{
+ const current=items[2651],legacy={...current,desc:'При усовершенствовании с помощью самоцвета льда больше, чем на +6, есть 3% шанс при ударе заморозить противника.'};
+ const oldRows=[{func:'EP_INTELIGENCE_CONST',a:2,b:0},{func:'EP_MAXMANA_SCALE',a:5,b:0}];
+ const old={2651:{6:oldRows,7:oldRows}};
+ const vector=(weapon,grade,element,forth)=>{
+  const calc=C.base({classData:classes.MAGE,jobData:tables.jobInit.MAGE,
+   raceData:tables.raceInit.ELF,allocation:{},level:45,records:[['item:2651',weapon,grade]],
+   itemForth:forth,gemSelections:element?[gem(2651,grade,element)]:[],
+   combatContext:{jobKey:'MAGE',weapon,weaponGrade:grade,weaponPlus:tables.weaponPlus}});
+  return [calc.stats.int-calc.basic.int,calc.combat.manaCost.equipment,
+   calc.vitalsBonus.mp.percentParts.reduce((s,p)=>s+p.rate,0)];
+ };
+ for(const element of [null,'fire','ice'])for(const grade of [6,7,10]){
+  const levels=element==='ice'?grade-6:0;
+  assert.deepEqual(vector(legacy,grade,element,old),[5,0,5]);
+  assert.deepEqual(vector(current,grade,element,itemForth),[3+levels,2*levels,0]);
+  assert.deepEqual(vector(current,grade,element,old),[3,0,0]);
+  assert.deepEqual(vector(legacy,grade,element,itemForth),[3,0,0]);
+ }
 });

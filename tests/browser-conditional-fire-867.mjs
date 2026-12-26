@@ -57,55 +57,79 @@ async function runFire(browser,base){
 }
 
 async function runFrost(browser,base){
- const context=await browser.newContext({viewport:{width:1366,height:900}});
- await context.addInitScript(()=>{
-  localStorage.setItem('ps-build-studio.v1',JSON.stringify({
-   race:1,gender:0,job:22,level:45,
-   equipment:{0:{id:2651,name:'Морозный жезл'}},
-   refinements:{'0:2651':7},gems:{'0:2651':{type:'physical',element:'ice'}}
-  }));
- });
- await context.route('**/*',route=>
-  route.request().url().startsWith(base+'/')?route.continue():route.abort());
- const page=await context.newPage(),errors=[];
- page.on('pageerror',error=>errors.push(error.message));
- try{
-  await page.goto(base+'/',{waitUntil:'domcontentloaded'});
-  const slot=page.locator('.equipment-slot[data-slot-index="0"].equipped');
-  await slot.waitFor({state:'visible',timeout:25000});await slot.click();
-  const panel=page.locator('#stagePicker');
-  const assertEffect=async expected=>{
-   await page.waitForFunction(expected=>{
-    const dl=document.querySelector('#stagePicker .stage-rich-fields');
-    if(!dl)return false;
-    const heads=[...dl.querySelectorAll('dt')],values=[...dl.querySelectorAll('dd')];
-    const index=heads.findIndex(n=>['Особый эффект','Special effect'].includes(n.textContent.trim()));
-    const found=index<0?null:values[index]?.textContent.trim();
-    return found===expected;
-   },expected,{timeout:15000});
-  };
-  await assertEffect('Шанс заморозки при ударе: 3%');
-  await panel.locator('[data-grade="6"]').click();await assertEffect(null);
-  await panel.locator('[data-grade="10"]').click();
-  await assertEffect('Шанс заморозки при ударе: 3%');
-  await panel.locator('[data-enchant-key="element"][data-enchant-value="fire"]').click();
-  await assertEffect(null);
-  await panel.locator('[data-enchant-key="element"][data-enchant-value="ice"]').click();
-  await assertEffect('Шанс заморозки при ударе: 3%');
-  await page.locator('#locale [data-locale="en"]').click();
-  await page.waitForFunction(()=>document.documentElement.lang==='en');
-  await assertEffect('Chance to freeze on hit: 3%');
-  await panel.locator('.stage-picker-head > button').click();
-  const book=page.locator('#stageAttributes');
-  if(!await book.isVisible())await page.locator('#hero').click();
-  await book.locator('[data-book-page="attack"]').click();
-  const row=book.locator('[data-weapon-condition="ice-freeze"]');
-  await row.waitFor({state:'visible'});
-  assert.equal((await row.innerText()).trim(),'Chance to freeze on hit: 3%');
-  assert.match(await book.locator('.stage-active-elemental').innerText(),/Ice \+10/);
-  assert.deepEqual(errors,[]);
-  console.log('Chromium conditional ice UX: +6/+7/+10, element, RU/EN, Hero Book');
- }finally{await context.close()}
+ for(const [id,name,job] of [[2651,'Морозный жезл',22],[1861,'Графенс',0],[251,'Клинок-сосулька',0]]){
+  const context=await browser.newContext({viewport:{width:1366,height:900}});
+  await context.addInitScript(({id,name,job})=>{
+   localStorage.setItem('ps-build-studio.v1',JSON.stringify({
+    race:1,gender:0,job,level:45,equipment:{0:{id,name}},
+    refinements:{['0:'+id]:7},gems:{['0:'+id]:{type:'physical',element:'ice'}}
+   }));
+  },{id,name,job});
+  await context.route('**/*',route=>
+   route.request().url().startsWith(base+'/')?route.continue():route.abort());
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  try{
+   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   const slot=page.locator('.equipment-slot[data-slot-index="0"].equipped');
+   await slot.waitFor({state:'visible',timeout:25000});await slot.click();
+   const panel=page.locator('#stagePicker');
+   const assertEffects=async(grade,en=false)=>{
+    await page.waitForFunction(({id,grade,en})=>{
+     const dl=document.querySelector('#stagePicker .stage-rich-fields');
+     if(!dl)return false;
+     const heads=[...dl.querySelectorAll('dt')],values=[...dl.querySelectorAll('dd')];
+     const get=(ru,eng)=>values[heads.findIndex(n=>n.textContent.trim()===(en?eng:ru))]?.textContent.trim();
+     const steps=grade?grade-6:0;
+     const proc=get('Особый эффект','Special effect'),cost=get('Расход ОМ','MP cost');
+     const accuracy=get('Точность','Accuracy'),int=get('ИНТ','INT');
+     if(!grade)return !proc&&!cost&&!accuracy&&!int;
+     if(id===2651)return !proc&&int==='+'+steps&&cost==='-'+2*steps+'%'&&
+      get('Сопротивляемость магии льда','Ice magic resistance')==='+'+4*steps;
+     if(accuracy!=='+'+7*steps||!proc?.includes(en?'Ice Blast':'Ледяной взрыв')||
+      !proc.endsWith(' · '+5*steps+'%'))return false;
+     if(id===1861)return cost==='-'+2*steps+'%'&&proc.includes(en?'magic hit':'заклинанием')&&
+      get('Заморозка при взрыве','Freeze per blast')===8*steps+'%';
+     return get('Шанс заморозки','Chance to inflict Freeze')==='+'+2*steps+'%';
+    },{id,grade,en},{timeout:15000});
+   };
+   await assertEffects(7);
+   await panel.locator('[data-grade="6"]').click();await assertEffects(null);
+   await panel.locator('[data-grade="10"]').click();await assertEffects(10);
+   await panel.locator('[data-enchant-key="element"][data-enchant-value="fire"]').click();
+   await assertEffects(null);
+   await panel.locator('[data-enchant-key="element"][data-enchant-value="ice"]').click();
+   await assertEffects(10);
+   await page.locator('#locale [data-locale="en"]').click();
+   await page.waitForFunction(()=>document.documentElement.lang==='en');
+   await assertEffects(10,true);
+   await panel.locator('.stage-picker-head > button').click();
+   const book=page.locator('#stageAttributes');
+   if(!await book.isVisible())await page.locator('#hero').click();
+   await book.locator('[data-book-page="attack"]').click();
+   const active=book.locator('.stage-active-elemental');
+   await active.waitFor({state:'visible'});
+   const text=await active.innerText();
+   assert.match(text,/Ice \+10/);
+   assert.doesNotMatch(text,/Chance to freeze on hit|Phoenix Flame|\+-/);
+   if(id===2651){
+    assert.doesNotMatch(text,/Ice Blast/);
+    assert.match(text,/INT: \+4/);assert.match(text,/MP cost: -8%/);
+    assert.match(text,/Ice magic resistance: \+16/);
+   }else{
+    assert.match(text,/Ice Blast · estimated damage/);
+    assert.equal(await active.locator('[data-weapon-proc-number="chance"]').innerText(),'20%');
+    assert.equal(await active.locator('[data-weapon-proc-number="cooldown"]').innerText(),'2 s');
+    assert.equal(await active.locator('[data-weapon-condition="blast-freeze"]').count(),id===1861?1:0);
+    if(id===1861){
+     assert.match(text,/Triggers on a magic hit/);assert.match(text,/Freeze chance per blast: 32%/);
+     assert.doesNotMatch(text,/Chance to inflict Freeze/);
+    }else assert.match(text,/Chance to inflict Freeze: \+8%/);
+   }
+   assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+ }
+ console.log('Chromium conditional ice UX: wand, dagger, sword, +6/+7/+10, element, RU/EN, Hero Book');
 }
 
 async function runLightShield(browser,base){

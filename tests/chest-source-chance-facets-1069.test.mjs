@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -76,9 +77,9 @@ test('reported facets exclude invalid source rows, preserve missing counts',()=>
   {minimum:'0.1',count:2},{minimum:'5',count:1}
  ]);
 });
-test('full source snapshot 45 chests, 592 rows, no mutations or group aggregation',()=>{
+test('full source snapshot chests and rewards, no mutations or group aggregation',()=>{
  const before=JSON.stringify(catalog);
- assert.equal(boxes.length,45);
+ assert.equal(boxes.length,chestTotals.all);
  let total=0;
  for(const chest of boxes){
   const f=M.rewardChanceFacets(chest.rolls);
@@ -90,7 +91,7 @@ test('full source snapshot 45 chests, 592 rows, no mutations or group aggregatio
     M.rewardChanceMatches(M.rewardChanceKey(x),entry.minimum)).length,entry.count);
   assert.equal(f.sourceListed+f.unspecified+f.invalid,f.total);
  }
- assert.equal(total,592);
+ assert.equal(total,chestTotals.rewards);
  assert.equal(JSON.stringify(catalog),before);
 });
 test('multi-roll level chests remain separate source groups',()=>{

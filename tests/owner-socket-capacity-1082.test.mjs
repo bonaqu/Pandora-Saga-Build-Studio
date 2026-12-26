@@ -11,7 +11,7 @@ test('checked-in OS items have only 0–3 source sockets',()=>{
    'Unexpected item '+rec.id+' capacity');
   counts[rec.soulslot]++;
  }
- assert.deepEqual(counts,[792,280,67,21]);
+ assert.deepEqual(counts,[836,281,80,21]);
  assert.equal(source['13041'].soulslot,1);
  assert.equal(source['21001'].soulslot,0);
 });
