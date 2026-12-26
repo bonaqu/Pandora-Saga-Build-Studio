@@ -1,7 +1,7 @@
 (function(root){
 'use strict';
-const names={life:'Очки здоровья (ОЗ)',level:'Уровень',vit:'Выносливость',str:'Сила',
-agi:'ПРВ (проворство)',dex:'ЛВК (ловкость)',spi:'Дух',int:'Интеллект',warding:'Уклонение',
+const names={life:'Очки здоровья (ОЗ)',level:'Уровень',vit:'ВЫН (Выносливость)',str:'СИЛ (Сила)',
+agi:'ПРВ (Проворность)',dex:'ЛВК (Ловкость)',spi:'СД (Сила духа)',int:'ИНТ (Интеллект)',warding:'Уклонение',
 ac:'Защита',magicProtection:'Магическая защита',name:'Название',desc:'Описание',
 nameEn:'Название на английском',descEn:'Описание на английском',
 d:'Описание на английском',
@@ -13,8 +13,8 @@ const elements={physical:'физическому урону',fire:'огню',col
 lightning:'молнии',poison:'яду',charm:'очарованию',magic:'магии',holy:'свету',dark:'тьме'};
 // EN review metadata is keyed to known source fields only. Do not translate
 // game item names, arbitrary source paths, player records or unknown fields.
-const namesEn={life:'Health points (HP)',level:'Level',vit:'Vitality',str:'Strength',
- agi:'AGI (agility)',dex:'DEX (dexterity)',spi:'Spirit',int:'Intelligence',
+const namesEn={life:'Health points (HP)',level:'Level',vit:'STA (Stamina)',str:'STR (Strength)',
+ agi:'AGI (Agility)',dex:'DEX (Dexterity)',spi:'SPR (Spirit)',int:'INT (Intellect)',
  warding:'Evasion',ac:'Defense',magicProtection:'Magic defense',
  name:'Name',desc:'Description',nameEn:'English name',descEn:'English description',
  d:'English description',classes:'Available classes',effects:'Effects',

@@ -1602,11 +1602,11 @@ const wikiMonsterRows=Object.freeze([
  ["statMagicDefense","Маг. защита","Magic defense"],
  ["statWarding","Защитный показатель","Warding"],
  ["statStrength","Сила","Strength"],
- ["statVitality","Выносливость","Vitality"],
+ ["statVitality","Выносливость","Stamina"],
  ["statAgility","Проворность","Agility"],
  ["statDexterity","Ловкость","Dexterity"],
- ["statSpirit","Дух","Spirit"],
- ["statIntelligence","Интеллект","Intelligence"],
+ ["statSpirit","Сила духа","Spirit"],
+ ["statIntelligence","Интеллект","Intellect"],
  ["addStat","+ Характеристика","+ Add stat"],
  ["addStatAria","Добавить характеристику монстра","Add monster stat"],
  ["chooseStat","Выбери характеристику","Choose a stat"],
@@ -3910,12 +3910,12 @@ function setAttributePoints(index,added){
  state.stats[STATS[index]]=added;persist();renderOriginVitals(undefined,true);return true;
 }
 const ORIGIN_STAT_LABELS=[
- {short:'ВЫН',name:'Выносливость',nameEn:'Vitality',code:'vit'},
- {short:'СИЛ',name:'Сила',nameEn:'Strength',code:'str'},
- {short:'ПРВ',name:'Проворность',nameEn:'Agility',code:'agi'},
- {short:'ЛВК',name:'Ловкость',nameEn:'Dexterity',code:'dex'},
- {short:'СД',name:'Сила духа',nameEn:'Spirit',code:'spi'},
- {short:'ИНТ',name:'Интеллект',nameEn:'Intelligence',code:'int'}
+ {short:'ВЫН',shortEn:'STA',name:'Выносливость',nameEn:'Stamina',code:'vit'},
+ {short:'СИЛ',shortEn:'STR',name:'Сила',nameEn:'Strength',code:'str'},
+ {short:'ПРВ',shortEn:'AGI',name:'Проворность',nameEn:'Agility',code:'agi'},
+ {short:'ЛВК',shortEn:'DEX',name:'Ловкость',nameEn:'Dexterity',code:'dex'},
+ {short:'СД',shortEn:'SPR',name:'Сила духа',nameEn:'Spirit',code:'spi'},
+ {short:'ИНТ',shortEn:'INT',name:'Интеллект',nameEn:'Intellect',code:'int'}
 ];
 // Legacy save keys remain unchanged: AGI was stored under «Ловкость», DEX under «Сноровка».
 // Recompose only *accessible copy*, not the stat allocations or rendered rows,
@@ -4057,7 +4057,7 @@ function renderOriginStats(calculated=undefined){
   visibleCaption('baseCaption','База','Base'),visibleCaption('totalCaption','Итог','Total')
  ]));
  ORIGIN_STAT_LABELS.forEach((info,i)=>{
-  const name=tr(info.name,info.nameEn),short=lang==='en'?info.code.toUpperCase():info.short;
+  const name=tr(info.name,info.nameEn),short=tr(info.short,info.shortEn);
   const wrap=h('div',{class:'origin-stat-row','data-origin-stat-index':String(i)});
   const title=h('div',{class:'origin-stat-title'},[
    h('b',{text:short}),h('span',{text:name})]);

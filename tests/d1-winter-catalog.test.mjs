@@ -26,7 +26,7 @@ test('zone publication starts at the completed winter release and rejects the re
  assert.equal(BEFORE,WINTER_1144.AFTER);
  assert.equal(BASE,'ps-27d5f07f4637b644d72ac8c1e27c5390');
  assert.equal(BEFORE,'b00456a6a86cdecaa03e02f43b628c3cee67bc11f993a63eb10d5b51cbe221f7');
- assert.equal(TARGET,'ps-2acba0837b71ff36b05cd0b351a82020');
+ assert.equal(TARGET,'ps-a96bce33b319bd96217b84d9766f1a9f');
  assert.notEqual(BASE,TARGET);
  assert.equal(digest({b:[1,2],a:{z:0,x:null}}),digest({a:{x:null,z:0},b:[1,2]}));
  assert.notEqual(digest([0,null]),digest([null,0]));
@@ -77,7 +77,7 @@ test('four-map approval rejects any drift or change of multiplicity before the f
  await assert.rejects(publishReviewedZoneDrops(noSQL,before,{...source,skills:{}}),/Unapproved/);
 });
 
-test('reviewed zone delta stages only tables chunks and reads back the new snapshot through the Worker',async t=>{
+test('reviewed update stages only zone rules, translation counts and RU/EN copy and reads back the new snapshot through the Worker',async t=>{
  if(digest(source)!==AFTER)return assert.throws(approvedSource,/Unreviewed source/);
  const before=approvedBaseline(source);
  const fixture=createCatalogD1Fixture({catalog:before});
@@ -92,7 +92,7 @@ test('reviewed zone delta stages only tables chunks and reads back the new snaps
   return sql.startsWith('SELECT')?statement.all():statement.run();
  };
  await publishReviewedZoneDrops(query,before,source);
- assert.deepEqual([...changed],['tables']);
+ assert.deepEqual([...changed].sort(),['maps','meta','skills','stringsEn','tables']);
  assert.equal(fixture.active(),TARGET);
  const checked=await publicRead(url=>fixture.request(new URL(url).pathname));
  assert.equal(verifyPublic(checked,TARGET),TARGET);

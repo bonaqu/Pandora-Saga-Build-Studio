@@ -68,7 +68,7 @@ test('English comparison and legacy saved states remain valid and complete',()=>
  const rows=comparison.matrixRows(first,second,{...opts,lang:'en'});
  assert.ok(rows.some(x=>x.section==='results'&&x.group==='Hero Book results · Vitals'));
  assert.ok(rows.some(x=>x.key==='gear.0'&&x.label==='Weapon'));
- assert.ok(rows.some(x=>x.key==='priest.priestSpi'&&x.label==='Priest spirit'));
+ assert.ok(rows.some(x=>x.key==='priest.priestSpi'&&x.label==='Priest SPR'));
  const empty=comparison.matrixRows({},{},{...opts,summaryA:[],summaryB:[],calcA:null,calcB:null});
  assert.ok(empty.some(x=>x.key==='effective.vit'&&x.a==='—'&&x.b==='—'));
  assert.ok(empty.some(x=>x.key==='level'&&x.a==='—'&&x.delta===null));
@@ -207,6 +207,8 @@ test('approved stat names in A/B are separate from legacy saved allocation keys'
  assert.equal(get('effective.agi').label,'Проворность');
  const en=comparison.matrixRows(first,second,{...opts,lang:'en',
   stats:storedStats,statLabels});
+ assert.equal(en.find(x=>x.key==='points.vit').label,'Stamina');
+ assert.equal(en.find(x=>x.key==='points.int').label,'Intellect');
  assert.equal(en.find(x=>x.key==='points.agi').label,'Agility');
  assert.equal(en.find(x=>x.key==='points.dex').label,'Dexterity');
  assert.equal(JSON.stringify([first,second]),original);

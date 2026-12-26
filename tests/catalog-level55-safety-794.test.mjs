@@ -73,10 +73,17 @@ test('owner sees exact character stat/HP and MP deltas from selected formula tab
  const next=cloned();
  next.tables.raceInit.HUMAN.vit+=2;
  next.tables.raceInit.HUMAN.spi+=1;
+ next.tables.raceInit.HUMAN.agi+=1;
+ next.tables.raceInit.HUMAN.dex+=2;
  const report=safety.compare(old,next,hero);
  assert.equal(report.hasHero,true);
  assert.ok(report.changes.some(row=>row.key==='stat:vit'&&row.after-row.before===2));
  assert.ok(report.changes.some(row=>row.key==='stat:spi'&&row.after-row.before===1));
+ for(const [key,ru,en] of [['vit','ВЫН','STA'],['agi','ПРВ','AGI'],
+  ['dex','ЛВК','DEX'],['spi','СД','SPR']]){
+  const row=report.changes.find(entry=>entry.key==='stat:'+key);
+  assert.deepEqual([row.ru,row.en],[ru,en]);
+ }
  assert.ok(report.changes.some(row=>row.key==='baseHp'&&row.after>row.before));
  assert.ok(report.changes.some(row=>row.key==='baseMp'&&row.after>row.before));
  assert.equal(report.changes.some(row=>row.key==='attributeBudget'),false);

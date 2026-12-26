@@ -52,6 +52,19 @@ test('editable effect options retain IDs and are localized for owners',()=>{
  const ru=presenter.effectOptions(items,null,'ru');
  const en=presenter.effectOptions(items,null,'en');
  assert.equal(ru.length,en.length);
+ for(const [code,ruName,enName,ruShort,enShort] of [
+  ['EP_VITARITY_CONST','Выносливость','Stamina','ВЫН','STA'],
+  ['EP_STRENGTH_CONST','Сила','Strength','СИЛ','STR'],
+  ['EP_AGILITY_CONST','Проворность','Agility','ПРВ','AGI'],
+  ['EP_DEXTERITY_CONST','Ловкость','Dexterity','ЛВК','DEX'],
+  ['EP_SPIRITUAL_CONST','Сила духа','Spirit','СД','SPR'],
+  ['EP_INTELIGENCE_CONST','Интеллект','Intellect','ИНТ','INT']
+ ]){
+  assert.equal(ru.find(row=>row.value===code)?.label,ruName);
+  assert.equal(en.find(row=>row.value===code)?.label,enName);
+  assert.equal(presenter.effectDisplayLabel(code,'ru'),ruShort);
+  assert.equal(presenter.effectDisplayLabel(code,'en'),enShort);
+ }
  assert.equal(en.find(row=>row.value==='EP_SKILL_EXEC_BALM')?.label,
   'Activates consumable skill');
  assert.equal(ru.find(row=>row.value==='EP_SKILL_EXEC_BALM')?.label,

@@ -117,6 +117,15 @@ export async function runMonsterStatLabels1094Smoke(browser,base){
   '[data-owner-interface-key="'+id+'"]');
  const numeric=page=>page.locator('#detailContent .wiki-monster-stat strong').allInnerTexts();
  const checkLabels=async(page,agi,dex)=>{
+  const en=await page.locator('html').getAttribute('lang')==='en';
+  for(const [field,ru,english,key] of [
+   ['statVitality','Выносливость','Stamina','vit'],['statStrength','Сила','Strength','str'],
+   ['statSpirit','Сила духа','Spirit','spi'],['statIntelligence','Интеллект','Intellect','int']
+  ]){
+   assert.equal(await label(page,field).innerText(),en?english:ru);
+   assert.equal(await label(page,field).locator('..').locator('strong').innerText(),
+    String(monsters[11101][key]));
+  }
   assert.equal(await label(page,'statAgility').innerText(),agi);
   assert.equal(await label(page,'statDexterity').innerText(),dex);
   assert.equal(await label(page,'statAgility').locator('..').locator('strong').innerText(),'9');

@@ -2638,7 +2638,7 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
   predecessor:conjurerUpgrade?420004001:null,
   unit:'',models:[windTrailParameter,windAdditional],
   detailRu:'СД и мастерство Воплощения',
-  detailEn:'SPI and Embodiment mastery'});
+  detailEn:'SPR and Embodiment mastery'});
  const enchantmentFV=sourceEnchantmentFV();
  if(enchantmentFV)add(320011001,'offense',[],manual,{
   completeSourceProof:true,branch:'blessing',modelOnly:true,
@@ -2651,7 +2651,7 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
     'Коэффициент стихийного урона (модель)','Elemental scaling (model)','%')
   ],
   detailRu:'Три исходных FV1 OS; расчётные коэффициенты СД и Благословения, применение ауры не подтверждено',
-  detailEn:'Three OS FV1 channels; modeled SPI and Blessing coefficients, aura application not verified'});
+  detailEn:'Three OS FV1 channels; modeled SPR and Blessing coefficients, aura application not verified'});
  // Further independently verified VARIABLE self-cast effect vectors.
  // Current OS proves scaling but not damage packet semantics; do not
  // manufacture arithmetic by assuming a fixed per-point denominator.
@@ -2694,7 +2694,7 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
    (darkAuraNextSpi===null?'':'; следующий порог СД: '+darkAuraNextSpi),
   detailEn:'Dark Aura (model): '+darkAuraFV[3]+
    ' + whole-number part of '+darkAuraFV[0]+'% Spirit'+
-   (darkAuraNextSpi===null?'':'; next SPI breakpoint: '+darkAuraNextSpi)});
+   (darkAuraNextSpi===null?'':'; next SPR breakpoint: '+darkAuraNextSpi)});
  // For multi-projectile attacks the source exposes multiple independent
  // coefficients. Never fold a secondary hit modifier into the character ATK,
  // infer shot count damage, or treat a range field as confirmed metres.
@@ -2737,12 +2737,12 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
   ['EP_ATTACKINTERVAL_SCALE',[10,0,5,5]]
  ],()=>validStat('spi')?5+Math.floor(stats.spi*.10)+Math.floor(mastery('blessing')*.05):null,
  {branch:'blessing',unit:' инд.',detailRu:'СД и мастерство Благословения',
-  detailEn:'SPI and Blessing mastery'});
+  detailEn:'SPR and Blessing mastery'});
  add(320008001,'defense',[
   ['EP_ARMORCLASS_CONST',[3,0,4,5]]
  ],()=>validStat('spi')?5+Math.floor(stats.spi*.03)+Math.floor(mastery('blessing')*.04):null,
  {branch:'blessing',unit:' защиты',detailRu:'СД и мастерство Благословения',
-  detailEn:'SPI and Blessing mastery'});
+  detailEn:'SPR and Blessing mastery'});
  add(320003001,'defense',[
   ['EP_ONDAMAGE_FIN_DAMAGE_SCALE',[0,0,-20,-10]]
  ],()=>-10-Math.floor(mastery('blessing')/5),
@@ -2760,7 +2760,7 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
   ['EP_AURAHOLY_CONSTANT',[6,0,0,2]]
  ],()=>validStat('spi')?2+Math.floor(stats.spi*.06):null,
  {branch:'exorcism',unit:' урона светом',detailRu:'От СД заклинателя',
-  detailEn:'From caster SPI'});
+  detailEn:'From caster SPR'});
 
  // The real song is a three-hop effect chain; never trust a forged inner
  // record. The validated ROOT skill name provides the on-page identity.
@@ -2773,7 +2773,7 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
   ],()=>validStat('spi')?4+Math.floor(stats.spi*.13)+
    Math.floor(mastery('hymn')*.13):null,
   {song:true,branch:'hymn',unit:' точности и уклонения',
-   detailRu:'СД и мастерство Песнопения',detailEn:'SPI and Hymn mastery'});
+   detailRu:'СД и мастерство Песнопения',detailEn:'SPR and Hymn mastery'});
  }
  if(songAvailable(340004001)&&exact(skill(340004003),'EP_ELEMENT_DAMAGE_SCALE',[8,0,8,4])){
   add(340004001,'offense',[
@@ -2781,7 +2781,7 @@ function scalingSkillPreview({skillCatalog=null,jobKey=null,level=1,
   ],()=>validStat('spi')?4+Math.floor(stats.spi*.08)+
    Math.floor(mastery('hymn')*.08):null,
   {song:true,branch:'hymn',unit:'% стихийного урона',
-   detailRu:'СД и мастерство Песнопения',detailEn:'SPI and Hymn mastery'});
+   detailRu:'СД и мастерство Песнопения',detailEn:'SPR and Hymn mastery'});
  }
  for(const strike of directStrikeCoefficientPreview({
   skillCatalog,jobKey,level,branchMasteries,branchCaps,weaponKind,

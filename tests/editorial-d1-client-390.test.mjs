@@ -219,12 +219,13 @@ test('#390 source-verified monster and chest labels stay below existing owner CA
   'Как открыть сундук','How to open this chest').ru,'Как открыть сундук');
 });
 
-test('#98 corrects only the two installed RU monster defaults without altering the verified snapshot',async()=>{
+test('#98 corrects installed monster names and resistance hints without altering the verified snapshot',async()=>{
  const root=context(),stage=root.PandoraEditorialDefaults,guide=root.PandoraHonorGuide;
  const payload=JSON.parse(read('data/editorial-defaults/snapshot-0.948.0.json'));
  const before=JSON.stringify(payload);
  assert.equal(await stage.installVerified(payload,payload.snapshot,webcrypto.subtle),true);
  for(const [key,old,ru,en] of [
+  ['stat-spirit','Дух','Сила духа','Spirit'],
   ['stat-agility','Ловкость','Проворность','Agility'],
   ['stat-dexterity','Проворство','Ловкость','Dexterity']
  ]){
@@ -234,6 +235,24 @@ test('#98 corrects only the two installed RU monster defaults without altering t
   assert.equal(stage.value(recordKey,'ru'),old,'Verified reader retains the historical source value');
   assert.equal(guide.field({},semantic,'Different caller text',en).ru,old,
    'Compatibility cannot turn arbitrary source text into a replacement default');
+ }
+ for(const [key,old,ru,en] of [
+  ['stat-vitality','Vitality','Выносливость','Stamina'],
+  ['stat-intelligence','Intelligence','Интеллект','Intellect']
+ ]){
+  const semantic='wiki.monster.text.'+key,recordKey='guideedit.book.'+semantic;
+  assert.equal(guide.field({},semantic,ru,en).en,en);
+  assert.equal(guide.field({[recordKey]:JSON.stringify({en:'Owner'})},semantic,ru,en).en,'Owner');
+  assert.equal(stage.value(recordKey,'en'),old);
+  assert.equal(guide.field({},semantic,ru,'Different caller text').en,old);
+ }
+ for(const [index,name,old,now] of [
+  [40,'Сопр. аном. тел.','28 VIT','28 STA'],[41,'Сопр. аном. дух.','28 SPI','28 SPR']
+ ]){
+  const id='guideedit.book.summary.'+index,source=stage.value(id,'hintEn');
+  assert.ok(source.includes(old));
+  assert.equal(guide.summary({},index,name,'').hintEn,source.replace(old,now));
+  assert.equal(guide.summary({[id]:JSON.stringify({hintEn:'Owner'})},index,name,'').hintEn,'Owner');
  }
  assert.equal(guide.field({},'wiki.monster.text.stat-vitality','Wrong fallback','Vitality').ru,
   'Выносливость','Unrelated pinned D1 copy continues to outrank source text');

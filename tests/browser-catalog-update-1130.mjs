@@ -415,10 +415,15 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
    document.querySelector('.wiki-page')?.textContent.includes('Авторский Квеллис 1130'));
 
   source.items['1'].name='Спата: следующее обновление 1130';
+  source.maps[4002001].name='Krampus Grounds (preview)';
+  delete source['strings.en'].maps[4002001];
   sourceReads.clear();await openPanel();await check().click();await waitCompared();
   assert.equal(await page.locator('.os-sync-zone-preview').count(),0);
   assert.equal(await page.locator('.os-sync-zone-report li').count(),source.tables.zoneDrops.length,
    'A second check recognizes published map rules and does not offer repeated inserts');
+  const matchedMaps=await page.locator('.os-sync-zone-report').textContent();
+  assert.match(matchedMaps,/Земли Крампуса/);
+  assert.doesNotMatch(matchedMaps,/Krampus Grounds|preview/i);
   await page.locator('[data-game-dataset="items"]>summary strong').click();
   await page.getByRole('checkbox',{name:/Выбрать изменение Спата: следующее обновление 1130/}).check();
   if(await risk.isVisible())await risk.check();

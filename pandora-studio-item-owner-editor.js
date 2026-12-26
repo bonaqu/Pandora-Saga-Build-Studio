@@ -8,7 +8,7 @@ const effects=[
  ['EP_MAXLIFE_CONST','ОЗ (единицы)'],['EP_MAXMANA_CONST','ОМ (единицы)'],
  ['EP_STRENGTH_CONST','Сила'],['EP_VITARITY_CONST','Выносливость'],
  ['EP_AGILITY_CONST','Проворность'],['EP_DEXTERITY_CONST','Ловкость'],
- ['EP_SPIRITUAL_CONST','Дух'],['EP_INTELIGENCE_CONST','Интеллект'],
+ ['EP_SPIRITUAL_CONST','Сила духа'],['EP_INTELIGENCE_CONST','Интеллект'],
  ['EP_ARMORCLASS_CONST','Защита (единицы)'],['EP_TOHIT_CONST','Меткость'],
  ['EP_CRITICALRATE_CONST','Шанс критического удара'],['EP_DAMAGERATE_CONST','Атака (единицы)'],
  ['EP_MAXLIFE_SCALE','ОЗ (%)'],['EP_MAXMANA_SCALE','ОМ (%)'],
@@ -40,10 +40,10 @@ const extraLabels={
  EP_IMMUNE_RAVING:'Невосприимчивость к помешательству',
  EP_IMMUNE_SILENCE:'Невосприимчивость к молчанию',
  EP_IMMUNE_SLEEP:'Невосприимчивость ко сну',
- EP_IMMUNE_SPI_TYPE:'Невосприимчивость (дух)',
+ EP_IMMUNE_SPI_TYPE:'Сопротивление по СД',
  EP_IMMUNE_STUN:'Невосприимчивость к оглушению',
  EP_IMMUNE_TUMBLE:'Невосприимчивость к падению',
- EP_IMMUNE_VIT_TYPE:'Невосприимчивость (выносливость)',
+ EP_IMMUNE_VIT_TYPE:'Сопротивление по ВЫН',
  EP_MOVESPEED_SCALE:'Скорость передвижения (%)',
  EP_ONDAMAGE_ELEM_SKILL_EXEC:'Стихийное умение при получении урона',
  EP_ONDAMAGE_FIN_DAMAGE_SCALE:'Получаемый конечный урон (%)',
@@ -194,6 +194,12 @@ function effectHasDisplayAmount(func){
   !opaqueEffectNumbers.has(func)&&!func.startsWith('EP_RECOVERY_');
 }
 
+// The audited English source dictionary above keeps its original wording.
+// Use the same player-facing names in the effect picker and in compact rows.
+const playerEffectLabels=Object.freeze({...englishEffectLabels,
+ EP_VITARITY_CONST:'Stamina',EP_INTELIGENCE_CONST:'Intellect',
+ EP_IMMUNE_VIT_TYPE:'Stamina-based resistance'
+});
 function effectOptions(items,wearableItem=null,lang='ru'){
  const chosen=new Set(effects.map(([code])=>code));
  for(const item of Object.values(items||{}))for(const entry of item?.effects||[])
@@ -214,7 +220,7 @@ function effectOptions(items,wearableItem=null,lang='ru'){
   }
  }
  return [...chosen].map(func=>({
-  value:func,label:lang==='en'?(englishEffectLabels[func]||'Effect ('+func+')'):
+  value:func,label:lang==='en'?(playerEffectLabels[func]||'Effect ('+func+')'):
    effectLabels.get(func)||'Игровой эффект «'+func.replace(/^EP_/,'').toLowerCase().replaceAll('_',' ')+'»'
  })).sort((a,b)=>a.label.localeCompare(b.label,lang==='en'?'en':'ru'));
 }
@@ -286,8 +292,13 @@ const statAbbreviations=Object.freeze({
  EP_MAXLIFE_CONST:'ОЗ',EP_MAXMANA_CONST:'ОМ',
  EP_MAXLIFE_SCALE:'ОЗ (%)',EP_MAXMANA_SCALE:'ОМ (%)'
 });
+const statAbbreviationsEn=Object.freeze({
+ EP_STRENGTH_CONST:'STR',EP_VITARITY_CONST:'STA',
+ EP_AGILITY_CONST:'AGI',EP_DEXTERITY_CONST:'DEX',
+ EP_SPIRITUAL_CONST:'SPR',EP_INTELIGENCE_CONST:'INT'
+});
 function effectDisplayLabel(func,lang='ru'){
- if(lang==='en')return englishEffectLabels[func]||'Item effect';
+ if(lang==='en')return statAbbreviationsEn[func]||playerEffectLabels[func]||'Item effect';
  return statAbbreviations[func]||effectLabels.get(func)||'Игровой эффект';
 }
 root.PandoraStudioItemOwnerEditor=Object.freeze({

@@ -94,7 +94,7 @@ function officialPatchNotes(skill,catalog){
     skill.charLevel===50&&skill.prereq===420004001&&skill.cast===1&&
     skill.classes?.CONJURER===1&&has('EP_ALL_RESISTANCE_CONST')&&
     previous(420004001,5))
-  return note('Улучшенная версия Заклинателя с 50-го уровня: подготовка 1 с вместо 5 с; дополнительное сопротивление стихиям растёт с Духом (СД). Точное итоговое сопротивление проверяйте в расчётах персонажа.',
+  return note('Улучшенная версия Заклинателя с 50-го уровня: подготовка 1 с вместо 5 с; дополнительное сопротивление стихиям растёт с Силой духа (СД). Точное итоговое сопротивление проверяйте в расчётах персонажа.',
    'Conjurer level-50 upgrade: 1 s cast instead of 5 s; additional elemental resistance scales with Spirit. See character calculations for the actual result.');
  if(id===420005002&&skill.name==='Летящее лезвие'&&
     skill.charLevel===50&&skill.prereq===420005001&&

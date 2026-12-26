@@ -50,6 +50,8 @@ test('game catalog PEN differs across equal-attack spear/pike, is identical for 
 test('41 independent client min–max readings match double floor with native weapon PEN',()=>{
  assert.deepEqual([rider.length,hunter.length,bogadur.length],[8,24,9]);
  for(const [id,trained,max,expectedMin,label] of [...rider,...hunter,...bogadur]){
+  const inverse=C.solveWeaponPen([{maximum:max,minimum:expectedMin,mastery:trained}]);
+  assert.ok(inverse.candidates.includes(items[id].PEN),label+' includes the recorded PEN');
   const weapon=items[id],branch=weapon.kind==='POLE_ARM'?'thrust':
    weapon.kind==='1H_SWORD'?'slash':'archery';
   const calculated=C.characterSheetPhysicalAttackRange({

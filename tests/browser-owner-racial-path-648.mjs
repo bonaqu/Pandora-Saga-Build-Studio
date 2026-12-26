@@ -466,7 +466,7 @@ export async function runOwnerRacialPath648Smoke(browser,base){
   assert.equal(await page.locator('#originStatSummary [data-owner-copy-id="remainingPrefix"]')
    .textContent(),'Available:');
   assert.match(await page.locator('#originStats .stat-step-increment').first()
-   .getAttribute('aria-label'),/^Increase Vitality/);
+   .getAttribute('aria-label'),/^Increase Stamina/);
   const enPassive=page.locator('#originPassives .origin-passive').first();
   assert.equal((await enPassive.locator('small').textContent()).trim(),'Select');
   assert.match(await enPassive.getAttribute('aria-label'),/ — select$/,

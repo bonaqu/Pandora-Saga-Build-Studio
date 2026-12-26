@@ -34,6 +34,16 @@ test('EN resistance and branch requirements use established English game labels'
  const s=diff('wikiedit.skill.700',{reqs:[{branch:'melee',amount:12}]});
  assert.equal(after(s,'Branch requirements'),'Melee ≥12');
 });
+test('owner history uses game abbreviations without swapping AGI and DEX',()=>{
+ const stats={vit:11,str:12,agi:13,dex:14,spi:15,int:16};
+ for(const [lang,labels] of [
+  ['ru',['ВЫН','СИЛ','ПРВ','ЛВК','СД','ИНТ']],
+  ['en',['STA','STR','AGI','DEX','SPR','INT']]
+ ]){
+  const review=diff('wikiedit.monster.300',stats,lang);
+  assert.deepEqual(labels.map(label=>after(review,label)),Object.values(stats).map(String));
+ }
+});
 test('RU administrative descriptions remain unchanged',()=>{
  const r=diff('wikiedit.monster.300',{resists:{fire:15}},'ru');
  assert.equal(r.title,'Монстр · Страж');

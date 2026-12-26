@@ -154,6 +154,39 @@
     maps:'name mobs',drops:'d',racialPassives:'raceId key skills',unison:'id members rows'
   };
 
+  // Apply the owner glossary only to the reviewed candidate. The original
+  // responses remain intact for the second read and integrity checks.
+  function alignLocale(dataset,candidate,prior){
+    if(dataset==='maps'){
+      for(const [id,row] of Object.entries(candidate)){
+        const published=prior?.[id]?.name;
+        if(typeof row?.name==='string'&&/^[^а-яё]+\(preview\)$/iu.test(row.name)&&
+           typeof published==='string'&&/[а-яё]/iu.test(published))
+          row.name=published;
+      }
+    }
+    if(dataset==='skills'){
+      const skill=candidate[320012001];
+      if(typeof skill?.desc==='string')
+        skill.desc=skill.desc.replace(/проворство(?= и интеллект цели\.)/gu,'проворность');
+    }
+    if(dataset!=='strings.en')return;
+    const codes={VIT:'STA',SPI:'SPR'};
+    for(const group of ['items','souls','skills']){
+      for(const [id,row] of Object.entries(candidate[group]||{})){
+        if(typeof row?.d!=='string')continue;
+        // Only stat bonuses, never narrative text, effect IDs or powerStat.
+        row.d=row.d.replace(/\b(?:sta|vit|str|agi|dex|spr|spi|int)\b(?=\s*[+-]\d)/gi,
+          token=>codes[token.toUpperCase()]||token.toUpperCase());
+        if(group==='skills'&&id==='320012001')
+          row.d=row.d.replace('Strength, Agility, and Intelligence.','Strength, Agility, and Intellect.');
+        if(group==='items'&&id==='11212')
+          row.d=row.d.replace('Per every 4 enhancement levels:<br>INT +1<br>INT +1 for every 4 levels of enhancement',
+            'Per every 4 enhancement levels:<br>INT +1');
+      }
+    }
+  }
+
   function prepareCurrentSource(previous,raw,sourceFiles){
     if(!plain(previous)||!plain(raw)||!plain(previous.meta)||!plain(raw.meta)||
       !Array.isArray(sourceFiles)||!sourceFiles.includes('meta'))
@@ -711,6 +744,7 @@
         Object.keys(previous[dataset]||{}).length)
         unsupported([dataset],'empty-required-dataset',undefined,raw[dataset]);
       snapshot[dataset]=merge(previous[dataset],raw[dataset],[dataset]);
+      alignLocale(dataset,snapshot[dataset],previous[dataset]);
       stats.supportedChanges=changes(dataset,previous[dataset],snapshot[dataset]).length;
       if(dataset==='meta'&&metadataOnlyTechnical(previous.meta,snapshot.meta))stats.supportedChanges=0;
     }

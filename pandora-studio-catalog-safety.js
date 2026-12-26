@@ -10,8 +10,8 @@ const EXPECTED=Object.freeze({
  49:[488,116],50:[504,119],51:[512,122],52:[520,125],
  53:[528,128],54:[536,131],55:[544,134]
 });
-const NAMES=Object.freeze({vit:['ВЫН','VIT'],str:['СИЛ','STR'],
- agi:['ЛВК','AGI'],dex:['СНР','DEX'],spi:['ДУХ','SPI'],int:['ИНТ','INT']});
+const NAMES=Object.freeze({vit:['ВЫН','STA'],str:['СИЛ','STR'],
+ agi:['ПРВ','AGI'],dex:['ЛВК','DEX'],spi:['СД','SPR'],int:['ИНТ','INT']});
 const keys=Object.keys(NAMES);
 const validObject=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const number=value=>Number.isFinite(value)?value:null;

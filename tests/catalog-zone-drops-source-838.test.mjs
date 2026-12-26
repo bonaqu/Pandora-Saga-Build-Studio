@@ -248,3 +248,37 @@ test('a partial pool never creates an extra roll or drops an existing slot varia
   assert.deepEqual(structuredClone(result.snapshot.tables.zoneDrops),prior);
  }
 });
+
+test('current-site review preserves verified map translations, stat bonuses and real upstream edits',()=>{
+ const en=load('strings.en');
+ assert.equal(base.maps[4002001].name,'Земли Крампуса');
+ assert.equal(en.maps[4002001].n,'Krampus Grounds');
+ assert.equal(en.maps[4001003].n,'Pumpkin King’s Domain');
+ assert.equal(en.items[51060].n,'Halloween Chest');
+ assert.match(en.items[51060].d,/<item 80100>/);
+ for(const id of Object.keys(base.maps))assert.ok(en.maps[id]?.n);
+ for(const id of Object.keys(base.items))assert.ok(en.items[id]?.n);
+ for(const group of ['items','souls','skills'])for(const row of Object.values(en[group]))
+  assert.doesNotMatch(row.d||'',/\b(?:SPI|Spi|Sta|VIT)\b(?=\s*[+-]\d)/);
+ assert.match(en.skills[320012001].d,/Strength, Agility, and Intellect/);
+ assert.match(base.skills[320012001].desc,/проворность/);
+ assert.equal(en.items[11212].d.match(/INT \+1/g).length,2,'one base and one conditional bonus');
+ const files=['maps','skills','strings.en','meta'];
+ const old={meta:{},maps:base.maps,skills:base.skills,'strings.en':en};
+ const raw={meta:{},maps:{4002001:{name:'Krampus Grounds (preview)'}},
+  skills:{320012001:{desc:'Увеличивает силу, проворство и интеллект цели.'}},
+  'strings.en':{locale:'en',items:{11214:{d:en.items[11214].d.replace('SPR','Spi').replace('STA','Sta')}},
+   skills:{320012001:{d:en.skills[320012001].d.replace('Intellect','Intelligence')}}}};
+ const input=structuredClone(raw);
+ const {snapshot,coverage}=review.prepareCurrentSource(old,raw,files);
+ assert.deepEqual(raw,input);
+ for(const dataset of files.slice(0,-1)){
+  assert.equal(coverage.datasets[dataset].supportedChanges,0);
+  assert.ok(review.strictEqual(snapshot[dataset],old[dataset]));
+ }
+ raw.maps[4002001].name='Новое название';
+ raw['strings.en'].items[11214].d='Story about SPI.<br>SPI +3, STA +2';
+ const updated=review.prepareCurrentSource(old,raw,files).snapshot;
+ assert.equal(updated.maps[4002001].name,'Новое название');
+ assert.equal(updated['strings.en'].items[11214].d,'Story about SPI.<br>SPR +3, STA +2');
+});

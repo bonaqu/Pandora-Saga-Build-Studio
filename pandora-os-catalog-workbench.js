@@ -521,11 +521,11 @@
     // Keep diagnostics read-only, scoped to the comparison. Never feed their
     // names, reasons or suggested actions back into the candidate snapshot.
     const penNotice=h('details',{class:'os-sync-pen-notice',hidden:true});
-    function renderPending(next,old,coverage){
+    function renderPending(next,old,coverage,candidate){
       const issues=coverage.unsupported;
       const names=next['strings.en']||{},oldNames=old['strings.en']||{};
       const label=(key,id,fallback)=>{
-        const ru=next[key]?.[id]?.name||old[key]?.[id]?.name;
+        const ru=(key==='maps'&&candidate.maps?.[id]?.name)||next[key]?.[id]?.name||old[key]?.[id]?.name;
         const en=names[key]?.[id]?.n||oldNames[key]?.[id]?.n;
         return String((lang==='en'?en||ru:ru||en)||fallback).slice(0,130);
       };
@@ -1975,7 +1975,7 @@
              ' Отсутствующие записи не предлагаются к удалению.',
              ' Omitted records are not proposed for removal.');
           renderRetained(sourceCoverage);
-          renderPending(next,old,sourceCoverage);
+          renderPending(next,old,sourceCoverage,candidate);
           if(sourceCoverage.requiresReview)
             sourceEvidenceBanner.textContent+=tr(' Пропущено при сравнении — ',' Skipped during comparison — ')+
              sourceCoverage.unsupported.length+tr('. Эти данные не попадут в обновление. Каталог D1 пока не изменён.',

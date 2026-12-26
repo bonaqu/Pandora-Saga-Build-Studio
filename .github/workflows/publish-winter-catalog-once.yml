@@ -1,4 +1,4 @@
-name: Zone drops 0.1145.0 — verified D1 publication
+name: Zone drops and RU-EN terminology 0.1145.0 — verified D1 publication
 on:
   push:
     branches: [bonaqu_projects]
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Require this release, the reviewed D1 snapshot and 32 appended rules
+      - name: Require this release, the reviewed D1 snapshot and the approved map and terminology delta
         run: |
           node -e "require('node:assert/strict').equal(require('./site-version.json').release,'2026.12.26.1145')"
           node scripts/publish-winter-catalog-once.mjs --preflight

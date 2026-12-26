@@ -45,9 +45,9 @@ test('skill detail fields and workspace labels translate without rewriting game 
 test('Hero Path uses Origin-approved attribute translations, not bare powerStat codes',()=>{
  const app=readFileSync(new URL('../pandora-studio-app.js',import.meta.url),'utf8');
  const pairs=[
-  ["code:'vit'","nameEn:'Vitality'"],["code:'str'","nameEn:'Strength'"],
+  ["code:'vit'","nameEn:'Stamina'"],["code:'str'","nameEn:'Strength'"],
   ["code:'agi'","nameEn:'Agility'"],["code:'dex'","nameEn:'Dexterity'"],
-  ["code:'spi'","nameEn:'Spirit'"],["code:'int'","nameEn:'Intelligence'"]
+  ["code:'spi'","nameEn:'Spirit'"],["code:'int'","nameEn:'Intellect'"]
  ];
  for(const [code,name]of pairs)assert.ok(app.includes(code)&&app.includes(name),
   'Canonical attribute name missing: '+code);

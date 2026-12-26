@@ -255,11 +255,14 @@ function matrixRows(a={},b={},options={}){
  const invested=section('Распределённые характеристики','Allocated attributes');
  const ability=section('Характеристики с бонусами','Effective attributes');
  const keys=['vit','str','agi','dex','spi','int'];
+ const savedKeys=['Выносливость','Сила','Ловкость','Сноровка','Дух','Интеллект'];
+ const namesRu=['Выносливость','Сила','Проворность','Ловкость','Сила духа','Интеллект'];
+ const namesEn=['Stamina','Strength','Agility','Dexterity','Spirit','Intellect'];
  for(let i=0;i<keys.length;i++){
   // Keep legacy saved allocation keys; public labels may have changed.
   // AGI is saved under «Ловкость», DEX under «Сноровка», SPI under «Дух».
-  const [storedRu,en]=stats[i]||[keys[i].toUpperCase(),keys[i].toUpperCase()];
-  const ru=statLabels[i]||storedRu;
+  const storedRu=stats[i]?.[0]||savedKeys[i];
+  const ru=statLabels[i]||namesRu[i],en=namesEn[i];
   const key=keys[i],from=savedNonnegativeInteger(a.stats?.[storedRu]),
    to=savedNonnegativeInteger(b.stats?.[storedRu]);
   push('character',invested,'points.'+key,ru,en,from,to,{kind:'number'});
@@ -385,7 +388,7 @@ function matrixRows(a={},b={},options={}){
  const extras=[
   ['guildLevel','Уровень гильдии','Guild level',0],
   ['priestEnabled','Внешний жрец включён','External priest enabled',false],
-  ['priestSpi','Дух жреца','Priest spirit',0],
+  ['priestSpi','СД жреца','Priest SPR',0],
   ['priestBlessing','Благословение','Blessing',0],
   ['priestHymn','Песнопение','Hymn',0],
   ['priestEncouragement','Ободрение','Encouragement',false],

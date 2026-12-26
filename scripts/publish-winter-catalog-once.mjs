@@ -1,5 +1,5 @@
 // The winter release has completed. Its pins are evidence, not a selectable
-// mode. Only the four-map append from 1b8208b1cfd14a3e8d66b86c60b05e8ae5591854
+// mode. Only the four-map append and reviewed RU/EN copy from 1b8208b1cfd14a3e8d66b86c60b05e8ae5591854
 // can use the production adapter in this revision.
 // The archive supplies the approved delta. The active D1 snapshot supplies
 // every untouched physical record, including legacyLocale and its metadata.
@@ -25,7 +25,7 @@ export const WINTER_1144=pins('ps-b5dd95b0eeb04b6b94eb4fa80b173519',
  '83d24d33927c62ca8307e5501a3689ec940fa1d14b58f3a069ac68c5ab5f46dd',
  'b00456a6a86cdecaa03e02f43b628c3cee67bc11f993a63eb10d5b51cbe221f7');
 export const ZONE_DROPS_1145=pins(WINTER_1144.TARGET,WINTER_1144.AFTER,
- '82a9af107c01128b36e60828b6f260c47b7454be685d64846eb994fab2bd4d92');
+ 'd710e3b9adcb4f1ce3067098100d24375b8637141f2d93f6ca430d0a03be873e');
 export const {BASE,BEFORE,AFTER,TARGET}=ZONE_DROPS_1145;
 const ensure=(ok,message)=>{if(!ok)throw Error(message)};
 const parse=text=>{try{return JSON.parse(text)}catch{throw Error('Invalid catalog JSON')}};
@@ -43,8 +43,28 @@ function zoneTail(map){
   Array.from({length:10},()=>drop(mob,10,12.857142857142858,300006)));
  return [];
 }
-// Remove only the reviewed suffixes, then verify every earlier rule,
-// map position and all 16 other files against the frozen winter digest.
+// Reconstruct the frozen pre-release texts separately from the zone checks.
+// This witness never supplies production writes. Both complete catalogs are
+// pinned, and the reconstructed source must equal the actual live snapshot.
+function priorTerminology(after){
+ const en=structuredClone(after['strings.en']);
+ const mixedSpi=new Set(['2653','2655','2855','2857','11073','11082','11214','15092']);
+ const mixedSta=new Set(['2224','11214','12103','14094','15053']);
+ for(const section of ['items','souls'])for(const [id,r] of Object.entries(en[section])){
+  if(typeof r.d!=='string')continue;
+  r.d=r.d.replace(/\bSPR\b(?=\s*[+-]\d)/g,mixedSpi.has(id)?'Spi':'SPI');
+  if(mixedSta.has(id))r.d=r.d.replace(/\bSTA\b(?=\s*[+-]\d)/g,'Sta');
+ }
+ en.items[11212].d+='<br>INT +1 for every 4 levels of enhancement';
+ en.skills[320012001].d=en.skills[320012001].d.replace('Intellect.','Intelligence.');
+ delete en.maps[4001003];delete en.maps[4002001];delete en.items[51060];
+ const meta=structuredClone(after.meta);
+ meta.localeCounts.en.items=Object.keys(en.items).length;
+ return {meta,'strings.en':en,maps:{...after.maps,4002001:{
+   ...after.maps[4002001],name:'Krampus Grounds (preview)'}},
+  skills:{...after.skills,320012001:{...after.skills[320012001],
+   desc:'Увеличивает силу, проворство и интеллект цели.'}}};
+}
 export function approvedBaseline(after){
  const zones=after?.tables?.zoneDrops;
  ensure(Array.isArray(zones)&&zones.length===12&&new Set(zones.map(z=>z.map)).size===12,
@@ -59,8 +79,9 @@ export function approvedBaseline(after){
  });
  const total=groups=>groups.reduce((n,z)=>n+z.rows.length,0);
  ensure(total(zones)===337&&total(zoneDrops)===305,'Expected exactly 32 new zone rules');
- const before={...after,tables:{...after.tables,zoneDrops}};
- ensure(digest(before)===BEFORE&&digest(after)===AFTER,'Unapproved changes outside the four-map append');
+ ensure(digest(after)===AFTER,'Unapproved target catalog');
+ const before={...after,...priorTerminology(after),tables:{...after.tables,zoneDrops}};
+ ensure(digest(before)===BEFORE,'Unapproved changes outside the reviewed map and terminology delta');
  return before;
 }
 export function approvedSource(){
