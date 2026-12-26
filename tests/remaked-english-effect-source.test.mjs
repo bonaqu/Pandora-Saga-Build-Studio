@@ -42,8 +42,8 @@ test('verified Remaked indices are distinct from unverified editorial translatio
   assert.ok(row.remakedEnglish.trim());
  }
  const unresolved=data.rows.filter(row=>!row.remakedEnglish);
- assert.equal(unresolved.length,37);
- assert.equal(unresolved.filter(row=>!row.studioLabel).length,3);
+ assert.equal(unresolved.length,38);
+ assert.equal(unresolved.filter(row=>!row.studioLabel).length,4);
  for(const row of unresolved)assert.equal(row.remakedOptionIndex,null);
 });
 

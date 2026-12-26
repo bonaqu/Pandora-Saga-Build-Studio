@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -44,7 +45,7 @@ test('level reward chest cards show singular base class labels in RU/EN',()=>{
 });
 
 test('every available OS chest has a canonical item image identity',()=>{
- assert.equal(chests.boxes.length,33);
+ assert.equal(chests.boxes.length,chestTotals.boxes);
  for(const chest of chests.boxes)
   assert.ok(items[chest.i]?.icon,'Missing real OS item icon for chest '+chest.i);
 });

@@ -657,7 +657,9 @@ test('#390 source-only equipped effects, experience and cloak names bypass Book 
    rows[0].record.name+' · '+(english?'Fire +':'Огонь +')+'10',
    english?'Chance to inflict Burn: +8%':'Шанс наложить ожог: +8%',
    rows[1].record.name+' · '+(english?'Ice +':'Лёд +')+'10',
-   english?'Chance to freeze on hit: 3%':'Шанс заморозки при ударе: 3%'
+   english?'INT: +4':'ИНТ: +4',
+   english?'MP cost: -8%':'Расход ОМ: -8%',
+   english?'Ice magic resistance: +16':'Сопротивляемость магии льда: +16'
   ];
   for(const text of expected){
    const match=rendered.find(n=>n.textContent===text);

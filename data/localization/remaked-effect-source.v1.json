@@ -5,7 +5,7 @@
   "upstreamRef": "bonaqu_projects",
   "upstreamSource": "js/option.js · Name['Option'][index][4]",
   "policy": "An index documents the Legacy/Remaked effect mapping; it does not automatically prove that a readable Studio label is an official in-game wording. Unmapped codes require independent game-source confirmation. Do not silently rewrite identifiers or mechanics.",
-  "total": 101,
+  "total": 102,
   "rows": [
     {
       "code": "EP_ABILITY_RESET",
@@ -827,6 +827,17 @@
       }
     },
     {
+      "code": "EP_ONHIT_AURA_CLEAR",
+      "studioLabel": null,
+      "remakedOptionIndex": null,
+      "remakedEnglish": null,
+      "source": null,
+      "observed": {
+        "items": 2
+      },
+      "unresolved": "OS shows this code on both event weapons 298 and 299 without parameters. The snowball description does not establish a shared label."
+    },
+    {
       "code": "EP_ONHIT_SKILL_EXEC",
       "studioLabel": "Skill on hit",
       "remakedOptionIndex": null,
@@ -976,7 +987,7 @@
       "gameEvidence": {
         "source": "data/os/strings.en.json",
         "itemId": "50023",
-        "exactText": "Cures Freezing.",
+        "exactText": "Cures Freezing and restores 20 HP.",
         "confidence": "item-description-only"
       }
     },
@@ -1212,5 +1223,6 @@
       }
     }
   ],
-  "upstreamCommit": "4e6abf98c914bfa761510f7e2710b1795aab2a3a"
+  "upstreamCommit": "4e6abf98c914bfa761510f7e2710b1795aab2a3a",
+  "catalogReview": "2026-12-26"
 }

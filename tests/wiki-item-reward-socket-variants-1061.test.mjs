@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -34,9 +35,9 @@ test('all three belt Soul variants in chest 51036 remain independent with origin
   [1,0.45,1],[2,0.46,1],[3,0.35,1]
  ]);
 });
-test('every one of 45 published chests retains own grade, Soul count and chance',()=>{
+test('every published chest retains own grade, Soul count and chance',()=>{
  const all=[...data.chests.boxes,...data.chests.npc];
- assert.equal(all.length,45);
+ assert.equal(all.length,chestTotals.all);
  let verified=0;
  for(const chest of all)for(const [i,group] of chest.rolls.entries())
   for(const reward of group){

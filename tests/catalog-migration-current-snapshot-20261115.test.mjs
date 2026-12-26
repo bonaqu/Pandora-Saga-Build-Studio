@@ -13,10 +13,10 @@ test('current published D1 source is accepted by the same strict catalog validat
  assert.equal(Object.keys(game.souls).length,115);
  assert.equal(Object.keys(game.monsters).length,read('meta').counts.monsters,
   'Current catalog count must agree with published source metadata');
- assert.equal(Object.keys(game.drops).length,180);
- assert.equal(game.trades.trades.length,212);
- assert.equal(Object.keys(read('itemForth')).length,172);
- assert.equal(game.chests.boxes.length,33);
+ assert.equal(Object.keys(game.drops).length,191);
+ assert.equal(game.trades.trades.length,271);
+ assert.equal(Object.keys(read('itemForth')).length,186);
+ assert.equal(game.chests.boxes.length,34);
  assert.equal(game.tables.levelCap,50);
  assert.equal(read('meta').curated,true);
 });
@@ -24,7 +24,8 @@ test('changes to current game tables do not fabricate removed historical drop so
  const before=old('tables'),after=read('tables');
  assert.equal(before.levelCap,45);
  assert.equal(after.levelCap,50);
- assert.ok(before.zoneDrops.length>=after.zoneDrops.length);
+ assert.deepEqual(after.zoneDrops.map(zone=>zone.map),
+  [...before.zoneDrops.map(zone=>zone.map),4002001]);
  for(const area of after.zoneDrops){
   assert.ok(Array.isArray(area.rows));
   assert.ok(area.rows.every(row=>row&&typeof row==='object'));

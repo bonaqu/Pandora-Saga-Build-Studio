@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -19,7 +20,7 @@ const corpus=row=>row.i==null?'gold золото':
 const selected=(id,q)=>rows(id).filter(row=>search.compile(q)(corpus(row)));
 test('source inventory remains exactly readable across every chest and search',()=>{
  const snapshot=JSON.stringify([boxes,items,en]);
- assert.equal(chests.length,45);
+ assert.equal(chests.length,chestTotals.all);
  let count=0,match=0;
  for(const chest of chests){
   const found=rows(chest.i);count+=found.length;
@@ -29,8 +30,8 @@ test('source inventory remains exactly readable across every chest and search',(
    match++;assert.ok(search.matches(corpus(entry),String(entry.i)));
   }
  }
- assert.equal(count,592);
- assert.equal(match,586);
+ assert.equal(count,chestTotals.rewards);
+ assert.equal(match,chestTotals.itemRewards);
  assert.equal(JSON.stringify([boxes,items,en]),snapshot);
 });
 test('exact belt source ID returns the three DISTINCT ancient-king reward rows',()=>{

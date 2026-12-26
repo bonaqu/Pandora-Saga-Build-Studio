@@ -433,8 +433,8 @@ test('weapon PEN coverage distinguishes absent rows, missing fields, zero, inval
   source.items[id]={id,PEN};
  const report=await audit();
  assert.deepEqual(report.semanticDiagnostics.weaponPen,{
-  weapons:count,localNumeric:count,missingItem:count-4,missingField:1,
-  retainedNumeric:count-3,equal:1,different:1,invalid:1
+  weapons:count,localNumeric:179,missingItem:count-4,missingField:1,
+  retainedNumeric:176,equal:1,different:1,invalid:1
  });
  assert.match(officialSourceSummaryMarkdown(report),/Missing PEN on 1 existing items/);
  const offline=await audit({unavailable:'items'});

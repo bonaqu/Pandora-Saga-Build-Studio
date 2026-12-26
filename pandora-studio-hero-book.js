@@ -565,8 +565,8 @@ const bookSourceActionCopyRows=Object.freeze([
 ]);
 // Source-authored RU/EN Healing explanations are independent of runtime
 // character values. The closed staging inventory checks every exact key.
-// Phoenix's actual chance and cooldown are OS results. Only the short
-// labels beside them are owner-authored, with independent RU/EN CAS fields.
+// Phoenix Flame and Ice Blast share the existing RU/EN labels. The actual
+// chance and cooldown values always come from the active item description.
 const bookPhoenixProcCopyRows=Object.freeze([
  ['triggerChance','Шанс срабатывания','Trigger chance'],
  ['cooldown','Откат','Cooldown']
@@ -2850,7 +2850,7 @@ function appendWeaponConditions(body,calc,items,english,options={}){
  };
  const active=items.map(row=>({row,
   bonus:root.PandoraConditionalItemBonuses?.activeFor?.(row)}))
-  .filter(x=>x.bonus&&(x.bonus.phoenix||x.bonus.rows.length));
+  .filter(x=>x.bonus&&(x.bonus.phoenix||x.bonus.iceBlast||x.bonus.rows.length));
  const panel=make('details',{class:'stage-attribute-row stage-active-elemental'});
  panel.open=true;
  panel.append(make('summary',{text:(english?'Elemental weapon effects':
@@ -2868,20 +2868,24 @@ function appendWeaponConditions(body,calc,items,english,options={}){
   for(const effect of bonus.rows){
    if(alreadyShown&&effect.name==='Магическая атака огнём')continue;
    panel.append(sourceText('p',(english?effect.nameEn||effect.name:effect.name)+
-    ': '+(effect.absolute?'':'+')+effect.value+(effect.unit==='%'?'%':''),
+    ': '+(effect.absolute||effect.value<=0?'':'+')+effect.value+(effect.unit==='%'?'%':''),
     effect.absolute?{title:english?'From the item description; not a measured server chance.':
      'По описанию предмета; не измеренный серверный шанс.','data-weapon-condition':'ice-freeze'}:{}));
   }
-  if(bonus.phoenix){
-   const outcome=root.PandoraConditionalItemBonuses.phoenixDamage(
-    bonus.phoenix,row.refinement,calc?.stats);
+  if(bonus.phoenix||bonus.iceBlast){
+   const outcome=bonus.iceBlast?
+    root.PandoraConditionalItemBonuses.iceBlastDamage(bonus.iceBlast,row.refinement,calc?.stats):
+    root.PandoraConditionalItemBonuses.phoenixDamage(bonus.phoenix,row.refinement,calc?.stats);
+   const label=bonus.iceBlast?(english?'Ice Blast · estimated damage':'Ледяной взрыв · расчётный урон'):
+    (english?'Phoenix Flame · estimated damage':'Пламя феникса · расчётный урон');
    const format=v=>Number(v).toLocaleString(english?'en-US':'ru-RU',
     {maximumFractionDigits:2});
    panel.append(make('div',{class:'stage-skill-effect-row'},[
-    make('span',{text:english?'Phoenix Flame · estimated damage':
-     'Пламя феникса · расчётный урон'}),
+    sourceText('span',label),
     make('strong',{text:outcome?format(outcome.damage):'—'})
    ]));
+   if(bonus.iceBlast?.spellHit)panel.append(sourceText('p',english?
+    'Triggers on a magic hit':'Срабатывает при попадании заклинанием'));
    if(outcome)panel.append(make('small',{class:'stage-weapon-proc-metadata'},[
     procLabel('triggerChance'),' ',
     make('span',{class:'stage-weapon-proc-number',
@@ -2891,6 +2895,9 @@ function appendWeaponConditions(body,calc,items,english,options={}){
      'data-weapon-proc-number':'cooldown',
      text:format(outcome.cooldown)+(english?' s':' с')})
    ]));
+   if(outcome?.freeze!==undefined)panel.append(sourceText('p',
+    (english?'Freeze chance per blast: ':'Шанс заморозки при взрыве: ')+format(outcome.freeze)+'%',
+    {'data-weapon-condition':'blast-freeze'}));
   }
  }
  body.append(panel);

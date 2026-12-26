@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -50,9 +51,9 @@ test('different quantity, enhancement, roll and extra fields cannot be grouped',
  assert.deepEqual(plain(M.rewardSocketGroups([[{i:21001,soul:1,p:0.4},
   {i:21001,soul:1,p:0.5}]])),[]);
 });
-test('all 45 chests keep every original source row and chance after grouping',()=>{
+test('all chests keep every original source row and chance after grouping',()=>{
  const before=JSON.stringify(catalog);
- assert.equal(boxes.length,45);
+ assert.equal(boxes.length,chestTotals.all);
  let original=0;
  for(const box of boxes){
   const groups=M.rewardSocketGroups(box.rolls);
@@ -68,7 +69,7 @@ test('all 45 chests keep every original source row and chance after grouping',()
    }
   }
  }
- assert.equal(original,592);
+ assert.equal(original,chestTotals.rewards);
  assert.equal(JSON.stringify(catalog),before);
 });
 test('labels name Soul slots and no Soul count facet remains in player UI',()=>{

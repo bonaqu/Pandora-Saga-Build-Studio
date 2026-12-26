@@ -22,8 +22,8 @@ test('real OS breakpoints persist between grades for block break, knockback and 
  }
 });
 
-test('all 172 current game Forth item snapshots carry forward until the next breakpoint',()=>{
- assert.equal(Object.keys(forth).length,172);
+test('all 186 current game Forth item snapshots carry forward until the next breakpoint',()=>{
+ assert.equal(Object.keys(forth).length,186);
  let inspected=0,plateaus=0;
  for(const [id,byGrade] of Object.entries(forth)){
   assert.ok(data[id]&&data[id].id===Number(id));
@@ -39,7 +39,7 @@ test('all 172 current game Forth item snapshots carry forward until the next bre
    inspected++;
   }
  }
- assert.equal(inspected,172*11);
+ assert.equal(inspected,186*11);
  assert.ok(plateaus>50,'source contains many sparse levels');
 });
 
@@ -80,6 +80,12 @@ test('before first OS breakpoint no bonus is invented or read from legacy copy',
 const classes=JSON.parse(read('data/os/classes.json'));
 const tables=JSON.parse(read('data/os/tables.json'));
 const sourceConditions=new Map([
+ ...[251,451,651,851,1051,1251,1492,2041,2261,2441].map(id=>
+  [id,{element:'ice',codes:['EP_TOHIT_CONST']}]),
+ [1651,{element:'ice',codes:['EP_COLD_RESISTANCE_CONST']}],
+ [1861,{element:'ice',codes:['EP_TOHIT_CONST','EP_RACE_MANA_COSTCUT']}],
+ [2651,{element:'ice',codes:['EP_INTELIGENCE_CONST','EP_RACE_MANA_COSTCUT','EP_COLD_RESISTANCE_CONST']}],
+ [2851,{element:'ice',codes:['EP_INTELIGENCE_CONST','EP_RACE_MANA_COSTCUT']}],
  ...[252,452,652,852,1052,1252,1493,2042,2262,2442].map(id=>
   [id,{element:'fire',codes:['EP_ONHIT_SKILL_EXEC']}]),
  [1641,{element:'light',codes:['EP_DAMAGERATE_SCALE','EP_ARMORCLASS_SCALE']}],
@@ -163,7 +169,7 @@ test('all 51 current Forth channels reach their actual character results at ever
   const options=condition?[null,
    {element:condition.element,type:'physical'},
    {element:condition.element,type:'magical'},
-   {element:'ice',type:'physical'}]:[null];
+   {element:condition.element==='ice'?'fire':'ice',type:'physical'}]:[null];
   for(const gem of options){
    const key=id+' +'+grade+' '+JSON.stringify(gem),gems=gem?
     [{slot:item.slot,itemId:Number(id),grade,gem}]:[];
@@ -193,7 +199,7 @@ test('all 51 current Forth channels reach their actual character results at ever
    assert.equal(result.verified,false);vectors++;
   }
  }
- assert.equal(vectors,2552);
+ assert.equal(vectors,3168);
  assert.equal(JSON.stringify(forth),raw,'neither preview nor contextual gating edits source tables');
 });
 

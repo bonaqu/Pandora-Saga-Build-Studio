@@ -4,6 +4,50 @@ const read=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'ut
 const firstRu=read('data/os/items.json')['1'].name;
 const firstEn=read('data/os/strings.en.json').items['1'].n;
 
+async function checkElementalCatalog(page,english){
+ const type=page.locator('.wiki-equipment-type'),element=page.locator('.wiki-elemental-type');
+ const records=page.locator('.wiki-list [data-wiki-record]');
+ const ids=()=>records.evaluateAll(nodes=>nodes.map(el=>Number(el.dataset.wikiRecord)).sort((a,b)=>a-b));
+ const open=id=>page.locator('.wiki-list [data-wiki-record="'+id+'"]').click();
+ const section=page.locator('.wiki-conditional-bonuses');
+ await type.selectOption('elemental');
+ await element.selectOption('all');
+ assert.equal(await records.count(),28);
+ await element.selectOption('fire');
+ assert.equal(await records.count(),14);
+ assert.ok((await ids()).includes(452));
+ assert.match(await page.locator('.wiki-list [data-wiki-record="452"]').innerText(),
+  english?/Soulfire Blade/:/Огненный меч пылающей души/);
+ await element.selectOption('ice');
+ assert.deepEqual(await ids(),[251,451,651,851,1051,1251,1492,1651,1861,2041,2261,2441,2651,2851]);
+ const eligibility=page.locator('.wiki-eligibility-filter');
+ await eligibility.selectOption('now');
+ assert.ok(await records.count()<14,'Current hero cannot equip every weapon in the collection');
+ await eligibility.selectOption('all');
+ await open(251);
+ await section.waitFor({state:'visible'});
+ const resistance=page.locator('.wiki-owner-effects > .wiki-owner-effect')
+  .filter({hasText:english?'Freeze resistance':'Сопротивляемость заморозке'});
+ assert.match(await resistance.innerText(),/\+5%/);
+ const term=section.locator('.wiki-conditional-term');
+ assert.equal(await term.innerText(),english?'Ice Blast':'Ледяной взрыв');
+ assert.match(await section.innerText(),/\+5%/);
+ await term.hover();
+ const tip=section.locator('.wiki-ice-explanation');
+ await tip.waitFor({state:'visible'});
+ assert.match(await tip.innerText(),english?/25%.*DEX/:/25%.*ЛВК/);
+ await open(1861);
+ assert.match(await section.innerText(),english?/on a magic hit/:/при попадании заклинанием/);
+ assert.match(await term.getAttribute('aria-label'),english?/35%.*DEX/:/35%.*ЛВК/);
+ await open(2651);
+ const wand=await section.innerText();
+ assert.match(wand,/-2%/);
+ assert.doesNotMatch(wand,/\+-|3%/);
+ assert.equal(await term.count(),0);
+ await type.selectOption('equipment');
+ assert.equal(await element.count(),0,'Weapon element picker disappears outside elemental gear');
+}
+
 // Equipment is a filtered chapter of the encyclopedia, not a separate header tab.
 export async function runEquipmentLocaleSmoke(browser,base){
  const context=await browser.newContext({viewport:{width:1366,height:850}});
@@ -84,6 +128,7 @@ export async function runEquipmentLocaleSmoke(browser,base){
   assert.equal(await page.locator('#locale [data-locale="en"]').getAttribute('aria-pressed'),'true');
   assert.equal(await picker.locator('option[value="ring"]').innerText(),'Rings');
   assert.equal((await rows.first().locator('.wiki-catalog-row-name').innerText()).trim(),firstEn);
+  await checkElementalCatalog(page,true);
   const wikiSearch=page.locator('.wiki-controls input[type="search"]');
   await wikiSearch.click();
   // Search the original RU name while the wiki is displaying official EN.
@@ -333,11 +378,7 @@ export async function runEquipmentLocaleSmoke(browser,base){
   // Source-backed elemental selection and separate status/skill consumables.
   await page.goto(base+'/#wiki/item/452',{waitUntil:'domcontentloaded'});
   assert.equal(await page.locator('.wiki-elemental-type').count(),0);
-  await page.locator('.wiki-equipment-type').selectOption('elemental');
-  await page.locator('.wiki-elemental-type').waitFor({state:'visible',timeout:20000});
-  await page.locator('.wiki-elemental-type').selectOption('fire');
-  assert.ok(await page.locator('.wiki-list .wiki-link')
-   .filter({hasText:'Огненный меч пылающей души'}).count()>=1);
+  await checkElementalCatalog(page,false);
   await page.locator('.wiki-categories [data-wiki-chapter="utility"]').click();
   assert.equal(await page.locator('.wiki-equipment-type').count(),0);
   assert.equal(await page.locator('.wiki-effect-type').inputValue(),'all');

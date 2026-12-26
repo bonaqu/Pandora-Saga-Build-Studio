@@ -17,9 +17,10 @@ test('catalog summaries use real equipment fields, residents and listed monster 
  assert.deepEqual(clean(index.catalogFacet('item','1')),
   {level:40,mainStat:{key:'attack',value:48},soulSlots:1});
  assert.deepEqual(clean(index.catalogFacet('map','2001001')),
-  {monsterCount:30,npcCount:1,minLevel:1,maxLevel:38,kind:null});
+  {monsterCount:31,npcCount:1,minLevel:1,maxLevel:38,kind:null});
+ assert.equal(matches('monster','51103',{location:'map:2001001',loot:'yes'}),true);
  assert.deepEqual(clean(index.catalogFacet('map','1001004')),
-  {monsterCount:0,npcCount:3,minLevel:null,maxLevel:null,kind:'astir-district'});
+  {monsterCount:0,npcCount:10,minLevel:null,maxLevel:null,kind:'astir-district'});
  assert.deepEqual(clean(index.catalogFacet('instance','20030040')),
   {monsterCount:1,npcCount:0,minLevel:12,maxLevel:12,kind:'quest'});
 });

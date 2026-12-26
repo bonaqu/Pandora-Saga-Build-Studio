@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,9 +10,9 @@ const data=JSON.parse(read('data/os/chests.json'));
 const boxes=[...data.boxes,...data.npc],get=id=>boxes.find(x=>x.i===id);
 const plain=v=>JSON.parse(JSON.stringify(v));
 
-test('45 chest definitions retain 592 independent reward rows',()=>{
- assert.equal(boxes.length,45);
- assert.equal(boxes.reduce((n,x)=>n+x.rolls.flat().length,0),592);
+test('all chest definitions retain their independent reward rows',()=>{
+ assert.equal(boxes.length,chestTotals.all);
+ assert.equal(boxes.reduce((n,x)=>n+x.rolls.flat().length,0),chestTotals.rewards);
 });
 test('omitted and explicit zero reward metadata never coincide',()=>{
  assert.deepEqual(plain(view.rewardVariantKeys({})),

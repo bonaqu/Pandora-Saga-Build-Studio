@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -79,7 +80,7 @@ test('all source item positions reproduce their canonical record, read only',()=
    assert.equal(api.rewardSourcePosition(exact,chest.rolls),(g+1)+':'+i);
   }
  }
- assert.equal(checked,586);
+ assert.equal(checked,chestTotals.itemRewards);
  assert.equal(JSON.stringify(boxes),before);
 });
 test('source focus does not change item defaults, chance or group totals',()=>{

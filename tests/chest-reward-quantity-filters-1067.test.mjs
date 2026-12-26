@@ -1,3 +1,4 @@
+import {chestTotals} from './helpers/chest-reference-counts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -17,6 +18,15 @@ test('51060 has fifteen different source quantities',()=>{
  const f=view.rewardQuantityFacets(byId(51060).rolls);
  assert.equal(f.total,15);assert.equal(Object.keys(f.counts).length,15);
  assert.ok([35,40,45,95,100,105].every(x=>f.counts[x]===1));
+});
+test('Winter Chest 51061 retains every Snowflake quantity and the supplied probability',()=>{
+ const rolls=byId(51061).rolls;
+ assert.equal(rolls.length,1);
+ const chances=[0.22,0.45,0.69,0.95,1.49,2.12,4.69,7.43,8.92,7.43,8.36,8.92,11.15,14.87,22.3];
+ assert.deepEqual(rolls[0],chances.map((p,index)=>({i:300006,n:35+5*index,p})));
+ const facets=view.rewardQuantityFacets(rolls);
+ assert.equal(facets.total,15);
+ assert.ok(rolls[0].every(row=>facets.counts[row.n]===1));
 });
 test('52010 has several quantities without changing source percentages',()=>{
  const b=byId(52010),original=JSON.stringify(b),f=view.rewardQuantityFacets(b.rolls);
@@ -49,9 +59,9 @@ test('invalid rows do not inflate valid facet counts',()=>{
  assert.equal(f.total,7);
  assert.deepEqual(plain(f.counts),{'2':2,'3':1,unspecified:2});
 });
-test('all 45 and 592 rows remain untouched after inspection',()=>{
+test('all chests and reward rows remain untouched after inspection',()=>{
  const before=JSON.stringify(catalog);let total=0;
- assert.equal(boxes.length,45);
+ assert.equal(boxes.length,chestTotals.all);
  for(const box of boxes){
   const f=view.rewardQuantityFacets(box.rolls),rows=box.rolls.flat();
   assert.equal(f.total,rows.length);
@@ -61,7 +71,7 @@ test('all 45 and 592 rows remain untouched after inspection',()=>{
   }
   total+=f.total;
  }
- assert.equal(total,592);assert.equal(JSON.stringify(catalog),before);
+ assert.equal(total,chestTotals.rewards);assert.equal(JSON.stringify(catalog),before);
 });
 test('Encyclopedia uses source quantity without adding Hero Book stats',()=>{
  const app=read('pandora-studio-app.js');

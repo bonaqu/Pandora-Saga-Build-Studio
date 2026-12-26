@@ -101,14 +101,13 @@ function summary(record,icon,kind='item',context=null){
  const gemElement=gem&&globalThis.PandoraEnchantModel?.elements?.find(e=>e.id===gem.element);
  const gemType=gem&&globalThis.PandoraEnchantModel?.types?.find(e=>e.id===gem.type);
  // Conditional effects belong in Properties, not in an unexplained rail badge.
- // A +7 grade alone never activates them without fire and valid equipment.
- const phoenix=kind==='item'&&context?.equipped?
+ // The selected element, grade and usability must refer to this copy.
+ const conditional=kind==='item'&&context?.equipped?
   root.PandoraConditionalItemBonuses?.activeFor?.({
    record,refinement:grade,gem,issue:context.issue||[]
-  })?.phoenix:null;
- const freeze=kind==='item'&&context?.equipped&&record.id===2651?
-  root.PandoraConditionalItemBonuses?.activeFor?.({record,refinement:grade,gem,
-   issue:context.issue||[]})?.rows.find(row=>row.absolute&&row.unit==='%'):null;
+  }):null;
+ const phoenix=conditional?.phoenix,blast=conditional?.iceBlast;
+ const freeze=conditional?.rows.find(row=>row.absolute&&row.unit==='%');
  // Physical weaponPlus is also the calculation's backward-compatible
  // default when an older saved build has a grade but no gemstone selected.
  // A magical gemstone instead selects only the magicPlus table.
@@ -149,6 +148,9 @@ function summary(record,icon,kind='item',context=null){
  }
  if(phoenix)rows.push([tr('Особый эффект','Special effect'),
   tr('Пламя феникса','Phoenix Flame')]);
+ else if(blast)rows.push([tr('Особый эффект','Special effect'),
+  (blast.spellHit?tr('Ледяной взрыв при попадании заклинанием','Ice Blast on a magic hit'):
+   tr('Ледяной взрыв','Ice Blast'))+' · '+blast.chance*(grade-conditional.minGrade+1)+'%']);
  else if(freeze)rows.push([tr('Особый эффект','Special effect'),
   tr(freeze.name,freeze.nameEn)+': '+freeze.value+'%']);
  // Keep per-row translation/editor keys aligned with dynamically inserted
@@ -164,8 +166,13 @@ function summary(record,icon,kind='item',context=null){
    fieldNames.push(summaryCopyField('gemType'));
   if(gemElement)fieldNames.push(summaryCopyField('element'));
  }
- if(phoenix)fieldNames.push(summaryCopyField('specialEffect'));
- else if(freeze)fieldNames.push(summaryCopyField('specialEffect'));
+ if(phoenix||blast||freeze)fieldNames.push(summaryCopyField('specialEffect'));
+ if(conditional?.element==='ice'&&!freeze){
+  for(const effect of conditional.rows)rows.push([tr(effect.name,effect.nameEn),
+   (effect.value>0?'+':'')+effect.value+(effect.unit==='%'?'%':'')]);
+  if(blast?.freeze)rows.push([tr('Заморозка при взрыве','Freeze per blast'),
+   blast.freeze[grade-conditional.minGrade]+'%']);
+ }
  const dl=el('dl',{class:'stage-rich-fields'});
  rows.forEach(([key,value],index)=>{
   if(value===null||value===undefined||value==='')return;

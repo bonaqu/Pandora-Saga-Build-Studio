@@ -33,7 +33,7 @@ test('real full source graph validates more than 20K linked records',()=>{
  assert.equal(audit.historical,4);
  assert.equal(audit.newBroken,0);
  assert.ok(audit.inspected>20000,'11K item permissions, sets and refinement rows');
- assert.equal(Object.keys(before.itemForth).length,172);
+ assert.equal(Object.keys(before.itemForth).length,186);
  assert.equal(Object.keys(before.unison).length,3);
 });
 
@@ -48,7 +48,7 @@ test('every item class permission is validated, not just modeled item effects',(
   x.target===job),'unmodified items cannot silently reference a removed class');
 });
 
-test('all 172 refinement sources must point to existing items',()=>{
+test('all 186 refinement sources must point to existing items',()=>{
  rejects('itemForth',forth=>{
   forth['999998301']={'1':[{func:'EP_MAXLIFE_CONST',a:1}]};
  },'itemForth','item');

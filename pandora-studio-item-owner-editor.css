@@ -206,15 +206,15 @@
 /* Overlay rather than toggling display in the document flow. Before this,
    opening the tooltip moved its trigger under the cursor, causing infinite
    hover/leave oscillation and layout flicker. */
-.wiki-phoenix-explanation{
+.wiki-ice-explanation,.wiki-phoenix-explanation{
  position:absolute;z-index:14;top:100%;left:0;right:0;
  margin:5px 0 0;padding:8px 11px;border:1px solid #80603b;
  background:#261b13;border-radius:7px;line-height:1.5;
  font-size:.81rem;color:#e8d2ae;visibility:hidden;opacity:0;
  pointer-events:none;box-shadow:0 9px 22px #000c;
 }
-.wiki-conditional-row:has(.wiki-conditional-term:hover)+.wiki-phoenix-explanation,
-.wiki-conditional-row:has(.wiki-conditional-term:focus-visible)+.wiki-phoenix-explanation{
+.wiki-conditional-row:has(.wiki-conditional-term:hover)+:is(.wiki-ice-explanation,.wiki-phoenix-explanation),
+.wiki-conditional-row:has(.wiki-conditional-term:focus-visible)+:is(.wiki-ice-explanation,.wiki-phoenix-explanation){
  visibility:visible;opacity:1;
 }
 .wiki-chest-opening{display:block}

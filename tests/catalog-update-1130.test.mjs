@@ -233,17 +233,26 @@ test('selective item updates preserve each weapon PEN unless the source supplies
   return staged.items;
  };
  const staged=stage();
+ assert.equal(weapons.filter(w=>Number.isSafeInteger(w.PEN)).length,179);
+ assert.deepEqual(weapons.filter(w=>w.PEN===null).map(w=>w.id),
+  [251,298,299,451,651,851,1051,1251,1492,1651,1861,2041,2261,2441,2851]);
  for(const {id,W,PEN} of weapons){
-  assert.ok(Number.isSafeInteger(PEN)&&PEN>=0,'numeric PEN for weapon '+id);
+  assert.ok(PEN===null||Number.isSafeInteger(PEN)&&PEN>=0,'typed PEN for weapon '+id);
   assert.equal(staged[id].W,W+1);
   assert.equal(staged[id].PEN,PEN,'preserve PEN for '+id);
  }
  assert.equal(staged[1].PEN,65);
  assert.equal(staged[51].PEN,0);
+ raw.items[1].PEN=null;
+ const missing=review.prepareCurrentSource(previous,raw,importer.files);
+ assert.equal(missing.snapshot.items[1].PEN,65);
+ assert.equal(missing.coverage.requiresReview,true);
+ raw.items[251].PEN=71;
  raw.items[1].PEN=66;
  raw.items[1482].PEN=0;
  const supplied=stage();
  assert.equal(supplied[1].PEN,66);
+ assert.equal(supplied[251].PEN,71);
  assert.equal(supplied[1482].PEN,0);
  assert.equal(previous.items[1].PEN,65);
 });

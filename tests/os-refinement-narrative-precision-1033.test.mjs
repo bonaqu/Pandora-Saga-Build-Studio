@@ -56,7 +56,7 @@ test('damaged source text cannot inject magnitude into unrelated hero totals',()
 });
 
 test('authoritative Forth snapshots supersede narrative fallback without mutation',()=>{
- assert.equal(Object.keys(forth).length,172);
+ assert.equal(Object.keys(forth).length,186);
  const id=Object.keys(forth)[0],record=items[id];
  assert.ok(record);
  const actual=C.sourceEffects('item:'+id,record,10,forth);

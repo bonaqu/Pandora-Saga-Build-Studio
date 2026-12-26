@@ -437,6 +437,9 @@
     const merge=(before,source,path)=>{
       const name=path.join('.'),field=path.at(-1);
       if(source===null){
+        // A missing measurement is not a reset. Explicit numeric 0 remains valid.
+        if(path.length===3&&path[0]==='items'&&field==='PEN'&&Number.isSafeInteger(before))
+          return unsupported(path,'missing-weapon-pen',before,source);
         const nullable=path.length===3&&(
           path[0]==='skills'&&(nullableSkillFields.has(field)||field==='desc')||
           path[0]==='items'&&nullableItemFields.has(field)||
