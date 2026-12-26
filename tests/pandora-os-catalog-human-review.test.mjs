@@ -154,12 +154,20 @@ test('Russian count labels agree for singular and plural game records',()=>{
 });
 
 
-test('verified attributes use ПРВ for AGI and ЛВК for DEX',()=>{
- const original={agi:23,dex:14},updated={agi:25,dex:16};
+test('all six changed attributes retain independent values and canonical RU/EN names',()=>{
+ const original={vit:11,str:12,agi:23,dex:14,spi:15,int:16};
+ const updated={vit:12,str:14,agi:26,dex:18,spi:20,int:22};
  const result=describe(change('monsters','43601',original,updated),context);
- assert.ok(result.rows.some(x=>x.label==='ПРВ (проворство)'&&x.difference==='+2'));
- assert.ok(result.rows.some(x=>x.label==='ЛВК (ловкость)'&&x.difference==='+2'));
- assert.ok(result.rows.every(x=>x.label!=='Точность'&&x.label!=='Ловкость'));
+ assert.equal(result.rows.length,6);
+ for(const [i,[ru,en]] of [
+  ['ВЫН (Выносливость)','STA (Stamina)'],['СИЛ (Сила)','STR (Strength)'],
+  ['ПРВ (Проворность)','AGI (Agility)'],['ЛВК (Ловкость)','DEX (Dexterity)'],
+  ['СД (Сила духа)','SPR (Spirit)'],['ИНТ (Интеллект)','INT (Intellect)']
+ ].entries()){
+  const row=result.rows.find(x=>x.label===ru);
+  assert.equal(row?.labelEn,en);
+  assert.equal(row.difference,'+'+(i+1));
+ }
 });
 test('original English item descriptions are readable, not unknown technical d fields',()=>{
  const before={n:'Gladius',d:'Old translated description'};

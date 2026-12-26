@@ -56,6 +56,17 @@ export async function runAttributeAllocationIntegrity1095Smoke(browser,base){
   const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ps-build-studio.v1')));
   return{context,page,errors,remote,ownerWrites,ownerLogins,ready,stored};
  };
+ const checkStatNames=async(page,lang)=>{
+  const labels=await page.locator('#originStats .origin-stat-title').evaluateAll(nodes=>
+   nodes.map(node=>[node.querySelector('b').textContent,node.querySelector('span').textContent]));
+  assert.deepEqual(labels,lang==='ru'?[
+   ['ВЫН','Выносливость'],['СИЛ','Сила'],['ПРВ','Проворность'],
+   ['ЛВК','Ловкость'],['СД','Сила духа'],['ИНТ','Интеллект']
+  ]:[
+   ['STA','Stamina'],['STR','Strength'],['AGI','Agility'],
+   ['DEX','Dexterity'],['SPR','Spirit'],['INT','Intellect']
+  ]);
+ };
  for(const [vit,dex] of [[true,[1]],['1e0','0x10']]){
   const saved=structuredClone(seed);saved.stats[names[0]]=vit;saved.stats[names[3]]=dex;
   const f=await start(saved),{page}=f;
@@ -64,6 +75,7 @@ export async function runAttributeAllocationIntegrity1095Smoke(browser,base){
     'Malformed allocations must not become real vitality through Number()');
    assert.deepEqual((await f.stored()).stats,saved.stats,
     'Loading and displaying the error must preserve the original draft');
+   await checkStatNames(page,'ru');
    const repair=page.locator('#originStatSummary [data-stat-allocation-repair]');
    await repair.waitFor({state:'visible'});
    assert.match(await page.locator('#originStatSummary').innerText(),/некорректны/);
@@ -83,10 +95,11 @@ export async function runAttributeAllocationIntegrity1095Smoke(browser,base){
    await page.locator('#locale [data-locale="en"]').click();
    await page.waitForFunction(()=>document.documentElement.lang==='en');
    assert.match(await page.locator('#originStatSummary').innerText(),/invalid/);
+   await checkStatNames(page,'en');
    await page.locator('#originStatSummary [data-stat-allocation-repair]').click();
    const english=page.getByRole('dialog',{name:'Restore attributes?'});
    await english.waitFor({state:'visible'});
-   assert.match(await english.innerText(),/Vitality/);
+   assert.match(await english.innerText(),/Stamina/);
    assert.match(await english.innerText(),/Dexterity/);
    await page.evaluate(()=>{
     window.__allocationStorageFail=true;

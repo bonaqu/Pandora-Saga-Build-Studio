@@ -100,7 +100,7 @@ const parse=(item)=>{
  if(burnChance)rows.push({name:'Шанс наложить ожог',nameEn:'Chance to inflict Burn',value:Number(burnChance[1].replace(',','.')),unit:'%'});
  if(fireMagic)rows.push({name:'Магическая атака огнём',nameEn:'Fire magic attack',value:Number(fireMagic[1].replace(',','.')),unit:'%'});
  if(fireResist)rows.push({name:'Сопротивляемость магии огня',nameEn:'Fire magic resistance',value:Number(fireResist[1].replace(',','.')),unit:'ед.'});
- const statEn={СД:'SPI',СИЛ:'STR',ВЫН:'STA',ПРВ:'AGI',ЛВК:'DEX',ИНТ:'INT',ОЗ:'HP',ОМ:'MP'};
+ const statEn={СД:'SPR',СИЛ:'STR',ВЫН:'STA',ПРВ:'AGI',ЛВК:'DEX',ИНТ:'INT',ОЗ:'HP',ОМ:'MP'};
  for(const stat of addStats)rows.push({...stat,nameEn:statEn[stat.name]});
  // The original description may contain effects beyond this conservative list;
  // they remain intact and visible below. Never hallucinate unsupported procs.

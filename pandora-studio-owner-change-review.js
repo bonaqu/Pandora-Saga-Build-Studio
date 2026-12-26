@@ -47,7 +47,7 @@ const labelsEn={
  life:'HP',mana:'MP',gold:'Gold',honor:'Honor',exp:'Experience',
  npc:'NPC',i:'Reward item',mats:'Materials',d:'Normal drops',
  s:'Special drops',rolls:'Chest contents',percent:'Chance',p:'Chance',
- str:'STR',vit:'VIT',agi:'AGI',dex:'DEX',spi:'SPI',int:'INT',
+ str:'STR',vit:'STA',agi:'AGI',dex:'DEX',spi:'SPR',int:'INT',
  acquisitions:'Item sources',spawn:'Spawn locations',deleted:'Deleted',value:'Value'
 };
 const sectionEn={

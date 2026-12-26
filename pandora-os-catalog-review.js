@@ -154,6 +154,39 @@
     maps:'name mobs',drops:'d',racialPassives:'raceId key skills',unison:'id members rows'
   };
 
+  // Apply the owner glossary only to the reviewed candidate. The original
+  // responses remain intact for the second read and integrity checks.
+  function alignLocale(dataset,candidate,prior){
+    if(dataset==='maps'){
+      for(const [id,row] of Object.entries(candidate)){
+        const published=prior?.[id]?.name;
+        if(typeof row?.name==='string'&&/^[^а-яё]+\(preview\)$/iu.test(row.name)&&
+           typeof published==='string'&&/[а-яё]/iu.test(published))
+          row.name=published;
+      }
+    }
+    if(dataset==='skills'){
+      const skill=candidate[320012001];
+      if(typeof skill?.desc==='string')
+        skill.desc=skill.desc.replace(/проворство(?= и интеллект цели\.)/gu,'проворность');
+    }
+    if(dataset!=='strings.en')return;
+    const codes={VIT:'STA',SPI:'SPR'};
+    for(const group of ['items','souls','skills']){
+      for(const [id,row] of Object.entries(candidate[group]||{})){
+        if(typeof row?.d!=='string')continue;
+        // Only stat bonuses, never narrative text, effect IDs or powerStat.
+        row.d=row.d.replace(/\b(?:sta|vit|str|agi|dex|spr|spi|int)\b(?=\s*[+-]\d)/gi,
+          token=>codes[token.toUpperCase()]||token.toUpperCase());
+        if(group==='skills'&&id==='320012001')
+          row.d=row.d.replace('Strength, Agility, and Intelligence.','Strength, Agility, and Intellect.');
+        if(group==='items'&&id==='11212')
+          row.d=row.d.replace('Per every 4 enhancement levels:<br>INT +1<br>INT +1 for every 4 levels of enhancement',
+            'Per every 4 enhancement levels:<br>INT +1');
+      }
+    }
+  }
+
   function prepareCurrentSource(previous,raw,sourceFiles){
     if(!plain(previous)||!plain(raw)||!plain(previous.meta)||!plain(raw.meta)||
       !Array.isArray(sourceFiles)||!sourceFiles.includes('meta'))
@@ -265,7 +298,6 @@
       if(name==='tables.forge.rates')return 'plus';
       if(name==='tables.forge.gemTiers')return 'tier';
       if(name==='tables.forge.hammers')return 'id';
-      if(name==='tables.zoneDrops')return 'map';
       if(/^skills\.[^.]+\.reqs$/.test(name))return 'branch';
       return null;
     };
@@ -283,7 +315,6 @@
       if(/^tables\.forge\.rates\.[^.]+$/.test(name))return ['plus','weapon','armor'];
       if(/^tables\.forge\.gemTiers\.[^.]+$/.test(name))return ['tier','rate','cost'];
       if(/^tables\.forge\.hammers\.[^.]+$/.test(name))return ['id','effect','limit','factor','role'];
-      if(/^tables\.zoneDrops\.[^.]+$/.test(name))return ['map','rows'];
       return null;
     };
     // Validate known types before entering an object/array merge. Otherwise a
@@ -347,6 +378,124 @@
     const chance=value=>finite(value)&&value>=0&&value<=100;
     const onlyKeys=(row,keys)=>plain(row)&&Object.keys(row).every(key=>keys.includes(key));
     const optional=(row,key,valid)=>!Object.hasOwn(row,key)||valid(row[key]);
+    // A row is one roll, including repeated, identical rolls. Map and row
+    // order can change in OS. First consume exact copies one-for-one, then
+    // pair an unambiguous change by trigger, monster and reward identities.
+    // Never treat a shortened public projection as permission to erase rolls.
+    const zoneReward=item=>onlyKeys(item,['i','lo','hi','slotN','slotP'])&&
+      positiveId(item.i)&&integerRange(item.lo,0,1000)&&integerRange(item.hi,item.lo,1000)&&
+      Object.hasOwn(item,'slotN')===Object.hasOwn(item,'slotP')&&
+      optional(item,'slotN',n=>integerRange(n,0,3))&&optional(item,'slotP',chance);
+    const zoneRule=row=>onlyKeys(row,['kind','mob','base','perMember','items'])&&
+      (row.kind==='csv'&&!Object.hasOwn(row,'mob')||row.kind==='hook'&&optional(row,'mob',positiveId))&&
+      chance(row.base)&&chance(row.perMember)&&Array.isArray(row.items)&&row.items.length>0&&
+      row.items.every(zoneReward);
+    const rollKey=(row,exact)=>JSON.stringify([row.kind,row.mob,
+      row.items.map(i=>exact?[i.i,i.lo,i.hi,i.slotN,i.slotP]:i.i).sort(),
+      ...(exact?[row.base,row.perMember]:[])]);
+    const groupRolls=(rows,indices,exact)=>{
+      const groups=new Map();
+      for(const index of indices){
+        const key=rollKey(rows[index],exact);
+        if(!groups.has(key))groups.set(key,[]);
+        groups.get(key).push(index);
+      }
+      return groups;
+    };
+    // The same item can occur in two different slot variants. An omitted
+    // pair of slot fields is not a request to remove one of those variants.
+    const losesSlotVariant=(prior,next)=>{
+      const count=new Map();
+      for(const item of next.items)if(item.slotN!=null)count.set(item.i,(count.get(item.i)||0)+1);
+      for(const item of prior.items)if(item.slotN!=null){
+        if(!count.get(item.i))return true;
+        count.set(item.i,count.get(item.i)-1);
+      }
+      return false;
+    };
+    const zoneChanges=(before,source)=>{
+      const old=new Set(before.keys()),fresh=new Set(source.keys());
+      const exact=groupRolls(before,old,true),edits=new Map();
+      for(const j of fresh){
+        const i=exact.get(rollKey(source[j],true))?.pop();
+        if(i!==undefined){old.delete(i);fresh.delete(j)}
+      }
+      const matched=source.length-fresh.size;
+      const available=groupRolls(before,old,false);
+      for(const [key,incoming] of groupRolls(source,fresh,false)){
+        const prior=available.get(key);
+        if(!prior)continue;
+        // Differing old variants or multiple competing edits cannot be
+        // mapped by list position. Keep the whole affected map unchanged.
+        if(groupRolls(before,prior,true).size>1||groupRolls(source,incoming,true).size>1)return null;
+        for(const j of incoming){
+          const i=prior.pop();
+          if(i===undefined)break;
+          if(losesSlotVariant(before[i],source[j]))return null;
+          edits.set(i,j);old.delete(i);fresh.delete(j);
+        }
+      }
+      // An unmatched, overlapping reward pool on the same trigger may be
+      // a replacement or a truncated list. Appending it would grant another
+      // independent attempt. Only append when the old pool was accounted for.
+      const unmatched=new Set();
+      const rewardKey=(row,item)=>JSON.stringify([row.kind,row.mob,item.i]);
+      for(const i of old)for(const item of before[i].items)unmatched.add(rewardKey(before[i],item));
+      for(const j of fresh)if(source[j].items.some(item=>unmatched.has(rewardKey(source[j],item))))
+        return null;
+      const rows=clone(before),diff=[];
+      for(const [i,j] of edits){
+        rows[i]=clone(source[j]);diff.push({before:clone(before[i]),after:clone(source[j])});
+      }
+      for(const j of fresh){
+        rows.push(clone(source[j]));diff.push({before:null,after:clone(source[j])});
+      }
+      return {rows,detail:{matched,retained:old.size,changed:edits.size,added:fresh.size,diff}};
+    };
+    const projectZones=(before=[],source,catalog)=>{
+      const path=['tables','zoneDrops'];
+      if(!Array.isArray(source))return unsupported(path,'invalid-zone-map',before,source);
+      const index=zones=>{
+        const result=new Map();
+        for(const zone of zones){
+          if(!positiveId(zone?.map)||result.has(zone.map))
+            throw Error('Invalid or duplicate current source array identity: tables.zoneDrops');
+          result.set(zone.map,zone);
+        }
+        return result;
+      };
+      const existing=index(before),incoming=index(source),result=index(clone(before));
+      const exists=(key,id)=>Object.hasOwn(catalog[key]||previous[key]||{},id);
+      for(const map of new Set([...existing.keys(),...incoming.keys()])){
+        const prior=existing.get(map),next=incoming.get(map),rows=prior?.rows||[];
+        const detail={map,matched:0,added:0,changed:0,retained:rows.length,diff:[]};
+        coverage.zoneDrops.push(detail);
+        const skip=reason=>{
+          detail.status='skipped';detail.reason=reason;
+          if(reason==='invalid-zone-map')unsupported([...path,map],reason,prior,next);
+          else unsupported([...path,map,'rows'],reason,prior?.rows,next.rows);
+        };
+        if(!next){detail.status='retained';retained('retainedRecords',rows.length);continue}
+        if(!onlyKeys(next,['map','rows'])||!Array.isArray(next.rows)||!prior&&!next.rows.length){
+          skip('invalid-zone-map');continue;
+        }
+        if(strictEqual(prior,next)){
+          Object.assign(detail,{status:'matched',matched:rows.length,retained:0});continue;
+        }
+        if(!next.rows.every(zoneRule)||!rows.every(zoneRule)){skip('invalid-zone-rule');continue}
+        if(!exists('maps',map)||next.rows.some(row=>
+          row.mob!=null&&!exists('monsters',row.mob)||row.items.some(item=>!exists('items',item.i)))){
+          skip('unresolved-zone-reference');continue;
+        }
+        const projected=zoneChanges(rows,next.rows);
+        if(!projected){skip('ambiguous-zone-rule');continue}
+        Object.assign(detail,projected.detail);
+        detail.status=!prior?'added':detail.diff.length?'changed':detail.retained?'retained':'matched';
+        retained('retainedRecords',detail.retained);
+        result.set(map,{...result.get(map),map,rows:projected.rows});
+      }
+      return [...result.values()];
+    };
     const dropRow=(row,special=false)=>onlyKeys(row,['i','p','lo','hi','n','slotAdd','souls',...(special?['t']:[])])&&
       positiveId(row.i)&&chance(row.p)&&integerRange(row.lo,0,1000)&&integerRange(row.hi,row.lo,1000)&&
       optional(row,'n',value=>integerRange(value,1,999999))&&optional(row,'slotAdd',value=>integerRange(value,0,3))&&
@@ -502,6 +651,9 @@
         for(const key of Object.keys(before||{}))if(!Object.hasOwn(source,key))
           retained(isRecordPath([...path,key])?'retainedRecords':'retainedFields');
         for(const [key,value] of Object.entries(source)){
+          // Resolve map, monster and item references against the complete
+          // candidate below, even when the caller supplied tables first.
+          if(name==='tables'&&key==='zoneDrops')continue;
           if(path.length===2&&(path[0]==='items'||path[0]==='souls')&&key==='st')continue;
           if(path.length===2&&path[0]==='skills'&&['page','dmg','hits','adds'].includes(key))continue;
           if(path.length===2&&sourceRecordFields[path[0]]&&
@@ -592,8 +744,16 @@
         Object.keys(previous[dataset]||{}).length)
         unsupported([dataset],'empty-required-dataset',undefined,raw[dataset]);
       snapshot[dataset]=merge(previous[dataset],raw[dataset],[dataset]);
+      alignLocale(dataset,snapshot[dataset],previous[dataset]);
       stats.supportedChanges=changes(dataset,previous[dataset],snapshot[dataset]).length;
       if(dataset==='meta'&&metadataOnlyTechnical(previous.meta,snapshot.meta))stats.supportedChanges=0;
+    }
+    coverage.zoneDrops=[];
+    if(snapshot.tables&&Object.hasOwn(raw.tables,'zoneDrops')){
+      dataset='tables';stats=coverage.datasets.tables;
+      const zones=projectZones(previous.tables.zoneDrops,raw.tables.zoneDrops,snapshot);
+      if(zones!==undefined)snapshot.tables.zoneDrops=zones;
+      stats.supportedChanges=changes(dataset,previous.tables,snapshot.tables).length;
     }
     // The enriched candidate is a curated projection. It must not claim raw
     // upstream fingerprints, even when every supplied comparable value agrees.

@@ -44,8 +44,8 @@ const hints=Object.freeze({
  'Сопр. свету':['Сопротивление магии света.','Light magic resistance.'],
  'Сопр. тьме':['Сопротивление магии тьмы.','Dark magic resistance.'],
  // OS fields are current; the 6/5 membership list is historical, not a verified server-roll rule.
- 'Сопр. аном. тел.':["Сопротивляемость аномальным состояниям тела.\nПо классификации Pandora Saga: оглушение, падение, отравление, кровотечение, ожог, заморозка.\nРасчёт: +7 за каждые полные 28 ВЫН, плюс известные бонусы персонажа. Отдельные сопротивления — в разделе «Защита».","Physical Status Ailment Resistance.\nClassic Pandora Saga grouping: stun, knockdown, poison, bleeding, burn, freeze.\nCalculation: +7 per full 28 VIT plus known character bonuses. Individual resistances are shown in Defense."],
- 'Сопр. аном. дух.':["Сопротивляемость аномальным состояниям духа.\nПо классификации Pandora Saga: сон, безумие, немота, слабость, болезнь.\nРасчёт: +7 за каждые полные 28 СД, плюс известные бонусы персонажа. Отдельные сопротивления — в разделе «Защита».","Mental Status Ailment Resistance.\nClassic Pandora Saga grouping: sleep, madness, silence, weakness, disease.\nCalculation: +7 per full 28 SPI plus known character bonuses. Individual resistances are shown in Defense."],
+ 'Сопр. аном. тел.':["Сопротивляемость аномальным состояниям тела.\nПо классификации Pandora Saga: оглушение, падение, отравление, кровотечение, ожог, заморозка.\nРасчёт: +7 за каждые полные 28 ВЫН, плюс известные бонусы персонажа. Отдельные сопротивления — в разделе «Защита».","Physical Status Ailment Resistance.\nClassic Pandora Saga grouping: stun, knockdown, poison, bleeding, burn, freeze.\nCalculation: +7 per full 28 STA plus known character bonuses. Individual resistances are shown in Defense."],
+ 'Сопр. аном. дух.':["Сопротивляемость аномальным состояниям духа.\nПо классификации Pandora Saga: сон, безумие, немота, слабость, болезнь.\nРасчёт: +7 за каждые полные 28 СД, плюс известные бонусы персонажа. Отдельные сопротивления — в разделе «Защита».","Mental Status Ailment Resistance.\nClassic Pandora Saga grouping: sleep, madness, silence, weakness, disease.\nCalculation: +7 per full 28 SPR plus known character bonuses. Individual resistances are shown in Defense."],
  'Сопр. магии':['Общее сопротивление магическим воздействиям.','Overall magic resistance.']
 });
 const help=Object.freeze({
@@ -222,13 +222,16 @@ function patchFor(overrides,key){
  const translated=root.PandoraOwnerBilingual?.value(overrides,full)??overrides?.[full];
  return validOverride(key,translated)?parse(translated):null;
 }
-// The installed 0.948.0 baseline inverted these two Russian stat names.
-// Correct only their presentation under the original semantic keys. Never
-// mutate the verified snapshot or reinterpret explicit owner copy, which
-// book() applies after this baseline. Any other snapshot remains authoritative.
-const correctedMonsterDefaults=Object.freeze({
- 'book.wiki.monster.text.stat-agility':Object.freeze(['Ловкость','Проворность']),
- 'book.wiki.monster.text.stat-dexterity':Object.freeze(['Проворство','Ловкость'])
+// Only correct the exact legacy fields in the installed, immutable 0.948.0
+// copy. A different snapshot or an explicit owner edit always wins.
+const statDefaults=Object.freeze({
+ 'book.wiki.monster.text.stat-agility':['ru','Ловкость','Проворность'],
+ 'book.wiki.monster.text.stat-dexterity':['ru','Проворство','Ловкость'],
+ 'book.wiki.monster.text.stat-spirit':['ru','Дух','Сила духа'],
+ 'book.wiki.monster.text.stat-vitality':['en','Vitality','Stamina'],
+ 'book.wiki.monster.text.stat-intelligence':['en','Intelligence','Intellect'],
+ 'book.summary.40':['hintEn','28 VIT','28 STA'],
+ 'book.summary.41':['hintEn','28 SPI','28 SPR']
 });
 function stagedFallback(key,defaults){
  const reader=root.PandoraEditorialDefaults;
@@ -236,13 +239,13 @@ function stagedFallback(key,defaults){
  const recordKey='guideedit.'+key;
  const output={...defaults};
  const correction=reader.status?.()?.snapshot==='0.948.0-5637e5c111eb4528'
-  ?correctedMonsterDefaults[key]:null;
+  ?statDefaults[key]:null;
  for(const field of Object.keys(defaults)){
   const staged=reader.value(recordKey,field);
   if(typeof staged==='string'&&staged.trim()&&staged.length<=(
    key==='honor.overview'?2200:key.startsWith('honor.rank.')?500:360))
-   output[field]=field==='ru'&&correction&&staged===correction[0]&&
-    defaults[field]===correction[1]?defaults[field]:staged;
+   output[field]=correction?.[0]===field&&
+    staged.replace(correction[1],correction[2])===defaults[field]?defaults[field]:staged;
  }
  return output;
 }

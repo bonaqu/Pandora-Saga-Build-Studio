@@ -22,16 +22,17 @@ const moduleUrl=name=>{
   throw Error('Catalog module origin/path mismatch');
  return url.href;
 };
-let styleLoaded=false;
+let styleLoaded=false,penStyle=false,penPending=null;
 const loaded=()=>styleLoaded&&files.every(([,name])=>Boolean(root[name]));
 let pending=null;
-function downloadStyle(){
- if(styleLoaded)return Promise.resolve();
+function downloadStyle(pen=false){
+ if(pen?penStyle:styleLoaded)return Promise.resolve();
  return new Promise((resolve,reject)=>{
   const element=document.createElement('link');
   element.rel='stylesheet';
-  element.href=moduleUrl('pandora-os-catalog-workbench.css');
-  element.dataset.ownerCatalogLazyStyle='';
+  element.href=pen?moduleUrl('pandora-studio-pen-panel.css'):moduleUrl('pandora-os-catalog-workbench.css');
+  if(pen)element.dataset.ownerPenLazyStyle='';
+  else element.dataset.ownerCatalogLazyStyle='';
   let settled=false;
   const finish=error=>{
    if(settled)return;
@@ -39,7 +40,7 @@ function downloadStyle(){
    clearTimeout(deadline);
    element.onload=null;element.onerror=null;
    if(error){element.remove();reject(error)}
-   else{styleLoaded=true;resolve()}
+   else{if(pen)penStyle=true;else styleLoaded=true;resolve()}
   };
   element.onload=()=>finish();
   element.onerror=()=>finish(Error('Catalog review style unavailable'));
@@ -47,12 +48,13 @@ function downloadStyle(){
   document.head.append(element);
  });
 }
-function download(file){
+function download(file,pen=false){
  return new Promise((resolve,reject)=>{
   const element=document.createElement('script');
   element.async=false; // classic script order remains deterministic
   element.src=moduleUrl(file);
-  element.dataset.ownerCatalogLazy='';
+  if(pen)element.dataset.ownerPenLazy='';
+  else element.dataset.ownerCatalogLazy='';
   let settled=false;
   const finish=error=>{
    if(settled)return;
@@ -86,7 +88,15 @@ function ensure(){
  });
  return pending;
 }
+function ensurePen(){
+ if(!penPending)penPending=downloadStyle(true).then(async()=>{
+  if(!root.PandoraPenPanel)await download('pandora-studio-pen-panel.js',true);
+  if(!root.PandoraPenPanel?.open)throw Error('Missing PEN panel');
+  return root.PandoraPenPanel;
+ }).finally(()=>{penPending=null});
+ return penPending;
+}
 root.PandoraStudioCatalogAdminLoader=Object.freeze({
- ensure,ready:loaded,sourceFiles:files.map(([file])=>file)
+ ensure,ensurePen,ready:loaded,sourceFiles:files.map(([file])=>file)
 });
 })(typeof window==='undefined'?globalThis:window);

@@ -483,12 +483,14 @@ test('#390 original Wiki map authorial labels seed exact CAS fields, not validat
 
 test('#390 actual monster, NPC trade, chest and item owner registries exclude unsafe source/game copy',()=>{
  const app=read('pandora-studio-app.js');
- // The installed snapshot stays immutable when its two inverted stat labels
- // are corrected at presentation time. Check both historical and current
- // values explicitly; every other field still matches its source verbatim.
- const correctedMonsterRu=new Map([
-  ['guideedit.book.wiki.monster.text.stat-agility',['Ловкость','Проворность']],
-  ['guideedit.book.wiki.monster.text.stat-dexterity',['Проворство','Ловкость']]
+ // The installation keeps its original wording. Verify both the authenticated
+ // value and the exact localized label used for that field today.
+ const monsterLabels=new Map([
+  ['statAgility',['ru','Ловкость','Проворность']],
+  ['statDexterity',['ru','Проворство','Ловкость']],
+  ['statSpirit',['ru','Дух','Сила духа']],
+  ['statVitality',['en','Vitality','Stamina']],
+  ['statIntelligence',['en','Intelligence','Intellect']]
  ]);
  const families=[
   ['wikiMonsterRows','wiki.monster.text','wiki-monster-authorial',56,94,
@@ -525,10 +527,14 @@ test('#390 actual monster, NPC trade, chest and item owner registries exclude un
    if(blocked.has(key))assert.equal(stored.length,0,'Unsafe '+id);
    else{
     assert.equal(stored.length,2,id);
-    const correction=correctedMonsterRu.get(id);
-    assert.equal(stored.find(r=>r.field==='ru')?.value,correction?.[0]??ru);
-    if(correction)assert.equal(ru,correction[1],id+' corrected runtime label');
-    assert.equal(stored.find(r=>r.field==='en')?.value,en);
+    const correction=registry==='wikiMonsterRows'?monsterLabels.get(key):null;
+    for(const [field,label] of [['ru',ru],['en',en]]){
+     const historical=stored.find(r=>r.field===field)?.value;
+     if(correction?.[0]===field){
+      assert.equal(historical,correction[1],id+' original default');
+      assert.equal(label,correction[2],id+' corrected runtime label');
+     }else assert.equal(historical,label,id);
+    }
     count+=2;
    }
   }

@@ -25,6 +25,10 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   source.monsters['600'].level=17;
   delete source.skills['500000001'];
   source.unison={};source.expertise={};delete source.tables.weaponPlus;
+  const zone=source.tables.zoneDrops.find(row=>row.map===2001001);
+  for(let n=0;n<2;n++)zone.rows.push({
+   mob:13101,base:10,perMember:10,kind:'hook',items:[{i:300006,lo:0,hi:0}]
+  });
  }
  const sourceReads=new Map(),apiCalls=[],errors=[];
  let changingSource=!sourceSnapshot,failReadback=true,losePublishReply=true;
@@ -114,12 +118,12 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
  const selectOnlyActualChanges=async()=>{
   const accept=dialog=>dialog.accept();page.on('dialog',accept);
   try{await page.locator('#os-sync-copy-acceptEveryButton').click();
-   await page.waitForFunction(()=>document.querySelectorAll('.os-sync-record input:checked').length===2);
+   await page.waitForFunction(()=>document.querySelectorAll('.os-sync-record input:checked').length===3);
   }finally{page.off('dialog',accept)}
   const approval=page.locator('.os-sync-risk-approval input');
   if(await approval.isVisible())await approval.check();
-  assert.equal(await page.locator('.os-sync-record').count(),2,
-   'A partial export proposes only the two actually supplied changes');
+  assert.equal(await page.locator('.os-sync-record').count(),3,
+   'A partial export proposes only the changed item, monster and game tables');
   assert.equal(await page.locator('.os-sync-kind.removed').count(),0,
    'Missing records, fields and datasets are not selectable deletions');
   assert.equal(await publish().isDisabled(),false,
@@ -254,6 +258,18 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   assert.match(await page.locator('.os-sync-source-evidence').innerText(),/одинаковые значения всех 17 файлов/);
   assert.equal(await page.locator('.os-sync-record input:checked').count(),0);
   assert.equal(catalogWrites().length,0,'Review and source comparison remain read-only');
+  const zonePreview=page.locator('.os-sync-zone-preview');
+  const zone=zonePreview.locator('[data-zone-map="2001001"]');
+  await zone.waitFor({state:'visible'});
+  assert.equal(await zone.locator('.os-sync-zone-line').count(),1);
+  assert.match(await zone.innerText(),/попыток ×2/);
+  assert.match(await zone.innerText(),/19%/);
+  assert.match(await zone.locator('a[href="#wiki/item/300006"]').innerText(),/Снежинка/);
+  assert.equal(await zone.locator('a[href="#wiki/monster/13101"]').count(),1);
+  await zonePreview.getByRole('button',{name:'8 игроков'}).click();
+  assert.match(await zone.innerText(),/96%/);
+  const tables=page.locator('[data-game-dataset="tables"] .os-sync-record-label input');
+  assert.equal(await tables.isChecked(),false,'Changing party size only previews the probability');
   const missingPen=page.locator('.os-sync-pen-notice');
   await missingPen.locator('summary').press('Enter');
   assert.match(await missingPen.locator('summary').innerText(),/Нет пробития у оружия · 14/);
@@ -286,6 +302,8 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   await page.locator('[data-game-dataset="monsters"]>summary strong').click();
   await page.getByRole('checkbox',{name:/Выбрать изменение Спата: источник 1130/}).check();
   await page.getByRole('checkbox',{name:/Выбрать изменение Квеллис/}).check();
+  await tables.check();
+  assert.equal(await publish().isDisabled(),true,'Map-wide changes require explicit acknowledgement');
   const risk=page.locator('.os-sync-risk-approval input');
   if(await risk.isVisible())await risk.check();
   await page.waitForFunction(()=>document.querySelector('#os-sync-copy-publishButton')?.disabled===false,
@@ -356,6 +374,7 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   assert.deepEqual(retained['500000001'],fixture.catalog.skills['500000001'],
    'Known records omitted from the partial source survive selecting every actual change');
   const retainedTables=await fixture.request('/api/catalog/tables.json').then(response=>response.json());
+  assert.deepEqual(retainedTables.zoneDrops,source.tables.zoneDrops,'Both identical rolls survive D1 publication');
   assert.deepEqual(retainedTables.weaponPlus,fixture.catalog.tables.weaponPlus);
   if(publicGate){
    assert.equal(await page.evaluate(()=>document.querySelector('main').inert),true,
@@ -381,7 +400,12 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   assert.match(await page.locator('.wiki-page').innerText(),/Авторский Квеллис 1130/);
   assert.match(await page.locator('.wiki-list [data-wiki-record="600"]').innerText(),/Авторский Квеллис 1130/,
    'An already-open Wiki list must rebuild against the new snapshot and owner overlay');
+  // The left drawer overlays the catalog at some viewport heights. Use
+  // its normal controls to work with the list and then reopen the drawer.
+  const drawer=page.locator('#ownerDock [data-owner-collapse]');
+  if(await drawer.getAttribute('aria-expanded')==='true')await drawer.click();
   await verifyUpdatedCatalogFilters();
+  await drawer.click();
   await page.locator('#ownerDock [data-owner-locale="en"]').click();
   await page.waitForFunction(()=>document.querySelector('.wiki-page')?.textContent
    .includes('Owner Quellis 1130'),null,{timeout:30000});
@@ -391,13 +415,22 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
    document.querySelector('.wiki-page')?.textContent.includes('Авторский Квеллис 1130'));
 
   source.items['1'].name='Спата: следующее обновление 1130';
+  source.maps[4002001].name='Krampus Grounds (preview)';
+  delete source['strings.en'].maps[4002001];
   sourceReads.clear();await openPanel();await check().click();await waitCompared();
+  assert.equal(await page.locator('.os-sync-zone-preview').count(),0);
+  assert.equal(await page.locator('.os-sync-zone-report li').count(),source.tables.zoneDrops.length,
+   'A second check recognizes published map rules and does not offer repeated inserts');
+  const matchedMaps=await page.locator('.os-sync-zone-report').textContent();
+  assert.match(matchedMaps,/Земли Крампуса/);
+  assert.doesNotMatch(matchedMaps,/Krampus Grounds|preview/i);
   await page.locator('[data-game-dataset="items"]>summary strong').click();
   await page.getByRole('checkbox',{name:/Выбрать изменение Спата: следующее обновление 1130/}).check();
   if(await risk.isVisible())await risk.check();
   await page.waitForFunction(()=>document.querySelector('#os-sync-copy-publishButton')?.disabled===false,
    null,{timeout:30000});
   const current=structuredClone(fixture.catalog);
+  current.tables.zoneDrops=structuredClone(source.tables.zoneDrops);
   current.items['1'].name='Спата: источник 1130';current.monsters['600'].level=17;
   const peer='ps-browser-1130-newer';fixture.seed(peer,importer.normalize(current,readLegacy()));
   const writesBefore=catalogWrites().length;
