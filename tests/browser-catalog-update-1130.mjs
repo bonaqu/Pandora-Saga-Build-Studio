@@ -244,6 +244,7 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
 
   changingSource=false;delete source.meta.sha;delete source.meta.counts;
   delete source.meta.localeCounts;sourceReads.clear();
+  source.items['990251']={id:990251,slot:'weapon',name:'Клинок <проверка>',W:60};
   await check().click();await waitCompared();
   console.log('Catalogue1130 browser: changing source rejected, stable reduced source compared');
   assert.equal(sourceReads.size,17);
@@ -251,6 +252,22 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
   assert.match(await page.locator('.os-sync-source-evidence').innerText(),/одинаковые значения всех 17 файлов/);
   assert.equal(await page.locator('.os-sync-record input:checked').count(),0);
   assert.equal(catalogWrites().length,0,'Review and source comparison remain read-only');
+  const pending=page.locator('.os-sync-source-coverage');
+  await pending.locator(':scope > summary').click();
+  const searchPending=pending.locator('input[type=search]');
+  await searchPending.fill('990251');
+  const skipped=pending.locator('.os-sync-pending-entry');
+  assert.equal(await skipped.count(),1);
+  assert.match(await skipped.locator('summary').innerText(),/Клинок <проверка>/);
+  assert.match(await skipped.locator('summary').innerText(),/пробитие .*PEN/);
+  assert.equal(await skipped.locator('code').isVisible(),false);
+  await skipped.locator('summary').press('Enter');
+  assert.match(await skipped.locator('code').innerText(),/incomplete-new-record/);
+  await searchPending.fill('совсем другой предмет');
+  assert.equal(await skipped.count(),0);
+  await pending.locator(':scope > summary').click();
+  assert.equal(catalogWrites().length,0);
+  delete source.items['990251'];
   await selectOnlyActualChanges();
   await page.locator('#os-sync-copy-declineAllButton').click();
   await page.waitForFunction(()=>document.querySelectorAll('.os-sync-record input:checked').length===0);
