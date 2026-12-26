@@ -1399,7 +1399,10 @@ function compatibility(before,after){
       field==='premium'&&entry.id==='table.premium-source'||
       field==='afk'&&entry.id==='table.afk-source')&&
      entry.matches(field,before,after));
-    if(contract)add(contract.kind,'table:'+field,
+    if(field==='zoneDrops')add(contract?'sourceOnly':'needsReview','table:zoneDrops',
+     contract?'Добыча на картах · изменились шансы или количество наград':
+      'Добыча на картах · проверь условия и состав наград',contract?.id);
+    else if(contract)add(contract.kind,'table:'+field,
      'Игровые таблицы · '+field+(contract.kind==='verified'?
       ' · старый и новый герой проверены':
       ' · игровые сведения; не формула очков планировщика'),contract.id);

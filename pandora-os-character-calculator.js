@@ -1156,8 +1156,12 @@ const characterAttackBranch=Object.freeze({
 function characterSheetPhysicalAttackRange({maximum=null,weapon=null,branchMasteries={}}={}){
  const branch=characterAttackBranch[weapon?.kind];
  const mastery=branch?branchMasteries?.[branch]:undefined;
- const pen=weapon?.PEN;
- if(!branch||!Number.isSafeInteger(maximum)||maximum<0||
+ if(!branch)return null;
+ const spread=characterSheetSpread(maximum,weapon?.PEN,mastery);
+ return spread?{...spread,branch}:null;
+}
+function characterSheetSpread(maximum,pen,mastery){
+ if(!Number.isSafeInteger(maximum)||maximum<0||
   !Number.isSafeInteger(pen)||pen<0||
   !Number.isSafeInteger(mastery)||mastery<0)return null;
  const numerator=100*pen,denominator=200+6*mastery;
@@ -1170,7 +1174,79 @@ function characterSheetPhysicalAttackRange({maximum=null,weapon=null,branchMaste
  if(!Number.isSafeInteger(lossProduct))return null;
  const loss=Math.floor(lossProduct/100),minimum=maximum-loss;
  if(!Number.isSafeInteger(loss)||!Number.isSafeInteger(minimum))return null;
- return {minimum,maximum,rate,pen,mastery,branch};
+ return {minimum,maximum,rate,pen,mastery};
+}
+
+// Invert both floors for the character-sheet readings of ONE unchanged
+// weapon. The maximum is the observed physical ATK, never the item's W.
+// For loss L, L <= maximum * rate / 100 < L+1. For each whole rate,
+// rate <= 100 * PEN / denominator < rate+1. Both integer preimages are
+// intervals. There is no catalog-derived PEN cap or guessed default.
+function solveWeaponPen(readings,options={}){
+ const result={status:'invalid',pen:null,from:null,to:null,count:0,
+  candidates:[],rows:[],invalidIndex:null,suggestion:null};
+ const cap=root.PandoraSkillProgression?.TRACK_MAX??90;
+ const validMastery=m=>Number.isSafeInteger(m)&&m>=0&&m<=cap;
+ if(!Array.isArray(readings)||!options||typeof options!=='object'||Array.isArray(options))return result;
+ const {masteryMin=0,masteryMax=cap}=options;
+ if(!validMastery(masteryMin)||!validMastery(masteryMax)||masteryMin>masteryMax)return result;
+ if(!readings.length)return {...result,status:'empty'};
+ let from=0,to=Infinity;
+ for(const [index,reading] of readings.entries()){
+  const {minimum,maximum,mastery}=reading||{};
+  if(!Number.isSafeInteger(minimum)||!Number.isSafeInteger(maximum)||
+   minimum<0||maximum<=0||minimum>maximum||!Number.isSafeInteger(maximum*100)||
+   !validMastery(mastery))return {...result,invalidIndex:index};
+  const loss=maximum-minimum,denominator=200+6*mastery;
+  const rateMin=Math.ceil(100*loss/maximum);
+  const rateMax=minimum===0?100:Math.ceil(100*(loss+1)/maximum)-1;
+  const lo=Math.ceil(rateMin*denominator/100);
+  const hi=Math.ceil((rateMax+1)*denominator/100)-1;
+  const possible=lo<=hi;
+  result.rows.push({from:possible?lo:null,to:possible?hi:null,count:hi-lo+1,
+   rateMin:possible?rateMin:null,rateMax:possible?rateMax:null});
+  from=Math.max(from,lo);
+  to=Math.min(to,hi);
+ }
+ if(from>to)return {...result,status:'conflict'};
+ const count=to-from+1;
+ const candidates=Array.from({length:count},(_,i)=>from+i);
+ // Check the interval endpoints against the very same Hero Book operation.
+ // Monotonicity then guarantees the same minimum for all interior values.
+ for(const {maximum,minimum,mastery} of readings){
+  if(characterSheetSpread(maximum,from,mastery)?.minimum!==minimum||
+     characterSheetSpread(maximum,to,mastery)?.minimum!==minimum)return result;
+ }
+ if(count===1)return {...result,status:'unique',pen:from,from,to,count,candidates};
+ return {...result,status:'ambiguous',from,to,count,candidates,
+  suggestion:suggestPenReading(candidates,readings[readings.length-1],masteryMin,masteryMax)};
+}
+
+// Choose a measurement that shrinks the worst remaining interval, then
+// prefer more distinct outcomes and less change to the last setup.
+// At maximum >= 100 all distinct integer rates are already distinguishable.
+// A 100-ATK alternative is illustrative only. Never infer a missing reading.
+function suggestPenReading(candidates,last,low,high){
+ let best=null;
+ const maxima=last.maximum<100?[last.maximum,100]:[last.maximum];
+ for(const maximum of maxima)for(let mastery=low;mastery<=high;mastery++){
+  const groups=[];
+  let worst=0;
+  for(const pen of candidates){
+   const spread=characterSheetSpread(maximum,pen,mastery);
+   if(!spread){worst=Infinity;break}
+   const prev=groups[groups.length-1];
+   if(prev&&prev.minimum===spread.minimum)prev.to=pen;
+   else groups.push({from:pen,to:pen,minimum:spread.minimum});
+   worst=Math.max(worst,pen-groups[groups.length-1].from+1);
+  }
+  if(!Number.isFinite(worst)||groups.length<2)continue;
+  if(!best||worst<best.worst||(worst===best.worst&&(
+   groups.length>best.groups.length||(groups.length===best.groups.length&&
+    maximum===best.maximum&&Math.abs(mastery-last.mastery)<Math.abs(best.mastery-last.mastery)))))
+   best={mastery,maximum,groups,worst};
+ }
+ return best;
 }
 // Source-backed equipment modifiers from current OS item/Soul structured EP codes.
  // Apply Remaked's ceil(base * rate / 100) separately to every source effect.
@@ -6854,6 +6930,7 @@ function supportEffectPreview({skillCatalog=null,jobKey=null,level=1,
   return out;
  }
 root.PandoraOSCalculator=Object.freeze({selfBuffSource,nextMagicConcentrationPreview,ordinarySkillExecLinks,ordinarySkillExecMatches,racialCombatSourcePreview,alliedFreeWindPreview,alliedHpPulsePreview,alliedRecipientPreviews,alliedBuffSource,alliedNaturalRecoveryPreview,alliedInspirationPreview,alliedPeaceSongPreview,skillExecutionChains,craftingSkillPreview,trapSkillCostPreview,tacticalSkillPreview,rangedAmmoPreview,combatTechniquePreview,specializedSkillPreview,supportEffectPreview,situationalSkillPreview,statusApplicationPreview,enemyDebuffPreview,complexSkillSourcePreview,priestCastPreviews,priestSourceAvailability,movementSkillSourcePreview,utilitySkillSourcePreview,scalingSkillPreview,directStrikeCoefficientPreview,elementalSpellCoefficientPreview,defensiveSkillPreview,resistanceSkillChoices,resistanceSkillSelection,resistanceSkillPreview,encouragementBonus,guildPassiveAtLevel,racialStatusSourcePreview,
+ characterAttackBranch,solveWeaponPen,
  base,statAllocationValue,characterSheetPhysicalAttackRange,classBase,classBaseComponents,bonusFor,halfToEven,effectiveAbility,gatherEffects,refinementEffects,attributeBuffBonus,guildRates,honorTitles,selectedHonor,potionRecovery,potionPreview,resistancePreview,regenerationPreview,combatPreview,racialWeaponPreview,incredibleStrengthPreview,weaponAttackPreview,defensePreview,equippedCombatModifiers,magicAttackPreview,sourceEffects,activeCombatSkills,combatSkillIds,combatSkillSource,supportSkillIds,supportSkillSource,supportSkillAvailability,
  recoveryAmountPreview,healingSkillPreview,healingSpellsPreview,healingActionPreview,periodicRecoveryPreview,consumableRecoveryPreview,consumableSkillPreview,statusCurePreview,harmfulConsumablePreview,gemstonePreview,legacyBuffPreview,songSkillPreview,secondaryEffectsPreview,auraDamagePreview,attackRangePreview,skillAttackRangePreview,racialUtilityPreview,elementalMagicPreview,elementalRefinementPreview,mountedReleasePreview,unisonPreview,effectCoverage,targetResistancePreview,conditionalProcPreview,experienceBonusPreview,battleMapCloakPreview,specialEquipmentPreview,deduplicateProcDescriptions,wardingStatusPassive,dynamicSkillContracts,dynamicSkillSourceMatches
 });

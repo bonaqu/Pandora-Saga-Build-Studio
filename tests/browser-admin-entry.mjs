@@ -325,8 +325,9 @@ export async function runAdminEntrySmoke(browser,base){
     collides};
   });
   assert.deepEqual(dockStructure.groups,['editing','game','tools']);
-  assert.equal(dockStructure.keys.length,9);
-  assert.equal(new Set(dockStructure.keys).size,9);
+  assert.equal(dockStructure.keys.length,10);
+  assert.equal(new Set(dockStructure.keys).size,10);
+  assert.ok(dockStructure.keys.includes('pen'));
   assert.equal(dockStructure.finishOutsideScroll,true);
   assert.equal(dockStructure.footerBelowBody,true,'Finish footer must be outside scrolling content');
   assert.equal(dockStructure.footerInside,true,'Finish footer must fit inside the editor panel');
@@ -463,7 +464,7 @@ export async function runAdminEntrySmoke(browser,base){
   await page.waitForFunction(()=>document.querySelector('.owner-dock-d1-check')?.textContent==='Verify saving');
   assert.deepEqual(JSON.parse(townOverrides.get(d1Key)),{ru:d1Label,en:'Verify saving'});
   assert.match(await ownerPanel.innerText(),/Site editor|Editing enabled/);
-  assert.equal(await ownerPanel.locator('.owner-dock-action-slot').count(),9);
+  assert.equal(await ownerPanel.locator('.owner-dock-action-slot').count(),10);
   await page.locator('#locale [data-locale="ru"]').click();
   await page.waitForFunction(label=>
    document.querySelector('.owner-dock-d1-check')?.textContent===label,d1Label);

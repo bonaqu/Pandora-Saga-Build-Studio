@@ -64,6 +64,12 @@ if(!existsSync(join(root,lazyStyle)))errors.push('Missing lazy owner CSS: '+lazy
 if(styles.includes(lazyStyle))errors.push('Owner-only CSS unexpectedly eager');
 if(!loader.includes("moduleUrl('"+lazyStyle+"')"))
  errors.push('Owner loader omits lazy CSS');
+for(const name of ['pandora-studio-pen-panel.js','pandora-studio-pen-panel.css']){
+ if(!existsSync(join(root,name))||!loader.includes("'"+name+"'"))
+  errors.push('Missing owner PEN dependency: '+name);
+ if(scripts.includes(name)||styles.includes(name))
+  errors.push('Owner-only PEN asset unexpectedly eager: '+name);
+}
 if(!loader.includes('name+loaderURL.search')||
  !loader.includes('loaderURL.origin!==location.origin'))
  errors.push('Owner loader did not preserve release cache key or same-origin restriction');

@@ -92,6 +92,17 @@ test('unknown source fields prevent a misleading probability estimate',()=>{
  assert.ok(r.rows.some(x=>x.label.includes('Шанс не вычислен')));
 });
 
+test('unchanged conditional loot in a separate map does not contaminate the reviewed loot',()=>{
+ const previous=zone([roll({quest:'unchanged'})]),current=clone(previous);
+ current.zoneDrops.push({map:2001001,rows:repeated(2,{base:10,perMember:10})});
+ const result=compare(previous,current);
+ assert.equal(result.impacts.length,1);
+ const [impact]=result.impacts;
+ assert.equal(impact.mapId,2001001);assert.equal(impact.mobId,95047);
+ assert.deepEqual(Array.from(impact.after),[19,64,96]);
+ assert.ok(!result.technical.some(x=>x.includes('дополнительное условие')));
+});
+
 test('identical rows reordered cannot alter the modeled drop chance',()=>{
  const a=roll({base:10,perMember:0}),b=roll({base:20,perMember:0});
  const r=compare(zone([a,b,a]),zone([b,a,a]));

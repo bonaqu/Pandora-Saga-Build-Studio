@@ -524,3 +524,17 @@ body>#ownerDock{
 /* 0.946: no caption pencil. Drawer action and editing host occupy the full cell. */
 #ownerDock .owner-dock-action-slot{grid-template-columns:minmax(0,1fr)}
 #ownerDock .owner-dock-action-slot>.owner-dock-action-edit-host{grid-column:1/-1}
+
+#ownerDock .owner-dock-action-slot:has(>.owner-dock-pen){grid-column:1/-1}
+#ownerDock .owner-dock-actions .owner-dock-pen{
+ color:#bee7ed;border-color:#48737f;background:linear-gradient(115deg,#203941,#1f282d);
+}
+#ownerDock .owner-dock-actions .owner-dock-pen:hover:not(:disabled){background-color:#2a525a;border-color:#92d2dc}
+#ownerDock .owner-dock-pen:before{content:"◎";color:#99d9e7;font-size:17px}
+@media(min-width:481px){
+ #ownerDock .owner-dock-action-group[data-owner-group="game"] .owner-dock-action-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+ }
+ #ownerDock .owner-dock-action-slot:has(>.owner-dock-pen){grid-column:auto}
+ #ownerDock .owner-dock-actions .owner-dock-pen:before{display:none}
+}

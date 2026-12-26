@@ -99,7 +99,8 @@ function analyzeZoneLootImpact(oldZones,newZones,ctx){
     for(const id of new Set(ids.filter(id=>Number.isSafeInteger(id)&&id>0))){
      const key=[zone.map,row.mob??'*',row.kind,id].join('|');
      const group=result.get(key)||{mapId:zone.map,mobId:row.mob??null,kind:row.kind,
-      itemId:id,rolls:[],invalid:false,reason:''};
+      itemId:id,rolls:[],sourceRows:[],invalid:false,reason:''};
+     group.sourceRows.push(row);
      group.rolls.push({base:row.base,perMember:row.perMember,n:row.items.length});
      if(invalid){group.invalid=true;group.reason=conditional?
       'действует дополнительное условие (время, мир или квест)':
@@ -134,12 +135,20 @@ function analyzeZoneLootImpact(oldZones,newZones,ctx){
  const impacts=[],skipped=[];
  for(const key of new Set([...a.keys(),...b.keys()])){
   const old=a.get(key),next=b.get(key);
+  // An unrelated conditional roll elsewhere in the catalog is not part
+  // of this change. Compare all its conditions, not just its base odds.
+  if(old&&next&&same(old.sourceRows,next.sourceRows))continue;
   if(same(old?.rolls||[],next?.rolls||[])&&!old?.invalid&&!next?.invalid)continue;
   const group=old||next;
   const mapName=name('maps',group.mapId,'Локация');
   const mobName=group.mobId==null?'любой монстр этой карты':name('monsters',group.mobId,'Монстр');
   const itemName=name('items',group.itemId,'Предмет');
   const title='«'+mapName+'» · '+mobName+' · «'+itemName+'»';
+  const enName=(section,id,fallback)=>ctx?.upstream?.['strings.en']?.[section]?.[id]?.n||
+   ctx?.baseline?.['strings.en']?.[section]?.[id]?.n||fallback;
+  const titleEn='«'+enName('maps',group.mapId,mapName)+'» · '+
+   (group.mobId==null?'Any monster':enName('monsters',group.mobId,mobName))+
+   ' · «'+enName('items',group.itemId,itemName)+'»';
   const sizes=[1,4,8],before=sizes.map(n=>chance(old,n)),after=sizes.map(n=>chance(next,n));
   if(before.concat(after).some(n=>n===null)){
    skipped.push({title,reason:old?.reason||next?.reason||'дополнительные условия'});continue;
@@ -149,7 +158,7 @@ function analyzeZoneLootImpact(oldZones,newZones,ctx){
   const newText=after.map((x,i)=>percent(x,before[i])).join(' / ');
   const direction=sizes.every((n,i)=>after[i]<=before[i])?'снизился':
    sizes.every((n,i)=>after[i]>=before[i])?'вырос':'изменился';
-  const impact={title,mapName,mobName,itemName,itemId:String(group.itemId),kind:group.kind,
+  const impact={title,mapId:group.mapId,mobId:group.mobId,mapName,mobName,itemName,itemId:String(group.itemId),kind:group.kind,
    direction,oldRolls:old?.rolls?.length||0,newRolls:next?.rolls?.length||0,
    oldText,newText,before,after};
   impact.preview=title+': соло '+percent(before[0],after[0])+' → '+percent(after[0],before[0])+
@@ -157,7 +166,7 @@ function analyzeZoneLootImpact(oldZones,newZones,ctx){
    '; 8 игроков '+percent(before[2],after[2])+' → '+percent(after[2],before[2]);
   // Independent-roll estimates are unchanged, only the output locale differs.
   // Original source map, monster and item names remain unchanged.
-  impact.previewEn=title+': solo '+percent(before[0],after[0],'en-US')+
+  impact.previewEn=titleEn+': solo '+percent(before[0],after[0],'en-US')+
    ' → '+percent(after[0],before[0],'en-US')+
    '; 4 players '+percent(before[1],after[1],'en-US')+
    ' → '+percent(after[1],before[1],'en-US')+

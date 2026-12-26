@@ -512,6 +512,7 @@
       retainedDetails.hidden=false;
     }
     const sourceCoverageList=h('div',{class:'os-sync-source-coverage-list'});
+    const zoneReport=h('details',{class:'os-sync-zone-report',hidden:true});
     const skippedCount=h('span',{class:'os-sync-disclosure-runtime-count'});
     const sourceCoverageDetails=h('details',{class:'os-sync-source-coverage',hidden:true},[
       disclosureCaption('sourceCoverageSummary'),sourceCoverageList
@@ -532,6 +533,19 @@
       // value cannot fill a gap until it has actually been published.
       const missingPen=Object.values(displayItems(old.items||{})).filter(row=>row?.slot==='weapon'&&
         (!Number.isSafeInteger(row.PEN)||row.PEN<0));
+      const verified=coverage.zoneDrops?.filter(z=>z.status==='matched')||[];
+      if(verified.length){
+        const row=['zoneMatches','Добыча совпадает на картах','Matching map drops'];
+        const caption=h('span',{class:'os-sync-disclosure-caption',text:copy(...row)});
+        const heading=h('summary',{},[caption,h('span',{class:'os-sync-disclosure-runtime-count',
+         text:' · '+verified.length})]);
+        bindDisclosureCaption(heading,caption,row[0],row);
+        zoneReport.replaceChildren(heading,h('ul',{},verified.map(z=>h('li',{},[
+         h('span',{text:label('maps',z.map,'№'+z.map)}),
+         h('strong',{text:tr('Правил · ','Rules · ')+z.matched})
+        ]))));
+        zoneReport.hidden=false;
+      }
       if(missingPen.length){
         const row=['penSummary','Без точного минимума атаки','Minimum attack unknown'];
         const caption=h('span',{class:'os-sync-disclosure-caption',text:copy(...row)});
@@ -571,7 +585,11 @@
          'The drop listing lacks health, stats and resistances required for a full profile.');
         else if(isNew&&k==='trades'&&absent.includes('npc'))note=tr('В рецепте не указан персонаж для обмена.','No exchange NPC is listed in this recipe.');
         else if(reason==='compact-stats-without-canonical-effects')note=tr('Есть итоговый бонус. Нужна проверка его условий и составляющих.','The total bonus is available. Its components and conditions need review.');
-        else if(k==='tables'&&id==='zoneDrops')note=tr('Изменились правила добычи. Сверь монстров, награды и шансы на карте.','Drop rules changed. Check the monsters, rewards and odds for this map.');
+        else if(k==='tables'&&id==='zoneDrops')note=({
+          'ambiguous-zone-rule':tr('Нельзя однозначно определить, какое старое правило заменено. Проверь повторяющиеся строки OS.','Multiple rules could be the old version. Check repeated OS rows.'),
+          'unresolved-zone-reference':tr('Не найдена карта, награда или монстр. Сначала добавь недостающие записи в каталог.','The map, reward or monster is missing. Add the missing records first.'),
+          'invalid-zone-map':tr('Выгрузка не содержит корректного списка добычи этой карты. Повтори проверку после исправления данных OS.','OS did not supply a valid loot list for this map. Check again after the source is fixed.')
+        })[reason]||tr('Не удалось проверить условия или шанс выпадения. Правила из D1 сохранятся.','The drop conditions or probability could not be verified. Existing D1 rules remain unchanged.');
         else note=tr('Проверь формат и значение в исходном файле. Данные в D1 сохранены.','Check the format and value in the source file. D1 values are retained.');
         const group=groups.get(k)||[];
         group.push({title,number,note,path,reason,absent,query:[title,path,reason,note,section(k),s?.name,...absent].join(' ').toLowerCase()});
@@ -846,7 +864,7 @@
     if(clearControl!==clearSearch)clearControl.classList.add('os-sync-search-clear-editor');
     searchField.insertBefore(clearControl,
      searchField.querySelector('.os-sync-secondary-pencil'));
-    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,sourceCoverageDetails,penNotice,retainedDetails,summary,status,
+    view.append(intro,actions,sourceBanner,sourceEvidenceBanner,sourceCoverageDetails,zoneReport,penNotice,retainedDetails,summary,status,
       action(retryReadback,'retryReadback','Проверить публикацию повторно','Recheck published catalog'),backupBanner,diagnostic,progress,
       filters,overview,searchField,results);
     for(const element of [filters,overview,searchField,results])element.hidden=true;
@@ -860,6 +878,8 @@
     let formattingCount=0,verifiedRussian=[],localInstances=null;
     let expanded = new Set(), full = new Set(), expandedDetails=new Set(),
         expandedReferences=new Set(), filterKind='all';
+    const zoneOpen=new Map();
+    let partyIndex=0;
     let renderedQuery='',renderedFilter='all';
     const searchCache=new Map();
     let githubReady = false, publishedSnapshot = null;
@@ -1293,6 +1313,9 @@
         .replace(/<br\s*\/?>/gi,' ');
       const text=[
         review.labels[change.dataset]||change.dataset,sectionNames[change.dataset],
+        ...zoneUpdates(change).flatMap(zone=>[zone.map,zoneName('maps',zone.map),
+          ...zone.diff.flatMap(({after})=>[after.mob,zoneName('monsters',after.mob),
+           ...after.items.flatMap(item=>[item.i,zoneName('items',item.i)])])]),
         change.title,description.title,description.titleEn,description.summary,description.summaryEn,
         ...description.rows.flatMap(field=>[
           field.label,field.labelEn||'',field.noteEn||'',field.linkedItemName||'',
@@ -1443,18 +1466,123 @@
       return chosen;
     }
 
+    function zoneUpdates(change){
+      return change.dataset==='tables'?sourceCoverage?.zoneDrops?.filter(z=>z.diff?.length)||[]:[];
+    }
+    function zoneName(group,id){
+      const ru=upstream?.[group]?.[id]?.name||baseline?.[group]?.[id]?.name;
+      const en=upstream?.['strings.en']?.[group]?.[id]?.n||baseline?.['strings.en']?.[group]?.[id]?.n;
+      return (lang==='en'?en||ru:ru||en)||'№'+id;
+    }
+    function zoneLink(group,id){
+      const name=zoneName(group,id);
+      if(!baseline?.[group]?.[id])return h('span',{text:name});
+      return h('a',{href:'#wiki/'+group.slice(0,-1)+'/'+encodeURIComponent(id),
+        target:'_blank',rel:'noopener noreferrer',text:name+' ↗',
+        'aria-label':name+' №'+id+tr(' · открыть в новой вкладке',' · open in a new tab')});
+    }
+    // Keep repeated rolls in the underlying dataset. Only identical changes
+    // are folded for display. Reuse the catalog's own estimates at 1/4/8.
+    function zonePreview(zones,impacts){
+      const box=h('section',{class:'os-sync-zone-preview'});
+      const top=h('div',{class:'os-sync-zone-header'},[
+        h('strong',{text:tr('Добыча на картах','Map drops')+' · '+zones.length})]);
+      const summary=key=>zones.reduce((sum,z)=>sum+z[key],0);
+      const buttons=[],updates=[];
+      const select=i=>{
+        partyIndex=i;
+        buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+        for(const update of updates)update(i);
+      };
+      if(impacts.length){
+        const party=h('div',{class:'os-sync-zone-party',role:'group',
+          'aria-label':tr('Число игроков на карте','Players on this map')});
+        for(const label of [tr('Соло','Solo'),tr('4 игрока','4 players'),tr('8 игроков','8 players')]){
+          const index=buttons.length;
+          const button=h('button',{type:'button',text:label,onclick:()=>select(index)});
+          buttons.push(button);party.append(button);
+        }
+        top.append(party);
+      }
+      box.append(top,h('div',{class:'os-sync-zone-stats'},[
+        h('span',{text:tr('Новых правил · ','New rules · ')+summary('added')}),
+        h('span',{text:tr('Обновлено · ','Updated · ')+summary('changed')}),
+        h('span',{text:tr('Без изменений · ','Unchanged · ')+(summary('matched')+summary('retained'))})
+      ]));
+      const num=new Intl.NumberFormat(lang==='en'?'en-US':'ru-RU',{maximumFractionDigits:4});
+      for(const zone of zones){
+        const id=zone.map;
+        const count=data=>data.tables.zoneDrops?.find(x=>x.map===id)?.rows.length||0;
+        const panel=h('details',{class:'os-sync-zone','data-zone-map':id});
+        panel.open=zoneOpen.get(id)??zones.length===1;
+        panel.addEventListener('toggle',()=>{if(panel.isConnected)zoneOpen.set(id,panel.open)});
+        panel.append(h('summary',{},[h('span',{text:zoneName('maps',id)}),
+          h('strong',{text:tr('Правил · ','Rules · ')+count(baseline)+' → '+count(upstream)})]));
+        const facts=h('div',{class:'os-sync-zone-facts'},[zoneLink('maps',id),
+          h('small',{text:'№'+id+tr(' · новых ',' · new ')+zone.added+
+            tr(' · изменено ',' · changed ')+zone.changed})]);
+        panel.append(facts);
+        const groups=new Map();
+        for(const delta of zone.diff){
+          const key=JSON.stringify(delta);
+          if(!groups.has(key))groups.set(key,{...delta,copies:0});
+          groups.get(key).copies++;
+        }
+        for(const {before,after,copies} of groups.values()){
+          const line=h('div',{class:'os-sync-zone-line'});
+          const source=h('div',{class:'os-sync-zone-source'},[
+           after.mob==null?h('span',{text:tr('Любой монстр','Any monster')}):zoneLink('monsters',after.mob),
+           h('small',{text:(before?tr('Изменено','Changed'):tr('Добавлено','Added'))+
+             (copies>1?tr(' · попыток ×',' · rolls ×')+copies:'')})]);
+          const params=row=>num.format(row.base)+'%'+(row.perMember?' + '+num.format(row.perMember)+
+            tr(' п. п. за каждого следующего игрока',' pp per additional player'):'');
+          source.append(h('small',{text:(before?params(before)+' → ':'')+params(after)}));
+          const rewards=h('div',{class:'os-sync-zone-rewards'});
+          for(const item of after.items){
+            const {i}=item;
+            const reward=h('div',{},[zoneLink('items',i)]);
+            const impact=impacts.find(e=>e.mapId===id&&e.mobId===(after.mob??null)&&
+             e.kind===after.kind&&Number(e.itemId)===i);
+            if(impact){
+              const value=h('strong');
+              updates.push(n=>{value.textContent=(impact.oldRolls?num.format(impact.before[n])+'%':'—')+
+               ' → '+num.format(impact.after[n])+'%'});
+              reward.append(value);
+            }
+            rewards.append(reward);
+            const previous=before?.items.find(entry=>entry.i===i);
+            const limits=entry=>tr('Границы ','Bounds ')+entry.lo+'–'+entry.hi+
+             (entry.slotN!=null?tr(' · гнёзд ',' · sockets ')+entry.slotN+' ('+entry.slotP+'%)':'');
+            if(previous?limits(previous)!==limits(item):item.lo||item.hi||item.slotN!=null)
+              rewards.append(h('small',{text:(previous?limits(previous)+' → ':'')+limits(item)}));
+          }
+          line.append(source,rewards);panel.append(line);
+        }
+        box.append(panel);
+      }
+      if(impacts.length)box.append(h('p',{text:tr(
+       'Рядом с наградой показан расчётный шанс получить её хотя бы раз за все попытки. Прочерк означает, что такого источника не было. Фактический шанс на сервере не проверен.',
+       'The estimate shows the chance of at least one drop across all rolls of this source. A dash means the source was absent. Server odds are unverified.')}));
+      select(partyIndex);
+      return box;
+    }
+
     function fieldPreview(change,description) {
       const content=h('div',{class:'os-sync-explanation'});
-      if(description.rows.length>1)content.append(h('small',{
+      const zones=zoneUpdates(change);
+      const onlyZones=zones.length&&Object.keys({...change.before,...change.after}).every(key=>
+       key==='zoneDrops'||review.equal(change.before?.[key],change.after?.[key]));
+      if(zones.length)content.append(zonePreview(zones,description.impacts||[]));
+      if(!onlyZones&&description.rows.length>1)content.append(h('small',{
         class:'os-sync-result-count'},[
         reviewCaption('span',{},'changedParametersLead'),
         h('span',{class:'os-sync-runtime-count',text:' '+description.rows.length})
       ]));
-      content.append(h('p',{class:'os-sync-change-summary',text:lang==='en'&&description.summaryEn?description.summaryEn:description.summary}));
+      if(!onlyZones)content.append(h('p',{class:'os-sync-change-summary',text:lang==='en'&&description.summaryEn?description.summaryEn:description.summary}));
       // Show the game-level meaning up front, not only technical field changes.
       const impacts=description.impacts||[];
       const notable=impactSamples(impacts);
-      if(impacts.length){
+      if(impacts.length&&!zones.length){
         const panel=h('div',{class:'os-sync-impact-preview'});
         panel.append(reviewCaption('strong',{},'impactHeading'));
         for(const effect of notable)
@@ -1745,6 +1873,7 @@
       diagnostic.hidden=true;diagnosticText.textContent='';
       baseline=null;upstream=null;legacy=null;legacyRows=null;activeSnapshot=null;
       retainedDetails.hidden=true;retainedDetails.open=false;retainedDetails.replaceChildren();
+      zoneReport.hidden=true;zoneReport.open=false;zoneReport.replaceChildren();zoneOpen.clear();partyIndex=0;
       penNotice.hidden=true;penNotice.open=false;penNotice.replaceChildren();
       sourceCoverage=null;sourceCoverageDetails.hidden=true;sourceCoverageList.replaceChildren();
       reviewStale=false;
@@ -1890,6 +2019,7 @@
         baseline=old;upstream=candidate;legacy=retained.locales;legacyRows=retained.records;mode=from;
         impactCache=null;
         activeSnapshot=[...versions][0];changes=findings;
+        if(sourceCoverage?.zoneDrops?.some(z=>z.diff?.length))expanded.add('tables');
         if(from==='server')editorialState(sourceBanner,'sourceLiveComparedNotice',
           'Сверка с текущими открытыми данными игры завершена.',
           'Comparison with the current public game data is complete.');

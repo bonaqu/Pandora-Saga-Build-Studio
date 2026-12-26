@@ -12968,6 +12968,7 @@ const ownerDockText=Object.freeze({
  undo:['↶ Отменить','↶ Undo'],
  history:['Все правки','All edits'],
  catalog:['Игровой каталог','Game catalog'],
+ pen:['Расчёт PEN','Calculate PEN'],
  levels:['Очки за уровни','Level-up points'],
  translations:['EN-переводы','EN translations'],
  testD1:['Проверить сохранение','Test saving'],
@@ -13014,6 +13015,8 @@ const ownerDockHints=Object.freeze({
   'Review all saved manual edits with before/after values and restore individual records.'],
  catalog:['Проверяет изменения игровых данных и позволяет выбрать, что применить в D1. Сверка ничего не публикует сама.',
   'Compare game-data changes and choose what to publish to D1. Comparison alone never publishes.'],
+ pen:['Найти оружие без пробития и определить PEN по показаниям атаки в игре.',
+  'Find weapons with no penetration value and determine PEN from in-game attack readings.'],
  levels:['Открывает начисления очков за каждый уровень и максимум героя. Сохранение — отдельно от обновления игрового каталога.',
   'Edit points earned per level and the hero maximum. Saving is separate from game catalog updates.'],
  translations:['Просматривает готовые переводы ваших русских правок на английский. Запись только после подтверждения.',
@@ -13033,6 +13036,7 @@ function decorateOwnerDockActions(actions){
  const refs=[
   ['.owner-dock-primary','openWiki'],['[data-owner-undo]','undo'],
   ['.owner-dock-history','history'],['.owner-dock-catalog','catalog'],
+  ['.owner-dock-pen','pen'],
   ['.owner-dock-levels','levels'],['.owner-en-sync','translations'],
   ['.owner-dock-d1-check','testD1'],['.owner-dock-export','githubExport'],
   ['.owner-dock-finish','finish']
@@ -13256,6 +13260,7 @@ function refreshOwnerUI(){
    title:'Просмотр всех сохранённых переопределений в D1'}),
   h('button',{type:'button',class:'owner-dock-catalog',text:'Игровой каталог',onclick:showCatalogImport,
    title:'Отдельное обновление снимка игрового каталога'}),
+  h('button',{type:'button',class:'owner-dock-pen',text:ownerDockCopy('pen'),onclick:showWeaponPen}),
   h('button',{type:'button',class:'owner-dock-levels',text:'Очки за уровни',onclick:showOwnerLevelProgression,
    title:'Таблица начисления очков за уровни и максимальный уровень героя'}),
   h('button',{type:'button',class:'owner-en-sync','data-owner-en-sync':'',
@@ -13320,7 +13325,7 @@ function refreshOwnerUI(){
  const editGroup=group('editing','groupEditingTitle','groupEditingHint',
   ['openWiki','undo','history']);
  const gameGroup=group('game','groupGameTitle','groupGameHint',
-  ['catalog','levels','translations']);
+  ['catalog','levels','pen','translations']);
  const toolsGroup=group('tools','groupToolsTitle','groupToolsHint',
   ['testD1','githubExport']);
  // The legacy "Дополнительно" spacer was a duplicate of the group title.
@@ -14706,7 +14711,7 @@ async function saveWikiItemField(id,field,value){
    await apiRequest('/api/admin/reset',{key});delete override[key];
    ownerEdits.push({key,before,after:null});
   }else{
-   await apiRequest('/api/admin/override',{key,value:serialized});
+   await apiRequest('/api/admin/override',{key,value:serialized},adminToken,{verifyUncertain:field==='PEN'});
    override[key]=serialized;ownerEdits.push({key,before,after:serialized});
   }
   await refreshOwnerCatalog();
@@ -15126,6 +15131,64 @@ async function showOwnerLevelProgression(){
   }
  });
  }finally{ownerProgressionOpening=false}
+}
+async function showWeaponPen(event){
+ const button=event.currentTarget,session=adminToken,snapshot=activeCatalogSnapshot;
+ const ready=()=>session&&session===adminToken&&adminEditing&&
+  snapshot===activeCatalogSnapshot&&(localCatalogHost||studioLiveReady&&!liveGateReason)&&
+  !activeInlineEditor&&!document.querySelector('.wiki-inline-input,[data-owner-inline-draft]')&&
+  ownerCanStartAdminOperation();
+ if(!ready()||button.disabled)return;
+ button.disabled=true;button.setAttribute('aria-busy','true');
+ const tr=(ru,en)=>lang==='en'?en:ru;
+ try{
+  const panel=await window.PandoraStudioCatalogAdminLoader.ensurePen();
+  if(!button.isConnected||!$('modalRoot').hidden||!ready())return;
+  const get=id=>catalog.equipment?.[id];
+  const available=id=>get(id)?.slot==='weapon'&&get(id).PEN==null;
+  panel.open({h,modal,lang,calculator:window.PandoraOSCalculator,
+   equipped:state.equipment?.[0]?.id,
+   heroRange:(id,pen)=>{
+    const weapon=get(id);
+    if(Number(state.equipment?.[0]?.id)!==Number(id)||!weapon||equipmentIssue(weapon,0).length)return null;
+    const maximum=previewBaseStats()?.combat?.attack?.known;
+    return window.PandoraOSCalculator.characterSheetPhysicalAttackRange({
+     maximum,weapon:{...weapon,PEN:pen},branchMasteries:trainedBranchMasteries(innateBranches())});
+   },
+   weapons:Object.values(catalog.equipment).filter(item=>item.slot==='weapon'),
+   image:item=>itemIcon(item),branch:key=>catalog.meta.branchLabels[key]||key,
+   alias:id=>[catalogSource.items[id]?.name,officialEnglish?.items?.[id]?.n].join(' '),
+   caption:(node,key,ru,en)=>{
+    node.textContent=ownerCopy('pen-panel',key,ru,en);
+    ownerCopyLabel(node,'pen-panel',key,ru,en);
+   },
+   save:async(id,readings,expected)=>{
+    const check=()=>ready()&&available(id)&&
+      window.PandoraOSCalculator.solveWeaponPen(readings).pen===expected;
+    const stale=tr('Состояние каталога изменилось. Обнови страницу и повтори сверку.',
+     'The catalog has changed. Reload the page and check again.');
+    if(!check()||!Number.isSafeInteger(expected))throw Error(stale);
+    // A public snapshot switch may occur while the measurements are entered.
+    // Check it independently of the per-record CAS used by the item editor.
+    if(!snapshot)throw Error(stale);
+    const probe=await fetch(API+'/api/catalog/meta.json',{cache:'no-store',
+     signal:AbortSignal.timeout(15000),redirect:'error'});
+    if(!probe.ok||probe.headers.get('x-ps-catalog')!=='d1'||
+     probe.headers.get('x-ps-catalog-snapshot')!==snapshot||!check())throw Error(stale);
+    await saveWikiItemField(id,'PEN',expected);
+    const values=await apiRequest('/api/overrides',null,'').then(x=>x.values,()=>null);
+    if(session!==adminToken||!values||get(id)?.PEN!==expected||
+     window.PandoraStudioItemOwnerEditor.ownPatch(values,id).PEN!==expected)
+     throw Error(tr('Ответ D1 не подтверждён. Перед новой попыткой обнови страницу и проверь предмет.',
+      'D1 readback was not confirmed. Reload and verify the weapon before trying again.'));
+   }});
+ }catch(error){
+  console.warn('Owner PEN tools unavailable',error);
+  showStudioToast(tr('Не удалось открыть расчёт PEN. Повтори попытку.',
+   'Cannot open the PEN calculator. Try again.'),'warning');
+ }finally{
+  button.disabled=false;button.removeAttribute('aria-busy');
+ }
 }
 async function showCatalogImport(event){
  if(!adminToken||!ownerCanStartAdminOperation())return;

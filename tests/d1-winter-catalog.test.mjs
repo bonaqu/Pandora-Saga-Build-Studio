@@ -4,8 +4,10 @@ import {existsSync,readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
-import {BASE,TARGET,BEFORE,AFTER,approvedSource,digest,transition,verifyPublic,publicRead}
+import {BASE,TARGET,BEFORE,AFTER,approvedSource,digest,transition,verifyPublic,publicRead,
+ WINTER_1144,ZONE_DROPS_1145,approvedBaseline,publishReviewedZoneDrops}
  from '../scripts/publish-winter-catalog-once.mjs';
+import {createCatalogD1Fixture} from './helpers/catalog-d1-fixture.mjs';
 
 const root=new URL('../',import.meta.url),read=p=>readFileSync(new URL(p,root),'utf8');
 const importer=globalThis.PandoraCatalogImport;
@@ -14,12 +16,17 @@ const schema=read('worker/migrations/0002_catalog.sql');
 const script=fileURLToPath(new URL('scripts/publish-winter-catalog-once.mjs',root));
 const source=Object.fromEntries(importer.files.map(k=>[k,JSON.parse(read('data/os/'+k+'.json'))]));
 
-test('winter publication pins the full source, public provenance and merge approval',()=>{
+test('zone publication starts at the completed winter release and rejects the retired command',()=>{
  assert.equal(importer.files.length,17);
  assert.equal(importer.datasets.length,19);
- assert.equal(BASE,'ps-b5dd95b0eeb04b6b94eb4fa80b173519');
- assert.equal(BEFORE,'83d24d33927c62ca8307e5501a3689ec940fa1d14b58f3a069ac68c5ab5f46dd');
- assert.match(TARGET,/^ps-[a-f0-9]{32}$/);
+ assert.ok(Object.isFrozen(WINTER_1144)&&Object.isFrozen(ZONE_DROPS_1145));
+ assert.equal(WINTER_1144.BASE,'ps-b5dd95b0eeb04b6b94eb4fa80b173519');
+ assert.equal(WINTER_1144.BEFORE,'83d24d33927c62ca8307e5501a3689ec940fa1d14b58f3a069ac68c5ab5f46dd');
+ assert.equal(BASE,WINTER_1144.TARGET);
+ assert.equal(BEFORE,WINTER_1144.AFTER);
+ assert.equal(BASE,'ps-27d5f07f4637b644d72ac8c1e27c5390');
+ assert.equal(BEFORE,'b00456a6a86cdecaa03e02f43b628c3cee67bc11f993a63eb10d5b51cbe221f7');
+ assert.equal(TARGET,'ps-2acba0837b71ff36b05cd0b351a82020');
  assert.notEqual(BASE,TARGET);
  assert.equal(digest({b:[1,2],a:{z:0,x:null}}),digest({a:{x:null,z:0},b:[1,2]}));
  assert.notEqual(digest([0,null]),digest([null,0]));
@@ -35,11 +42,61 @@ test('winter publication pins the full source, public provenance and merge appro
   assert.throws(()=>verifyPublic({snapshot:TARGET,catalog:approved}),/Unreviewed/);
  }else assert.throws(approvedSource,/Unreviewed source/);
  assert.throws(()=>verifyPublic({snapshot:'wrong',catalog:source}),/snapshot/);
- for(const args of [[],['--publish'],['--publish-owner-authorized-winter-20261226']]){
+ const flag='--publish-owner-authorized-zone-drops-1145';
+ for(const args of [[],['--publish'],['--publish-owner-authorized-winter-20261226'],[flag],[flag,'--force']]){
   const result=spawnSync(process.execPath,[script,...args],{env:{},timeout:15000,encoding:'utf8'});
   assert.equal(result.status,1,result.stderr);
-  assert.match(result.stderr,/Exact publication flag|Wrong publication context|Unreviewed source/);
+  assert.match(result.stderr,args.length===1&&args[0]===flag?
+   /Wrong publication context|Unreviewed source/:/Exact publication flag/);
  }
+});
+
+test('four-map approval rejects any drift or change of multiplicity before the first SQL statement',async()=>{
+ if(digest(source)!==AFTER)return assert.throws(approvedSource,/Unreviewed source/);
+ const before=approvedBaseline(source);
+ assert.equal(verifyPublic({snapshot:BASE,catalog:before},BASE),BASE);
+ assert.deepEqual(source.tables.zoneDrops.map((z,i)=>z.rows.length-before.tables.zoneDrops[i].rows.length),
+  [0,0,0,0,0,0,4,4,4,0,0,20]);
+ const noSQL=()=>assert.fail('Unapproved input reached SQL');
+ const altered=zoneDrops=>({...source,tables:{...source.tables,zoneDrops}});
+ for(const edit of [
+  zones=>zones.reverse(),
+  zones=>zones[0].rows[0].base++,
+  zones=>zones[7].rows.at(-1).items[0].i++,
+  zones=>zones[6].rows.at(-1).perMember++,
+  zones=>zones[8].rows.push(zones[8].rows.at(-1)),
+  zones=>zones[11].rows.splice(2,1),
+  zones=>zones[11].rows[11].mob=43105
+ ]){
+  const zones=structuredClone(source.tables.zoneDrops);
+  edit(zones);
+  await assert.rejects(publishReviewedZoneDrops(noSQL,before,altered(zones)),
+   /Unapproved|Unexpected appended|32 new zone rules/);
+ }
+ await assert.rejects(publishReviewedZoneDrops(noSQL,source,source),/Live baseline/);
+ await assert.rejects(publishReviewedZoneDrops(noSQL,before,{...source,skills:{}}),/Unapproved/);
+});
+
+test('reviewed zone delta stages only tables chunks and reads back the new snapshot through the Worker',async t=>{
+ if(digest(source)!==AFTER)return assert.throws(approvedSource,/Unreviewed source/);
+ const before=approvedBaseline(source);
+ const fixture=createCatalogD1Fixture({catalog:before});
+ t.after(fixture.close);
+ fixture.sqlite.prepare('UPDATE catalog_entries SET snapshot=?').run(BASE);
+ fixture.sqlite.prepare('UPDATE catalog_current SET snapshot=?').run(BASE);
+ const changed=new Set();
+ const query=async(sql,params=[])=>{
+  if(sql.includes('ON CONFLICT'))
+   for(const row of JSON.parse(params[1]))changed.add(row.dataset);
+  const statement=fixture.DB.prepare(sql).bind(...params.map(String));
+  return sql.startsWith('SELECT')?statement.all():statement.run();
+ };
+ await publishReviewedZoneDrops(query,before,source);
+ assert.deepEqual([...changed],['tables']);
+ assert.equal(fixture.active(),TARGET);
+ const checked=await publicRead(url=>fixture.request(new URL(url).pathname));
+ assert.equal(verifyPublic(checked,TARGET),TARGET);
+ await assert.rejects(publishReviewedZoneDrops(query,before,source),/Unexpected authenticated snapshot/);
 });
 
 // Small synthetic records exercise the production SQL independently of Git
