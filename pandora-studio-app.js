@@ -3043,102 +3043,14 @@ function renderBookProfile(target){
  update('.chronicle-origin',[job&&race,level].filter(Boolean).join(' · '));
  update('.chronicle-contents',lang==='en'?'Contents':'Оглавление');
 }
-function renderStageAttributes(calculated=undefined,liveRefresh=false){
- const root=$('stageAttributes');if(!root)return;
- const focusBefore=document.activeElement;
- const bookHadFocus=root.contains(focusBefore)||focusBefore===$('hero')||
-  focusBefore===$('portraitBookOpen');
- const show=Boolean(stageAttributesPage)&&!stageSlotPickerOpen;
- const priorPage=root.querySelector('.stage-book-page')?.dataset.bookVisible||null;
- const priorScroll=root.querySelector('.stage-book-page')?.scrollTop||0;
- const activeControl=root.contains(document.activeElement)?
-  document.activeElement?.getAttribute?.('data-book-setting'):null;
- root.hidden=!show;root.closest('.portrait-frame').classList.toggle('attributes',show);
- $('stageAttributeToggle')?.setAttribute('aria-pressed',String(Boolean(stageAttributesPage)));
- $('stageAttributeToggle')?.setAttribute('aria-expanded',String(show));
- if($('stageAttributeToggle'))$('stageAttributeToggle').textContent=stageAttributesPage?'↩ Образ героя':'📖 Результаты';
- $('stageBuffToggle')?.setAttribute('aria-pressed',String(stageAttributesPage==='buffs'));
- $('stageBuffToggle')?.setAttribute('aria-expanded',String(stageAttributesPage==='buffs'&&show));
- $('hero')?.setAttribute('aria-expanded',String(show));
- const opener=$('portraitBookOpen');
- if(opener){
-  const editingCaption=opener.nextElementSibling?.classList.contains('ui-content-edit-host');
-  opener.hidden=show||stageSlotPickerOpen||Boolean(editingCaption);
-  opener.setAttribute('aria-expanded',String(show));
- }
- if(!show||stageAttributesPage!=='summary')window.PandoraHeroBookLoader?.stopBinding?.();
- if(!show){heroBookLoadGeneration++;return;}
- if(!window.PandoraHeroBookLoader?.ready?.()){
-  const generation=++heroBookLoadGeneration;
-  const isCurrent=()=>generation===heroBookLoadGeneration&&
-   Boolean(stageAttributesPage)&&!stageSlotPickerOpen&&root.isConnected;
-  const status=h('p',{class:'muted',role:'status','aria-live':'polite',
-   text:lang==='en'?'Loading Hero Book…':'Загружаем Книгу героя…'});
-  const close=h('button',{type:'button',class:'button-action',
-   text:lang==='en'?'Return to portrait':'Вернуть портрет',
-   onclick:()=>{
-    stageAttributesPage=null;renderStageAttributes();saveView();
-    focusHeroBookOpener();
-   }});
-  const request=(restoreFocus=bookHadFocus)=>{
-   root.replaceChildren(status,close);
-   if(restoreFocus)close.focus({preventScroll:true});
-   void Promise.resolve().then(()=>{
-    const loader=window.PandoraHeroBookLoader;
-    if(!loader?.ensure)throw Error('Hero Book loader unavailable');
-    return loader.ensure();
-   }).then(()=>{
-    if(!isCurrent())return;
-    // The current character/state wins over values captured before loading.
-    renderStageAttributes();
-   },error=>{
-    if(!isCurrent())return;
-    console.warn('Hero Book module unavailable',error);
-    const message=h('p',{class:'item-incompatible',role:'alert',
-     text:lang==='en'?'Could not load Hero Book. Try again.':
-      'Не удалось загрузить Книгу героя. Попробуйте ещё раз.'});
-    const retry=h('button',{type:'button',class:'button-action',
-     text:lang==='en'?'Retry Hero Book':'Повторить загрузку Книги героя'});
-    retry.onclick=()=>{if(isCurrent()){retry.disabled=true;request(true)}};
-    const restoreFocus=root.contains(document.activeElement);
-    const keepCloseFocus=document.activeElement===close;
-    root.replaceChildren(message,retry,close);
-    if(restoreFocus)(keepCloseFocus?close:retry).focus({preventScroll:true});
-   });
-  };
-  request();return;
- }
- const plan=window.PandoraEquipmentPlan;
- const items=Object.entries(state.equipment||{}).filter(([slot,entry])=>
-  entry&&window.PandoraEquipmentPlan.matchesEquipmentSlot(Number(slot),
-   catalog.equipment?.[String(entry.id)],slotKeys)).map(([slot,entry])=>{
-  const rec=itemWithOverrides(catalog.equipment?.[String(entry.id)]);
-  return {record:rec,issue:equipmentIssue(rec,Number(slot)),
-   refinement:plan.refinementValue(state.refinements,Number(slot),entry),
-    gem:window.PandoraEnchantModel.normalizeForSlot(rec.slot,
-     state.gems?.[plan.refinementKey(Number(slot),entry)]),
-    souls:plan.asSocketArray(state.souls?.[slot])
-     .slice(0,plan.equippedSocketCapacity(state,Number(slot),entry,rec)??0)
-     .map(s=>s&&catalog.souls?.[String(s.id)])
-     .filter(s=>s&&plan.validSoul(s,slotKeys[Number(slot)]))};
- });
- const cls=jobKeys[state.job],skillMap=catalog.skills||{};
- const jobBase=catalog.classes?.[cls]?.baseClass||cls;
- const innate=gameTables?.jobInit?.[jobBase]?.branches||{};
- const shieldCandidate=state.equipment?.[1]&&
-  catalog.equipment?.[String(state.equipment[1].id)];
- const equippedShield=shieldCandidate&&!equipmentIssue(shieldCandidate,1).length?
-  shieldCandidate:null;
- const weaponCandidate=state.equipment?.[0]&&
-  catalog.equipment?.[String(state.equipment[0].id)];
- const equippedWeapon=weaponCandidate&&!equipmentIssue(weaponCandidate,0).length?
-  weaponCandidate:null;
+// Build the skill cards only for chapters that display them. The summary
+// still computes the complete, live character modifiers on every refresh.
+function bookSkillOptions(cls,skillMap,branchMasteries,equippedWeapon,equippedShield){
  const keys={combatLunge:'lunge',combatWarCry:'warCry',
   combatRage:'raging',combatDefender:'defender',
   combatConcentration:'concentration'};
  const combatSkillCatalog=window.PandoraOSCalculator;
  const selectedCombat=Object.fromEntries(Object.keys(keys).map(k=>[k,true]));
- const branchMasteries=trainedBranchMasteries(innate);
  const remakedBuffRows=window.PandoraRemakedBuffs?.choices({
   skills:skillMap,englishSkills:officialEnglish?.skills||{},
   classCatalog:catalog.classes||{},
@@ -3256,11 +3168,107 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
    level:state.level,masteries:branchMasteries,
    branchCaps:catalog.classes?.[cls]?.branchCaps||{}
   })||null;
+ return {availability,combatSkillCards,remakedBuffRows,nextMagicConcentrationPreview,
+  resistanceSkillChoices:window.PandoraOSCalculator.resistanceSkillChoices(skillMap)
+   .map(row=>({...row,nameEn:officialEnglish?.skills?.[String(row.id)]?.n||row.name})),
+ };
+}
+function renderStageAttributes(calculated=undefined,liveRefresh=false){
+ const root=$('stageAttributes');if(!root)return;
+ const focusBefore=document.activeElement;
+ const bookHadFocus=root.contains(focusBefore)||focusBefore===$('hero')||
+  focusBefore===$('portraitBookOpen');
+ const show=Boolean(stageAttributesPage)&&!stageSlotPickerOpen;
+ const priorPage=root.querySelector('.stage-book-page')?.dataset.bookVisible||null;
+ const priorScroll=root.querySelector('.stage-book-page')?.scrollTop||0;
+ const activeControl=root.contains(document.activeElement)?
+  document.activeElement?.getAttribute?.('data-book-setting'):null;
+ root.hidden=!show;root.closest('.portrait-frame').classList.toggle('attributes',show);
+ $('stageAttributeToggle')?.setAttribute('aria-pressed',String(Boolean(stageAttributesPage)));
+ $('stageAttributeToggle')?.setAttribute('aria-expanded',String(show));
+ if($('stageAttributeToggle'))$('stageAttributeToggle').textContent=stageAttributesPage?'↩ Образ героя':'📖 Результаты';
+ $('stageBuffToggle')?.setAttribute('aria-pressed',String(stageAttributesPage==='buffs'));
+ $('stageBuffToggle')?.setAttribute('aria-expanded',String(stageAttributesPage==='buffs'&&show));
+ $('hero')?.setAttribute('aria-expanded',String(show));
+ const opener=$('portraitBookOpen');
+ if(opener){
+  const editingCaption=opener.nextElementSibling?.classList.contains('ui-content-edit-host');
+  opener.hidden=show||stageSlotPickerOpen||Boolean(editingCaption);
+  opener.setAttribute('aria-expanded',String(show));
+ }
+ if(!show||stageAttributesPage!=='summary')window.PandoraHeroBookLoader?.stopBinding?.();
+ if(!show){heroBookLoadGeneration++;return;}
+ if(!window.PandoraHeroBookLoader?.ready?.()){
+  const generation=++heroBookLoadGeneration;
+  const isCurrent=()=>generation===heroBookLoadGeneration&&
+   Boolean(stageAttributesPage)&&!stageSlotPickerOpen&&root.isConnected;
+  const status=h('p',{class:'muted',role:'status','aria-live':'polite',
+   text:lang==='en'?'Loading Hero Book…':'Загружаем Книгу героя…'});
+  const close=h('button',{type:'button',class:'button-action',
+   text:lang==='en'?'Return to portrait':'Вернуть портрет',
+   onclick:()=>{
+    stageAttributesPage=null;renderStageAttributes();saveView();
+    focusHeroBookOpener();
+   }});
+  const request=(restoreFocus=bookHadFocus)=>{
+   root.replaceChildren(status,close);
+   if(restoreFocus)close.focus({preventScroll:true});
+   void Promise.resolve().then(()=>{
+    const loader=window.PandoraHeroBookLoader;
+    if(!loader?.ensure)throw Error('Hero Book loader unavailable');
+    return loader.ensure();
+   }).then(()=>{
+    if(!isCurrent())return;
+    // The current character/state wins over values captured before loading.
+    renderStageAttributes();
+   },error=>{
+    if(!isCurrent())return;
+    console.warn('Hero Book module unavailable',error);
+    const message=h('p',{class:'item-incompatible',role:'alert',
+     text:lang==='en'?'Could not load Hero Book. Try again.':
+      'Не удалось загрузить Книгу героя. Попробуйте ещё раз.'});
+    const retry=h('button',{type:'button',class:'button-action',
+     text:lang==='en'?'Retry Hero Book':'Повторить загрузку Книги героя'});
+    retry.onclick=()=>{if(isCurrent()){retry.disabled=true;request(true)}};
+    const restoreFocus=root.contains(document.activeElement);
+    const keepCloseFocus=document.activeElement===close;
+    root.replaceChildren(message,retry,close);
+    if(restoreFocus)(keepCloseFocus?close:retry).focus({preventScroll:true});
+   });
+  };
+  request();return;
+ }
+ const plan=window.PandoraEquipmentPlan;
+ const items=stageAttributesPage!=='attack'?[]:Object.entries(state.equipment||{}).filter(([slot,entry])=>
+  entry&&window.PandoraEquipmentPlan.matchesEquipmentSlot(Number(slot),
+   catalog.equipment?.[String(entry.id)],slotKeys)).map(([slot,entry])=>{
+  const rec=itemWithOverrides(catalog.equipment?.[String(entry.id)]);
+  return {record:rec,issue:equipmentIssue(rec,Number(slot)),
+   refinement:plan.refinementValue(state.refinements,Number(slot),entry),
+    gem:window.PandoraEnchantModel.normalizeForSlot(rec.slot,
+     state.gems?.[plan.refinementKey(Number(slot),entry)]),
+    souls:plan.asSocketArray(state.souls?.[slot])
+     .slice(0,plan.equippedSocketCapacity(state,Number(slot),entry,rec)??0)
+     .map(s=>s&&catalog.souls?.[String(s.id)])
+     .filter(s=>s&&plan.validSoul(s,slotKeys[Number(slot)]))};
+ });
+ const cls=jobKeys[state.job],skillMap=catalog.skills||{};
+ const jobBase=catalog.classes?.[cls]?.baseClass||cls;
+ const innate=gameTables?.jobInit?.[jobBase]?.branches||{};
+ const shieldCandidate=state.equipment?.[1]&&
+  catalog.equipment?.[String(state.equipment[1].id)];
+ const equippedShield=shieldCandidate&&!equipmentIssue(shieldCandidate,1).length?
+  shieldCandidate:null;
+ const weaponCandidate=state.equipment?.[0]&&
+  catalog.equipment?.[String(state.equipment[0].id)];
+ const equippedWeapon=weaponCandidate&&!equipmentIssue(weaponCandidate,0).length?
+  weaponCandidate:null;
+ const branchMasteries=trainedBranchMasteries(innate);
  // The Hero Book only shows current-character skill effects.
  // Monster targeting belongs outside the Book and is not fetched here.
  const bookModifiers=calculated===undefined?previewBaseStats():calculated;
  window.PandoraStageAttributes.render(root,{
-  page:stageAttributesPage,items,nextMagicConcentrationPreview,liveRefresh,
+  page:stageAttributesPage,items,liveRefresh,
   skillIconForId:id=>{
    const record=skillMap[String(id)];
    return record?skillIcon(record.branch,id,record):null;
@@ -3268,7 +3276,8 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
   modifiers:bookModifiers,
   icon:rec=>itemIcon(rec),
   buffs:state.attributeBuffs||{},vitalsBuffs:state.vitalsBuffs||{},
-  availability,combatSkillCards,remakedBuffRows,
+  ...((stageAttributesPage==='buffs'||stageAttributesPage==='effects')?
+   bookSkillOptions(cls,skillMap,branchMasteries,equippedWeapon,equippedShield):{}),
   heroJobKey:cls,heroLevel:state.level,heroMasteries:branchMasteries,
   heroBranchCaps:catalog.classes?.[cls]?.branchCaps||{},
   heroWeaponKind:equippedWeapon?.kind||'BARE_HAND',
@@ -3280,8 +3289,6 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
    branchLabels:catalog.meta?.branchLabels||{},
    englishBranches:officialEnglish?.branches||{},
    classes:catalog.classes||{},englishClasses:officialEnglish?.classes||{}},
-  resistanceSkillChoices:window.PandoraOSCalculator.resistanceSkillChoices(skillMap)
-   .map(row=>({...row,nameEn:officialEnglish?.skills?.[String(row.id)]?.n||row.name})),
   itemById:id=>catalogSource?.items?.[String(id)]||null,
   onItem:id=>openWiki('item',String(id)),
   onSkill:id=>openWiki('skill',String(id)),

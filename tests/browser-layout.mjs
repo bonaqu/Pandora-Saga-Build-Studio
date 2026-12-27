@@ -357,16 +357,19 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     // Observe at the end of the actual click, independently of CI frame rate.
     await target.evaluate(node=>node.addEventListener('click',()=>{
      const frame=node.closest('.portrait-frame'),layer=frame.querySelector('.stage-book-binding');
+     const lid=frame.querySelector('.stage-book-lid');
      window.bindingProbe=layer&&[layer.width===frame.clientWidth,layer.height===frame.clientHeight,
-      layer.getAttribute('aria-hidden')];
+      layer.getAttribute('aria-hidden'),lid?.getAttribute('aria-hidden'),
+      Boolean(lid?.querySelector('canvas')?.width),getComputedStyle(lid).pointerEvents];
     },{once:true}));
     await target.click();
-    assert.deepEqual(await page.evaluate(()=>window.bindingProbe),[true,true,'true']);
+    assert.deepEqual(await page.evaluate(()=>window.bindingProbe),[true,true,'true','true',true,'none']);
     await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible',timeout:15000});
     assert.equal(await opener.isHidden(),true,'An open Book must hide its portrait caption');
     assert.equal(await hero.getAttribute('aria-expanded'),'true');
     if(target===opener){
      await binding.waitFor({state:'detached',timeout:3000});
+     assert.equal(await frame.locator('.stage-book-lid').count(),0);
      const spread=await frame.evaluate(node=>{
       const rect=sel=>document.querySelector(sel).getBoundingClientRect();
       const bounds=node.getBoundingClientRect(),nav=rect('.stage-attribute-tabs'),panel=rect('#stageBookPanel');
@@ -397,10 +400,40 @@ export async function runCompactHomeLayoutAudit(browser,base,rows=[]){
     assert.equal(await target.evaluate(node=>document.activeElement===node),true,
      'Closing the Book must restore focus to the control that opened it');
    }
+   // Interrupt at a deterministic intermediate frame, independent of CI
+   // frame rate. A new turn must never inherit a moving rail or stale lid.
+   const interrupt=await hero.evaluate(node=>{
+    const loader=window.PandoraHeroBookLoader,frame=node.closest('.portrait-frame');
+    const stage=frame.parentElement,rails=[...stage.querySelectorAll('.equipment-rail')];
+    const opener=frame.querySelector('#portraitBookOpen');
+    loader.stopBinding();
+    const raf=window.requestAnimationFrame;
+    let step;
+    try{
+     window.requestAnimationFrame=fn=>{step=fn;return 0};
+     loader.playBinding(node,opener,'');
+     frame.classList.add('attributes');
+     step(1000);
+     for(let i=1;i<=9;i++)step(1000+i*20);
+     const lid=frame.querySelector('.stage-book-lid');
+     const moving=lid?.style.transform.includes('rotateY(')&&
+      parseFloat(rails[0].style.translate)>0&&parseFloat(rails[1].style.translate)<0&&
+      !stage.style.getPropertyValue('--book-inset');
+     const progress=loader.stopBinding();
+     const clean=!frame.style.clipPath&&rails.every(rail=>!rail.style.translate)&&
+      !frame.querySelector('.stage-book-lid,.stage-book-binding,.stage-book-return');
+     return [moving,progress>0&&progress<1,clean];
+    }finally{
+     window.requestAnimationFrame=raf;
+     loader.stopBinding();
+     frame.classList.remove('attributes');
+    }
+   });
+   assert.deepEqual(interrupt,[true,true,true]);
    await page.emulateMedia({reducedMotion:'reduce'});
    await hero.focus();
    await page.keyboard.press('Enter');
-   assert.equal(await binding.count(),0,'Reduced motion skips the entire binding');
+   assert.equal(await frame.locator('.stage-book-binding,.stage-book-lid').count(),0,'Reduced motion skips the entire binding');
    await page.locator('#stageAttributes .stage-book-page').waitFor({state:'visible'});
    await page.keyboard.press('Escape');
    assert.equal(await frame.locator('.stage-book-return').count(),0,'Reduced motion skips closing too');
