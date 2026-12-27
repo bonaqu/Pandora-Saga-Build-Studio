@@ -290,23 +290,16 @@
 .wiki-list-panel>.wiki-list .wiki-link:focus-visible{
  outline:2px solid #f5c988;outline-offset:2px;
 }
-.wiki-list-panel>.wiki-list .wiki-link{
- transition:background .15s,border-color .15s,box-shadow .15s;
-}
+/* Changing the selected row must not repaint its border and shadow on
+   every frame of the article transition. */
+.wiki-list-panel>.wiki-list .wiki-link{transition:none}
 .wiki-list-panel>.wiki-list .wiki-link:hover{
  border-color:#d4a36a;background:#3f2a1c;
-}
-.wiki-list-panel>.wiki-list .wiki-link.selected{
- border-color:#edc084;box-shadow:inset 0 0 0 1px #d4aa70;
- background:linear-gradient(150deg,#53331e,#382519);
 }
 .wiki-controls .wiki-categories button{
  min-height:36px;border-radius:3px;
  box-shadow:inset 0 1px #b892512c;
  transition:background .15s,border-color .15s,color .15s;
-}
-.wiki-controls .wiki-categories button.chosen{
- border-color:#ca9c62;box-shadow:inset 0 0 0 1px #aa794e;
 }
 .wiki-controls .wiki-categories button:focus-visible,
 .wiki-controls .wiki-equipment-view button:focus-visible{
@@ -719,6 +712,8 @@
  .wiki-controls>.wiki-categories:not(.wiki-skill-edit-list)>.wiki-category-line{
   flex:0 0 auto;max-width:none;scroll-snap-align:start;
  }
+ /* The first snap stop belongs to Contents, before Equipment. */
+ .wiki-categories>.wiki-home-return{scroll-snap-align:start}
  .wiki-controls>.wiki-categories:not(.wiki-skill-edit-list) [data-wiki-chapter]{
   white-space:nowrap;min-height:40px;max-width:none;
  }
@@ -890,11 +885,14 @@
  --folio-line:#c9974e59;--folio-gold:#e8bc78;
  --folio-leaf:radial-gradient(ellipse at 50% 40%,#563922,#301e12 95%);
  --folio-inset:inset 0 0 0 1px #e6ba73,inset 0 0 0 4px #654125,inset 0 0 45px #190e08b3;
- color:#f2dca6;background:linear-gradient(110deg,#3b281b,#28190e);
- border:8px solid #412115;outline:2px solid #95663e;border-radius:12px;
- box-shadow:0 3px #553922,0 6px #b58b57,0 8px #553922,0 10px #382013,0 28px 53px #000d,inset 0 0 0 2px #bf8d54;
+ color:#f2dca6;background:linear-gradient(90deg,#2c180e 1%,transparent 3% 96%,#24160e),
+  linear-gradient(114deg,#49301e,#2e1d12 80%);
+ border:8px solid #492417;outline:2px solid #a67547;border-radius:12px;
+ box-shadow:inset 0 0 0 1px #f4ca7b,inset 0 0 0 3px #724728,inset 0 0 30px 6px #160904eb,
+  0 2px #341809,0 3px #d5ab73,0 4px #976c43,0 5px #ecc895,0 6px #92663d,0 7px #d7ad73,
+  0 8px #915f35,0 9px #bd8c57,0 13px #32180e,0 14px #905c34,0 23px 42px #050200ee;
 }
-#detailPanel:has(.wiki-home,.wiki-layout):before,#detailPanel:has(.wiki-home,.wiki-layout):after{display:none}
+#detailPanel:has(.wiki-home):before,#detailPanel:has(.wiki-home):after{display:none}
 #detailPanel:has(.wiki-home,.wiki-layout)>.detail-title>div:first-child{min-width:0;margin-right:auto}
 #detailPanel:has(.wiki-home,.wiki-layout) .detail-title h2{font-family:var(--folio-serif);overflow-wrap:anywhere;line-height:1.04}
 #detailPanel:has(.wiki-home){padding:0;max-width:1450px;margin-inline:auto}
@@ -981,23 +979,55 @@
 .folio-index .wiki-category-text,.wiki-home-description{grid-column:2;min-width:0;overflow-wrap:anywhere}
 .folio-index .wiki-category-text{font:700 clamp(18px,1.42vw,24px)/1.1 var(--folio-serif)}
 .wiki-home-description{font:500 12px/1.4 Manrope,Arial,sans-serif;color:#cfb58b}
-.wiki-home-results button:hover,.folio-index .wiki-category-line>[data-wiki-chapter]:hover{background:#d3994529;color:#ffe1a3}
+.wiki-home-results button:hover{background:#d3994529;color:#ffe1a3}
+.folio-index .wiki-category-line>[data-wiki-chapter]:hover{
+ background:linear-gradient(90deg,transparent,#621e149c 13%,#662e1e9c 85%,transparent);color:#ffe1a3}
 .wiki-home button:focus-visible{outline:2px solid #e8bc78;outline-offset:-2px}
 .wiki-home:has(.wiki-home-source-error) .folio-index{overflow:auto}
 .wiki-home:has(.wiki-home-source-error) .wiki-home-chapters{flex:none}
 .wiki-home [data-wiki-chapter]:disabled{opacity:.55;cursor:default}
 /* One spread with independent list, article and history scroll containers. */
-#detailPanel:has(.wiki-layout){max-width:1580px;margin-inline:auto}
-#detailPanel:has(.wiki-layout) .detail-title{border-bottom:1px solid var(--folio-line);padding-bottom:10px}
+#detailPanel:has(.wiki-layout){
+ max-width:1580px;margin-inline:auto;--folio-edge:5px;--folio-corner:clamp(32px,4.2vw,66px);
+ --folio-sprig:url(assets/wiki/folio/leaf.svg)}
+/* The fixed panel anchors all four corners outside the scrolling pages.
+   Keep the title in flow and the ornaments out of the hit-testing path. */
+#detailPanel:has(.wiki-layout)::before,
+#detailPanel:has(.wiki-layout)::after,
+#detailPanel:has(.wiki-layout)>.detail-title::before,
+#detailPanel:has(.wiki-layout)>.detail-title::after{
+ content:'';position:absolute;pointer-events:none;z-index:5;opacity:1;
+ width:var(--folio-corner);height:var(--folio-corner);background:var(--folio-sprig) 0 0/100% no-repeat}
+#detailPanel:has(.wiki-layout)::before{
+ content:'✧' / '';display:flex;align-items:flex-end;justify-content:center;
+ inset:var(--folio-edge);width:auto;height:auto;border:1px solid #c897545c;border-radius:4px;
+ color:#e3b976;font:15px/8px Georgia;
+ background:var(--folio-sprig) -1px -1px/var(--folio-corner) auto no-repeat,
+  linear-gradient(90deg,transparent,#bb8f51 39%,transparent 40% 60%,#bb8f51 61%,transparent)
+  center bottom 4px/20% 1px no-repeat}
+#detailPanel:has(.wiki-layout)::after{right:var(--folio-edge);bottom:var(--folio-edge);transform:rotate(180deg)}
+#detailPanel:has(.wiki-layout)>.detail-title::before{right:var(--folio-edge);top:var(--folio-edge);transform:rotate(90deg)}
+#detailPanel:has(.wiki-layout)>.detail-title::after{left:var(--folio-edge);bottom:var(--folio-edge);transform:rotate(270deg)}
+#detailPanel:has(.wiki-layout) .detail-title{border-bottom:1px solid #b5884f91;padding-bottom:10px}
+#detailPanel:has(.wiki-layout) #detailTitle{text-shadow:0 2px 1px #140b06,0 0 16px #f5ca6b1a}
+#detailPanel:has(.wiki-layout) .detail-title .eyebrow{color:#dab279}
 .wiki-controls .wiki-categories [data-wiki-chapter]{font:700 17px/1.1 var(--folio-serif);
  background:transparent;border-color:transparent;border-radius:4px;color:#ebd1a5}
-.wiki-controls .wiki-categories [data-wiki-chapter]:is(:hover,.chosen){background:#b079403d;border-color:#a47742}
+.wiki-controls .wiki-categories [data-wiki-chapter]:hover{background:#b079403d;border-color:#a47742}
+.wiki-controls .wiki-categories [data-wiki-chapter].chosen{
+ color:#ffe2a6;border-color:#c49758;background:linear-gradient(#683422,#411810);
+ box-shadow:inset 0 0 0 2px #311d10,inset 0 0 0 3px #dfaa5a55}
 .wiki-layout:not(.wiki-layout-honor){gap:0}
 .wiki-layout:not(.wiki-layout-honor) .wiki-list-panel{background:var(--folio-leaf);
- box-shadow:inset -12px 0 25px #170f09b3,inset 0 0 0 3px #553820;border-color:#a17b48}
+ box-shadow:inset -12px 0 25px #170f09b3,inset 0 0 0 3px #553820;border-color:#b48750}
 .wiki-list:not(.wiki-gear-grid)>.wiki-link{background:transparent;border-color:transparent;
  border-bottom-color:var(--folio-line);border-radius:0;margin:0;padding:10px}
-.wiki-list:not(.wiki-gear-grid)>.wiki-link:is(.selected,:hover){background:#cc985830;box-shadow:inset 3px 0 #e1af65}
+.wiki-list:not(.wiki-gear-grid)>.wiki-link:hover{background:#cc985830;box-shadow:inset 3px 0 #e1af65}
+.wiki-list-panel>.wiki-list>.wiki-link.selected{
+ background:linear-gradient(106deg,#693727,#51271899 64%,#29100948);border-color:#c99553;
+ box-shadow:inset 3px 0 #edbb6a,inset 0 0 15px #17080470}
+.wiki-list .wiki-link.selected .wiki-catalog-row-name{color:#ffe7b0}
+.wiki-list:not(.wiki-gear-grid) .wiki-list-icon{border-color:#a3784c}
 /* The history entry, not a transient layout anchor, owns the list offset.
    Grid labels keep the UI font so loading the display face cannot move a tile. */
 .wiki-layout .wiki-list{overflow-anchor:none}
@@ -1005,14 +1035,31 @@
 .wiki-list:not(.wiki-gear-grid) .wiki-catalog-row-name{font:700 17px/1.25 var(--folio-serif)}
 .wiki-list .wiki-list-icon{border-radius:4px;background:#1f110b80}
 .wiki-layout:not(.wiki-layout-honor)>.wiki-page{background:linear-gradient(90deg,#1308048c,transparent 4%),var(--folio-leaf);
- box-shadow:inset 0 0 30px #170b0663,inset 0 0 0 3px #57371f;border-color:#977144;
+ box-shadow:inset 0 0 30px #170b0663,inset 0 0 0 3px #57371f;border-color:#b48750;
  /* Use the same theme border width and padding as Honor at every breakpoint. */
  border-radius:3px;min-width:0}
-.wiki-page>h3{font:700 clamp(29px,2.4vw,42px)/1.08 var(--folio-serif);color:#ffdfa8;letter-spacing:-.02em}
+.wiki-page>h3{font:700 clamp(29px,2.4vw,42px)/1.08 var(--folio-serif);letter-spacing:-.02em;
+ position:relative;color:#ffe1a3;text-shadow:0 2px 1px #160a05}
+.wiki-page>h3::first-letter{color:#ffcb6e}
+.wiki-page>h3::after{content:'';position:absolute;left:0;bottom:-8px;width:min(64%,300px);height:7px;pointer-events:none;
+ background:radial-gradient(closest-side,#ebc077 73%,transparent 82%) 0 50%/6px 6px no-repeat,
+  linear-gradient(90deg,#c29453,transparent) 8px 50%/calc(100% - 8px) 1px no-repeat,
+  linear-gradient(90deg,#b5894e8c,transparent) 8px 100%/50% 1px no-repeat}
+.wiki-page .item-fields dt{color:#dfc5a0}
+.wiki-page :is(h4,.wiki-location-list-heading){text-shadow:0 1px 2px #100602;color:#f1c886}
 .wiki-page>h4:not(.wiki-location-list-heading){font-family:var(--folio-serif);font-size:21px}
 .wiki-page .wiki-description{font-size:14px;line-height:1.55;color:#e3c9a7}
 .wiki-page :is(.wiki-item-portrait,.wiki-record-icon){
- border-radius:9px;border:3px double #c59657;background:#170c086b}
+ border-radius:9px;border:3px double #c59657;background:#25150e;
+ box-shadow:0 0 0 2px #3a2012,0 0 0 3px #b3844c,0 4px 14px #15070588,inset 0 0 13px #0f0704ab}
+.wiki-layout[data-wiki-view=browse]>.wiki-selection-prompt{
+ position:relative;border-radius:3px;background:var(--folio-leaf);
+ box-shadow:inset 0 0 0 1px #b58b51,inset 0 0 0 4px #503019,inset 0 0 32px #1d100bb0}
+.wiki-selection-prompt::before,.wiki-selection-prompt::after{
+ content:'';position:absolute;inset:14px;pointer-events:none;
+ border-top:1px solid #bb8f514d;border-left:1px solid #bb8f514d;
+ background:var(--folio-sprig) left top/min(15%,85px) auto no-repeat}
+.wiki-selection-prompt::after{transform:rotate(180deg)}
 .wiki-layout[data-wiki-view=browse]>.wiki-selection-prompt>.ps-ui-icon{width:58px;height:58px;stroke-width:1.1;color:#eeb76b}
 .wiki-layout[data-wiki-view=browse]>.wiki-selection-prompt>p{font:600 22px/1.38 var(--folio-serif)}
 @media(min-width:781px){
@@ -1033,7 +1080,11 @@
  .folio-index:before{display:none}.folio-title{font-size:4vw}
 }
 @media(max-width:780px){
- #detailPanel:has(.wiki-home,.wiki-layout){inset:5px 5px 11px;border-width:4px}
+ #detailPanel:has(.wiki-home,.wiki-layout){inset:5px 5px 11px;border-width:4px;
+  --folio-edge:3px;--folio-corner:19px;
+  box-shadow:inset 0 0 0 1px #eabc7a,inset 0 0 11px #1c0c06,0 1px #bd955d,
+   0 3px #674022,0 4px #b58b57,0 6px #482818,0 7px #885735}
+ #detailPanel:has(.wiki-layout)::before{content:'';background-image:var(--folio-sprig)}
  #detailPanel:has(.wiki-home)>.detail-title{position:relative;right:auto;top:auto;
   padding:10px 12px;justify-content:flex-end;border-bottom:1px solid var(--folio-line)}
  #detailPanel:has(.wiki-layout)>.detail-title{gap:4px}

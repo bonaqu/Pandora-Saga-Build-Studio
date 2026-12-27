@@ -15,13 +15,11 @@ const ready=()=>typeof root.PandoraStageAttributes?.render==='function'&&
 let pending=null,attempt=0;
 function download(){
  return new Promise((resolve,reject)=>{
-  // Removing a timed-out script does not cancel its fetch in every browser.
-  // A retry needs its own URL while preserving the release and local path.
+  // Detached scripts can still finish, so retries need a distinct URL.
   const requestUrl=new URL(target.href);
   if(attempt>0)requestUrl.searchParams.set('bookRetry',String(attempt));
   attempt++;
   const element=document.createElement('script');
-  // This independent module must not wait behind an obsolete ordered script.
   element.async=true;element.src=requestUrl.href;
   element.dataset.heroBookLazy='';
   let settled=false;
@@ -60,15 +58,17 @@ function playBinding(hero,caption,profile,closing=false,from){
  const initial=from??interrupted??(closing?1:0);
  const duration=closing?initial*returnDuration:(1-initial)*bindingDuration;
  if(duration<1)return;
- const stage=frame.parentElement,book=frame.querySelector('#stageAttributes');
+ const rails=frame.parentElement.querySelectorAll('.equipment-rail'),book=frame.querySelector('#stageAttributes');
+ const lid=document.createElement('div'),glint=document.createElement('i');
  const surface=document.createElement('canvas'),ctx=surface.getContext('2d');
  if(!ctx)return;
- let request,progress=initial;
+ let request,last,elapsed=0,slack=56,progress=initial;
  function finish(){
   root.cancelAnimationFrame(request);
-  surface.remove();
+  surface.remove();lid.remove();
   frame.classList.remove('book-turn','book-closing');
-  stage.style.removeProperty('--book-inset');
+  frame.style.clipPath='';
+  for(const rail of rails)rail.style.translate='';
   if(closing)book.inert=false;
   cancelBinding=null;
   return progress;
@@ -77,7 +77,7 @@ function playBinding(hero,caption,profile,closing=false,from){
  frame.classList.add('book-turn');
  if(closing){frame.classList.add('book-closing');book.inert=true}
  const W=frame.clientWidth;
- const canvas=(w=W,h=H)=>{
+ const canvas=(w,h)=>{
   const node=document.createElement('canvas');
   node.width=w;node.height=h;return node;
  };
@@ -85,7 +85,9 @@ function playBinding(hero,caption,profile,closing=false,from){
  surface.className=closing?'stage-book-return':'stage-book-binding';
  surface.setAttribute('aria-hidden','true');
  const pi=Math.PI,clamp=x=>Math.max(0,Math.min(1,x)),ease=t=>t*(.27+.73*t*(3-2*t));
- const unit=Math.min(W/574,H/594);
+ const unit=Math.min(W/574,H/594),title=caption.textContent.trim();
+ const a=-.055,w=Math.ceil(W*Math.cos(a)-H*Math.sin(a)),h=Math.ceil(H*Math.cos(a)-W*Math.sin(a));
+ const face=canvas(w,h),reverse=canvas(w,h),scratch=canvas(w,h),fold=scratch.getContext('2d');
  function grad(c,x,y,u,v,stops){
   const g=c.createLinearGradient(x,y,u,v);
   for(const [p,col] of stops)g.addColorStop(p,col);
@@ -99,8 +101,11 @@ function playBinding(hero,caption,profile,closing=false,from){
   c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);
   c.closePath();c.stroke();
  }
- function parchment(title){
-  const sheet=canvas(),c=sheet.getContext('2d');
+ // Draw the shared paper once, directly in fold coordinates.
+ {
+  const c=face.getContext('2d');
+  c.translate(w/2,h/2);c.rotate(-a);c.translate(-W/2,-H/2);
+  c.beginPath();c.rect(0,0,W,H);c.clip();
   c.fillStyle=grad(c,0,0,W,H,[[0,'#573f2a'],[.46,'#36261b'],[1,'#281a12']]);
   c.fillRect(0,0,W,H);
   c.strokeStyle='#8d6b42';c.lineWidth=1;
@@ -111,7 +116,8 @@ function playBinding(hero,caption,profile,closing=false,from){
    c.stroke(new Path2D('M0 44V0H44 M0 33L6 27V18L18 6H27L33 0 M9 6L12 9 9 12 6 9Z'));
    c.restore();
   }
-  c.save();c.translate(W/2,H/2-5*unit);c.scale(unit,unit);
+  stripe(c,0,0,51*unit,H,[[0,'#120d09cb'],[.25,'#1b120948'],[1,'#110f0d00']]);
+  c.translate(W/2,H/2-5*unit);c.scale(unit,unit);
   for(const dir of [-1,1]){
    c.save();c.scale(dir,1);
    c.strokeStyle=grad(c,18,0,195,0,[[0,'#ad8651'],[1,'#ac845200']]);
@@ -119,18 +125,16 @@ function playBinding(hero,caption,profile,closing=false,from){
    c.restore();
   }
   c.strokeStyle='#c3985d';diamond(c,0,0,7);diamond(c,0,0,3);
-  if(title){
-   c.fillStyle='#f3dfb6';c.textAlign='center';
-   c.font='700 38px "Cormorant Garamond",Georgia,serif';
-   c.fillText(caption.textContent.trim(),0,-27,530);
-   c.fillStyle='#d5b68b';c.font='400 14px Manrope,Arial';
-   c.fillText(profile,0,37,530);
-  }
-  c.restore();
-  stripe(c,0,0,51*unit,H,[[0,'#120d09cb'],[.25,'#1b120948'],[1,'#110f0d00']]);
-  return sheet;
+  reverse.getContext('2d').drawImage(face,0,0);
+  c.fillStyle='#f3dfb6';c.textAlign='center';
+  c.font='700 38px "Cormorant Garamond",Georgia,serif';
+  c.fillText(title,0,-27,530);
+  c.fillStyle='#d5b68b';c.font='400 14px Manrope,Arial';
+  c.fillText(profile,0,37,530);
  }
  const front=canvas(closedWidth,H),fc=front.getContext('2d');
+ lid.className='stage-book-lid';lid.setAttribute('aria-hidden','true');
+ lid.append(front,glint);
  const cover=frame.querySelector('.chronicle-cover'),inner=cover?1-44/574:1;
  const scale=Math.min(closedWidth/hero.naturalWidth,imageH/hero.naturalHeight)*inner;
  const width=hero.naturalWidth*scale,height=hero.naturalHeight*scale;
@@ -142,16 +146,7 @@ function playBinding(hero,caption,profile,closing=false,from){
  fc.fillRect(0,imageH,closedWidth,H-imageH);
  fc.fillStyle=style.borderTopColor;fc.fillRect(0,imageH,closedWidth,1);
  fc.fillStyle=style.color;fc.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
- fc.textAlign='center';fc.fillText(caption.textContent.trim(),closedWidth/2,H-6,closedWidth-20);
- // Rotate the paper into fold coordinates. The return side is mirrored
- // around the arc, with its projected width given by R * sin(angle).
- const a=-.055,w=Math.ceil(W*Math.cos(a)-H*Math.sin(a)),h=Math.ceil(H*Math.cos(a)-W*Math.sin(a));
- function paper(title){
-  const sheet=canvas(w,h),g=sheet.getContext('2d');
-  g.translate(w/2,h/2);g.rotate(-a);g.drawImage(parchment(title),-W/2,-H/2);
-  return sheet;
- }
- const face=paper(true),reverse=paper(false),scratch=canvas(w,h),fold=scratch.getContext('2d');
+ fc.textAlign='center';fc.fillText(title,closedWidth/2,H-6,closedWidth-20);
  function turnLeaf(p){
   const q=ease(p),R=38*unit*(.18+.82*Math.sin(pi*p)**.7),s=w*(1-q)-R*q;
   ctx.save();ctx.translate(W/2,H/2);ctx.rotate(a);ctx.translate(-w/2,-h/2);
@@ -176,49 +171,52 @@ function playBinding(hero,caption,profile,closing=false,from){
    [.69,'#ffecb34c'],[.83,'#fff2c18c'],[.92,'#8e532546'],[1,'#160b04c9']]);
   fold.globalCompositeOperation='source-over';ctx.drawImage(scratch,0,0);ctx.restore();
  }
+ let previous;
  function draw(p){
   const t=clamp((p-.15)/.56),spread=t*t*(3-2*t);
   const inset=(W-closedWidth)/2*(1-spread);
-  stage.style.setProperty('--book-inset',inset+'px');
+  if(inset!==previous){
+   previous=inset;frame.style.clipPath='inset(0 '+inset+'px)';
+   for(const rail of rails)rail.style.translate=(rail.id==='railLeft'?inset:-inset)+'px';
+  }
+
   ctx.clearRect(0,0,W,H);
-  if(p<=.35){
+  if(p>.35)turnLeaf((p-.35)/.65);
+  else{
    ctx.save();ctx.translate(W/2,H/2);ctx.rotate(a);ctx.drawImage(face,-w/2,-h/2);ctx.restore();
   }
-  else turnLeaf((p-.35)/.65);
   const q=ease(clamp(p/.71)),angle=q*pi*.565;
   if(angle<pi/2){
+   if(lid.hidden)lid.hidden=false;
    ctx.save();ctx.translate(inset,0);
    const depth=Math.sin(angle),end=closedWidth*Math.cos(angle)/(1-depth*.273);
    stripe(ctx,end,0,W*depth*.25,H,[[0,'#0c0500a6'],[1,'#14080100']]);
-   // Perspective projection on a rigid left hinge. Only the title leaf curls.
-   const strips=Math.ceil(W/6);
-   let x=0;
-   for(let i=1;i<=strips;i++){
-    const t=i/strips,k=1/(1-t*depth*.273),right=closedWidth*t*Math.cos(angle)*k;
-    ctx.drawImage(front,(i-1)*closedWidth/strips,0,closedWidth/strips,H,x,H*(1-k)/2,right-x+.75,H*k);
-    x=right;
-   }
-   ctx.globalAlpha=Math.sin(q*pi);
-   stripe(ctx,0,0,end,H,[[0,'#170901cd'],[.12,'#361c0f66'],[.78,'#ffe9b530'],[1,'#3a1c0c77']]);
+   // The same pinhole projection, without resampling hundreds of vertical strips.
+   lid.style.transform='translateX('+inset+'px) perspective('+closedWidth/.273+'px) rotateY('+-angle+'rad)';
+   const light=Math.sin(q*pi);
+   glint.style.opacity=light;
+   ctx.globalAlpha=light;
    stripe(ctx,end,0,13*unit*depth,H,[[0,'#362011'],[.18,'#e7c489'],[.48,'#886339'],[.68,'#edcf8a'],[1,'#3e2012']]);
    ctx.restore();
-  }
+  }else if(!lid.hidden)lid.hidden=true;
   ctx.globalAlpha=Math.sin(pi*p)*.95;
   stripe(ctx,-18*unit,0,53*unit,H,[[0,'#13070000'],[.47,'#271204d9'],[.49,'#d7ad64'],[.55,'#301606ba'],[1,'#13070000']]);
   ctx.globalAlpha=1;
  }
+ // Start on a painted frame. Bound catch-up after a stall without stretching slow turns indefinitely.
  function advance(now){
-  const t=clamp((now-start)/duration);
-  if(t>=1||!surface.isConnected||frame.classList.contains('picking')||
+  const dt=Math.max(0,now-(last??now)),pause=Math.min(slack,Math.max(0,dt-34));
+  last=now;slack-=pause;elapsed+=dt-pause;
+  const t=elapsed/duration;
+  if(t>=1||document.hidden||!surface.isConnected||frame.classList.contains('picking')||
      frame.classList.contains('attributes')===closing||
      frame.clientWidth!==W||frame.clientHeight!==H)return finish();
   progress=initial+((closing?0:1)-initial)*t;
-  try{draw(progress)}catch{return finish()}
+  try{if(dt)draw(progress)}catch{return finish()}
   request=root.requestAnimationFrame(advance);
  }
- draw(initial);frame.append(surface);
+ draw(initial);frame.append(surface,lid);
  surface.addEventListener('click',finish,{once:true});
- const start=performance.now();
  request=root.requestAnimationFrame(advance);
 }
 
