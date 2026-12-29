@@ -208,16 +208,18 @@ test('item save keeps its busy state until the new Wiki item index is ready',asy
 
 test('Undo cannot clear busy state until edited Wiki data has refreshed',async()=>{
  const state=environment(),alerts=[];
+ let covers=0;
  state.ownerEdits.push({key:'itemedit.1',before:null,
   after:'{"name":"Прочная спата"}'});
  state.override['itemedit.1']='{"name":"Прочная спата"}';
  const instance=Function('apiRequest','ownerEdits','override',
   'closeInlineEditor','refreshVisibleWikiLabels','refreshOwnerCatalog',
-  'refreshOwnerUI','alert',
+  'refreshOwnerUI','showStudioToast','refreshWikiArtwork',
+  extract('const wikiCoverKey=', 'const wikiSeal=')+
   'const adminToken="test";let editIsSaving=false,wikiLabelPendingWrites=0,ownerWritePendingCount=0,ownerGuidePendingWrites=0,ownerSaveState="ready";const wikiRecordWriteQueue=new Map();\n'+
   ownerBusyGuard+'\n'+undoWrite+'\nreturn {undo:undoOwnerEdit,isSaving:()=>editIsSaving};')(
   state.apiRequest,state.ownerEdits,state.override,()=>{},()=>{},
-  state.refreshOwnerCatalog,()=>state.refreshOwnerUI(),m=>alerts.push(m));
+  state.refreshOwnerCatalog,()=>state.refreshOwnerUI(),m=>alerts.push(m),()=>{covers++});
  let finished=false;
  const operation=instance.undo().then(()=>{finished=true});
  await new Promise(resolve=>setImmediate(resolve));
@@ -230,5 +232,16 @@ test('Undo cannot clear busy state until edited Wiki data has refreshed',async()
  assert.equal(instance.isSaving(),false);
  assert.equal(finished,true);
  assert.equal(state.ownerEdits.length,0);
+ assert.equal(covers,0);
+ // A cover undo touches only the visible illustration. A full reload would
+ // discard the home search, which does not depend on the picture.
+ state.ownerEdits.push({key:'visual.wikiCover',before:null,after:'picture'});
+ state.override['visual.wikiCover']='picture';
+ await instance.undo();
+ assert.deepEqual(state.writes[1],{path:'/api/admin/reset',payload:{key:'visual.wikiCover'}});
+ assert.equal(state.refreshes(),1);
+ assert.equal(covers,1);
+ assert.equal(Object.hasOwn(state.override,'visual.wikiCover'),false);
+ assert.equal(instance.isSaving(),false);
  assert.deepEqual(alerts,[]);
 });
