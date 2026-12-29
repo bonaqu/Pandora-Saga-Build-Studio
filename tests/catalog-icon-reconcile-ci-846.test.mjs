@@ -49,7 +49,7 @@ test('recover work only after live parity, with no cron and no need to mutate D1
  assert.match(yml,/workflow_dispatch:/);
  assert.match(yml,/mode:/);
  assert.match(yml,/inputs\.mode == 'new'/);
- assert.match(yml,/inputs\.mode != 'new'/);
+ assert.match(yml,/inputs\.mode == 'retry-404'/);
  const readiness=read('.github/workflows/live-readonly.yml');
  const parity=readiness.indexOf('run: npm run catalog:parity:live');
  const inspect=readiness.indexOf('run: node scripts/should-recover-original-icons.mjs');

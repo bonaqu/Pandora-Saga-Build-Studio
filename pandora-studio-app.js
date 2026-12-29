@@ -89,6 +89,9 @@ function startupDone(){
   if(token===startupFinishId&&startupOverlay.classList.contains('is-finished')){
    startupOverlay.hidden=true;
    syncStartupBackgroundInert();
+   window.requestIdleCallback?.(deadline=>{
+    if(deadline.timeRemaining()>12&&!stageAttributesPage)bookMetricFormat().format(0);
+   });
   }
  },420);
 }
@@ -2593,7 +2596,10 @@ function closeWorkbench(){
  // Keeping only a DOM-connected guard is insufficient: closed content stays
  // connected but must never reappear after user navigation.
  if(activeTab==='wiki')wikiStyleViewGeneration++;
- if(activeTab==='wiki')panel.inert=true;
+ if(activeTab==='wiki'){
+  panel.inert=true;wikiOutsideCleanup?.();wikiOutsideCleanup=null;
+  window.PandoraHonorView?.stopObserving?.();
+ }
  panel.classList.remove('is-open');panel.removeAttribute('aria-modal');
  syncOwnerLanguageScope();
  if(backdrop)backdrop.hidden=true;
@@ -2989,6 +2995,62 @@ function mountBookCover(hero){
  frame.append(cover);
 }
 
+function drawBookFront(fc,{frame,caption,title,hero,closedWidth,H,imageH,grad}){
+ const cover=frame.querySelector('.chronicle-cover'),inner=cover?1-44/574:1;
+ const scale=Math.min(closedWidth/hero.naturalWidth,imageH/hero.naturalHeight)*inner;
+ const width=hero.naturalWidth*scale,height=hero.naturalHeight*scale;
+ fc.fillStyle='#1e170f';fc.fillRect(0,0,closedWidth,H);
+ fc.drawImage(hero,(closedWidth-width)/2,(imageH-height)/2,width,height);
+ if(cover)fc.drawImage(cover,0,0,closedWidth,imageH);
+ const style=window.getComputedStyle(caption);
+ fc.fillStyle=grad(fc,0,imageH,0,H,[[0,'#3d2c1e'],[1,'#251b13']]);
+ fc.fillRect(0,imageH,closedWidth,H-imageH);
+ fc.fillStyle=style.borderTopColor;fc.fillRect(0,imageH,closedWidth,1);
+ fc.fillStyle=style.color;fc.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+ fc.textAlign='center';fc.fillText(title,closedWidth/2,H-6,closedWidth-20);
+}
+// While the first lazy module parses and lays out the summary, the browser
+// can move the cover without waiting for JS. At 35% the curved sheet starts:
+// hand back to the same projection at exactly the same angle and inset.
+function startBookCover({frame,rails,lid,glint,pose,W,unit,duration}){
+ if(!frame.animate||!window.CSS?.supports('translate','1px'))return;
+ const animations=[],edge=document.createElement('i'),rim=document.createElement('i'),spine=document.createElement('i');
+ edge.className='stage-book-edge';edge.setAttribute('aria-hidden','true');edge.append(rim);
+ spine.className='stage-book-spine';spine.setAttribute('aria-hidden','true');
+ spine.style.left=-18*unit+'px';spine.style.width=53*unit+'px';
+ edge.style.width=W*.25+'px';
+ rim.style.width=13*unit+'px';
+ function stop(){
+  for(const a of animations)a.cancel();
+  edge.remove();spine.remove();
+ }
+ try{
+  frame.insertBefore(edge,lid);frame.insertBefore(spine,lid);
+  const frames=Array.from({length:25},(_,i)=>pose(.35*i/24));
+  const run=(node,make)=>{
+   const animation=node.animate(frames.map(make),{duration:.35*duration,fill:'both'});
+   animations.push(animation);
+   return animation;
+  };
+  const rotation=run(lid,f=>({transform:f.transform}));
+  run(glint,f=>({opacity:f.light}));
+  run(rim,f=>({opacity:f.light}));
+  run(spine,f=>({opacity:f.spine}));
+  run(frame,f=>({clipPath:'inset(0px '+f.inset+'px)'}));
+  for(const rail of rails)run(rail,f=>({translate:(rail.id==='railLeft'?f.inset:-f.inset)+'px'}));
+  run(edge,f=>({transform:'translateX('+(f.inset+f.end)+'px) scaleX('+f.depth+')'}));
+  return {stop,progress:()=>rotation.playState==='running'?
+   Math.min(.35,rotation.currentTime/duration):.35};
+ }catch{stop()}
+}
+// Preparing ICU can take a full frame on a cold browser. Reuse just the
+// formatter, never the character's numbers or owner-authored text.
+const bookFormats=new Map();
+function bookMetricFormat(){
+ const locale=document.documentElement.lang==='en'?'en-US':'ru-RU';
+ if(!bookFormats.has(locale))bookFormats.set(locale,new Intl.NumberFormat(locale,{maximumFractionDigits:2}));
+ return bookFormats.get(locale);
+}
 function bookIdentity(){
  const job=state.job==null?'':$('jobTitle')?.textContent;
  const race=state.race==null?'':$('raceTitle')?.textContent;
@@ -3269,6 +3331,7 @@ function renderStageAttributes(calculated=undefined,liveRefresh=false){
  const bookModifiers=calculated===undefined?previewBaseStats():calculated;
  window.PandoraStageAttributes.render(root,{
   page:stageAttributesPage,items,liveRefresh,
+  summaryFormat:stageAttributesPage==='summary'?bookMetricFormat():null,
   skillIconForId:id=>{
    const record=skillMap[String(id)];
    return record?skillIcon(record.branch,id,record):null;
@@ -4869,6 +4932,14 @@ function renderDetails(){
   heading.textContent=window.PandoraUILocale.text(titleKey,lang);
  bindAccountCopyEditors(heading.parentElement);
  const content=$('detailContent');
+ // A new chapter invalidates the old article renderer immediately. The dock
+ // itself stays connected while sources and the optional Honor CSS load.
+ wikiRenderSelected=null;wikiRenderedRoot=null;
+ const styles=window.PandoraWikiStylesLoader;
+ const requiresHonor=!wikiHomeOpen&&wikiSelection.type==='honor';
+ const warm=activeTab==='wiki'&&wikiIndex&&styles?.ready?.({honor:requiresHonor});
+ const pendingNav=activeTab==='wiki'&&!wikiHomeOpen&&!warm&&
+  content.querySelector('.wiki-controls > .wiki-categories,.wiki-home-chapters');
  content.replaceChildren();
  const contents={character:renderCharacter,skills:renderSkills,stats:renderStats,
   builds:renderBuilds,wiki:renderWiki};
@@ -4882,23 +4953,62 @@ function renderDetails(){
  // Closing an actually open drawer explicitly invalidates its generation.
  const isCurrent=()=>wikiStyleGeneration===wikiStyleViewGeneration&&
   activeTab==='wiki'&&content.isConnected;
- const loading=()=>h('p',{class:'muted',
-  text:lang==='en'?'Loading Encyclopedia styles…':'Загружаем оформление Энциклопедии…'});
+ const loading=()=>h('p',{class:'muted',role:'status',
+  text:styles?.ready?.({honor:requiresHonor})?
+   (lang==='en'?'Loading entries…':'Загружаю записи…'):
+   (lang==='en'?'Loading Encyclopedia styles…':'Загружаем оформление Энциклопедии…')});
+ if(warm){
+  // The next view uses the same verified snapshot and styles. Coalesce
+  // same-turn changes and avoid inserting a transient loading message.
+  wikiRenderPending=Promise.resolve().then(()=>{
+   if(isCurrent())return renderWiki(content);
+  }).then(()=>{if(isCurrent())saveView()});
+  return;
+ }
  const tryStyles=()=>{
-  content.replaceChildren(loading());
+  if(pendingNav){
+   // Keep the entire chapter strip clickable even if a reader selects
+   // another chapter before the first index or Honor stylesheet arrives.
+   if(pendingNav.classList.contains('wiki-home-chapters')){
+    pendingNav.classList.remove('wiki-home-chapters');
+    pendingNav.hidden=false;
+    for(const node of pendingNav.querySelectorAll('.folio-number,.folio-emblem,.wiki-home-description'))
+     node.remove();
+    pendingNav.prepend(wikiHomeButton());
+   }
+   for(const node of pendingNav.querySelectorAll('[data-wiki-chapter]')){
+    const selected=node.dataset.wikiChapter===(wikiSelection.type==='item'&&
+     wikiItemType==='utility'?'utility':wikiSelection.type);
+    node.classList.toggle('chosen',selected);
+    node.setAttribute('aria-pressed',String(selected));
+   }
+   content.replaceChildren(h('div',{class:'wiki-controls'},[pendingNav]),
+    h('div',{class:'wiki-layout','aria-busy':'true'},[loading()]));
+  }else content.replaceChildren(loading());
   // Start verified Wiki data and optional CSS together, but retain the FIRST
   // source failure. A silent prefetch catch used to trigger an automatic
   // second request, concealing the existing explicit data-retry UI.
   const sourcePending=(wikiHomeOpen||wikiSelection.type!=='honor')&&!wikiIndex?
    loadWiki().then(index=>({ok:true,index}),error=>({ok:false,error})):
    Promise.resolve({ok:true});
-  const styles=window.PandoraWikiStylesLoader;
   wikiRenderPending=Promise.resolve().then(()=>{
+   if(!isCurrent())return;
    if(!styles?.ensure)throw Error('Encyclopedia styles loader missing');
    return styles.ensure({honor:!wikiHomeOpen&&wikiSelection.type==='honor'});
   }).then(async()=>{
+   if(!isCurrent())return;
+   // The contents page needs local titles only. Show it as soon as its
+   // stylesheet is ready. Verified results wait for the full D1 index.
+   let resumeHome;
+   if(wikiHomeOpen&&!wikiIndex&&!history.state?.psHomeQuery){
+    content.replaceChildren();
+    resumeHome=renderWikiWithSource(content);
+   }
    const source=await sourcePending;
    if(!isCurrent())return;
+   if(resumeHome&&source.ok&&wikiIndex===source.index&&wikiIndex){
+    resumeHome();return;
+   }
    content.replaceChildren();
    return renderWikiWithSource(content,source.ok?null:source.error);
   },error=>{
@@ -4919,6 +5029,9 @@ let catalogArchived=false;
 let wikiRenderSelected=null,wikiRenderedRoot=null,wikiBaseData=null;
 let wikiOwnerToolsExpanded=false;
 let wikiLoadGeneration=0,wikiLoadController=null;
+// Each effective Wiki index has its own short-lived chapter projections.
+// Rebuilding for an owner edit or a snapshot change drops all of them.
+const wikiBrowseFacets=new WeakMap(),wikiHonorItems=new WeakMap();
 function invalidateWikiCatalog({dropSnapshot=false}={}){
  wikiLoadGeneration++;
  // Superseded D1 downloads are no longer useful after new owner/canonical data.
@@ -5248,6 +5361,11 @@ function openWikiHome(){
  if(!$('detailPanel')?.classList.contains('is-open'))showWorkbench();
  $('detailContent').scrollTop=0;saveView();
 }
+function wikiHomeButton(){
+ return h('button',{type:'button',class:'wiki-home-return',onclick:openWikiHome},[
+  window.PandoraStudioIcons?.create('book'),
+  bindOwnerInterfaceText(h('span'),'wiki-ui','chaptersReturn','Разделы','Chapters')]);
+}
 function wikiCatalogButton(className){
  return h('button',{type:'button',class:className,onclick:returnWikiCatalog},[
   window.PandoraStudioIcons?.create('arrow-left'),
@@ -5335,6 +5453,8 @@ function renderWikiWithSource(root,initialSourceError=null){
  // Unsubscribe previous Honor scroll tracking when a chapter is replaced.
  // Owner inline re-renders separately restart their own listener.
  window.PandoraHonorView?.stopObserving?.();
+ const generation=wikiStyleViewGeneration;
+ const currentView=()=>generation===wikiStyleViewGeneration&&root.isConnected&&activeTab==='wiki';
  wikiRenderedRoot=root;
  const browse=h('div',{class:'wiki-list'}),detail=h('article',{class:'wiki-page'});
  // Catalog width is independent of List/Grid. Keep the mounted list beside
@@ -5682,7 +5802,8 @@ function renderWikiWithSource(root,initialSourceError=null){
   const index=h('div',{class:'folio-index'},[heading,categories]);
   const home=h('section',{class:'wiki-home','aria-labelledby':'wikiHomeTitle'},[front,index]);
   heading.id='wikiHomeTitle';
-  if(wikiIndex&&!initialSourceError){
+  let resumeHome;
+  if(!initialSourceError){
    const input=guardEncyclopediaSearch(h('input',{type:'search',maxLength:120,
     name:'pandora-studio-encyclopedia-home',spellcheck:'false'}));
    bindOwnerInterfaceText(input,'wiki-ui','searchAria','Поиск по энциклопедии',
@@ -5725,6 +5846,10 @@ function renderWikiWithSource(root,initialSourceError=null){
     heading.hidden=Boolean(query);results.scrollTop=0;
     results.replaceChildren();hits=[];shown=0;
     if(!query)return;
+    if(!wikiIndex){
+     results.append(h('p',{class:'muted',role:'status',text:wt('Загружаю записи…','Loading entries…')}));
+     return;
+    }
     const normalized=query.toLocaleLowerCase();
     for(const [type,resolve] of lookups){
      const rows=wikiIndex.search(type,query,resolve);
@@ -5739,6 +5864,14 @@ function renderWikiWithSource(root,initialSourceError=null){
     hits.sort((a,b)=>a.priority-b.priority);
     if(!hits.length){results.append(empty);return}
     results.append(more);appendMatches();
+   }
+   if(!wikiIndex){
+    results.setAttribute('aria-busy','true');
+    resumeHome=()=>{
+     if(!currentView()||!input.isConnected)return;
+     results.removeAttribute('aria-busy');
+     if(input.value)findEntries();
+    };
    }
    input.addEventListener('input',findEntries);
    more.addEventListener('click',appendMatches);
@@ -5795,9 +5928,9 @@ function renderWikiWithSource(root,initialSourceError=null){
    retry.onclick=()=>{
     retry.disabled=true;
     void loadWiki().then(()=>{
-     if(root.isConnected&&activeTab==='wiki'&&wikiHomeOpen)renderDetails();
+     if(currentView()&&wikiHomeOpen&&home.isConnected)renderDetails();
     }).catch(error=>{
-     if(root.isConnected&&activeTab==='wiki'&&wikiHomeOpen){
+     if(currentView()&&wikiHomeOpen&&home.isConnected){
       root.replaceChildren();renderWikiWithSource(root,error);
      }
     });
@@ -5809,12 +5942,9 @@ function renderWikiWithSource(root,initialSourceError=null){
     'Подписи энциклопедии','Encyclopedia labels'));
    root.append(ownerTools);
   }
-  return;
+  return resumeHome;
  }
- const chaptersReturn=h('button',{type:'button',class:'wiki-home-return',onclick:openWikiHome},[
-  window.PandoraStudioIcons?.create('book'),
-  bindOwnerInterfaceText(h('span'),'wiki-ui','chaptersReturn','Разделы','Chapters')]);
- categories.prepend(chaptersReturn);
+ categories.prepend(wikiHomeButton());
  const search=h('input',{type:'search',value:wikiSearch,placeholder:lang==='en'?'Search by name':'Поиск по названию','aria-label':lang==='en'?'Search encyclopedia':'Поиск по энциклопедии',name:'pandora-studio-encyclopedia-filter',autocomplete:'off','data-lpignore':'true','data-1p-ignore':'true','data-bwignore':'true',spellcheck:'false'});
  guardEncyclopediaSearch(search);
  bindOwnerInterfaceText(search,'wiki-ui','searchPlaceholder',
@@ -6278,7 +6408,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   // with a recoverable, visible retry instead of making guests fetch 44 KB.
   let honorLoading=false,honorFailed=false,honorPending=null;
   const renderHonor=()=>{
-   if(!root.isConnected||wikiSelection.type!=='honor')return;
+   if(!currentView()||!layout.isConnected||wikiSelection.type!=='honor')return;
    if(!window.PandoraStudioHonorViewLoader?.ready?.()){
     const showLoadError=()=>{
      detail.replaceChildren(h('p',{
@@ -6309,11 +6439,14 @@ function renderWikiWithSource(root,initialSourceError=null){
     },error=>{
      honorLoading=false;honorFailed=true;
      console.warn('Honor view module unavailable',error);
-     if(root.isConnected&&activeTab==='wiki'&&wikiSelection.type==='honor')
+     if(currentView()&&layout.isConnected&&wikiSelection.type==='honor')
       showLoadError();
     });
     return honorPending;
    }
+   // Resolve all nine rewards against a single pass through the current
+   // catalog. Keep the original first-match order even across RU/EN aliases.
+   let cloakNames=wikiHonorItems.get(wikiIndex);
    window.PandoraHonorView.render({
     browse,detail,make:h,lang,article:window.PandoraHonorGuide?.article(override),
     searchQuery:wikiSearch,
@@ -6366,15 +6499,24 @@ function renderWikiWithSource(root,initialSourceError=null){
     cloakLink:(name,russianName)=>{
      // Existing catalog records are the single source of truth for reward links.
      const normalize=value=>wikiIndex?.normalize(String(value||''))||'';
-     const candidates=new Set([name,russianName].map(normalize).filter(Boolean));
-     const found=Object.entries(wikiIndex?.records('item')||{}).find(([id,row])=>{
-      const source=wikiData?.items?.[id]||row;
-      return [row.name,row.nameEn,source.name,source.nameEn,
-       officialEnglish?.items?.[id]?.n].some(value=>
-        value&&candidates.has(normalize(value)));
-     });
+     if(!wikiIndex)return null;
+     if(!cloakNames){
+      cloakNames=new Map();
+      let order=0;
+      for(const [id,row] of Object.entries(wikiIndex.records('item'))){
+       const source=wikiData?.items?.[id]||row,found={id,source,order:order++};
+       for(const alias of new Set([row.name,row.nameEn,source.name,source.nameEn,
+        officialEnglish?.items?.[id]?.n])){
+        const key=alias&&normalize(alias);
+        if(key&&!cloakNames.has(key))cloakNames.set(key,found);
+       }
+      }
+      wikiHonorItems.set(wikiIndex,cloakNames);
+     }
+     const found=[name,russianName].map(value=>cloakNames.get(normalize(value)))
+      .filter(Boolean).sort((a,b)=>a.order-b.order)[0];
      if(!found)return null;
-     const [id,row]=found,source=wikiData?.items?.[id]||row;
+     const {id,source}=found;
      const translated=lang==='en'?{...source,
       name:source.nameEn||officialEnglish?.items?.[id]?.n||source.name,
       desc:source.descEn??officialEnglish?.items?.[id]?.d??source.desc}:source;
@@ -6463,7 +6605,9 @@ function renderWikiWithSource(root,initialSourceError=null){
    const group=choices.get(field)||new Map();
    group.set(String(value),{value:String(value),label,key});choices.set(field,group);
   };
-  const named=(field,value,key)=>collect(field,value,catalogCopy(key),key);
+  const named=(field,value,key)=>{
+   if(!choices.get(field)?.has(String(value)))collect(field,value,catalogCopy(key),key);
+  };
   for(const facet of facets.values()){
    if(type==='monster'||type==='npc')for(const place of facet.locations)
     collect('location',place.type+':'+place.id,dataName(place.type,place.id));
@@ -6516,6 +6660,14 @@ function renderWikiWithSource(root,initialSourceError=null){
   }
   if(catalogFilterReset)catalogFilterReset.hidden=!Object.values(filter).some(value=>value!==''&&value!=='all');
  };
+ // One template per repeated static label for this single list draw.
+ // Cloning preserves all D1 binding metadata. Owner edits keep live nodes.
+ const summaryLabels=new Map();
+ const summaryLabel=key=>{
+  if(adminEditing&&adminToken)return catalogBind(h('span'),key);
+  if(!summaryLabels.has(key))summaryLabels.set(key,catalogBind(h('span'),key));
+  return summaryLabels.get(key).cloneNode(true);
+ };
  const catalogSummary=(type,id,record,facet)=>{
   const meta=h('span',{class:'wiki-catalog-meta'});
   const text=(value,secondary=false)=>{
@@ -6525,7 +6677,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   const metric=(key,value,secondary=false)=>{
    if(value==null)return;
    const part=h('span',{class:'wiki-catalog-fact'+(secondary?' wiki-catalog-secondary':'')});
-   part.append(catalogBind(h('span'),key),' ',String(value));meta.append(part);
+   part.append(summaryLabel(key),' ',String(value));meta.append(part);
   };
   const places=rows=>{
    if(!rows.length)return;
@@ -6570,7 +6722,7 @@ function renderWikiWithSource(root,initialSourceError=null){
    for(const slot of facet.slots){
     if(slots.childNodes.length)slots.append(', ');
     const key=catalogSlotKey(slot);
-    if(catalogCopyById.has(key))slots.append(catalogBind(h('span'),key));
+    if(catalogCopyById.has(key))slots.append(summaryLabel(key));
    }
    if(slots.childNodes.length)meta.append(slots);
   }
@@ -7031,7 +7183,8 @@ function renderWikiWithSource(root,initialSourceError=null){
     // This identity now persists until the catalog or language changes.
     searchResolver=id=>searchTerms(wikiSelection.type,id);
    }
-   const previousScroll=browse.scrollTop,previousDetailScroll=detail.scrollTop;
+   const mounted=browse.hasChildNodes();
+   const previousScroll=mounted?browse.scrollTop:0,previousDetailScroll=detailOnly?detail.scrollTop:0;
   window.PandoraStageItemUI?.dismissPreview();
   const sourceKey=wikiSelection.type+':'+String(wikiSelection.id??'');
   if(wikiSourceRecord!==sourceKey){
@@ -7083,9 +7236,18 @@ function renderWikiWithSource(root,initialSourceError=null){
    }
   }
   const filterModel=type==='skill'?skillModel():null;
-  const catalogFacets=new Map(Object.keys(records).map(id=>[id,wikiIndex.catalogFacet(type,id)]));
+  let chapters=wikiBrowseFacets.get(wikiIndex);
+  if(!chapters){chapters=new Map();wikiBrowseFacets.set(wikiIndex,chapters)}
+  let catalogFacets=chapters.get(type);
+  if(!catalogFacets){
+   catalogFacets=new Map();
+   // Only chapters with filter pickers need the complete set of values.
+   if(catalogFilterControls.size)for(const id of Object.keys(records))
+    catalogFacets.set(id,wikiIndex.catalogFacet(type,id));
+   chapters.set(type,catalogFacets);
+  }
   wikiCatalogFilters=window.PandoraWikiData.normalizeCatalogFilters(wikiCatalogFilters);
-  syncCatalogControls(type,catalogFacets);
+  if(catalogFilterControls.size)syncCatalogControls(type,catalogFacets);
   // Native filter options can mount before the game-source index is ready.
   // Reconcile counts when the real skill model arrives, without rebuilding
   // the select or losing the player's current choice or D1 RU/EN captions.
@@ -7119,7 +7281,8 @@ function renderWikiWithSource(root,initialSourceError=null){
    results=wikiIndex.search(type,wikiSearch,searchResolver,
     {includeVariants:type==='skill'})
     .filter(([id,rec])=>{
-     if(!window.PandoraWikiData.matchesCatalogFacet(type,catalogFacets.get(id),wikiCatalogFilters[type]))return false;
+     if(catalogFilterControls.size&&
+      !window.PandoraWikiData.matchesCatalogFacet(type,catalogFacets.get(id),wikiCatalogFilters[type]))return false;
      if(type==='skill')return filterModel.matches(id,wikiSkillFilter);
      if(type!=='item')return true;
      if(!isVisibleItem(rec,wikiItemType))return false;
@@ -7152,6 +7315,7 @@ function renderWikiWithSource(root,initialSourceError=null){
    [results[selectedIndex],...results.slice(0,wikiShown)]:results.slice(0,wikiShown);
   if(!detailOnly){
    const batch=document.createDocumentFragment();
+   summaryLabels.clear();
    const summary=h('p',{class:'muted'});
    summary.append(
     bindOwnerInterfaceText(h('span'),'wiki-ui','resultsShown','Показано','Showing'),
@@ -7189,6 +7353,7 @@ function renderWikiWithSource(root,initialSourceError=null){
     const row=withIcon(wikiLink('',type,id),wikiIcon(type,id,rec),type);
     const copy=h('span',{class:'wiki-catalog-row-copy'},[
      h('span',{class:'wiki-catalog-row-name',text:dataName(type,id)})]);
+    if(!catalogFacets.has(id))catalogFacets.set(id,wikiIndex.catalogFacet(type,id));
     const metadata=catalogSummary(type,id,rec,catalogFacets.get(id));
     if(metadata)copy.append(metadata);
     row.append(copy);
@@ -7209,8 +7374,12 @@ function renderWikiWithSource(root,initialSourceError=null){
     batch.append(more);
    }
    browse.append(batch);
-   browse.scrollTop=selectedIndex>=wikiShown?0:previousScroll;
-   updateListTop();
+   // A new list starts at zero with its return button hidden. Avoid
+   // a forced layout of every row before the page itself has been built.
+   if(mounted){
+    browse.scrollTop=selectedIndex>=wikiShown?0:previousScroll;
+    updateListTop();
+   }
   }else{
    browse.querySelectorAll('[data-wiki-record]').forEach(row=>{
     const selected=row.getAttribute('data-wiki-record')===wikiSelection.id;
@@ -10369,7 +10538,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   if(detailOnly)detail.scrollTop=previousDetailScroll;
  };
  wikiRenderSelected=({revealSelection=false}={})=>{
-  if(!root.isConnected||!wikiIndex)return;
+  if(!currentView()||!layout.isConnected||!wikiIndex)return;
   if(wikiSearchTimer!==null){
    clearTimeout(wikiSearchTimer);wikiSearchTimer=null;
    draw(false,revealSelection);return;
@@ -10476,7 +10645,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   const drawWhenCurrent=async()=>{
    for(let attempt=0;attempt<3;attempt++){
     const index=await loadWiki();
-    if(!root.isConnected||activeTab!=='wiki')return;
+    if(!currentView()||!layout.isConnected)return;
     if(index&&index===wikiIndex){draw();return;}
    }
    throw Error('WIKI_INDEX_STALE');
@@ -10484,7 +10653,7 @@ function renderWikiWithSource(root,initialSourceError=null){
   const wikiRetryLoading=()=>h('p',{class:'muted',
    text:wt('Загружаю записи…','Loading entries…')});
   const showWikiLoadError=e=>{
-   if(!root.isConnected||activeTab!=='wiki')return;
+   if(!currentView()||!layout.isConnected)return;
    setWikiView('error');
    browse.replaceChildren();
    const details=e?.message==='WIKI_INDEX_STALE'?
@@ -15748,6 +15917,7 @@ if($('stageBuffToggle'))$('stageBuffToggle').onclick=()=>{
  stageAttributesPage=stageAttributesPage==='buffs'?null:'buffs';
  renderStageAttributes();saveView();
 };
+window.PandoraHeroBookLoader?.setCoverArt?.(drawBookFront,startBookCover);
 try{mountBookCover($('hero'))}catch{
  // The portrait remains an ordinary Book entry without a canvas.
 }
@@ -16088,6 +16258,15 @@ fetch('./assets/os-icon-manifest.json',{cache:'no-store'}).then(r=>r.ok?r.json()
  const label=$('iconStatus');
  if(data?.icons&&data.count&&Number.isInteger(data.count.present)&&Number.isInteger(data.count.expected)&&data.count.present<=data.count.expected){
   if(data.count.present>0){
+   // Keep canonical paths in the archive and invalidate only changed images.
+   // Owner overrides use their own paths and remain authoritative.
+   if(data.revisions)for(const kind of ['items','skills','souls']){
+    for(const [stem,path] of Object.entries(data.icons[kind]||{})){
+     const rev=data.revisions[path];
+     if(path==='assets/'+kind+'/icons/'+stem+'.webp'&&localArtwork(path)&&
+       /^[a-f0-9]{16}$/.test(rev))data.icons[kind][stem]=path+'?v='+rev;
+    }
+   }
    iconManifest=data;
    unavailableIconIds=new Set((Array.isArray(data.missing)?data.missing:[])
     .filter(entry=>entry&&entry.error==='HTTP 404'&&

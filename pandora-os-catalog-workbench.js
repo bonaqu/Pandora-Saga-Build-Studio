@@ -142,6 +142,10 @@
   ]);
   const catalogReviewStatusByKey=new Map(catalogReviewStatusCopyRows.map(row=>[row[0],row]));
 
+  // Keep the accepted GitHub dispatch across closing/reopening the catalog
+  // in this tab. The browser never supplies repository names, paths or URLs.
+  let iconJob=null;
+
   // Administrator-only review. UI selection is never a D1 write.
   // The Worker validates the auth token and the expected active snapshot.
   async function open({request, apiBase, modal, h, afterCommit=()=>{},afterPublish, getHero=()=>null,
@@ -417,7 +421,7 @@
       const guardAction=event=>{
         actionQueue.cancelOutside(event.target);
         if(draft()&&!event.target.closest?.('.wiki-inline-input,.wiki-inline-select,[data-owner-text-field]')&&
-          event.target.closest?.('button,input,select,summary')){
+          event.target.closest?.('button,input,select,summary,.os-sync-icons a')){
           // Intercept before focus moves: clicking an update must not turn
           // an unfinished caption into an accidental blur/CAS save.
           event.preventDefault();event.stopImmediatePropagation();permitMutation();
@@ -811,8 +815,194 @@
        'Открыть отдельную сверку с архивом GitHub Pages. Архивная копия не подтверждает актуальные параметры на игровом сайте.',
        'Open a comparison with the GitHub Pages archive. An archived copy cannot verify current game-server values.')
     );
+    // Independent from D1 selection and publication. Opening only reads the
+    // latest job. A double-click/F2 edits the label via the usual owner guard.
+    function createIconPanel(){
+      const path='/api/admin/catalog/icons';
+      const actionsURL='https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/';
+      const key='iconHeading',title=[key,'Иконки предметов, умений и душ','Item, skill and soul icons'];
+      const label=h('span',{class:'os-sync-disclosure-caption',text:copy(...title)});
+      const summary=h('summary',{tabindex:'0'},[
+        root.PandoraStudioIcons?.create('catalog-images',{paths:[
+          'M3 4h18v16H3z','M3 16l5-5 5 5 3-3 5 5','M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0'
+        ]}),label,root.PandoraStudioIcons?.create('chevron-down')
+      ]);
+      bindDisclosureCaption(summary,label,key,title);
+      const start=h('button',{type:'button',class:'button-action os-sync-icons-start',disabled:true});
+      const refresh=h('button',{type:'button',class:'button-action os-sync-icons-refresh'});
+      const message=h('p',{class:'os-sync-icons-message','aria-live':'polite','aria-atomic':'true'});
+      const counts=h('div',{class:'os-sync-icons-counts'});
+      const link=h('a',{target:'_blank',rel:'noopener noreferrer',hidden:true});
+      const panel=h('details',{class:'os-sync-icons'},[summary,
+        h('div',{class:'os-sync-icons-content'},[
+          authored('p',{},'iconExplanation',
+           'Сверим иконки с сайтом игры, добавим недостающие и заменим изменённые. Если оригинал недоступен, сохраним текущий файл. Характеристики и описания останутся прежними.',
+           'Add missing icons and replace changed ones with verified originals from the game website. If an original is unavailable, the current file stays. Stats and descriptions stay unchanged.'),
+          counts,message,
+          h('div',{class:'os-sync-icons-actions'},[
+           action(start,'iconStart','Проверить и обновить иконки','Check and update icons'),
+           action(refresh,'iconStatus','Обновить статус','Refresh status'),link
+          ])
+        ])
+      ]);
+      let loading=false,allowed=false,timer,previous=0;
+      const visible=()=>panel.open&&panel.isConnected&&!panel.closest('[hidden],[inert]');
+      function controls(){
+        start.disabled=busy||loading||!allowed;
+        refresh.disabled=busy||loading;
+      }
+      function notify(state,text,id){
+        panel.dataset.iconState=state;
+        if(message.textContent!==text)message.textContent=text;
+        link.hidden=!id&&!['unavailable','unknown','failure'].includes(state);
+        const url=actionsURL+(id?'runs/'+id:'workflows/catalog-icon-reconcile.yml');
+        if(link.href!==url)link.href=url;
+        link.textContent=id?tr('Открыть отчёт','View run'):state==='unavailable'?
+          tr('Запустить вручную на GitHub','Run manually on GitHub'):
+          tr('Проверить очередь на GitHub','Check the queue on GitHub');
+      }
+      function showCounts(data){
+        counts.replaceChildren();
+        for(const [field,ru,en] of [
+          ['present','В каталоге','In catalog'],['missing','Не хватает','Missing files'],
+          ['checked','Проверено','Checked'],['added','Добавлено','Added'],
+          ['updated','Заменено','Replaced'],['failed','Нет ответа','Network errors']
+        ]){
+          // A failed job may report downloaded candidates that never passed
+          // validation. Only a successful workflow can confirm applied files.
+          if((field==='added'||field==='updated')&&data.status!=='success')continue;
+          const n=data[field];
+          if(!Number.isSafeInteger(n)||n<0)continue;
+          const total=field==='present'&&Number.isSafeInteger(data.expected)&&data.expected>=n?
+            ' / '+data.expected:'';
+          counts.append(h('span',{'data-icon-count':field},[
+           tr(ru,en),h('strong',{text:String(n)+total})]));
+        }
+        const groups=data.groups;
+        if(data.missing>0&&groups&&[groups.items,groups.skills,groups.souls].every(Number.isSafeInteger)){
+          const parts=[
+            tr('Предметы','Items')+' '+groups.items,
+            tr('Умения','Skills')+' '+groups.skills,
+            tr('Души','Souls')+' '+groups.souls
+          ];
+          const explanation=h('details',{class:'os-sync-icons-breakdown'},[
+            h('summary',{text:tr('Каких оригиналов не хватает?','Which originals are missing?')}),
+            h('p',{text:parts.join(' · ')}),
+            h('p',{text:tr('В подсчёт входят и архивные записи. Учитываются отдельные файлы, один значок может использоваться несколько раз.',
+              'Totals include archived records. A single icon file can appear on multiple entries.')})
+          ]);
+          if(Number.isSafeInteger(data.aliases)&&data.aliases>0)explanation.append(h('p',{
+            text:tr('Для части умений используется проверенный значок другой версии того же умения',
+             'Some skills use a verified icon from another version of the same skill')+' ('+data.aliases+').'}));
+          counts.append(explanation);
+        }
+      }
+      function failure(error,write){
+        const code=error?.httpStatus;
+        if(code===401)return notify('auth',tr('Сеанс администратора завершился. Войди заново.',
+          'The admin session ended. Sign in again.'));
+        if(code===409)return notify('queued',tr('Проверка уже запущена. Обнови статус.',
+          'A check is already running. Refresh its status.'));
+        if([403,404,503].includes(code))return notify('unavailable',tr(
+          'Автоматическое обновление недоступно. Запустить проверку можно на GitHub.',
+          'Automatic updates are unavailable. You can run the check on GitHub.'));
+        notify('unknown',write?tr('Запуск не подтверждён. Проверь статус перед повторной попыткой.',
+          'Dispatch not confirmed. Check the status before trying again.'):
+          tr('Не удалось получить ответ. Нажми «Обновить статус», чтобы повторить попытку.',
+           'Could not load the status. Select Refresh status to retry.'));
+      }
+      async function check(attempt=0){
+        if(!visible()||loading)return;
+        clearTimeout(timer);
+        if(iconJob?.sending){
+          allowed=false;controls();
+          notify('sending',tr('Отправляем запрос…','Submitting request…'));
+          timer=setTimeout(()=>check(1),1000);return;
+        }
+        loading=true;allowed=false;controls();
+        if(!attempt)notify('reading',tr('Проверяем статус…','Checking status…'));
+        const ticket=iconJob;
+        try{
+          const data=await request(path+(ticket?.requestId?'?requestId='+ticket.requestId:''),null);
+          if(!visible()||ticket!==iconJob)return;
+          const id=Number.isSafeInteger(data?.runId)&&data.runId>0?data.runId:0;
+          const state=data?.status;
+          if(!data||typeof data.enabled!=='boolean')throw Error();
+          if(!data.enabled||state==='unavailable'&&!id){
+            showCounts(data);return failure({httpStatus:503});
+          }
+          if(!['queued','in_progress','success','failure','cancelled','idle','unavailable'].includes(state)||
+             (!id&&!['idle','queued'].includes(state)))throw Error();
+          if(ticket&&(state==='idle'||id&&id<=ticket.previous)){
+            if(!ticket.requestId)allowed=true;
+            return notify('unknown',tr('Новых результатов пока нет. Перед повторным запуском проверь очередь на GitHub.',
+              'No new results yet. Check the GitHub queue before retrying.'));
+          }
+          previous=id;
+          showCounts(data);
+          const active=state==='queued'||state==='in_progress';
+          const texts={
+            idle:tr('Можно запустить первую проверку.','Ready for the first check.'),
+            queued:tr('Проверка в очереди. Окно можно закрыть.','Check queued. You may close the window.'),
+            in_progress:tr('Ищем и сверяем оригиналы. Окно можно закрыть.',
+              'Finding and comparing originals. You may close the window.'),
+            success:tr('Проверка завершена. Изменения могут появиться на сайте с задержкой.',
+              'Check complete. Changes may take time to appear on the site.'),
+            failure:tr('Проверка не завершена. Открой отчёт, чтобы узнать причину.',
+              'The check failed. Open the run for details.'),
+            unavailable:tr('Запуск завершён, но итоги не подтверждены. Открой отчёт или обнови статус.',
+              'The run finished without a verified result. Open the report or refresh the status.'),
+            cancelled:tr('Последнюю проверку отменили.','The last check was cancelled.')
+          };
+          const date=new Date(data.finishedAt||'');
+          const when=!active&&Number.isFinite(date.getTime())?' · '+date.toLocaleString(lang):'';
+          if(state==='success'&&Number.isSafeInteger(data.failed)&&data.failed>0)
+            notify('partial',tr('Часть иконок проверить не удалось. Их прежние версии остались на сайте. Повтори проверку позже.',
+              'Some icons could not be checked. Their existing files were kept. Please retry later.')+when,id);
+          else notify(state,texts[state]+when,id);
+          allowed=!active;
+          if(!active)iconJob=null;
+          else if(attempt<(id?135:12))
+            timer=setTimeout(()=>check(attempt+1),id?20000:5000);
+          else notify('unknown',tr('Итог пока не подтверждён. Обнови статус позже.',
+            'No final result yet. Refresh the status later.'),id);
+        }catch(error){if(visible()){counts.replaceChildren();failure(error,false)}}
+        finally{loading=false;controls()}
+      }
+      start.onclick=async()=>{
+        if(!visible()||start.disabled||!permitMutation())return;
+        if(!confirm(tr('Запустить проверку всех иконок? Проверенные изменения будут опубликованы автоматически. Игровые данные в D1 не изменятся.',
+          'Check all icons? Verified changes will publish automatically. Game data in D1 will stay unchanged.'))||
+           !permitMutation())return;
+        clearTimeout(timer);loading=true;allowed=false;controls();counts.replaceChildren();
+        notify('sending',tr('Отправляем запрос…','Submitting request…'));
+        iconJob={sending:true,previous};
+        try{
+          const result=await request(path,{mode:'refresh'});
+          if(result?.queued!==true||typeof result.requestId!=='string'||
+            !/^[a-f0-9]{32}$/.test(result.requestId))throw Error();
+          iconJob={requestId:result.requestId,previous};
+          notify('queued',tr('Проверка в очереди. Окно можно закрыть.','Check queued. You may close the window.'));
+        }catch(error){
+          // An uncertain POST is never retried automatically. Do not display
+          // an older successful run as the result of a lost acknowledgement.
+          iconJob=[401,403,404,409,503].includes(error?.httpStatus)?null:{previous};
+          failure(error,true);
+          return;
+        }finally{loading=false;controls()}
+        if(visible())void check(1);
+      };
+      refresh.onclick=()=>{if(!refresh.disabled&&permitMutation())void check()};
+      panel.addEventListener('toggle',()=>{
+        clearTimeout(timer);
+        if(visible()&&!busy&&permitMutation())void check();
+      });
+      return {panel,controls};
+    }
+
+    const icons=createIconPanel();
     actions.append(action(live,'liveButton','Проверить изменения в текущей игре','Check live game updates'),
-     reviewSteps,
+     reviewSteps,icons.panel,
      secondaryHint(advanced,'hintAdvancedDisclosure',
        'Дополнительные инструменты: диагностика D1, ручной экспорт и повторное создание резервного PR при ошибке автоматической отправки.',
        'Advanced tools: D1 diagnostics, manual export, and retrying the fallback PR if automatic delivery failed.'));
@@ -1079,6 +1269,7 @@
     function setBusy(value) {
       if(value)cancelPending();
       busy = value;
+      icons.controls();
       live.disabled = value;
       archive.disabled = value;
       progress.hidden=!value;

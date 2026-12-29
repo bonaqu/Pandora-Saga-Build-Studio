@@ -46,12 +46,12 @@ function ensure(){
  return pending;
 }
 const bindingDuration=520,returnDuration=460;
-let cancelBinding=null;
+let cancelBinding=null,drawBookFront,startCover;
 function stopBinding(){return cancelBinding?.()}
 function playBinding(hero,caption,profile,closing=false,from){
  const interrupted=stopBinding();
  const frame=hero?.closest('.portrait-frame');
- if(!frame||!caption||caption.hidden||!hero.naturalWidth||!hero.naturalHeight||
+ if(!drawBookFront||!frame||!caption||caption.hidden||!hero.naturalWidth||!hero.naturalHeight||
     root.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
  const closedWidth=frame.clientWidth,H=frame.clientHeight,imageH=H-caption.offsetHeight;
  if(closedWidth<100||H<100||imageH<1)return;
@@ -62,9 +62,10 @@ function playBinding(hero,caption,profile,closing=false,from){
  const lid=document.createElement('div'),glint=document.createElement('i');
  const surface=document.createElement('canvas'),ctx=surface.getContext('2d');
  if(!ctx)return;
- let request,last,elapsed=0,slack=56,progress=initial;
+ let lead,request,last,elapsed=0,slack=56,progress=initial;
  function finish(){
   root.cancelAnimationFrame(request);
+  if(lead){progress=lead.progress();lead.stop()}
   surface.remove();lid.remove();
   frame.classList.remove('book-turn','book-closing');
   frame.style.clipPath='';
@@ -135,18 +136,7 @@ function playBinding(hero,caption,profile,closing=false,from){
  const front=canvas(closedWidth,H),fc=front.getContext('2d');
  lid.className='stage-book-lid';lid.setAttribute('aria-hidden','true');
  lid.append(front,glint);
- const cover=frame.querySelector('.chronicle-cover'),inner=cover?1-44/574:1;
- const scale=Math.min(closedWidth/hero.naturalWidth,imageH/hero.naturalHeight)*inner;
- const width=hero.naturalWidth*scale,height=hero.naturalHeight*scale;
- fc.fillStyle='#1e170f';fc.fillRect(0,0,closedWidth,H);
- fc.drawImage(hero,(closedWidth-width)/2,(imageH-height)/2,width,height);
- if(cover)fc.drawImage(cover,0,0,closedWidth,imageH);
- const style=root.getComputedStyle(caption);
- fc.fillStyle=grad(fc,0,imageH,0,H,[[0,'#3d2c1e'],[1,'#251b13']]);
- fc.fillRect(0,imageH,closedWidth,H-imageH);
- fc.fillStyle=style.borderTopColor;fc.fillRect(0,imageH,closedWidth,1);
- fc.fillStyle=style.color;fc.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
- fc.textAlign='center';fc.fillText(title,closedWidth/2,H-6,closedWidth-20);
+ drawBookFront(fc,{frame,caption,title,hero,closedWidth,H,imageH,grad});
  function turnLeaf(p){
   const q=ease(p),R=38*unit*(.18+.82*Math.sin(pi*p)**.7),s=w*(1-q)-R*q;
   ctx.save();ctx.translate(W/2,H/2);ctx.rotate(a);ctx.translate(-w/2,-h/2);
@@ -172,9 +162,16 @@ function playBinding(hero,caption,profile,closing=false,from){
   fold.globalCompositeOperation='source-over';ctx.drawImage(scratch,0,0);ctx.restore();
  }
  let previous;
- function draw(p){
+ function pose(p){
   const t=clamp((p-.15)/.56),spread=t*t*(3-2*t);
   const inset=(W-closedWidth)/2*(1-spread);
+  const q=ease(clamp(p/.71)),angle=q*pi*.565,depth=Math.sin(angle);
+  return {inset,angle,depth,end:closedWidth*Math.cos(angle)/(1-depth*.273),
+   transform:'translateX('+inset+'px) perspective('+closedWidth/.273+'px) rotateY('+-angle+'rad)',
+   light:Math.sin(q*pi),spine:Math.sin(pi*p)*.95};
+ }
+ function draw(p){
+  const {inset,angle,depth,end,transform,light,spine}=pose(p);
   if(inset!==previous){
    previous=inset;frame.style.clipPath='inset(0 '+inset+'px)';
    for(const rail of rails)rail.style.translate=(rail.id==='railLeft'?inset:-inset)+'px';
@@ -185,42 +182,50 @@ function playBinding(hero,caption,profile,closing=false,from){
   else{
    ctx.save();ctx.translate(W/2,H/2);ctx.rotate(a);ctx.drawImage(face,-w/2,-h/2);ctx.restore();
   }
-  const q=ease(clamp(p/.71)),angle=q*pi*.565;
   if(angle<pi/2){
    if(lid.hidden)lid.hidden=false;
    ctx.save();ctx.translate(inset,0);
-   const depth=Math.sin(angle),end=closedWidth*Math.cos(angle)/(1-depth*.273);
    stripe(ctx,end,0,W*depth*.25,H,[[0,'#0c0500a6'],[1,'#14080100']]);
    // The same pinhole projection, without resampling hundreds of vertical strips.
-   lid.style.transform='translateX('+inset+'px) perspective('+closedWidth/.273+'px) rotateY('+-angle+'rad)';
-   const light=Math.sin(q*pi);
+   lid.style.transform=transform;
    glint.style.opacity=light;
    ctx.globalAlpha=light;
    stripe(ctx,end,0,13*unit*depth,H,[[0,'#362011'],[.18,'#e7c489'],[.48,'#886339'],[.68,'#edcf8a'],[1,'#3e2012']]);
    ctx.restore();
   }else if(!lid.hidden)lid.hidden=true;
-  ctx.globalAlpha=Math.sin(pi*p)*.95;
+  ctx.globalAlpha=spine;
   stripe(ctx,-18*unit,0,53*unit,H,[[0,'#13070000'],[.47,'#271204d9'],[.49,'#d7ad64'],[.55,'#301606ba'],[1,'#13070000']]);
   ctx.globalAlpha=1;
  }
  // Start on a painted frame. Bound catch-up after a stall without stretching slow turns indefinitely.
  function advance(now){
-  const dt=Math.max(0,now-(last??now)),pause=Math.min(slack,Math.max(0,dt-34));
-  last=now;slack-=pause;elapsed+=dt-pause;
-  const t=elapsed/duration;
-  if(t>=1||document.hidden||!surface.isConnected||frame.classList.contains('picking')||
+  if(document.hidden||!surface.isConnected||frame.classList.contains('picking')||
      frame.classList.contains('attributes')===closing||
      frame.clientWidth!==W||frame.clientHeight!==H)return finish();
+  const dt=Math.max(0,now-(last??now));last=now;
+  if(lead){
+   progress=lead.progress();
+   if(progress<.35)return request=root.requestAnimationFrame(advance);
+   elapsed=.35*duration;
+   lead.stop();lead=null;
+  }else{
+   const pause=Math.min(slack,Math.max(0,dt-34));
+   slack-=pause;elapsed+=dt-pause;
+  }
+  const t=elapsed/duration;
+  if(t>=1)return finish();
   progress=initial+((closing?0:1)-initial)*t;
-  try{if(dt)draw(progress)}catch{return finish()}
+  try{if(dt||progress===.35)draw(progress)}catch{return finish()}
   request=root.requestAnimationFrame(advance);
  }
  draw(initial);frame.append(surface,lid);
+ if(!initial&&!closing&&!ready())lead=startCover?.({frame,rails,lid,glint,pose,W,unit,duration});
  surface.addEventListener('click',finish,{once:true});
  request=root.requestAnimationFrame(advance);
 }
 
 root.PandoraHeroBookLoader=Object.freeze({
+ setCoverArt(paint,start){drawBookFront=paint;startCover=start},
  playBinding,stopBinding,
  ensure,ready,sourceFile:'pandora-studio-hero-book.js'
 });

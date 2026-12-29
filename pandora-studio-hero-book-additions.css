@@ -522,6 +522,18 @@ button.path-skill-previous-value:focus-visible{outline:2px solid #ffe1ad;outline
 }
 .portrait-frame.book-closing:not(.picking)>#stageAttributes[hidden]{display:flex;pointer-events:none}
 .portrait-frame.book-turn{will-change:clip-path}
+.portrait-frame>.stage-book-edge{
+ position:absolute;inset:0 auto 0 0;z-index:6;pointer-events:none;transform-origin:left;
+ background:linear-gradient(90deg,#0c0500a6,#14080100)
+}
+.portrait-frame>.stage-book-spine{
+ position:absolute;inset-block:0;z-index:6;pointer-events:none;
+ background:linear-gradient(90deg,#13070000,#271204d9 47%,#d7ad64 49%,#301606ba 55%,#13070000)
+}
+.stage-book-edge>i{
+ position:absolute;inset:0 auto 0 0;
+ background:linear-gradient(90deg,#362011,#e7c489 18%,#886339 48%,#edcf8a 68%,#3e2012)
+}
 .portrait-frame>.stage-book-lid{
  position:absolute;left:0;top:0;z-index:7;transform-origin:0 50%;pointer-events:none;
  line-height:0;will-change:transform
@@ -634,6 +646,9 @@ button.path-skill-previous-value:focus-visible{outline:2px solid #ffe1ad;outline
   background:linear-gradient(135deg,#604126a8,#24170d)
  }
  .portrait-frame #stageAttributes.stage-attributes .stage-attribute-head>.stage-book-close:hover{background:#724729}
+ /* The desktop grid defines both edges of the results page. Long stat
+    lists can lay out inside that viewport without resizing the spread. */
+ #stageBookPanel.stage-book-page[data-book-visible="summary"]{contain:strict}
  #stageBookPanel.stage-book-page{grid-area:2/2 / 4/3;min-width:0;margin:9px 2cqw 6px 4cqw;padding:0 6px 5px 0;overflow:auto}
  .portrait-frame #stageAttributes.stage-attributes .stage-book-title-count{
   grid-area:4/2;align-content:center;margin:0 3cqw 0 4cqw;pointer-events:none;

@@ -471,6 +471,102 @@ export async function runCatalogUpdate1130Smoke(browser,base,{sourceSnapshot=nul
  }
 }
 
+// The icon endpoint dispatches a real remote workflow in production. Keep
+// its transport local while exercising the ordinary authenticated admin UI.
+async function exerciseIconPanel(page,lang,evidenceDirectory){
+ const panel=page.locator('.os-sync-icons'),summary=panel.locator(':scope > summary');
+ const start=panel.locator('.os-sync-icons-start'),refresh=panel.locator('.os-sync-icons-refresh');
+ const state=name=>page.locator('.os-sync-icons[data-icon-state="'+name+'"]').waitFor({state:'visible'});
+ const path='/api/admin/catalog/icons',ticket='abcdef0123456789abcdef0123456789';
+ const reads=[],writes=[];
+ let result={enabled:true,status:'success',runId:420,present:100,expected:109,missing:9};
+ let lostReply=false,denied=false;
+ const endpoint=API+path+'*';
+ await page.route(endpoint,route=>{
+  const request=route.request(),headers={
+   'access-control-allow-origin':'*','access-control-allow-headers':'Content-Type,Authorization',
+   'access-control-allow-methods':'GET,POST,OPTIONS'};
+  if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+  const reply=(value,status=200)=>route.fulfill({headers,status,json:value});
+  if(!request.headers().authorization?.startsWith('Bearer '))return reply({},401);
+  if(request.method()==='POST'){
+   writes.push(request.postDataJSON());
+   if(lostReply)return route.abort();
+   return reply({queued:true,requestId:ticket});
+  }
+  reads.push(new URL(request.url()).search);
+  if(denied)return reply({},403);
+  return reply(result);
+ });
+ try{
+  await summary.press('Enter');await state('success');
+  assert.equal(await panel.locator('[data-icon-count="missing"] strong').innerText(),'9');
+  assert.equal(await panel.locator('[data-icon-count="present"] strong').innerText(),'100 / 109');
+  assert.equal(await start.innerText(),lang==='ru'?'Проверить и обновить иконки':'Check and update icons');
+  await start.press('F2');
+  const draft=panel.locator('[data-owner-text-field]');
+  await draft.waitFor({state:'visible'});await draft.press('Escape');
+  assert.equal(writes.length,0);
+  page.once('dialog',dialog=>dialog.dismiss());
+  await start.press('Enter');assert.equal(writes.length,0);
+  page.once('dialog',dialog=>dialog.accept());
+  await start.press('Enter');
+  // A stale successful job is not evidence that the new dispatch finished.
+  await state('unknown');
+  assert.deepEqual(writes,[{mode:'refresh'}]);assert.deepEqual(reads,['','?requestId='+ticket]);
+  assert.equal(await start.isDisabled(),true);
+  result={enabled:true,status:'queued'};
+  await refresh.press('Enter');await state('queued');
+  assert.equal(await start.isDisabled(),true);
+  result={enabled:true,status:'in_progress',runId:421};
+  await refresh.press('Enter');await state('in_progress');
+  assert.equal(await start.isDisabled(),true);
+  result={enabled:true,status:'success',runId:421,present:105,expected:109,
+   checked:109,missing:4,added:5,updated:7,failed:1,groups:{skills:3,items:1,souls:0},aliases:2};
+  await refresh.press('Enter');await state('partial');
+  assert.equal(await start.isEnabled(),true);
+  assert.equal(await panel.locator('a').getAttribute('href'),
+   'https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/runs/421');
+  assert.ok(reads.slice(1).every(query=>query==='?requestId='+ticket));
+  assert.equal(await panel.locator('[data-icon-count="updated"] strong').innerText(),'7');
+  const breakdown=panel.locator('.os-sync-icons-breakdown');
+  await breakdown.locator('summary').click();
+  assert.ok((await breakdown.innerText()).includes(lang==='ru'?'Предметы 1 · Умения 3 · Души 0':'Items 1 · Skills 3 · Souls 0'));
+  assert.ok((await breakdown.innerText()).includes('(2)'));
+  if(lang==='ru')await page.setViewportSize({width:390,height:844});
+  await panel.scrollIntoViewIfNeeded();
+  assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Icon controls fit the viewport');
+  if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/icon-panel-'+lang+'.png'});
+  if(lang==='ru')await page.setViewportSize({width:1366,height:900});
+  lostReply=true;
+  page.once('dialog',dialog=>dialog.accept());
+  await start.press('Enter');await state('unknown');
+  // The latest GET can still expose the previous completed workflow after
+  // the new POST lost its response. A fresh read cannot acknowledge it.
+  await refresh.press('Enter');await state('unknown');
+  assert.equal(writes.length,2);
+  denied=true;
+  await refresh.press('Enter');await state('unavailable');
+  assert.equal(await start.isDisabled(),true);
+  await start.evaluate(node=>node.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+  assert.equal(writes.length,2);
+  denied=false;
+  result={enabled:true,status:'unavailable',runId:422};
+  await refresh.press('Enter');
+  await panel.locator('a[href$="/actions/runs/422"]').waitFor({state:'visible'});
+  await state('unavailable');
+  assert.equal(await start.isEnabled(),true);
+  result={enabled:false,status:'unavailable'};
+  await refresh.press('Enter');await state('unavailable');
+  await panel.locator('a[href$="/workflows/catalog-icon-reconcile.yml"]').waitFor({state:'visible'});
+  assert.equal(await start.isDisabled(),true);
+  assert.equal(await panel.locator('a').getAttribute('href'),
+   'https://github.com/bonaqu/Pandora-Saga-Build-Studio/actions/workflows/catalog-icon-reconcile.yml');
+  assert.equal(writes.length,2);assert.equal(reads.at(-1),'');
+  await summary.press('Enter');
+ }finally{await page.unroute(endpoint)}
+}
+
 // A historical synced backup is read-only evidence about the published
 // snapshot. It must never become the success result of a new comparison.
 export async function runCatalogBackupStatus1131Smoke(browser,base,{evidenceDirectory=null}={}){
@@ -545,6 +641,8 @@ export async function runCatalogBackupStatus1131Smoke(browser,base,{evidenceDire
     await page.locator('#ownerDock').waitFor({state:'visible',timeout:15000});
     await open();
     if(evidenceDirectory)await page.screenshot({path:evidenceDirectory+'/backup-open-'+lang+'.png'});
+    assert.ok(!apiCalls.some(row=>row.path==='/api/admin/catalog/icons'));
+    await exerciseIconPanel(page,lang,evidenceDirectory);
     assert.doesNotMatch(await banner.innerText(),/каталог обновлён|catalog updated/i,
      'Opening a saved backup status cannot claim a new catalog publication');
     await compare('comparisonNoChanges');

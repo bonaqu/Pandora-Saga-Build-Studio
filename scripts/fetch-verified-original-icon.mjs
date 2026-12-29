@@ -5,13 +5,14 @@ import {isWebP,originalIconUrls} from './icon-utils.mjs';
 export const MAX_ORIGINAL_ICON_BYTES=3_000_000;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export async function fetchVerifiedOriginalIcon(kind,stem,{
- fetchImpl=fetch,retries=2,timeoutMs=14000,wait=sleep
+ version=null,fetchImpl=fetch,retries=2,timeoutMs=14000,wait=sleep
 }={}){
  if(typeof fetchImpl!=='function'||typeof wait!=='function'||
   !Number.isInteger(retries)||retries<0||retries>3||
   !Number.isInteger(timeoutMs)||timeoutMs<100||timeoutMs>60000)
   throw Error('Invalid original image fetch options');
- const urls=originalIconUrls(kind,stem);
+ if(version!==null&&!/^[a-f0-9]{6,32}$/i.test(version))throw Error('Invalid original version');
+ const urls=originalIconUrls(kind,stem).map(url=>version?url+'?v='+version:url);
  const attempts=[];
  for(const url of urls){
   let missing=false,failure=null;

@@ -21,6 +21,18 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
   await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
   assert.equal(observed.length,0,'Guest start must never download Wiki/Honor CSS');
   assert.equal(await page.locator('link[data-wiki-style-lazy]').count(),0);
+  // Hold the real source read behind an explicit barrier. The index page
+  // and navigation must respond before a single unverified row is shown.
+  await page.evaluate(()=>{
+   const real=window.PandoraWikiCatalog;
+   const paused=new Promise(resolve=>{window.resumeWikiFixture=resolve});
+   window.wikiSourceCalls=0;
+   window.PandoraWikiCatalog={...real,async load(...args){
+    window.wikiSourceCalls++;
+    await paused;
+    return real.load(...args);
+   }};
+  });
   await page.locator('#nav [data-tab="wiki"]').click();
   await page.locator('#detailContent .wiki-home').waitFor({state:'visible',timeout:30000});
   assert.equal(observed.filter(x=>x.name===common).length,1);
@@ -28,6 +40,21 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
    'Normal chapters must not preload Honor-only stylesheet');
   assert.equal(await page.evaluate(()=>window.PandoraWikiStylesLoader?.ready()),true);
   assert.equal(await page.evaluate(()=>window.PandoraWikiStylesLoader?.ready({honor:true})),false);
+  const pendingSearch=page.locator('.wiki-home-finder input');
+  await pendingSearch.fill('меч');
+  assert.equal(await page.locator('[data-home-result]').count(),0);
+  assert.equal(await page.locator('.wiki-home-results[aria-busy="true"]').count(),1);
+  await pendingSearch.press('Escape');
+  await page.locator('.wiki-home [data-wiki-chapter="monster"]').click();
+  await page.locator('.wiki-controls [data-wiki-chapter="skill"]').click();
+  assert.equal(await page.locator('[data-wiki-record]').count(),0);
+  await page.evaluate(()=>window.resumeWikiFixture());
+  await page.locator('.wiki-list [data-wiki-record]').first().waitFor({state:'visible',timeout:30000});
+  assert.equal(await page.locator('[data-wiki-chapter][aria-pressed="true"]').getAttribute('data-wiki-chapter'),'skill');
+  assert.equal(await page.locator('.wiki-skill-type').count(),1);
+  assert.equal(await page.locator('.wiki-layout').count(),1);
+  assert.equal(await page.evaluate(()=>window.wikiSourceCalls),1,
+   'Rapid chapter changes share the pending verified read');
   await page.locator('#detailContent [data-wiki-chapter="honor"]').click();
   await page.locator('#detailContent .wiki-layout-honor').waitFor({state:'visible',timeout:30000});
   await page.waitForFunction(()=>window.PandoraWikiStylesLoader?.ready({honor:true}),null,

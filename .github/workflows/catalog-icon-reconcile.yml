@@ -1,6 +1,9 @@
 name: Recover original game icons after a verified catalog release
 
+run-name: ${{ github.event_name == 'repository_dispatch' && format('Studio icons {0}', github.event.client_payload.request_id) || 'Original game icons' }}
 on:
+  repository_dispatch:
+    types: [studio-original-icons]
   # The catalog auto-merge is made with GITHUB_TOKEN and may not trigger
   # push workflows, so keep its trusted completion event. Ordinary releases
   # dispatch ONLY if a post-parity preflight finds unprobed source icons.
@@ -20,12 +23,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'new: only unprobed identities; retry-404: also recheck original source 404s'
+        description: 'refresh: all originals including replacements; new: only unprobed identities; retry-404: also recheck original source 404s'
         type: choice
         options:
+          - refresh
           - retry-404
           - new
-        default: retry-404
+        default: refresh
 
 permissions:
   contents: write
@@ -40,6 +44,9 @@ concurrency:
 jobs:
   mirror:
     if: >-
+      (github.event_name == 'repository_dispatch' &&
+       github.repository == 'bonaqu/Pandora-Saga-Build-Studio' &&
+       github.ref == 'refs/heads/bonaqu_projects') ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
        github.ref == 'refs/heads/bonaqu_projects' &&
@@ -77,9 +84,16 @@ jobs:
         run: node scripts/mirror-os-icons.mjs --retry-404 --limit=90
       - name: Manually recheck historical HTTP 404 originals
         if: >-
-          github.event_name == 'workflow_dispatch' && inputs.mode != 'new'
+          github.event_name == 'workflow_dispatch' && inputs.mode == 'retry-404'
         run: node scripts/mirror-os-icons.mjs --retry-404
+      - name: Compare original images with the current OS export
+        id: scan
+        if: github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'refresh')
+        run: |
+          npm run catalog:parity:live
+          node scripts/mirror-os-icons.mjs --refresh
       - name: Recover exact PvP event screenshot where available
+        if: github.event_name != 'repository_dispatch'
         run: node scripts/mirror-honor-victories.mjs
       - name: Validate all local image identities and WebP bytes
         run: npm run assets:audit
@@ -87,3 +101,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/catalog-icon-reconcile-ci.mjs
+      - name: Icon result ${{ steps.scan.outputs.counts }}
+        if: steps.scan.outcome == 'success'
+        run: echo "Verified original icon scan completed."

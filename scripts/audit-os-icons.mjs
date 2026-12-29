@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {dirname,resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -48,6 +49,11 @@ if(manifest){
  }
  for(const path of presentPaths)if(!recordedPresent.has(path))
   issues.push('Verified local WebP missing from icon manifest: '+path);
+ for(const [path,revision] of Object.entries(manifest.revisions||{})){
+  if(!recordedPresent.has(path)||!presentPaths.has(path)||
+   createHash('sha256').update(await readFile(join(root,path))).digest('hex').slice(0,16)!==revision)
+   issues.push('Unverified image revision: '+path);
+ }
  const recordedMissing=new Set(),rows=manifest.missing;
  if(!Array.isArray(rows))issues.push('Manifest missing list is not an array');
  else for(const row of rows){

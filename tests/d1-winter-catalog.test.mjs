@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {BASE,TARGET,BEFORE,AFTER,approvedSource,digest,transition,verifyPublic,publicRead,
- WINTER_1144,ZONE_DROPS_1145,approvedBaseline,publishReviewedZoneDrops}
+ WINTER_1144,ZONE_DROPS_1145,approvedBaseline,publishReviewedSnowflakes}
  from '../scripts/publish-winter-catalog-once.mjs';
 import {createCatalogD1Fixture} from './helpers/catalog-d1-fixture.mjs';
 
@@ -16,17 +16,20 @@ const schema=read('worker/migrations/0002_catalog.sql');
 const script=fileURLToPath(new URL('scripts/publish-winter-catalog-once.mjs',root));
 const source=Object.fromEntries(importer.files.map(k=>[k,JSON.parse(read('data/os/'+k+'.json'))]));
 
-test('zone publication starts at the completed winter release and rejects the retired command',()=>{
+test('snowflake publication starts at the completed zone release and rejects the retired command',()=>{
  assert.equal(importer.files.length,17);
  assert.equal(importer.datasets.length,19);
  assert.ok(Object.isFrozen(WINTER_1144)&&Object.isFrozen(ZONE_DROPS_1145));
  assert.equal(WINTER_1144.BASE,'ps-b5dd95b0eeb04b6b94eb4fa80b173519');
  assert.equal(WINTER_1144.BEFORE,'83d24d33927c62ca8307e5501a3689ec940fa1d14b58f3a069ac68c5ab5f46dd');
- assert.equal(BASE,WINTER_1144.TARGET);
- assert.equal(BEFORE,WINTER_1144.AFTER);
- assert.equal(BASE,'ps-27d5f07f4637b644d72ac8c1e27c5390');
- assert.equal(BEFORE,'b00456a6a86cdecaa03e02f43b628c3cee67bc11f993a63eb10d5b51cbe221f7');
- assert.equal(TARGET,'ps-a96bce33b319bd96217b84d9766f1a9f');
+ assert.equal(ZONE_DROPS_1145.BASE,WINTER_1144.TARGET);
+ assert.equal(ZONE_DROPS_1145.BEFORE,WINTER_1144.AFTER);
+ assert.equal(ZONE_DROPS_1145.BASE,'ps-27d5f07f4637b644d72ac8c1e27c5390');
+ assert.equal(ZONE_DROPS_1145.BEFORE,'b00456a6a86cdecaa03e02f43b628c3cee67bc11f993a63eb10d5b51cbe221f7');
+ assert.equal(BASE,ZONE_DROPS_1145.TARGET);
+ assert.equal(BEFORE,ZONE_DROPS_1145.AFTER);
+ assert.equal(TARGET,'ps-052f9055a3580c8cfd983e040dd4bd8b');
+ assert.equal(BASE,'ps-a96bce33b319bd96217b84d9766f1a9f');
  assert.notEqual(BASE,TARGET);
  assert.equal(digest({b:[1,2],a:{z:0,x:null}}),digest({a:{x:null,z:0},b:[1,2]}));
  assert.notEqual(digest([0,null]),digest([null,0]));
@@ -42,8 +45,8 @@ test('zone publication starts at the completed winter release and rejects the re
   assert.throws(()=>verifyPublic({snapshot:TARGET,catalog:approved}),/Unreviewed/);
  }else assert.throws(approvedSource,/Unreviewed source/);
  assert.throws(()=>verifyPublic({snapshot:'wrong',catalog:source}),/snapshot/);
- const flag='--publish-owner-authorized-zone-drops-1145';
- for(const args of [[],['--publish'],['--publish-owner-authorized-winter-20261226'],[flag],[flag,'--force']]){
+ const flag='--publish-owner-authorized-snowflakes-1147';
+ for(const args of [[],['--publish'],['--publish-owner-authorized-zone-drops-1145'],['--publish-owner-authorized-winter-20261226'],[flag],[flag,'--force']]){
   const result=spawnSync(process.execPath,[script,...args],{env:{},timeout:15000,encoding:'utf8'});
   assert.equal(result.status,1,result.stderr);
   assert.match(result.stderr,args.length===1&&args[0]===flag?
@@ -51,12 +54,20 @@ test('zone publication starts at the completed winter release and rejects the re
  }
 });
 
-test('four-map approval rejects any drift or change of multiplicity before the first SQL statement',async()=>{
+test('snowflake approval rejects any drift or change of multiplicity before the first SQL statement',async()=>{
  if(digest(source)!==AFTER)return assert.throws(approvedSource,/Unreviewed source/);
  const before=approvedBaseline(source);
  assert.equal(verifyPublic({snapshot:BASE,catalog:before},BASE),BASE);
  assert.deepEqual(source.tables.zoneDrops.map((z,i)=>z.rows.length-before.tables.zoneDrops[i].rows.length),
-  [0,0,0,0,0,0,4,4,4,0,0,20]);
+  Array(12).fill(0));
+ assert.equal(before.tables.zoneDrops[11].rows[0].base,10);
+ assert.equal(source.tables.zoneDrops[11].rows[0].base,65);
+ assert.equal(before.meta.counts.trades,271);
+ assert.equal(source.meta.counts.trades,272);
+ assert.deepEqual(source.trades.trades.at(-1),{id:347,i:298,gold:0,honor:0,
+  mats:[{i:300006,n:25}],npc:[2,3,32,33,34,35,475,702,715,736,740,972]});
+ assert.match(source.items[300006].desc,/25 снежинок/);
+ assert.match(source['strings.en'].items[300006].d,/25 Snowflakes/);
  const noSQL=()=>assert.fail('Unapproved input reached SQL');
  const altered=zoneDrops=>({...source,tables:{...source.tables,zoneDrops}});
  for(const edit of [
@@ -66,18 +77,19 @@ test('four-map approval rejects any drift or change of multiplicity before the f
   zones=>zones[6].rows.at(-1).perMember++,
   zones=>zones[8].rows.push(zones[8].rows.at(-1)),
   zones=>zones[11].rows.splice(2,1),
-  zones=>zones[11].rows[11].mob=43105
+  zones=>zones[11].rows[11].mob=43105,
+  zones=>zones[11].rows[0].base=64
  ]){
   const zones=structuredClone(source.tables.zoneDrops);
   edit(zones);
-  await assert.rejects(publishReviewedZoneDrops(noSQL,before,altered(zones)),
-   /Unapproved|Unexpected appended|32 new zone rules/);
+  await assert.rejects(publishReviewedSnowflakes(noSQL,before,altered(zones)),
+   /Unapproved/);
  }
- await assert.rejects(publishReviewedZoneDrops(noSQL,source,source),/Live baseline/);
- await assert.rejects(publishReviewedZoneDrops(noSQL,before,{...source,skills:{}}),/Unapproved/);
+ await assert.rejects(publishReviewedSnowflakes(noSQL,source,source),/Live baseline/);
+ await assert.rejects(publishReviewedSnowflakes(noSQL,before,{...source,skills:{}}),/Unapproved/);
 });
 
-test('reviewed update stages only zone rules, translation counts and RU/EN copy and reads back the new snapshot through the Worker',async t=>{
+test('reviewed update stages only the snow rule, trade, counts and RU/EN item copy and reads back the new snapshot through the Worker',async t=>{
  if(digest(source)!==AFTER)return assert.throws(approvedSource,/Unreviewed source/);
  const before=approvedBaseline(source);
  const fixture=createCatalogD1Fixture({catalog:before});
@@ -91,12 +103,12 @@ test('reviewed update stages only zone rules, translation counts and RU/EN copy 
   const statement=fixture.DB.prepare(sql).bind(...params.map(String));
   return sql.startsWith('SELECT')?statement.all():statement.run();
  };
- await publishReviewedZoneDrops(query,before,source);
- assert.deepEqual([...changed].sort(),['maps','meta','skills','stringsEn','tables']);
+ await publishReviewedSnowflakes(query,before,source);
+ assert.deepEqual([...changed].sort(),['items','meta','stringsEn','tables','trades']);
  assert.equal(fixture.active(),TARGET);
  const checked=await publicRead(url=>fixture.request(new URL(url).pathname));
  assert.equal(verifyPublic(checked,TARGET),TARGET);
- await assert.rejects(publishReviewedZoneDrops(query,before,source),/Unexpected authenticated snapshot/);
+ await assert.rejects(publishReviewedSnowflakes(query,before,source),/Unexpected authenticated snapshot/);
 });
 
 // Small synthetic records exercise the production SQL independently of Git

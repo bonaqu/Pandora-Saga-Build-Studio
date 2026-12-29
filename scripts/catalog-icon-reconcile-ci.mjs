@@ -142,7 +142,8 @@ async function main(){
  // Explicit workflow_dispatch events are allowed and run the exact PR branch.
  for(const workflow of REFS)await call('/actions/workflows/'+workflow+'/dispatches',
   'POST',{ref:branch});
- const deadline=Date.now()+22*60_000;
+ // Allow the full 25-minute Chromium budget plus queue time.
+ const deadline=Date.now()+30*60_000;
  while(Date.now()<deadline){
   await wait(16000);
   const all=await call('/actions/runs?branch='+encodeURIComponent(branch)+

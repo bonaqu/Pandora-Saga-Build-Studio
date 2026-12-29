@@ -35,6 +35,20 @@ jobs:
       # marker or local checkout vs D1.
       - name: Verify published Pages catalog JSON matches protected branch (read-only)
         run: node scripts/verify-pages-catalog.mjs
+      # This one release has a concurrent guarded D1 activation after Pages.
+      # Do not compare the previous D1 snapshot to the newly published files.
+      - name: Wait for the snowflake snapshot on this release only (read-only)
+        if: github.event.before == 'b80890428d51ddf9f1cc01b1e0d7076019fc83cb'
+        run: |
+          for attempt in {1..36}; do
+            if node --input-type=module -e "
+              import {TARGET} from './scripts/publish-winter-catalog-once.mjs';
+              const r=await fetch('https://ps-build-studio-cloud.bonaqu.workers.dev/api/catalog/meta.json?t='+Date.now(),{signal:AbortSignal.timeout(6000)});
+              if(!r.ok||r.headers.get('x-ps-catalog-snapshot')!==TARGET)process.exit(1);
+            "; then exit 0; fi
+            sleep 5
+          done
+          exit 1
       - name: Check Pages version, Worker health, D1 catalog and CORS (read-only)
         run: npm run connection:check:release
       - name: Verify 0.948.0 authorial defaults in live Worker against D1 SHA (read-only)

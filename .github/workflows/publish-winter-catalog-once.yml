@@ -1,4 +1,4 @@
-name: Zone drops and RU-EN terminology 0.1145.0 — verified D1 publication
+name: Snowflake exchange and Krampus snow rule 0.1147.0 — verified D1 publication
 on:
   push:
     branches: [bonaqu_projects]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: zone-drops-1145
+  group: snowflakes-1147
   cancel-in-progress: false
 
 jobs:
@@ -14,7 +14,7 @@ jobs:
     if: >-
       github.repository == 'bonaqu/Pandora-Saga-Build-Studio' &&
       github.ref == 'refs/heads/bonaqu_projects' &&
-      github.event.before == '1b8208b1cfd14a3e8d66b86c60b05e8ae5591854'
+      github.event.before == 'b80890428d51ddf9f1cc01b1e0d7076019fc83cb'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -24,11 +24,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Require this release, the reviewed D1 snapshot and the approved map and terminology delta
+      - name: Require this release, the reviewed D1 snapshot and the approved snowflake delta
         run: |
-          node -e "require('node:assert/strict').equal(require('./site-version.json').release,'2026.12.26.1145')"
+          node -e "require('node:assert/strict').equal(require('./site-version.json').release,'2026.12.29.1147')"
           node scripts/publish-winter-catalog-once.mjs --preflight
-      - name: Confirm the updated app is available before activating map drops
+      - name: Confirm the updated app is available before activating the exchange
         run: |
           node scripts/wait-live-release.mjs
           node scripts/verify-pages-catalog.mjs
@@ -38,7 +38,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 57ac934cd0f0a7f5e8533177d612f893
           PS_D1_DATABASE_ID: 0f8fbcd8-be06-414c-844b-a2091fdf6784
-        run: node scripts/publish-winter-catalog-once.mjs --publish-owner-authorized-zone-drops-1145
+        run: node scripts/publish-winter-catalog-once.mjs --publish-owner-authorized-snowflakes-1147
       - name: Verify the public catalog and unchanged datasets
         run: |
           node scripts/publish-winter-catalog-once.mjs --verify-published
