@@ -86,6 +86,7 @@ import {runWikiMobileArticleRevealSmoke} from './browser-wiki-mobile-article-815
 import {runWikiChapterNavigation815Smoke} from './browser-wiki-navigation-815.mjs';
 import {runWikiCatalogFacets1130Smoke} from './browser-wiki-catalog-facets-1130.mjs';
 import {runWikiHomeHistory1130Smoke} from './browser-wiki-home-history-1130.mjs';
+import {runWikiCover1148Smoke} from './browser-wiki-cover-1148.mjs';
 import {runWikiSkillLabelEditorSmoke} from './browser-wiki-skill-label-editor.mjs';
 import {runUIContentInlineSmoke} from './browser-ui-content-inline.mjs';
 import {runOwnerEquipmentInlineSmoke} from './browser-owner-equipment-inline-632.mjs';
@@ -180,6 +181,7 @@ const scenarios=[
   ['wiki-chapter-navigation-815',runWikiChapterNavigation815Smoke],
   ['wiki-catalog-facets-1130',runWikiCatalogFacets1130Smoke],
   ['wiki-home-history-1130',runWikiHomeHistory1130Smoke],
+  ['wiki-cover-1148',runWikiCover1148Smoke],
   ['remaked-buff-parity-669',runRemakedBuffParity669Smoke],
   ['origin-shared-snapshot',runOriginSharedSnapshotSmoke],
   ['attribute-allocation-integrity-1095',runAttributeAllocationIntegrity1095Smoke],

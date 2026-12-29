@@ -9,6 +9,8 @@ if(base.origin!==location.origin)throw Error('Owner tool URL must be same-origin
 const spec=Object.freeze({
  bilingual:Object.freeze({file:'pandora-studio-owner-bilingual.js',
   resolve:()=>root.PandoraOwnerBilingual,method:'pending'}),
+ wikiCover:Object.freeze({file:'pandora-studio-wiki-cover-editor.js',
+  resolve:()=>root.PandoraWikiCoverEditor,method:'open'}),
  progression:Object.freeze({file:'pandora-studio-progression-owner-editor.js',
   resolve:()=>root.PandoraProgressionOwnerEditor,method:'open'})
 });
@@ -58,6 +60,7 @@ function ensure(kind){
 root.PandoraStudioOwnerToolsLoader=Object.freeze({
  ensureBilingual:()=>ensure('bilingual'),
  ensureProgression:()=>ensure('progression'),
+ ensureWikiCover:()=>ensure('wikiCover'),
  readyBilingual:()=>ready('bilingual'),
  readyProgression:()=>ready('progression')
 });

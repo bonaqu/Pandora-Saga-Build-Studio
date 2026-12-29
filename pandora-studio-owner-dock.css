@@ -538,3 +538,72 @@ body>#ownerDock{
  #ownerDock .owner-dock-action-slot:has(>.owner-dock-pen){grid-column:auto}
  #ownerDock .owner-dock-actions .owner-dock-pen:before{display:none}
 }
+
+/* Encyclopedia cover. Keep framing tools out of the guest stylesheet. */
+#modalRoot .modal:has(>.wiki-cover-editor){
+ width:min(94vw,480px);max-height:94dvh;padding:18px 22px;
+ grid-template-columns:minmax(0,1fr) auto;gap:14px 10px;
+ background:linear-gradient(145deg,#392819,#1c130e 80%);
+ border:1px solid #bc9159;border-radius:8px;
+ box-shadow:0 0 0 3px #442817,0 0 0 4px #856339,0 22px 65px #000b
+}
+#modalRoot .modal:has(>.wiki-cover-editor)>h2{
+ grid-area:1/1;align-self:center;margin:0;
+ color:#f6dbac;font:700 clamp(20px,3vw,27px)/1.07 var(--folio-serif,Georgia,serif)
+}
+#modalRoot .modal:has(>.wiki-cover-editor)>.close{
+ grid-area:1/2;position:static;margin:0;padding:7px 10px;font-size:12px;align-self:center
+}
+.wiki-cover-editor{
+ grid-column:1/-1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);
+ gap:10px;font:500 13px/1.45 Manrope,Arial,sans-serif;color:#efdcbe
+}
+.wiki-cover-editor [hidden],.wiki-cover-editor p:empty{display:none!important}
+.wiki-cover-preview{
+ display:grid;place-items:center;container-type:size;height:clamp(150px,30dvh,270px);
+ border-radius:4px;background:radial-gradient(ellipse,#654128,#321f14);
+ box-shadow:inset 0 0 19px #160a0659,inset 0 0 0 1px #976d3c85;user-select:none
+}
+.wiki-cover-preview .folio-seal{width:91cqw;height:90cqh;object-fit:contain}
+.wiki-cover-preview .folio-crop{
+ touch-action:none;cursor:grab;height:min(83cqh,87cqw / var(--cover-ar));width:auto
+}
+.wiki-cover-preview .folio-crop:active{cursor:grabbing}
+.wiki-cover-editor .wiki-cover-row{display:flex;align-items:stretch;gap:8px}
+.wiki-cover-editor .wiki-cover-row button{flex:1}
+#modalRoot .wiki-cover-editor button{
+ margin:0;padding:8px 10px;min-width:0;font:600 12px/1.4 Manrope,Arial,sans-serif;
+ border-radius:4px;white-space:normal
+}
+#modalRoot .wiki-cover-editor button:is([aria-pressed=true],.primary){
+ border-color:#c79b61;color:#ffebbe;background:linear-gradient(#6c4929,#422815)
+}
+#modalRoot .wiki-cover-editor button:disabled{opacity:.55;cursor:default}
+#modalRoot .wiki-cover-editor :is(button,input,.folio-crop):focus-visible{
+ outline:2px solid #ffdc97;outline-offset:2px
+}
+.wiki-cover-editor p{margin:0;color:#d9c2a0;font-size:12px;overflow-wrap:anywhere}
+.wiki-cover-framing{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto}
+.wiki-cover-framing :is(.wiki-cover-row,p){grid-column:1/-1}
+#modalRoot .wiki-cover-framing label{display:flex;align-items:center;gap:8px;min-width:0}
+#modalRoot .wiki-cover-framing input{flex:1;min-width:46px;padding:0;accent-color:#e4b375}
+.wiki-cover-framing output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.wiki-cover-editor .wiki-cover-help{color:#c3ab8b}
+.wiki-cover-editor .wiki-cover-status{color:#ffdc95}
+.wiki-cover-editor .wiki-cover-status.error{color:#ffa792}
+.wiki-cover-actions{border-top:1px solid #755330;padding-top:12px}
+@media(max-width:500px){
+ #modalRoot .modal:has(>.wiki-cover-editor){width:calc(100vw - 24px);padding:14px 12px;gap:10px}
+ #modalRoot .wiki-cover-editor button{padding:9px 5px}
+ .wiki-cover-editor .wiki-cover-row{gap:6px}
+ .wiki-cover-preview{height:clamp(148px,27dvh,230px)}
+}
+@media(max-width:360px){
+ .wiki-cover-framing{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-height:670px){
+ .wiki-cover-preview{height:clamp(124px,22dvh,148px)}
+ .wiki-cover-editor,.wiki-cover-framing{gap:6px}
+ #modalRoot .wiki-cover-editor button{padding-block:7px}
+ .wiki-cover-actions{padding-top:8px}
+}

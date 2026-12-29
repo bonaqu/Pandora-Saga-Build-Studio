@@ -5443,6 +5443,151 @@ function wikiArticleStateFor(type,id){
  }
  return wikiArticleLocalState;
 }
+// The title page is shared by every build and language. Never use a race
+// portrait (or a remote URL) as its default or as its failure fallback.
+const wikiCoverKey='visual.wikiCover';
+const wikiSeal=()=>h('img',{class:'folio-seal',src:'assets/wiki/folio/seal.svg',alt:''});
+const coverRatios=Object.freeze({oval:.86,arch:.94,panel:1.58});
+function readWikiCover(raw){
+ if(!raw||typeof raw!=='string'||raw.length>96000)return null;
+ try{
+  const c=JSON.parse(raw);
+  if(!c||!Object.hasOwn(coverRatios,c.shape)||!['contain','cover'].includes(c.mode)||
+   ![c.x,c.y,c.zoom].every(Number.isInteger)||Math.abs(c.x)>1000||Math.abs(c.y)>1000||
+   c.zoom<100||c.zoom>450||typeof c.src!=='string'||
+   !/^data:image\/webp;base64,UklGR[A-Za-z0-9+/]+={0,2}$/.test(c.src))return null;
+  return c;
+ }catch{return null}
+}
+// Identical relative offsets in the editor and the book at every viewport.
+// Use intrinsic dimensions only. Moving the crop never forces a layout read.
+function renderWikiCrop(frame,c){
+ frame.classList.add('folio-crop');
+ const aspect=coverRatios[c.shape];
+ frame.dataset.shape=c.shape;
+ frame.style.setProperty('--cover-ar',aspect);
+ let img=frame.querySelector('img');
+ if(!img||img.getAttribute('src')!==c.src){
+  img=h('img',{alt:'',decoding:'async',draggable:'false'});
+  frame.replaceChildren(img);
+ }
+ const position=()=>{
+  if(!img.naturalWidth||!img.naturalHeight)return;
+  const ratio=img.naturalWidth/img.naturalHeight/aspect;
+  const height=(c.mode==='cover'?Math.max(1,1/ratio):Math.min(1,1/ratio))*c.zoom/100;
+  const width=ratio*height;
+  const offset=(size,pan)=>((1-size)+Math.abs(1-size)*pan/1000)*50+'%';
+  Object.assign(img.style,{width:width*100+'%',height:height*100+'%',
+   left:offset(width,c.x),top:offset(height,c.y),visibility:'visible'});
+ };
+ img.onload=position;
+ if(!img.hasAttribute('src')){
+  img.style.visibility='hidden';
+  img.onerror=()=>{if(frame.parentElement?.classList.contains('folio-art'))frame.replaceWith(wikiSeal())};
+  img.src=c.src;
+ }
+ if(img.complete)position();
+}
+function renderWikiArtwork(holder){
+ if(!holder)return;
+ const c=readWikiCover(activeOverride(wikiCoverKey));
+ if(!c){holder.replaceChildren(wikiSeal());return}
+ const frame=h('div');
+ holder.replaceChildren(frame);
+ renderWikiCrop(frame,c);
+}
+function refreshWikiArtwork(){
+ renderWikiArtwork($('detailContent')?.querySelector('.wiki-home .folio-art'));
+}
+async function editWikiArtwork(button){
+ if(!adminToken||!adminEditing||button.disabled||ownerSaveInFlight())return;
+ const token=adminToken;
+ const current=()=>adminEditing&&adminToken===token;
+ button.disabled=true;
+ let editor;
+ try{editor=await window.PandoraStudioOwnerToolsLoader.ensureWikiCover()}
+ catch{
+  if(current())showStudioToast(lang==='en'?'Could not open the cover editor. Try again.':
+   'Не удалось открыть редактор обложки. Попробуй ещё раз.','warning');
+  return;
+ }finally{button.disabled=false}
+ if(!current()||!button.isConnected||!$('detailPanel').classList.contains('is-open')||
+  !$('modalRoot').hidden||ownerSaveInFlight())return;
+ const key=wikiCoverKey,before=activeOverride(key);
+ button.focus({preventScroll:true});
+ editor.open({h,modal,lang,previous:before,seal:wikiSeal,renderCrop:renderWikiCrop,
+  save:async after=>{
+   if(!current())throw Error(lang==='en'?'Sign in again to edit the cover.':'Войди снова, чтобы изменить обложку.');
+   if(ownerSaveInFlight()||activeOverride(key)!==before)
+    throw Error(lang==='en'?'Reopen the cover editor after the current changes are saved.':
+     'Дождись сохранения изменений и открой редактор обложки заново.');
+   if(after===before)return;
+   if(after!==null&&!readWikiCover(after))throw Error(lang==='en'?'Check the selected picture.':'Проверь выбранную картинку.');
+   editIsSaving=true;
+   try{
+    await apiRequest(after===null?'/api/admin/reset':'/api/admin/override',
+     after===null?{key}:{key,value:after},token,{verifyUncertain:true});
+    if(after===null)delete override[key];else override[key]=after;
+    if(current())ownerEdits.push({key,before,after});
+    refreshWikiArtwork();
+   }finally{editIsSaving=false;refreshOwnerUI()}
+  }
+ });
+}
+function wikiFrontispiece(categories){
+ const art=h('div',{class:'folio-art','aria-hidden':'true'});
+ renderWikiArtwork(art);
+ const glyph=h('span',{class:'folio-chapter-icon'});
+ const number=h('small'),name=h('b',{class:'folio-chapter-name'});
+ const mark=h('div',{class:'folio-chapter-mark','aria-hidden':'true'},[
+  h('img',{src:'assets/wiki/folio/chapter.svg',alt:''}),glyph,
+  h('div',{class:'folio-chapter-caption'},[number,name])]);
+ const holder=h('div',{class:'folio-portrait'},[art,mark]);
+ // Reuse chapter text and glyphs, including owner overrides. The static
+ // artwork stays mounted during hover. No delayed callbacks or extra reads.
+ let hovered=null,focused=null,shown=null;
+ function sync(){
+  const target=hovered||focused;
+  if(target===shown)return;
+  shown=target;
+  holder.classList.toggle('is-chapter',Boolean(target));
+  if(!target)return;
+  const icon=target.querySelector('.folio-emblem svg');
+  glyph.replaceChildren(...(icon?[icon.cloneNode(true)]:[]));
+  number.textContent=(lang==='en'?'Chapter ':'Глава ')+target.querySelector('.folio-number').textContent;
+  name.textContent=target.querySelector('.wiki-category-text')?.textContent||'';
+ }
+ const chapter=node=>node?.closest?.('.wiki-home-chapters [data-wiki-chapter]')||null;
+ // Touch browsers can synthesize mouse-over at the old pointer position
+ // when the modal disappears. Only actual hover movement previews a chapter.
+ categories.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'||!window.matchMedia('(any-hover: hover)').matches)return;
+  hovered=chapter(e.target);sync();
+ });
+ categories.addEventListener('pointerleave',()=>{hovered=null;sync()});
+ categories.addEventListener('pointercancel',()=>{hovered=null;sync()});
+ categories.addEventListener('focusin',e=>{
+  focused=e.target.matches(':focus-visible')?chapter(e.target):null;
+  if(focused)hovered=null;
+  sync();
+ });
+ categories.addEventListener('focusout',()=>{focused=null;sync()});
+ if(adminEditing&&adminToken){
+  const button=h('button',{class:'folio-cover-edit',type:'button',
+   'aria-label':lang==='en'?'Change encyclopedia cover':'Изменить обложку энциклопедии',
+   'aria-keyshortcuts':'F2'},[window.PandoraStudioIcons?.create('edit'),
+    h('span',{text:lang==='en'?'Change':'Изменить'})]);
+  button.onclick=()=>editWikiArtwork(button);
+  button.onkeydown=e=>{
+   if(e.key==='F2'){e.preventDefault();e.stopPropagation();editWikiArtwork(button)}
+  };
+  holder.ondblclick=e=>{if(!button.contains(e.target))editWikiArtwork(button)};
+  holder.append(button);
+ }
+ return holder;
+}
+
+
 function renderWiki(root){
  // Keep the original public renderer entrypoint for all existing navigation,
  // owner refresh, and test contracts; the parallel CSS/data path can supply
@@ -5793,7 +5938,7 @@ function renderWikiWithSource(root,initialSourceError=null){
    'Выбери раздел','Choose a chapter');
   const intro=wikiCoreCopyRows.find(row=>row[0]==='homeIntro');
   const front=h('header',{class:'wiki-home-heading'},[
-   h('div',{class:'folio-portrait'},[h('img',{src:'assets/elf_f.webp',alt:''})]),
+   wikiFrontispiece(categories),
    h('div',{class:'folio-rule','aria-hidden':'true',text:'✧'}),
    h('span',{class:'folio-series',text:'Pandora Saga'}),
    bindOwnerInterfaceText(h('strong',{class:'folio-title'}),'wiki-ui','folioTitle',
@@ -13908,7 +14053,9 @@ async function undoOwnerEdit(){
     if(last.before===null){await apiRequest('/api/admin/reset',{key:last.key});delete override[last.key];}
     else{await apiRequest('/api/admin/override',{key:last.key,value:last.before});override[last.key]=last.before;}
     ownerEdits.pop();closeInlineEditor();
-    if(last.key==='guideedit.wiki.labels'){
+    if(last.key===wikiCoverKey){
+     refreshWikiArtwork();
+    }else if(last.key==='guideedit.wiki.labels'){
      refreshVisibleWikiLabels();saveView();
     }else if(last.key==='guideedit.honor.overview'&&
       honorOverviewPlainChange(last.after,last.before)){
@@ -14200,7 +14347,9 @@ async function showOverrideManager(event){
       await apiRequest('/api/admin/reset',{key:record.key});
       ownerEdits.push({key:record.key,before:previous,after:null});
       delete override[record.key];draw();
-       if(record.key==='guideedit.wiki.labels'){
+       if(record.key===wikiCoverKey){
+        refreshWikiArtwork();
+       }else if(record.key==='guideedit.wiki.labels'){
         refreshVisibleWikiLabels();saveView();
        }else if(record.key==='guideedit.honor.overview'&&
          honorOverviewPlainChange(previous,null)){

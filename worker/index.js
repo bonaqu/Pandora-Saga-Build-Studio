@@ -1,3 +1,4 @@
+import {WIKI_COVER_KEY,WIKI_COVER_LIMIT,validWikiCover} from './pandora-studio-wiki-cover.js';
 import {iconStatus,requestIconRefresh} from './pandora-studio-icon-refresh.js';
 import {accountApi,accountNeedsD1,principal as accountPrincipal} from './pandora-studio-account-api.js';
 import {readPublishedCatalog} from './pandora-studio-catalog-cache.js';
@@ -11,7 +12,7 @@ import {readVerifiedEditorialSnapshot} from './pandora-studio-editorial-defaults
 // Source: https://developers.cloudflare.com/workers/runtime-apis/web-crypto/
 const ORIGIN='https://bonaqu.github.io';
 // One allowlist for both Save and Undo/Reset. Keep this list symmetric.
-const OWNER_EDITABLE_KEY_PATTERN=/^(site\.(title|subtitle)|race\.[0-5]|job\.(?:[0-9]|1[0-9]|2[0-7])|branch\.[a-zA-Z0-9_-]{1,32}|item\.[a-zA-Z0-9_.-]{1,70}|itemdesc\.[0-9]{1,15}|itemslots\.[0-9]{1,15}|itemedit\.[0-9]{1,15}|acquireedit\.[0-9]{1,15}|tradeedit\.[0-9]{1,15}|wikiedit\.(?:monster|map|npc|instance|skill|soul)\.[0-9]{1,15}|wikiedit\.(?:map\.(?:astir-(?:union|empire|kingdom)|el-beht|astir-underground|custom-[a-z0-9-]{6,42})|npc\.(?:astir-npc-(?:union|empire|kingdom)-[a-z0-9-]{1,32}|owner-npc-[a-f0-9]{16})|monster\.owner-monster-[a-z0-9]{12,24})|guideedit\.(?:book\.[a-z][a-zA-Z0-9._:-]{1,80}|honor\.(?:overview|rank\.(?:[0-9]|1[01])|zones|wars)|wiki\.labels)|dropedit\.[0-9]{1,15}|chestedit\.[0-9]{1,15}|spawnedit\.[0-9]{1,15}|soul\.[a-zA-Z0-9_.-]{1,70}|skill\.[a-zA-Z0-9_-]{1,32}\.\d{1,12}|skilldesc\.[a-zA-Z0-9_-]{1,32}\.\d{1,12}|visual\.(?:logo|race\.[0-5]\.[fm]|skill\.[A-Za-z0-9_.-]{1,40}|item\.[0-9]{1,15}|soul\.[0-9]{1,15}))$/;
+const OWNER_EDITABLE_KEY_PATTERN=/^(site\.(title|subtitle)|race\.[0-5]|job\.(?:[0-9]|1[0-9]|2[0-7])|branch\.[a-zA-Z0-9_-]{1,32}|item\.[a-zA-Z0-9_.-]{1,70}|itemdesc\.[0-9]{1,15}|itemslots\.[0-9]{1,15}|itemedit\.[0-9]{1,15}|acquireedit\.[0-9]{1,15}|tradeedit\.[0-9]{1,15}|wikiedit\.(?:monster|map|npc|instance|skill|soul)\.[0-9]{1,15}|wikiedit\.(?:map\.(?:astir-(?:union|empire|kingdom)|el-beht|astir-underground|custom-[a-z0-9-]{6,42})|npc\.(?:astir-npc-(?:union|empire|kingdom)-[a-z0-9-]{1,32}|owner-npc-[a-f0-9]{16})|monster\.owner-monster-[a-z0-9]{12,24})|guideedit\.(?:book\.[a-z][a-zA-Z0-9._:-]{1,80}|honor\.(?:overview|rank\.(?:[0-9]|1[01])|zones|wars)|wiki\.labels)|dropedit\.[0-9]{1,15}|chestedit\.[0-9]{1,15}|spawnedit\.[0-9]{1,15}|soul\.[a-zA-Z0-9_.-]{1,70}|skill\.[a-zA-Z0-9_-]{1,32}\.\d{1,12}|skilldesc\.[a-zA-Z0-9_-]{1,32}\.\d{1,12}|visual\.(?:wikiCover|logo|race\.[0-5]\.[fm]|skill\.[A-Za-z0-9_.-]{1,40}|item\.[0-9]{1,15}|soul\.[0-9]{1,15}))$/;
 const enc=new TextEncoder();
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 function random(n=32){return crypto.getRandomValues(new Uint8Array(n))}
@@ -810,7 +811,7 @@ if(path==='/api/runtime-capabilities'&&method==='GET')
  return json({codeRelease:'0.362.0',ownerSoulSocketMax:3,ownerEditors:[
   'itemedit','tradeedit','acquireedit','wikiedit','dropedit','chestedit','spawnedit',
    'virtual-town-wiki','bilingual-item-text','historical-map-wiki','owner-map-create','owner-map-sections','owner-monster-create','future-map-roster','owner-npc-create','admin-save-feedback','owner-record-delete','bilingual-wiki','guideedit','honor-lists','honor-extended-edit','wiki-label-edit'],
-  githubOwnerExport:true,honorExtendedEditing:true,wikiLabelEditing:true,ownerProgressionD1:true,ownerOverrideCAS:true,ownerOverrideCASRequired:true,catalogPublishCASRequired:true,catalogBackupCASGuard:true,catalogProvenanceCors:true,catalogSnapshotCache:true,catalogCacheSingleFlight:true,catalogSnapshotCacheTTLSeconds:86400,corsQuotaRetryAfter:true,adminD1WriteCheck:'catalog-and-overrides',catalogSourceFailover:true,sourceEgressProbe:true,sourceProbeDetail:true,sourceInstancesArray:true,sourceFullProbe:true,
+  githubOwnerExport:true,honorExtendedEditing:true,wikiLabelEditing:true,wikiCoverEditing:true,ownerProgressionD1:true,ownerOverrideCAS:true,ownerOverrideCASRequired:true,catalogPublishCASRequired:true,catalogBackupCASGuard:true,catalogProvenanceCors:true,catalogSnapshotCache:true,catalogCacheSingleFlight:true,catalogSnapshotCacheTTLSeconds:86400,corsQuotaRetryAfter:true,adminD1WriteCheck:'catalog-and-overrides',catalogSourceFailover:true,sourceEgressProbe:true,sourceProbeDetail:true,sourceInstancesArray:true,sourceFullProbe:true,
   buildLibraryRequiresAccount:true,buildLibraryCreatedAt:true,buildLibraryAtomicCapacity:true,sharedPreviewRequiresAccount:true,
   legacyAccountImportPreview:true});
 if(path==='/api/health'&&method==='GET'){
@@ -1171,7 +1172,7 @@ function validAcquisitionOverride(text){
 if(path==='/api/admin/override'&&method==='POST'){
  if(!await auth(request,env))return no('Unauthorized',401);
  const data=await ownerEditBody(request);const key=data?.key,value=data?.value;
- if(typeof key!=='string'||(!OWNER_EDITABLE_KEY_PATTERN.test(key)&&key!==PLANNER_PROGRESSION_KEY)||typeof value!=='string'||!value.trim()||value.length>(key===PLANNER_PROGRESSION_KEY?3000:key.startsWith('itemedit.')?12000:key.startsWith('acquireedit.')?1800:key.startsWith('tradeedit.')?6000:(key.startsWith('wikiedit.')||key.startsWith('guideedit.'))?8000:key.startsWith('spawnedit.')?6000:(key.startsWith('dropedit.')||key.startsWith('chestedit.'))?24000:(key.startsWith('skilldesc.')||key.startsWith('itemdesc.'))?2000:240))return no('Unsupported editable field');
+ if(typeof key!=='string'||(!OWNER_EDITABLE_KEY_PATTERN.test(key)&&key!==PLANNER_PROGRESSION_KEY)||typeof value!=='string'||!value.trim()||value.length>(key===WIKI_COVER_KEY?WIKI_COVER_LIMIT:key===PLANNER_PROGRESSION_KEY?3000:key.startsWith('itemedit.')?12000:key.startsWith('acquireedit.')?1800:key.startsWith('tradeedit.')?6000:(key.startsWith('wikiedit.')||key.startsWith('guideedit.'))?8000:key.startsWith('spawnedit.')?6000:(key.startsWith('dropedit.')||key.startsWith('chestedit.'))?24000:(key.startsWith('skilldesc.')||key.startsWith('itemdesc.'))?2000:240))return no('Unsupported editable field');
  if(key===PLANNER_PROGRESSION_KEY&&!validPlannerProgression(value))
   return no('Некорректная таблица прокачки: уровни 55–120, прибавки 0–500.',400);
  if(key.startsWith('itemedit.')&&!validItemOwnerPatch(value))return no('Invalid structured item edit',400);
@@ -1188,7 +1189,9 @@ if(path==='/api/admin/override'&&method==='POST'){
  if(key.startsWith('dropedit.')&&!validWikiDropEdit(value))return no('Invalid monster drop rows',400);
  if(key.startsWith('chestedit.')&&!validWikiChestEdit(value))return no('Invalid chest contents',400);
  if(key.startsWith('spawnedit.')&&!validWikiSpawns(value))return no('Invalid monster spawn assignments',400);
- if(key.startsWith('visual.')&&!/^(?:assets\/[A-Za-z0-9_.-]+\.(?:png|webp|jpe?g)|https:\/\/pandorasaga-os\.com\/icons\/(?:items|souls|skills)\/[A-Za-z0-9_-]+\.webp(?:\?v=[0-9]{1,12})?)$/.test(value.trim()))return no('Unapproved image source',400);
+ if(key===WIKI_COVER_KEY){
+  if(!validWikiCover(value))return no('Invalid encyclopedia cover',400);
+ }else if(key.startsWith('visual.')&&!/^(?:assets\/[A-Za-z0-9_.-]+\.(?:png|webp|jpe?g)|https:\/\/pandorasaga-os\.com\/icons\/(?:items|souls|skills)\/[A-Za-z0-9_-]+\.webp(?:\?v=[0-9]{1,12})?)$/.test(value.trim()))return no('Unapproved image source',400);
  if(key.startsWith('itemslots.')&&!/^[0-3]$/.test(value))return no('Invalid socket count (0-3)',400);
  // Refuse old cached admin clients: their unguarded writes can silently
  // overwrite another browser's edit. Refresh is necessary before retrying.
@@ -1197,7 +1200,7 @@ if(path==='/api/admin/override'&&method==='POST'){
    code:'OWNER_CLIENT_UPDATE_REQUIRED'},428);
  {
   const expected=data.expectedValue;
-  if(expected!==null&&(typeof expected!=='string'||expected.length>24000))
+  if(expected!==null&&(typeof expected!=='string'||expected.length>(key===WIKI_COVER_KEY?WIKI_COVER_LIMIT:24000)))
    return no('Invalid edit precondition',400);
   const normalized=value.trim(),now=Date.now();
   const statement=expected===null?
@@ -1221,7 +1224,7 @@ if(path==='/api/admin/reset'&&method==='POST'){
    code:'OWNER_CLIENT_UPDATE_REQUIRED'},428);
  {
   const expected=data.expectedValue;
-  if(typeof expected!=='string'||expected.length>24000)
+  if(typeof expected!=='string'||expected.length>(key===WIKI_COVER_KEY?WIKI_COVER_LIMIT:24000))
    return no('Invalid reset precondition',400);
   const result=await env.DB.prepare('DELETE FROM overrides WHERE key=? AND value=?')
    .bind(key,expected).run();

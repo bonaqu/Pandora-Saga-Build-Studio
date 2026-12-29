@@ -359,6 +359,16 @@ function inspect(key,stored,{base=null,items=null,classes=null,lang='ru',english
   source=raw.skills?.[id];section='Навык';
   patch={[type==='skill'?'name':'desc']:stored};
  }else{
+  if(key==='visual.wikiCover'){
+   const cover=toObject(stored),shape={oval:tr('Овал','Oval'),arch:tr('Арка','Arch'),
+    panel:tr('Панно','Panel')}[cover?.shape];
+   section=tr('Изображение сайта','Site artwork');
+   const summary=shape&&Number.isInteger(cover.zoom)?
+    [shape,cover.mode==='contain'?tr('Вписать','Fit'):tr('Заполнить','Fill'),cover.zoom+'%'].join(' · '):
+    tr('Своя иллюстрация','Custom picture');
+   return {key,section,target:null,title:section+' · '+tr('Обложка энциклопедии','Encyclopedia cover'),
+    changes:[{field:tr('Иллюстрация','Picture'),before:tr('Печать','Seal'),after:summary,changed:true}]};
+  }
   section=type==='visual'?'Изображение сайта':type==='site'?'Оформление сайта':'Другие настройки';
   name=parts.slice(1).join(' · ')||key;
   patch={value:stored};
