@@ -1,3 +1,4 @@
+import {iconStatus,requestIconRefresh} from './pandora-studio-icon-refresh.js';
 import {accountApi,accountNeedsD1,principal as accountPrincipal} from './pandora-studio-account-api.js';
 import {readPublishedCatalog} from './pandora-studio-catalog-cache.js';
 import {createCatalogPullRequest,githubCatalogEnabled,githubCatalogReadiness,githubCatalogBackupStage,previewOwnerOverrides,createOwnerOverridesPullRequest} from './pandora-studio-github-catalog-pr.js';
@@ -707,6 +708,18 @@ async function handle(request,env,ctx){const url=new URL(request.url),path=url.p
 if(method==='GET'&&/^\/api\/catalog\/(meta|classes|skills|items|souls|monsters|drops|maps|instances|racialPassives|itemForth|unison|trades|tradeMeta|legacyLocale|tables|expertise|chests|stringsEn)\.json$/.test(path))return serveCatalog(env,path.split('/').pop().replace('.json',''),ctx);
 // Restricted authenticated data refresh endpoint: fixed source host and 17 known names.
 // A preview does NOT change D1. The owner must explicitly confirm version publication.
+if(path==='/api/admin/catalog/icons'){
+ if(!await auth(request,env))return no('Unauthorized',401);
+ try{
+  if(method==='GET')return json(await iconStatus(env,url.searchParams.get('requestId')));
+  if(method==='POST')return json(await requestIconRefresh(env,await body(request,1024)),202);
+  return no('Method not allowed',405);
+ }catch(e){
+  const status=[400,409,503].includes(e?.status)?e.status:502;
+  return no(status===409?'Icon check already running':status===400?'Invalid icon request':
+   'Icon check unavailable',status);
+ }
+}
 if(path==='/api/admin/catalog/github-status'&&method==='GET'){
  if(!await auth(request,env))return no('Unauthorized',401);
  return json(await githubCatalogReadiness(env));

@@ -100,8 +100,29 @@ async function runDelayedBookSmoke(browser,base){
   try{
    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+   // Observe the cold turn at the end of the user action, independent of
+   // the runner's frame rate. The held module must not block cover motion.
+   await page.locator('#hero').evaluate(async(hero,interrupt)=>{
+    await hero.decode();
+    hero.addEventListener('keydown',()=>{
+     const frame=hero.closest('.portrait-frame');
+     const lid=frame.querySelector('.stage-book-lid');
+     const rotation=lid?.getAnimations().find(a=>a.effect.getKeyframes().some(k=>k.transform));
+     const edge=frame.querySelector('.stage-book-edge');
+     window.coldTurn=Boolean(rotation&&edge&&getComputedStyle(edge).pointerEvents==='none');
+     if(interrupt&&rotation){
+      rotation.currentTime=rotation.effect.getTiming().duration/2;
+      const progress=window.PandoraHeroBookLoader.stopBinding();
+      window.coldTurnClean=progress>0&&progress<.35&&rotation.playState==='idle'&&
+       !frame.style.clipPath&&!frame.querySelector('.stage-book-edge,.stage-book-spine,.stage-book-lid')&&
+       [...frame.parentElement.querySelectorAll('.equipment-rail')].every(x=>!x.style.translate);
+     }
+    },{once:true});
+   },initialLanguage==='en');
    await page.locator('#hero').focus();
    await page.locator('#hero').press('Enter');
+   assert.equal(await page.evaluate(()=>window.coldTurn),true);
+   if(initialLanguage==='en')assert.equal(await page.evaluate(()=>window.coldTurnClean),true);
    await page.locator('#stageAttributes [role="status"]').waitFor({state:'visible'});
    assert.equal(await page.locator('#stageAttributes button').evaluate(
     node=>node===document.activeElement),true,'Loading must retain keyboard focus');

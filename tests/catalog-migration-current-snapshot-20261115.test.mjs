@@ -14,7 +14,8 @@ test('current published D1 source is accepted by the same strict catalog validat
  assert.equal(Object.keys(game.monsters).length,read('meta').counts.monsters,
   'Current catalog count must agree with published source metadata');
  assert.equal(Object.keys(game.drops).length,191);
- assert.equal(game.trades.trades.length,271);
+ assert.equal(game.trades.trades.length,272);
+ assert.equal(game.trades.trades.length,game.meta.counts.trades);
  assert.equal(Object.keys(read('itemForth')).length,186);
  assert.equal(game.chests.boxes.length,34);
  assert.equal(game.tables.levelCap,50);

@@ -1,6 +1,4 @@
-// The winter release has completed. Its pins are evidence, not a selectable
-// mode. Only the four-map append and reviewed RU/EN copy from 1b8208b1cfd14a3e8d66b86c60b05e8ae5591854
-// can use the production adapter in this revision.
+// Only the 0.1147 snowflake changes can activate a snapshot. Older pins are historical.
 // The archive supplies the approved delta. The active D1 snapshot supplies
 // every untouched physical record, including legacyLocale and its metadata.
 import {readFileSync} from 'node:fs';
@@ -13,7 +11,7 @@ const ACCOUNT='57ac934cd0f0a7f5e8533177d612f893';
 const DATABASE='0f8fbcd8-be06-414c-844b-a2091fdf6784';
 const API='https://api.cloudflare.com/client/v4/accounts/'+ACCOUNT+'/d1/database/'+DATABASE+'/query';
 const PUBLIC='https://ps-build-studio-cloud.bonaqu.workers.dev/api/catalog/';
-const FLAG='--publish-owner-authorized-zone-drops-1145';
+const FLAG='--publish-owner-authorized-snowflakes-1147';
 const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?
  Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
 const canonical=value=>JSON.stringify(canon(value));
@@ -26,62 +24,30 @@ export const WINTER_1144=pins('ps-b5dd95b0eeb04b6b94eb4fa80b173519',
  'b00456a6a86cdecaa03e02f43b628c3cee67bc11f993a63eb10d5b51cbe221f7');
 export const ZONE_DROPS_1145=pins(WINTER_1144.TARGET,WINTER_1144.AFTER,
  'd710e3b9adcb4f1ce3067098100d24375b8637141f2d93f6ca430d0a03be873e');
-export const {BASE,BEFORE,AFTER,TARGET}=ZONE_DROPS_1145;
+export const SNOWFLAKE_1147=pins(ZONE_DROPS_1145.TARGET,ZONE_DROPS_1145.AFTER,
+ 'a9591761c5cf21a5f1c015bb81f458e34ddddf11563899c4132d4fd17a236768');
+export const {BASE,BEFORE,AFTER,TARGET}=SNOWFLAKE_1147;
 const ensure=(ok,message)=>{if(!ok)throw Error(message)};
 const parse=text=>{try{return JSON.parse(text)}catch{throw Error('Invalid catalog JSON')}};
 const read=path=>parse(readFileSync(new URL('../data/'+path+'.json',import.meta.url),'utf8'));
 const legacy=read('localization/legacy-approved.v1');
-// Exact OS rows in source order. Krampus Grounds really contains ten
-// repeated entries per monster. Do not combine them into a single chance.
-function zoneTail(map){
- const drop=(mob,base,perMember,i)=>({mob,base,perMember,kind:'hook',items:[{i,lo:0,hi:0}]});
- if([2002002,2003002,2004002].includes(map))return [
-  drop(43210,100,0,80591),drop(43207,100,0,80591),
-  drop(43210,10,10,300006),drop(43207,10,10,300006)
- ];
- if(map===4002001)return [43104,43105].flatMap(mob=>
-  Array.from({length:10},()=>drop(mob,10,12.857142857142858,300006)));
- return [];
-}
-// Reconstruct the frozen pre-release texts separately from the zone checks.
-// This witness never supplies production writes. Both complete catalogs are
-// pinned, and the reconstructed source must equal the actual live snapshot.
-function priorTerminology(after){
- const en=structuredClone(after['strings.en']);
- const mixedSpi=new Set(['2653','2655','2855','2857','11073','11082','11214','15092']);
- const mixedSta=new Set(['2224','11214','12103','14094','15053']);
- for(const section of ['items','souls'])for(const [id,r] of Object.entries(en[section])){
-  if(typeof r.d!=='string')continue;
-  r.d=r.d.replace(/\bSPR\b(?=\s*[+-]\d)/g,mixedSpi.has(id)?'Spi':'SPI');
-  if(mixedSta.has(id))r.d=r.d.replace(/\bSTA\b(?=\s*[+-]\d)/g,'Sta');
- }
- en.items[11212].d+='<br>INT +1 for every 4 levels of enhancement';
- en.skills[320012001].d=en.skills[320012001].d.replace('Intellect.','Intelligence.');
- delete en.maps[4001003];delete en.maps[4002001];delete en.items[51060];
- const meta=structuredClone(after.meta);
- meta.localeCounts.en.items=Object.keys(en.items).length;
- return {meta,'strings.en':en,maps:{...after.maps,4002001:{
-   ...after.maps[4002001],name:'Krampus Grounds (preview)'}},
-  skills:{...after.skills,320012001:{...after.skills[320012001],
-   desc:'Увеличивает силу, проворство и интеллект цели.'}}};
-}
+// Reconstruct the prior release from ONLY the five allowed field changes.
+// Both complete hashes are checked before any production query can run.
 export function approvedBaseline(after){
- const zones=after?.tables?.zoneDrops;
- ensure(Array.isArray(zones)&&zones.length===12&&new Set(zones.map(z=>z.map)).size===12,
-  'Expected 12 distinct zones');
- const zoneDrops=zones.map(zone=>{
-  const tail=zoneTail(zone.map);
-  ensure(Array.isArray(zone.rows),'Missing zone rows');
-  if(!tail.length)return zone;
-  ensure(canonical(zone.rows.slice(-tail.length))===canonical(tail),
-   'Unexpected appended rows for map '+zone.map);
-  return {...zone,rows:zone.rows.slice(0,-tail.length)};
- });
- const total=groups=>groups.reduce((n,z)=>n+z.rows.length,0);
- ensure(total(zones)===337&&total(zoneDrops)===305,'Expected exactly 32 new zone rules');
  ensure(digest(after)===AFTER,'Unapproved target catalog');
- const before={...after,...priorTerminology(after),tables:{...after.tables,zoneDrops}};
- ensure(digest(before)===BEFORE,'Unapproved changes outside the reviewed map and terminology delta');
+ const before=structuredClone(after);
+ const trade=before.trades.trades.pop();
+ ensure(trade.id===347&&trade.i===298&&trade.mats.length===1&&
+  trade.mats[0].i===300006&&trade.mats[0].n===25&&before.meta.counts.trades===272,
+  'Unexpected snowflake exchange');
+ before.meta.counts.trades=271;
+ const zone=before.tables.zoneDrops.find(z=>z.map===4002001),snow=zone?.rows[0];
+ ensure(snow?.kind==='csv'&&snow.base===65&&snow.items[0]?.i===80590,
+  'Unexpected Krampus snow rule');
+ snow.base=10;
+ before.items[300006].desc='Выпадает с ледяных големов и элементалей в Землях Крампуса. Нико на Территории Союза даёт снежинку за три разных колокольчика.<br>Обменяйте снежинки у Хранителя кристаллов на Центральной площади, у Проводника зимы за воротами столицы и у Риллта после всех дел.';
+ before['strings.en'].items[300006].d='Dropped by ice golems and ice elementals in the Krampus Grounds. Nicholas on Confederation Road gives one Snowflake for three different bells.<br>Trade them with the Crystal Keeper in the Central Plaza, the Winter Guide outside the capital gates or Rillt after all nine cases.';
+ ensure(digest(before)===BEFORE,'Unapproved changes outside the snowflake delta');
  return before;
 }
 export function approvedSource(){
@@ -101,7 +67,7 @@ export async function publicRead(fetchSource=fetch){
  const catalog={};let snapshot;
  for(const key of files){
   const name=key==='strings.en'?'stringsEn':key;
-  const response=await fetchSource(PUBLIC+name+'.json?zoneDrops1145='+Date.now(),{
+  const response=await fetchSource(PUBLIC+name+'.json?snowflake1147='+Date.now(),{
    redirect:'error',cache:'no-store',signal:AbortSignal.timeout(25000)});
   const id=response.headers.get('x-ps-catalog-snapshot');
   ensure(response.ok&&response.headers.get('x-ps-catalog')==='d1'&&id&&
@@ -123,7 +89,7 @@ function authorizedQuery(){
  ensure(env.GITHUB_ACTIONS==='true'&&env.GITHUB_EVENT_NAME==='push'&&
   env.GITHUB_REPOSITORY==='bonaqu/Pandora-Saga-Build-Studio'&&
   env.GITHUB_WORKFLOW_REF===env.GITHUB_REPOSITORY+'/.github/workflows/publish-winter-catalog-once.yml@refs/heads/bonaqu_projects'&&
-  env.PS_PREVIOUS_COMMIT==='1b8208b1cfd14a3e8d66b86c60b05e8ae5591854'&&
+  env.PS_PREVIOUS_COMMIT==='b80890428d51ddf9f1cc01b1e0d7076019fc83cb'&&
   env.GITHUB_REF==='refs/heads/bonaqu_projects'&&env.CLOUDFLARE_ACCOUNT_ID===ACCOUNT&&
   env.PS_D1_DATABASE_ID===DATABASE&&env.CLOUDFLARE_API_TOKEN?.length>=16,
   'Wrong publication context, target or unavailable authorization');
@@ -302,9 +268,9 @@ export async function transition(query,before,after,report=()=>{}){
  }
 }
 // The production path is narrower than the SQL core used in isolated tests.
-export async function publishReviewedZoneDrops(query,before,after,report){
+export async function publishReviewedSnowflakes(query,before,after,report){
  const expected=approvedBaseline(after);
- ensure(canonical(before)===canonical(expected),'Live baseline differs from the approved zone rules');
+ ensure(canonical(before)===canonical(expected),'Live baseline differs from the approved snowflake changes');
  await transition(query,before,after,report);
 }
 async function main(flag){
@@ -323,7 +289,7 @@ async function main(flag){
   ensure((await state(query))?.snapshot===TARGET,'D1 changed during repeated verification');
   console.log('Already published and verified. No writes.');return;
  }
- await publishReviewedZoneDrops(query,live.catalog,after,console.log);
+ await publishReviewedSnowflakes(query,live.catalog,after,console.log);
  try{await confirmPublic()}
  catch(e){throw Error('D1 activated. Public verification still incomplete: '+e.message)}
  console.log('Public D1 verified 17/17 at '+TARGET);

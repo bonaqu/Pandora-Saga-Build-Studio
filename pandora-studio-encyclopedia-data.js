@@ -478,11 +478,18 @@ function build(data){
   const all=Object.entries(records),hidden=new Map(),signatures=new Map();
   const nameGroups=new Map(),monsterTwins=type==='monster'?new Map():null;
   const label=([id,rec])=>type==='chest'?(data.items?.[id]?.name||rec.name):rec.name;
+  // Normalize a label once. Only records in the same name group can
+  // be display duplicates. Avoid sorting and serializing every unique record.
+  const text=new Map();
   for(const pair of all){
-   const name=normalizeSearch(label(pair));
+   const [id]=pair,name=normalizeSearch(label(pair));
+   text.set(id,type==='soul'&&data.items?.[id]?.name?
+    normalizeSearch([label(pair),data.items[id].name].filter(Boolean).join(' ')):name);
    if(!name)continue;
    const group=nameGroups.get(name)||[];
    group.push(pair);nameGroups.set(name,group);
+  }
+  for(const [name,group] of nameGroups)if(group.length>1)for(const pair of group){
    const content=Object.fromEntries(Object.entries(pair[1])
     .filter(([key])=>key!=='id'&&key!=='iconId')
     .sort(([a],[b])=>a.localeCompare(b)));
@@ -553,25 +560,17 @@ function build(data){
    while(hidden.has(key)&&hop++<all.length)key=hidden.get(key);
    return key;
   };
-  aliases[type]=new Map(all.map(([id])=>[id,canonical(id)]));
-  const groups=new Map();
-  for(const [id]of all){
-   const key=canonical(id),group=groups.get(key)||[];
-   group.push(id);groups.set(key,group);
+  const keys=aliases[type]=new Map(),groups=variants[type]=new Map();
+  const visible=entries[type]=[];
+  for(const pair of all){
+   const id=pair[0],key=canonical(id),group=groups.get(key)||[];
+   keys.set(id,key);group.push(id);groups.set(key,group);
+   if(key===id)visible.push(pair);
   }
-  variants[type]=groups;
-  entries[type]=all.filter(([id])=>canonical(id)===id);
-  const names=new Map();
-  for(const [id,rec] of entries[type]){
-   const labelKey=normalizeSearch(label([id,rec]));
-   const row=names.get(labelKey)||[];
-   row.push([id,rec]);names.set(labelKey,row);
-  }
-  byName[type]=names;
-  terms[type]=new Map(all.map(([id,rec])=>[
-   id,normalizeSearch([label([id,rec]),type==='soul'?data.items?.[id]?.name:null]
-    .filter(Boolean).join(' '))
-  ]));
+  const names=byName[type]=new Map();
+  for(const [name,group] of nameGroups)
+   if(group.length>1)names.set(name,group.filter(([id])=>keys.get(id)===id));
+  terms[type]=text;
  }
  const canonical=(type,id)=>aliases[type]?.get(String(id))||String(id);
  const related=(type,id)=>variants[type]?.get(canonical(type,id))||[String(id)];

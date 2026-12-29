@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Offline-first import of original Pandora Saga OS icons. Never manufacture
-// lookalike textures, silently reclassify a 404, or overwrite a real WebP.
-import {readFile,writeFile,mkdir,rename} from 'node:fs/promises';
+// lookalike textures, silently reclassify a 404, or overwrite a valid WebP on a failed lookup.
+import {createHash} from 'node:crypto';
+import {artworkVersion} from './os-artwork-version.mjs';
+import {appendFile,readFile,writeFile,mkdir,rename} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {safeIconStem,isWebP} from './icon-utils.mjs';
@@ -11,7 +13,8 @@ import {prioritizeIconRetries} from './icon-retry-queue.mjs';
 import {fetchVerifiedOriginalIcon} from './fetch-verified-original-icon.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const dry=process.argv.includes('--dry-run');
-const retry404=process.argv.includes('--retry-404');
+const refresh=process.argv.includes('--refresh');
+const retry404=refresh||process.argv.includes('--retry-404');
 const concurrency=8;
 const limitArg=process.argv.find(x=>x.startsWith('--limit='));
 const limit=limitArg?Number(limitArg.slice(8)):Infinity;
@@ -42,13 +45,17 @@ const retryPriority=row=>{
  if(skill?.learnable===true)return 3;
  return 4;
 };
-const available=new Map(),pending=[],failures=new Map();
+const existing=new Map(),available=new Map(),pending=[],failures=new Map();
 let skippedKnown404=0;
 for(const row of unique){
  const path=fileOf(row);
  try{
   const bytes=await readFile(join(root,path));
-  if(isWebP(bytes)){available.set(key(row),path);continue}
+  if(isWebP(bytes)){
+   available.set(key(row),path);
+   if(!refresh)continue;
+   existing.set(key(row),bytes);
+  }
  }catch(error){if(error.code!=='ENOENT')throw error}
  if(known404.has(key(row))&&!retry404){skippedKnown404++;continue}
  pending.push(row);
@@ -65,13 +72,56 @@ if(retry404){
  pending.splice(0,pending.length,...queue);
 }
 if(Number.isFinite(limit))pending.splice(limit);
-let index=0,downloaded=0;
+let version=null;
+if(!dry&&pending.length){
+ try{version=await artworkVersion()}catch{}
+ if(!version)console.warn('Version not found, checking canonical icon URLs');
+}
+const revisions={...prior?.revisions};
+let index=0,downloaded=0,updated=0;
+
+// Reject empty containers, oversized canvases and broken chunk lengths before
+// replacing an existing image. Protected PRs also decode every icon in Chromium.
+function hasStaticImage(input){
+ const bytes=Buffer.from(input.buffer,input.byteOffset,input.byteLength);
+ if(bytes.readUInt32LE(4)!==bytes.length-8)return false;
+ const valid=(w,h)=>w>0&&h>0&&w<=2048&&h<=2048;
+ let image=false,offset=12;
+ while(offset+8<=bytes.length){
+  const type=bytes.toString('latin1',offset,offset+4),size=bytes.readUInt32LE(offset+4);
+  const pos=offset+8;
+  offset=pos+size+(size&1);
+  if(offset>bytes.length)return false;
+  if(type==='VP8X'){
+   if(size!==10||bytes[pos]&2||!valid(bytes.readUIntLE(pos+4,3)+1,bytes.readUIntLE(pos+7,3)+1))return false;
+  }else if(type==='VP8L'){
+   if(image||size<=5||bytes[pos]!==47)return false;
+   const bits=bytes.readUInt32LE(pos+1);
+   if(bits>>>29||!valid((bits&16383)+1,((bits>>>14)&16383)+1))return false;
+   image=true;
+  }else if(type==='VP8 '){
+   if(image||size<=10||bytes.readUIntLE(pos+3,3)!==0x2a019d||
+      !valid(bytes.readUInt16LE(pos+6)&16383,bytes.readUInt16LE(pos+8)&16383))return false;
+   image=true;
+  }
+ }
+ return image&&offset===bytes.length;
+}
 async function download(row){
  try{
-  const verified=await fetchVerifiedOriginalIcon(row.kind,row.stem);
+  const verified=version?await fetchVerifiedOriginalIcon(row.kind,row.stem,{version}):
+   await fetchVerifiedOriginalIcon(row.kind,row.stem);
   if(!verified.bytes){
    failures.set(key(row),verified.error);
    return;
+  }
+  const previous=existing.get(key(row));
+  if(previous?.equals(verified.bytes))return;
+  // Do not replace good art with a truncated transfer or an unverified mirror
+  // if the canonical source is down. A later refresh will retry it.
+  if((previous&&verified.attempts.some(a=>a.status==='failed'))||
+   !hasStaticImage(verified.bytes)){
+   failures.set(key(row),'Incomplete verification');return;
   }
   const path=fileOf(row),destination=join(root,path);
   await mkdir(dirname(destination),{recursive:true});
@@ -79,7 +129,10 @@ async function download(row){
   await writeFile(temporary,verified.bytes);
   await rename(temporary,destination);
   available.set(key(row),path);
-  downloaded++;
+  if(previous){
+   revisions[path]=createHash('sha256').update(verified.bytes).digest('hex').slice(0,16);
+   updated++;
+  }else downloaded++;
  }catch(error){
   failures.set(key(row),String(error?.message||error));
  }
@@ -107,6 +160,9 @@ for(const row of unique){
   failures.get(id)==='HTTP 404'||known404.has(id)?
    'HTTP 404':'Not attempted'});
 }
+const livePaths=new Set(available.values());
+for(const path of Object.keys(revisions))if(!livePaths.has(path))delete revisions[path];
+if(Object.keys(revisions).length)manifest.revisions=revisions;
 const confirmed404=manifest.missing.filter(row=>row.error==='HTTP 404').length;
 const unverified=manifest.missing.filter(row=>row.error!=='HTTP 404').length;
 manifest.count={expected:unique.length,present:available.size,
@@ -121,7 +177,7 @@ manifest.displayAliases={skills:buildSkillDisplayAliases(skills,manifest.icons.s
 // A read-only audit/periodic release check must NOT create a meaningless
 // timestamp-only diff and another automated PR if nothing actually changed.
 const meaningful=m=>JSON.stringify({
- icons:m?.icons,missing:m?.missing,displayAliases:m?.displayAliases,
+ icons:m?.icons,revisions:m?.revisions,missing:m?.missing,displayAliases:m?.displayAliases,
  counts:['expected','present','missing','known404','unverified']
   .map(k=>m?.count?.[k])
 });
@@ -130,9 +186,14 @@ if(!dry&&contentChanged){
  await mkdir(join(root,'assets'),{recursive:true});
  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
 }
-console.log(JSON.stringify({dryRun:dry,retry404,skippedKnown404,downloaded,
+const failed=[...failures.values()].filter(x=>x!=='HTTP 404').length;
+if(!dry&&refresh&&process.env.GITHUB_OUTPUT){
+ await appendFile(process.env.GITHUB_OUTPUT,'counts='+[pending.length,downloaded,updated,failed].join(' ')+'\n');
+}
+console.log(JSON.stringify({dryRun:dry,refresh,version,retry404,skippedKnown404,downloaded,updated,failed,
  firstPlanned:pending.slice(0,12).map(key),...manifest.count}));
 // Confirmed 404 remains evidence; only non-404 network failures abort
 // a full unbounded recheck.
-if(!Number.isFinite(limit)&&[...failures.values()].some(x=>x!=='HTTP 404'))
+if((!refresh&&!Number.isFinite(limit)&&[...failures.values()].some(x=>x!=='HTTP 404'))||
+   (refresh&&failed>0&&failed===pending.length))
  process.exitCode=1;

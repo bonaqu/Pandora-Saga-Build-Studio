@@ -1128,15 +1128,16 @@
    #detailPanel:not(.is-open):has(.wiki-layout){padding:12px 9px}
   }
  }
- .wiki-home{animation:folio-atlas-open .54s cubic-bezier(.2,.72,.26,1)}
- .wiki-home .wiki-category-line{animation:folio-atlas-pin .32s ease-out backwards;
-  animation-delay:calc(35ms * var(--chapter-order,0))}
+ .wiki-home{animation:folio-atlas-open .23s cubic-bezier(.2,.72,.26,1)}
+ .wiki-home .wiki-category-line{animation:folio-atlas-pin .16s ease-out backwards;
+  animation-delay:calc(9ms * var(--chapter-order,0))}
  /* Keep restored links under the pointer. Only the heading slides in;
     translating the scroller would move a link during a fast second click. */
- .wiki-controls,.wiki-layout{animation:folio-atlas-fade .265s ease-out}
- @keyframes folio-atlas-fade{from{opacity:.15}}
- .wiki-page[data-folio-motion] > h3{animation:folio-atlas-page .265s ease-out}
- @keyframes folio-atlas-open{from{opacity:.1;transform:scale(.8) rotate(-2deg)}}
- @keyframes folio-atlas-pin{from{opacity:0;translate:0 -18px}}
+ /* Leave the navigation solid during rapid switches. */
+ .wiki-layout{animation:folio-atlas-fade .115s ease-out}
+ @keyframes folio-atlas-fade{from{opacity:.58}}
+ .wiki-page[data-folio-motion] > h3{animation:folio-atlas-page .155s ease-out}
+ @keyframes folio-atlas-open{from{opacity:.38;transform:scale(.92) rotate(-1deg)}}
+ @keyframes folio-atlas-pin{from{opacity:.45;translate:0 -9px}}
  @keyframes folio-atlas-page{from{opacity:.15;translate:18px 0}}
 }

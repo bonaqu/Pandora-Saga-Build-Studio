@@ -836,7 +836,7 @@ function summaryPage(body,calc,options={}){
    'Stats appear after game data loads.':
    'Параметры появятся после загрузки игровых данных.'}));return}
  const en=document.documentElement?.lang==='en';
- const format=new Intl.NumberFormat(en?'en-US':'ru-RU',{maximumFractionDigits:2});
+ const format=options.summaryFormat??new Intl.NumberFormat(en?'en-US':'ru-RU',{maximumFractionDigits:2});
  let summaryIndex=0,summaryGroupIndex=0;
  for(const group of summaryRows(calc)){
   const groupIndex=summaryGroupIndex++;
@@ -3298,7 +3298,7 @@ function sameBookCopy(previous,current){
  return previous.size===current.size&&[...current].every(([key,value])=>
   previous.has(key)&&previous.get(key)===value);
 }
-function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPage=()=>{},onClose=()=>{},modifiers=null,
+function render(target,{page,summaryFormat,items=[],icon=()=>null,skillIconForId=()=>null,onPage=()=>{},onClose=()=>{},modifiers=null,
  buffs={},vitalsBuffs={},onBuff=()=>{},onVital=()=>{},honorTitles=[],availability={},
  combatSkillCards={},resistanceSkillChoices=[],remakedBuffRows=[],
  heroJobKey=null,heroLevel=1,heroMasteries={},heroBranchCaps={},
@@ -3334,7 +3334,7 @@ function render(target,{page,items=[],icon=()=>null,skillIconForId=()=>null,onPa
   sameBookCopy(priorMount.copySnapshot,copySnapshot));
  const sameMount=sameSources&&heroIdentity.every((value,i)=>value===priorMount.heroIdentity[i]);
  const keepNavigation=liveRefresh&&sameMount;
- const copyOptions={overrides:copy,editable:canEdit,onTextEdit,onHonor};
+ const copyOptions={overrides:copy,editable:canEdit,onTextEdit,onHonor,summaryFormat};
  const buffOptions={buffs,vitalsBuffs,onBuff,onVital,
   honorTitles,availability,combatSkillCards,resistanceSkillChoices,modifiers,
   gameTerms,remakedBuffRows,skillIconForId,nextMagicConcentrationPreview,
