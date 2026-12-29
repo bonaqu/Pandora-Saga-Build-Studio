@@ -80,6 +80,33 @@ if(!dry&&pending.length){
 const revisions={...prior?.revisions};
 let index=0,downloaded=0,updated=0;
 
+// Reject empty containers, oversized canvases and broken chunk lengths before
+// replacing an existing image. Protected PRs also decode every icon in Chromium.
+function hasStaticImage(input){
+ const bytes=Buffer.from(input.buffer,input.byteOffset,input.byteLength);
+ if(bytes.readUInt32LE(4)!==bytes.length-8)return false;
+ const valid=(w,h)=>w>0&&h>0&&w<=2048&&h<=2048;
+ let image=false,offset=12;
+ while(offset+8<=bytes.length){
+  const type=bytes.toString('latin1',offset,offset+4),size=bytes.readUInt32LE(offset+4);
+  const pos=offset+8;
+  offset=pos+size+(size&1);
+  if(offset>bytes.length)return false;
+  if(type==='VP8X'){
+   if(size!==10||bytes[pos]&2||!valid(bytes.readUIntLE(pos+4,3)+1,bytes.readUIntLE(pos+7,3)+1))return false;
+  }else if(type==='VP8L'){
+   if(image||size<=5||bytes[pos]!==47)return false;
+   const bits=bytes.readUInt32LE(pos+1);
+   if(bits>>>29||!valid((bits&16383)+1,((bits>>>14)&16383)+1))return false;
+   image=true;
+  }else if(type==='VP8 '){
+   if(image||size<=10||bytes.readUIntLE(pos+3,3)!==0x2a019d||
+      !valid(bytes.readUInt16LE(pos+6)&16383,bytes.readUInt16LE(pos+8)&16383))return false;
+   image=true;
+  }
+ }
+ return image&&offset===bytes.length;
+}
 async function download(row){
  try{
   const verified=version?await fetchVerifiedOriginalIcon(row.kind,row.stem,{version}):
@@ -93,7 +120,7 @@ async function download(row){
   // Do not replace good art with a truncated transfer or an unverified mirror
   // if the canonical source is down. A later refresh will retry it.
   if((previous&&verified.attempts.some(a=>a.status==='failed'))||
-   Buffer.from(verified.bytes).readUInt32LE(4)!==verified.bytes.length-8){
+   !hasStaticImage(verified.bytes)){
    failures.set(key(row),'Incomplete verification');return;
   }
   const path=fileOf(row),destination=join(root,path);

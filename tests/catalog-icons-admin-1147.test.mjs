@@ -55,6 +55,15 @@ test('owner session, exact refresh body, no credential relay or arbitrary reposi
  assert.equal((await call(env,{body:{mode:'refresh'}})).status,503);
  assert.equal(calls.length,1);
 });
+test('the latest background run never inherits a successful older manual report',async t=>{
+ const bg={...row,id:12346,event:'push',status:'in_progress',conclusion:null};
+ mock(t,[bg,row]);
+ const read=async()=>await (await call(session())).json();
+ assert.deepEqual(await read(),{...stats,enabled:true,status:'in_progress',background:true,runId:bg.id});
+ bg.status='completed';bg.conclusion='failure';
+ assert.deepEqual(await read(),{...stats,enabled:true,status:'failure',background:true,
+  runId:bg.id,finishedAt:bg.updated_at});
+});
 test('a ticket cannot claim an older success or a run of a different branch or workflow',async t=>{
  const id='6'.repeat(32),own={...row,display_title:'Studio icons '+id,id:12346};
  const runs=[row,{...own,head_branch:'other'},{...own,path:'.github/workflows/other.yml'},
@@ -145,7 +154,7 @@ test('refresh replaces changed bytes, restores a 404 and preserves existing icon
   const path='scripts/'+name+'.mjs';
   copyFileSync(new URL('../'+path,import.meta.url),join(root,path));
  }
- const path=id=>'assets/items/icons/'+id+'.webp',names=['cold','changed','unavailable','missing','same'];
+ const path=id=>'assets/items/icons/'+id+'.webp',names=['cold','changed','unavailable','missing','same','invalid'];
  const icons=Object.fromEntries(names.slice(1).map(name=>[name,path(name)]));
  const original=read(new URL('../assets/items/icons/I_000001_00.webp',import.meta.url)),
   replacement=read(new URL('../assets/items/icons/I_000011_00.webp',import.meta.url));
@@ -159,6 +168,7 @@ test('refresh replaces changed bytes, restores a 404 and preserves existing icon
   'process.argv.push("mirror-os-icons.mjs","--refresh");',
   'globalThis.fetch=async url=>{',
   ' if(url.endsWith("/"))return new Response("");',
+  ' if(url.includes("/invalid."))return new Response(Buffer.from("524946460c000000574542505650382000000000","hex"));',
   ' if(url.includes("/missing."))return new Response(null,{status:404});',
   ' if(url.includes("/unavailable."))throw Error("timeout");',
   ' return new Response(Buffer.from(url.includes("/same.")?"'+original.toString('base64')+'":"'+replacement.toString('base64')+'","base64"));',
@@ -166,9 +176,9 @@ test('refresh replaces changed bytes, restores a 404 and preserves existing icon
   {cwd:root,env:{GITHUB_OUTPUT:join(root,'counters')},encoding:'utf8',timeout:30000});
  assert.equal(run.status,0,run.stderr);
  const file=p=>read(join(root,p));
- assert.equal(file('counters').toString().trim(),'counts=5 1 1 1');
+ assert.equal(file('counters').toString().trim(),'counts=6 1 1 2');
  for(const name of names)assert.deepEqual(file(path(name)),['cold','changed'].includes(name)?replacement:original);
  const manifest=JSON.parse(file('assets/os-icon-manifest.json'));
  assert.deepEqual(Object.keys(manifest.revisions),[path('changed')]);
- assert.equal(manifest.count.present,5);assert.deepEqual(manifest.missing,[]);
+ assert.equal(manifest.count.present,6);assert.deepEqual(manifest.missing,[]);
 });

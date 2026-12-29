@@ -80,11 +80,12 @@ export async function iconStatus(env,requestId){
  try{
   const runs=await recent(env);
   const run=requestId?runs.find(r=>isOwnerRun(r)&&r.display_title===title+requestId):
-   runs.find(pending)||runs.find(isOwnerRun);
+   runs.find(pending)||runs[0];
   const common={enabled:true,...await totals};
   if(!run)return {...common,status:requestId?'queued':'idle'};
   const status=resultFor(run);
   const result={...common,runId:run.id,status};
+  if(!isOwnerRun(run))result.background=true;
   if(!pending(run))result.finishedAt=run.updated_at;
   if(status==='success'&&isOwnerRun(run)){
    const report=await summary(env,run).catch(()=>({}));

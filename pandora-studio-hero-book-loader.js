@@ -200,18 +200,18 @@ function playBinding(hero,caption,profile,closing=false,from){
  // Start on a painted frame. Bound catch-up after a stall without stretching slow turns indefinitely.
  function advance(now){
   if(document.hidden||!surface.isConnected||frame.classList.contains('picking')||
-     frame.classList.contains('attributes')===closing||
-     frame.clientWidth!==W||frame.clientHeight!==H)return finish();
-  const dt=Math.max(0,now-(last??now));last=now;
+     frame.classList.contains('attributes')===closing)return finish();
+  // One catch-up budget across both phases. Reading layout on a native
+  // animation frame otherwise forces a synchronous pass over the summary.
+  const dt=Math.max(0,now-(last??now)),pause=Math.min(slack,Math.max(0,dt-34));
+  last=now;slack-=pause;elapsed+=dt-pause;
   if(lead){
    progress=lead.progress();
    if(progress<.35)return request=root.requestAnimationFrame(advance);
    elapsed=.35*duration;
    lead.stop();lead=null;
-  }else{
-   const pause=Math.min(slack,Math.max(0,dt-34));
-   slack-=pause;elapsed+=dt-pause;
   }
+  if(frame.clientWidth!==W||frame.clientHeight!==H)return finish();
   const t=elapsed/duration;
   if(t>=1)return finish();
   progress=initial+((closing?0:1)-initial)*t;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {createCatalogD1Fixture,importer,review,readLegacy,INITIAL,API,PASSWORD}
  from './helpers/catalog-d1-fixture.mjs';
 import {relayLocalAsset} from './helpers/local-asset-relay.mjs';
@@ -533,6 +534,8 @@ async function exerciseIconPanel(page,lang,evidenceDirectory){
   await breakdown.locator('summary').click();
   assert.ok((await breakdown.innerText()).includes(lang==='ru'?'Предметы 1 · Умения 3 · Души 0':'Items 1 · Skills 3 · Souls 0'));
   assert.ok((await breakdown.innerText()).includes('(2)'));
+  await refresh.press('Enter');await state('partial');
+  assert.equal(await breakdown.evaluate(el=>el.open),true);
   if(lang==='ru')await page.setViewportSize({width:390,height:844});
   await panel.scrollIntoViewIfNeeded();
   assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Icon controls fit the viewport');
@@ -569,7 +572,33 @@ async function exerciseIconPanel(page,lang,evidenceDirectory){
 
 // A historical synced backup is read-only evidence about the published
 // snapshot. It must never become the success result of a new comparison.
+// The browser's decoder is the last check before an automated artwork PR
+// can merge. Use local bytes only, including unchanged images in the manifest.
+async function decodeOriginalIcons(browser){
+ const page=await browser.newPage();
+ try{
+  const {icons}=JSON.parse(await readFile(new URL('../assets/os-icon-manifest.json',import.meta.url)));
+  const paths=Object.values(icons).flatMap(group=>Object.values(group));
+  for(let i=0;i<paths.length;i+=40){
+   const files=await Promise.all(paths.slice(i,i+40).map(async path=>{
+    assert.match(path,/^assets\/(items|skills|souls)\/icons\/[A-Za-z0-9_-]+\.webp$/);
+    return [path,await readFile(new URL('../'+path,import.meta.url),'base64')];
+   }));
+   await page.evaluate(async batch=>{
+    await Promise.all(batch.map(async ([path,data])=>{
+     const image=new Image();
+     image.src='data:image/webp;base64,'+data;
+     try{await image.decode()}catch{throw Error('Undecodable icon '+path)}
+     if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth>2048||image.naturalHeight>2048)
+      throw Error('Invalid icon size '+path);
+    }));
+   },files);
+  }
+  console.log('Chromium decoded all '+paths.length+' local catalog icons');
+ }finally{await page.close()}
+}
 export async function runCatalogBackupStatus1131Smoke(browser,base,{evidenceDirectory=null}={}){
+ await decodeOriginalIcons(browser);
  const fixture=createCatalogD1Fixture(),source=structuredClone(fixture.catalog);
  fixture.sqlite.prepare("INSERT INTO catalog_backup_jobs(snapshot,state,next_attempt_at,updated_at,result_json) VALUES(?,'done',0,1,?)")
   .run(INITIAL,JSON.stringify({unchanged:true}));

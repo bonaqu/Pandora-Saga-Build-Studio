@@ -862,6 +862,8 @@
           tr('Проверить очередь на GitHub','Check the queue on GitHub');
       }
       function showCounts(data){
+        const previous=counts.querySelector('.os-sync-icons-breakdown');
+        const restore=previous?.contains(document.activeElement);
         counts.replaceChildren();
         for(const [field,ru,en] of [
           ['present','В каталоге','In catalog'],['missing','Не хватает','Missing files'],
@@ -894,7 +896,9 @@
           if(Number.isSafeInteger(data.aliases)&&data.aliases>0)explanation.append(h('p',{
             text:tr('Для части умений используется проверенный значок другой версии того же умения',
              'Some skills use a verified icon from another version of the same skill')+' ('+data.aliases+').'}));
+          explanation.open=!!previous?.open;
           counts.append(explanation);
+          if(restore)explanation.querySelector('summary')?.focus({preventScroll:true});
         }
       }
       function failure(error,write){
@@ -933,7 +937,7 @@
           }
           if(!['queued','in_progress','success','failure','cancelled','idle','unavailable'].includes(state)||
              (!id&&!['idle','queued'].includes(state)))throw Error();
-          if(ticket&&(state==='idle'||id&&id<=ticket.previous)){
+          if(ticket&&(data.background||state==='idle'||id&&id<=ticket.previous)){
             if(!ticket.requestId)allowed=true;
             return notify('unknown',tr('Новых результатов пока нет. Перед повторным запуском проверь очередь на GitHub.',
               'No new results yet. Check the GitHub queue before retrying.'));
@@ -946,8 +950,10 @@
             queued:tr('Проверка в очереди. Окно можно закрыть.','Check queued. You may close the window.'),
             in_progress:tr('Ищем и сверяем оригиналы. Окно можно закрыть.',
               'Finding and comparing originals. You may close the window.'),
-            success:tr('Проверка завершена. Изменения могут появиться на сайте с задержкой.',
-              'Check complete. Changes may take time to appear on the site.'),
+            success:data.background?tr('Фоновая задача завершена. Для полной сверки запусти проверку иконок.',
+              'Background task complete. Start an icon check for a full comparison.'):
+             tr('Проверка завершена. После публикации обнови страницу, чтобы увидеть новые иконки.',
+              'Check complete. Reload the page after publication to see new icons.'),
             failure:tr('Проверка не завершена. Открой отчёт, чтобы узнать причину.',
               'The check failed. Open the run for details.'),
             unavailable:tr('Запуск завершён, но итоги не подтверждены. Открой отчёт или обнови статус.',
