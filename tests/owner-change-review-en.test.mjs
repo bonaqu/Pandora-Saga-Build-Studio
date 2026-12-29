@@ -117,3 +117,14 @@ test('item hint history keeps source-backed labels and original hints across mix
    root.PandoraItemPresentation.fieldHint(field,'ru',{}),key+' Russian source');
  }
 });
+
+test('the cover history describes the frame without dumping picture data in either language',()=>{
+ const stored=JSON.stringify({src:'data:image/webp;base64,private-pixels',
+  shape:'arch',mode:'contain',zoom:145,x:80,y:0});
+ for(const lang of ['ru','en']){
+  const result=inspect('visual.wikiCover',stored,{lang});
+  assert.equal(result.changes[0].before,lang==='ru'?'Печать':'Seal');
+  assert.equal(result.changes[0].after,lang==='ru'?'Арка · Вписать · 145%':'Arch · Fit · 145%');
+  assert.doesNotMatch(JSON.stringify(result),/base64|private-pixels/);
+ }
+});
