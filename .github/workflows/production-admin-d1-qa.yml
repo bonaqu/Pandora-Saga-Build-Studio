@@ -19,27 +19,58 @@ concurrency:
 
 jobs:
   qa:
-    if: github.repository == 'bonaqu/Pandora-Saga-Build-Studio' && github.ref == 'refs/heads/bonaqu_projects'
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
+    if: >-
+      github.repository == 'bonaqu/Pandora-Saga-Build-Studio' &&
+      github.ref == 'refs/heads/bonaqu_projects' &&
+      (github.event.before != '38cac6a053dbb8f3b80705cfda9d28d365ddd688' || github.run_attempt == 1)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
     defaults:
       run:
         working-directory: worker
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PS_COVER_1149: ${{ github.event_name == 'push' && github.event.before == '38cac6a053dbb8f3b80705cfda9d28d365ddd688' }}
       CLOUDFLARE_ACCOUNT_ID: 57ac934cd0f0a7f5e8533177d612f893
       PS_D1_DATABASE_ID: 0f8fbcd8-be06-414c-844b-a2091fdf6784
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+      - name: Wait for Pages and install the pinned Chromium for this release only
+        if: env.PS_COVER_1149 == 'true'
+        working-directory: .
+        run: |
+          node scripts/wait-live-release.mjs
+          npm install --no-save --ignore-scripts --no-package-lock playwright@1.55.1
+          npx playwright install chromium
+          if ! node --input-type=module -e "import {chromium} from 'playwright'; await (await chromium.launch()).close()"; then
+            npx playwright install-deps chromium
+          fi
       - name: Verify exact Cloudflare target without exposing credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           test "$CLOUDFLARE_ACCOUNT_ID" = '57ac934cd0f0a7f5e8533177d612f893'
           test "$PS_D1_DATABASE_ID" = '0f8fbcd8-be06-414c-844b-a2091fdf6784'
           node scripts/prepare-config.mjs
           node --check ../scripts/check-production-admin-edit.mjs
+      - name: Check temporary project logo via Pages editor, D1 and two guests, restore seal
+        if: env.PS_COVER_1149 == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        timeout-minutes: 4
+        run: node ../scripts/check-production-admin-edit.mjs --cover-1149
+      - name: Clean up only an interrupted temporary cover with a matching receipt
+        if: always() && env.PS_COVER_1149 == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node ../scripts/check-production-admin-edit.mjs --restore-1149
       - name: Validate live owner edit, readback, conflict, Undo and cleanup
+        if: env.PS_COVER_1149 != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node ../scripts/check-production-admin-edit.mjs --isolated-authorized

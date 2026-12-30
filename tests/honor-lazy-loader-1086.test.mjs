@@ -19,7 +19,7 @@ test('Honor deferred view uses only exact versioned same-origin dependencies',()
  assert.match(loader,/if\(base\.origin!==location\.origin\)throw/);
  assert.match(loader,/new URL\('pandora-studio-honor-view\.js'\+base\.search,base\)/);
  assert.match(loader,/target\.pathname\.slice/);
- assert.match(loader,/element\.async=false/);
+ assert.match(loader,/element\.async=true/);
  assert.match(loader,/element\.dataset\.honorLazy/);
  assert.match(loader,/element\.onerror=\(\)=>finish/);
  assert.match(loader,/setTimeout\(\(\)=>finish\(Error\('Honor view module timed out'\)\),20000\)/);
@@ -41,7 +41,8 @@ test('Honor load errors are presented without blanking editor or weakening D1',(
  assert.match(honor,/role:'status'/);
  assert.match(honor,/role:'alert'/);
  assert.match(honor,/honorFailed=false;renderHonor\(\)/);
- assert.match(honor,/loader\.ensure\(\)\.then/);
+ assert.match(honor,/const request=initialHonor\|\|loader\.ensure\(\)/);
+ assert.match(honor,/initialHonor=null;\s*honorPending=request\.then/);
  assert.match(honor,/root\.isConnected&&activeTab==='wiki'/);
  assert.match(honor,/window\.PandoraHonorView\.render\(/);
  assert.match(app,/window\.PandoraWikiCatalog\.validateCharacterCatalog\(data\)/);

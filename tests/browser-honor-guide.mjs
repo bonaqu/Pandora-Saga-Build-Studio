@@ -72,6 +72,26 @@ export async function runHonorGuideSmoke(browser,base){
   // The Wiki search intentionally starts readonly to reject password-manager
   // autofill. A real user click unlocks it before typing.
   await honorSearch.click();
+  // A match in the heading covers all twelve ranks, including after switching
+  // filters. A match in a single card must still let the reader switch types.
+  const searchRanks=async query=>{
+   await honorSearch.fill(query);
+   await page.waitForFunction(value=>
+    document.querySelector('.wiki-page')?.dataset.honorSearchQuery===value,query);
+  };
+  const filterRanks=async(key,count)=>{
+   await panel.locator('[data-honor-filter="'+key+'"]').click();
+   assert.equal(await panel.locator('.wiki-honor-rank:visible').count(),count);
+  };
+  await searchRanks('Ранги и привилегии');
+  await filterRanks('standard',9);
+  await filterRanks('monthly',3);
+  await filterRanks('all',12);
+  await filterRanks('standard',9);
+  await searchRanks('Эрцгерцог');
+  assert.equal(await panel.locator('.wiki-honor-rank:visible').count(),0);
+  await filterRanks('monthly',1);
+  await filterRanks('all',1);
   await honorSearch.fill('Эль Ведд');
   await page.waitForFunction(query=>
    document.querySelector('.wiki-page')?.dataset.honorSearchQuery===query,

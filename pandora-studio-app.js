@@ -4905,6 +4905,20 @@ function refreshBuildsAfterCloudLoad(){
 let wikiOutsideCleanup=null;
 let wikiStyleViewGeneration=0;
 let wikiRenderPending=Promise.resolve();
+let honorPrepared=false;
+// Start optional article assets together only after the actual Encyclopedia
+// has its common stylesheet. Neither the title page nor the D1 index waits.
+// The loaders share outstanding requests with an immediate chapter change.
+function prepareHonor(styles){
+ if(honorPrepared)return;
+ const connection=navigator.connection;
+ if(connection?.saveData||['2g','slow-2g'].includes(connection?.effectiveType))return;
+ honorPrepared=true;
+ // A speculative failure is private to the loader. Choosing Honor later
+ // makes a fresh attempt and still exposes the usual explicit Retry.
+ void styles.ensure({honor:true}).catch(()=>{});
+ void window.PandoraStudioHonorViewLoader?.ensure?.().catch(()=>{});
+}
 const folioPaths=Object.freeze([
  "M5 19 2 22m1-8 7 7M7 15 18 2l4-1-1 5L10 17m1-5 7-7M2 19l3 3",
  "M9 2h6v3H9zM10 5v4a7 7 0 1 0 4 0V5M5 14q3-2 7 0t7 0M9 17l1 1",
@@ -4944,7 +4958,7 @@ function renderDetails(){
  const contents={character:renderCharacter,skills:renderSkills,stats:renderStats,
   builds:renderBuilds,wiki:renderWiki};
  if(activeTab!=='wiki'){contents[activeTab](content);return;}
- // The player's portrait, editor and saved builds do not need 47KB of
+ // The player's portrait, editor and saved builds do not need the
  // article/Honor-specific CSS. Load only when this real Wiki dock opens.
  // Keep Wiki's D1 data and skill insights in flight independently, so CSS
  // does not add a serial network hop to the verified read-only catalog.
@@ -4966,6 +4980,11 @@ function renderDetails(){
   return;
  }
  const tryStyles=()=>{
+  // Direct links, immediate taps and constrained connections can arrive
+  // before warmup. Do not serialize the renderer behind one or two CSS GETs.
+  // Keep the original result, even if it rejects before CSS resolves.
+  const honorRequest=requiresHonor?window.PandoraStudioHonorViewLoader?.ensure?.():null;
+  honorRequest?.catch(()=>{});
   if(pendingNav){
    // Keep the entire chapter strip clickable even if a reader selects
    // another chapter before the first index or Honor stylesheet arrives.
@@ -4997,6 +5016,7 @@ function renderDetails(){
    return styles.ensure({honor:!wikiHomeOpen&&wikiSelection.type==='honor'});
   }).then(async()=>{
    if(!isCurrent())return;
+   if(!requiresHonor)prepareHonor(styles);
    // The contents page needs local titles only. Show it as soon as its
    // stylesheet is ready. Verified results wait for the full D1 index.
    let resumeHome;
@@ -5010,7 +5030,7 @@ function renderDetails(){
     resumeHome();return;
    }
    content.replaceChildren();
-   return renderWikiWithSource(content,source.ok?null:source.error);
+   return renderWikiWithSource(content,source.ok?null:source.error,honorRequest);
   },error=>{
    if(!isCurrent())return;
    const note=h('p',{class:'item-incompatible',role:'alert',
@@ -5019,7 +5039,8 @@ function renderDetails(){
    const retry=h('button',{type:'button',class:'button-action',
     text:lang==='en'?'Retry styles':'Повторить загрузку оформления'});
    retry.onclick=()=>{if(isCurrent()){retry.disabled=true;tryStyles()}};
-   content.replaceChildren(note,retry);
+   if(pendingNav)content.replaceChildren(h('div',{class:'wiki-controls'},[pendingNav]),note,retry);
+   else content.replaceChildren(note,retry);
   }).then(()=>{if(isCurrent())saveView()});
  };
  tryStyles();
@@ -5594,7 +5615,7 @@ function renderWiki(root){
  // its first failed source read through a dedicated internal implementation.
  return renderWikiWithSource(root);
 }
-function renderWikiWithSource(root,initialSourceError=null){
+function renderWikiWithSource(root,initialSourceError=null,initialHonor=null){
  // Unsubscribe previous Honor scroll tracking when a chapter is replaced.
  // Owner inline re-renders separately restart their own listener.
  window.PandoraHonorView?.stopObserving?.();
@@ -6548,9 +6569,8 @@ function renderWikiWithSource(root,initialSourceError=null){
   // Honor navigation sticks inside the encyclopedia's actual scroll viewport.
   layout.classList.add('wiki-layout-honor');
   view.hidden=true;
-  // The actual Honor renderer is not needed for first paint, Hero Book,
-  // account UI or the other nine Wiki chapters. Load it after this selection
-  // with a recoverable, visible retry instead of making guests fetch 44 KB.
+  // A prepared view draws synchronously. A cold selection reuses its
+  // in-flight renderer, even across a slower stylesheet or catalog response.
   let honorLoading=false,honorFailed=false,honorPending=null;
   const renderHonor=()=>{
    if(!currentView()||!layout.isConnected||wikiSelection.type!=='honor')return;
@@ -6577,7 +6597,9 @@ function renderWikiWithSource(root,initialSourceError=null){
     if(!loader?.ensure){
      honorLoading=false;honorFailed=true;showLoadError();return;
     }
-    honorPending=loader.ensure().then(()=>{
+    const request=initialHonor||loader.ensure();
+    initialHonor=null;
+    honorPending=request.then(()=>{
      honorLoading=false;
      if(root.isConnected&&activeTab==='wiki'&&wikiSelection.type==='honor')
       return renderHonor();
@@ -6685,7 +6707,7 @@ function renderWikiWithSource(root,initialSourceError=null){
    if(wikiSearchTimer!==null)clearTimeout(wikiSearchTimer);
    wikiSearchTimer=setTimeout(()=>{
     wikiSearchTimer=null;
-    if(!root.isConnected||activeTab!=='wiki'||wikiSelection.type!=='honor')return;
+    if(!currentView()||!layout.isConnected||wikiSelection.type!=='honor')return;
     renderHonor();
     browse.scrollTop=0;detail.scrollTop=0;
    },100);
