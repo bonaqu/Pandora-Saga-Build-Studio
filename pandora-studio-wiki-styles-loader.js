@@ -47,8 +47,8 @@ function load(name){
 }
 function ensure({honor=false}={}){
  if(ready({honor}))return Promise.resolve(true);
- // A normal Wiki visit needs the article styles only. Honor-specific
- // layout is fetched when the reader actually chooses the Honor chapter.
+ // The common stylesheet gates the book. Optional Honor preparation
+ // shares its request with chapter navigation via the pending map.
  const needed=honor?assets:assets.slice(0,1);
  return Promise.all(needed.map(load)).then(()=>ready({honor}));
 }

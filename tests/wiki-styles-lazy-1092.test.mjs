@@ -58,12 +58,12 @@ test('1092: current mounted Wiki gate keeps old/source D1 integrity and safe ret
   /const isCurrent=\(\)=>wikiStyleGeneration===wikiStyleViewGeneration&&\s*activeTab==='wiki'&&content\.isConnected/,
   /content\.replaceChildren\(note,retry\)/,
   /retry\.onclick=\(\)=>/,
-  /renderWikiWithSource\(content,source\.ok\?null:source\.error\)/,
+  /renderWikiWithSource\(content,source\.ok\?null:source\.error,honorRequest\)/,
  ])assert.match(section,regex);
  assert.match(section,/loadWiki\(\)\.then\(index=>\(\{ok:true,index\}\),error=>\(\{ok:false,error\}\)\)/,
   'Parallel D1 load must preserve rejection until the mounted Wiki can display Retry');
  assert.match(app,/function renderWiki\(root\)\{/);
- assert.match(app,/function renderWikiWithSource\(root,initialSourceError=null\)/);
+ assert.match(app,/function renderWikiWithSource\(root,initialSourceError=null,initialHonor=null\)/);
  assert.match(app,/if\(initialSourceError\)showWikiLoadError\(initialSourceError\)/);
  assert.match(app,/else void drawWhenCurrent\(\)\.catch\(showWikiLoadError\)/);
  assert.match(app,/if\(activeTab==='wiki'\)wikiStyleViewGeneration\+\+;/,
@@ -80,7 +80,7 @@ test('1092: Chromium regression verifies first request, Honor, 404 recovery and 
   /observed\.length,0/,
   /\[data-wiki-chapter="honor"\]/,
   /observed\.filter\(x=>x\.name===common\)\.length,1/,
-  /observed\.filter\(x=>x\.name===honor\)\.length,0/,
+  /observed\.filter\(x=>x\.name===honor\)\.length,1/,
   /retry\.waitFor\(\{state:'visible'/,
   /failOnce/,
   /polishAttempts,2/,

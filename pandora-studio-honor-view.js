@@ -51,8 +51,11 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  // The visible Wiki article scrolls in #detailContent, not in the inner
  // Honor node. Preserve that actual scroll plane across owner CAS rerenders.
  const scrollPlane=detail.closest('#detailContent')||detail;
- const oldScrollPlane=scrollPlane.scrollTop;
- const oldBrowseScroll=browse.scrollTop,oldDetailScroll=detail.scrollTop;
+ // A new chapter has no scroll state to restore. Reading scrollTop while
+ // the surrounding Wiki layout is being attached forces a synchronous layout.
+ const updating=detail.hasAttribute('data-honor-search-query');
+ const oldScrollPlane=updating?scrollPlane.scrollTop:0;
+ const oldBrowseScroll=updating?browse.scrollTop:0,oldDetailScroll=updating?detail.scrollTop:0;
  const oldSection=detail.querySelector('.wiki-honor-nav-link.selected')?.dataset.honorSection||
   browse.querySelector('.wiki-honor-nav-link.selected')?.dataset.honorSection||'overview';
  const oldFilter=detail.querySelector('.wiki-honor-filter.chosen')?.dataset.honorFilter||'all';
@@ -330,8 +333,11 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  }
  mobileSelect.value=oldSection;
  mobileNavigation.append(mobileLabel,mobileSelect);browse.append(mobileNavigation);
+ let activeSection=oldSection;
  const selectSection=id=>{
   if(mobileSelect.value!==id)mobileSelect.value=id;
+  if(activeSection===id)return;
+  activeSection=id;
   for(const jump of nav){
    const active=jump.dataset.honorSection===id;
    jump.classList.toggle('selected',active);
@@ -703,7 +709,7 @@ function render({browse,detail,make,lang='ru',article,editable=false,
     for(const card of rankGrid.querySelectorAll('.wiki-honor-rank'))
      card.hidden=(key==='standard'?card.dataset.rankType!=='standard':
       key==='monthly'?card.dataset.rankType!=='monthly':false)||
-      (hasSearch>0&&card.dataset.honorSearchMatch==='false');
+      card.dataset.honorSearchMatch==='false';
    }});
   const caption=node('span','wiki-honor-filter-caption',label);
   button.append(caption,node('span','wiki-honor-filter-count',' · '+count));
@@ -900,8 +906,9 @@ function render({browse,detail,make,lang='ru',article,editable=false,
    const monthlyCards=[...block.querySelectorAll('.wiki-honor-monthly-card')];
    const listRows=[...block.querySelectorAll('.wiki-honor-list-row')];
    for(const card of rankCards){
-    card.dataset.honorSearchMatch=String(matches(card));
-    card.hidden=!headerMatch&&card.dataset.honorSearchMatch!=='true'||
+    // Filtering by rank type must retain matches on the section heading.
+    card.dataset.honorSearchMatch=String(headerMatch||matches(card));
+    card.hidden=card.dataset.honorSearchMatch!=='true'||
      (oldFilter==='standard'&&card.dataset.rankType!=='standard')||
      (oldFilter==='monthly'&&card.dataset.rankType!=='monthly');
    }
@@ -912,8 +919,9 @@ function render({browse,detail,make,lang='ru',article,editable=false,
     !el.classList.contains('wiki-honor-monthly-list')&&
     !el.classList.contains('wiki-honor-list-section'));
    const generalMatch=other.some(matches);
-   const matchedChildren=[...rankCards,...monthlyCards,...listRows]
-    .some(card=>!card.hidden);
+   // Keep the filters reachable if only a different rank type has matches.
+   const matchedChildren=rankCards.some(card=>card.dataset.honorSearchMatch==='true')||
+    [...monthlyCards,...listRows].some(card=>!card.hidden);
    block.hidden=!(headerMatch||generalMatch||matchedChildren);
   }
   for(const entry of nav){
@@ -929,36 +937,40 @@ function render({browse,detail,make,lang='ru',article,editable=false,
  // Expose the last *applied* search query for asynchronous screen state.
  // A typed input is not proof that the debounced Honor list has refreshed.
  detail.dataset.honorSearchQuery=String(searchQuery||'');
- browse.scrollTop=oldBrowseScroll;detail.scrollTop=oldDetailScroll;
- // The browser may clamp when a shorter authored benefit reduces the total
- // height; never add an independent scroll reset on top of that bound.
- if(scrollPlane!==detail)scrollPlane.scrollTop=oldScrollPlane;
+ if(updating){
+  browse.scrollTop=oldBrowseScroll;detail.scrollTop=oldDetailScroll;
+  // The browser may clamp when a shorter authored benefit reduces the total
+  // height; never add an independent scroll reset on top of that bound.
+  if(scrollPlane!==detail)scrollPlane.scrollTop=oldScrollPlane;
+ }
  // #detailContent is the real scroll plane, not the browser document.
  // Use the last section crossing the reading line for wheel/keyboard/drag.
  const scroller=scrollPlane;
+ // Search rebuilds this view, so the set of visible sections is stable
+ // for the lifetime of a single scroll listener. Geometry can still change.
+ const sectionsById={overview,gain,victories,ranks,monthly};
+ const visibleSections=sidebar.map(([id])=>id).filter(id=>!sectionsById[id].hidden);
+ const firstSection=visibleSections[0]||'overview';
  let frame=0;
  const syncSection=()=>{
   frame=0;
   if(!detail.isConnected)return;
+  if(scroller.scrollTop<=3){selectSection(firstSection);return}
   // Keep the established top reading line for normal sections. The final
   // section needs a separate rule because the scroll stops at the page end
   // before the last heading can rise to that line.
   const paneTop=scroller.getBoundingClientRect().top;
   const readingLine=paneTop+Math.min(100,scroller.clientHeight*.22);
-  const visibleSections=sidebar.map(([id])=>id).filter(id=>
-   detail.querySelector('#honor-'+id)?.hidden===false);
-  let current=visibleSections[0]||'overview';
-  for(const [id]of sidebar){
-   const part=detail.querySelector('#honor-'+id);
-   if(part&&!part.hidden&&part.getBoundingClientRect().top<=readingLine)
-    current=id;
+  let current=firstSection,monthlyTop;
+  for(const id of visibleSections){
+   const top=sectionsById[id].getBoundingClientRect().top;
+   if(id==='monthly')monthlyTop=top;
+   if(top<=readingLine)current=id;
   }
   const remaining=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop;
-  const monthlyTop=detail.querySelector('#honor-monthly')?.getBoundingClientRect().top;
   const monthlyVisible=Number.isFinite(monthlyTop)&&
    monthlyTop<=paneTop+Math.min(280,scroller.clientHeight*.43);
-  if(scroller.scrollTop<=3)current=visibleSections[0]||'overview';
-  else if(visibleSections.includes('monthly')&&(remaining<=36||monthlyVisible))
+  if(visibleSections.includes('monthly')&&(remaining<=36||monthlyVisible))
    current='monthly';
   selectSection(current);
  };
@@ -970,7 +982,8 @@ function render({browse,detail,make,lang='ru',article,editable=false,
   scroller.removeEventListener('scroll',onScroll);
   if(frame)root.cancelAnimationFrame(frame);
  };
- syncSection();
+ if(oldScrollPlane>3)syncSection();
+ else selectSection(firstSection);
 }
 root.PandoraHonorView=Object.freeze({render,stopObserving});
 })(typeof window==='undefined'?globalThis:window);

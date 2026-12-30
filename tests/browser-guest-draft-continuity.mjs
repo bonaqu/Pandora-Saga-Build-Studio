@@ -99,7 +99,10 @@ export async function runGuestDraftContinuitySmoke(browser,base){
     document.querySelector('#originLevelNumber')?.value==='27',
     guestKey,{timeout:30000});
    if(ownerEdit){
-    await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
+    // CSS finishes fading at 360 ms. The modal input guard and inert
+    // background remain until startupDone sets hidden at 420 ms.
+    await page.waitForFunction(()=>document.querySelector('#startupOverlay')?.hidden===true&&
+     !document.querySelector('#nav')?.closest('[inert]'),null,{timeout:30000});
     // Use the real hidden owner login with a mock Worker; production D1 is
     // never touched, and all existing guest/account state remains untouched.
     await page.keyboard.press('Control+Alt+Shift+P');

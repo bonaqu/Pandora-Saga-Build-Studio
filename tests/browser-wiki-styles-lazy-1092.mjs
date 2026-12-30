@@ -5,13 +5,19 @@ import {readFileSync} from 'node:fs';
 export async function runWikiStylesLazy1092Smoke(browser,base){
  const release=JSON.parse(readFileSync(new URL('../site-version.json',import.meta.url),'utf8')).release;
  const common='pandora-studio-wiki-polish.css',honor='pandora-studio-honor.css';
- const observed=[],errors=[];
+ const observed=[],errors=[],honorModule='pandora-studio-honor-view.js';
+ // Keep both optional responses in flight. A serial implementation cannot
+ // start the second request, and a blocking one cannot display the index.
+ let releaseHonor;
+ const held=new Promise(resolve=>{releaseHonor=resolve});
  const ctx=await browser.newContext({viewport:{width:1280,height:850}});
- await ctx.route('**/*',route=>{
+ await ctx.route('**/*',async route=>{
   const url=route.request().url();
   if(!url.startsWith(base+'/'))return route.abort();
   const name=new URL(url).pathname.split('/').pop();
-  if(name===common||name===honor)observed.push({name,url,method:route.request().method()});
+  if([common,honor,honorModule].includes(name))
+   observed.push({name,url,method:route.request().method()});
+  if(name===honor||name===honorModule)await held;
   return route.continue();
  });
  const page=await ctx.newPage();
@@ -33,11 +39,16 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
     return real.load(...args);
    }};
   });
-  await page.locator('#nav [data-tab="wiki"]').click();
+  await Promise.all([
+   ...[honor,honorModule].map(name=>page.waitForRequest(request=>
+    new URL(request.url()).pathname==='/'+name,{timeout:12000})),
+   page.locator('#nav [data-tab="wiki"]').click()
+  ]);
   await page.locator('#detailContent .wiki-home').waitFor({state:'visible',timeout:30000});
   assert.equal(observed.filter(x=>x.name===common).length,1);
-  assert.equal(observed.filter(x=>x.name===honor).length,0,
-   'Normal chapters must not preload Honor-only stylesheet');
+  assert.equal(observed.filter(x=>x.name===honor).length,1);
+  assert.equal(observed.filter(x=>x.name===honorModule).length,1);
+  assert.equal(await page.evaluate(()=>window.PandoraStudioHonorViewLoader.ready()),false);
   assert.equal(await page.evaluate(()=>window.PandoraWikiStylesLoader?.ready()),true);
   assert.equal(await page.evaluate(()=>window.PandoraWikiStylesLoader?.ready({honor:true})),false);
   const pendingSearch=page.locator('.wiki-home-finder input');
@@ -55,14 +66,31 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
   assert.equal(await page.locator('.wiki-layout').count(),1);
   assert.equal(await page.evaluate(()=>window.wikiSourceCalls),1,
    'Rapid chapter changes share the pending verified read');
-  await page.locator('#detailContent [data-wiki-chapter="honor"]').click();
-  await page.locator('#detailContent .wiki-layout-honor').waitFor({state:'visible',timeout:30000});
-  await page.waitForFunction(()=>window.PandoraWikiStylesLoader?.ready({honor:true}),null,
-   {timeout:20000});
+  // Honor is still unavailable, but other verified chapters already work.
+  // Leave the pending chapter before either of its resources finishes.
+  const chapter=key=>page.locator('#detailContent [data-wiki-chapter="'+key+'"]');
+  await chapter('honor').click();
+  await page.locator('.wiki-controls [data-wiki-chapter="honor"][aria-pressed="true"]')
+   .waitFor({state:'visible'});
+  await chapter('monster').click();
+  const first=page.locator('.wiki-list [data-wiki-record]').first();
+  await first.waitFor({state:'visible'});
+  const selected=await first.getAttribute('data-wiki-record');
+  releaseHonor();
+  await page.waitForFunction(()=>window.PandoraWikiStylesLoader.ready({honor:true})&&
+   window.PandoraStudioHonorViewLoader.ready(),null,{timeout:20000});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await chapter('monster').getAttribute('aria-pressed'),'true');
+  assert.equal(await first.getAttribute('data-wiki-record'),selected);
+  assert.equal(await page.locator('.wiki-layout-honor').count(),0,'Late Honor must not replace another chapter');
+  await chapter('honor').click();
+  await page.locator('.wiki-page .wiki-honor-title').waitFor({state:'visible',timeout:30000});
   assert.equal(observed.filter(x=>x.name===common).length,1);
   assert.equal(observed.filter(x=>x.name===honor).length,1);
   await page.locator('#dockClose').click();
   assert.equal(await page.locator('link[data-wiki-style-lazy]').count(),2);
+  assert.equal(observed.filter(x=>x.name===honorModule).length,1);
+  assert.equal(observed.length,3,'Only one request per resource');
   assert.equal(observed.every(x=>x.method==='GET'&&x.url.includes('?v='+release)),true,
    'Optional CSS must be read-only and pinned to the current published release');
   assert.deepEqual(errors,[]);
@@ -74,7 +102,7 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
    .waitFor({state:'visible',timeout:30000});
   assert.equal(await page.locator('#detailPanel').getAttribute('aria-modal'),'true');
   assert.deepEqual(errors,[]);
- }finally{await ctx.close()}
+ }finally{releaseHonor();await ctx.close()}
 
  // A failing stylesheet leaves an explicit in-panel Retry rather than
  // opening an unstyled article. Successfully fetched siblings stay cached.
@@ -88,6 +116,10 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
   if(name===honor)honorAttempts++;
   return route.continue();
  });
+ // On 2G an ordinary visit and a stylesheet retry must preserve data.
+ await retryCtx.addInitScript(()=>Object.defineProperty(navigator,'connection',{
+  value:{effectiveType:'2g',saveData:false},configurable:true
+ }));
  const retryPage=await retryCtx.newPage();
  retryPage.on('pageerror',error=>errors.push(String(error.message)));
  try{
@@ -101,22 +133,19 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
   await retry.click();
   await retryPage.locator('#detailContent .wiki-home').waitFor({state:'visible',timeout:30000});
   assert.equal(polishAttempts,2);
-  assert.equal(honorAttempts,0);
+  assert.equal(honorAttempts,0,'2G does not preload the optional stylesheet');
   assert.equal(await retryPage.evaluate(()=>window.PandoraWikiStylesLoader?.ready()),true);
   assert.deepEqual(errors,[]);
  }finally{await retryCtx.close()}
 
  // Async resource resolution after leaving the dock may not reopen Wiki.
  const late=await browser.newContext({viewport:{width:1280,height:850}});
- let signalStart;
- const started=new Promise(resolve=>{signalStart=resolve});
+ let releaseCommon;
+ const heldCommon=new Promise(resolve=>{releaseCommon=resolve});
  await late.route('**/*',async route=>{
   const url=route.request().url();
   if(!url.startsWith(base+'/'))return route.abort();
-  if(new URL(url).pathname.endsWith('/'+common)){
-   signalStart();
-   await new Promise(resolve=>setTimeout(resolve,750));
-  }
+  if(new URL(url).pathname.endsWith('/'+common))await heldCommon;
   return route.continue();
  });
  const latePage=await late.newPage();
@@ -124,9 +153,12 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
  try{
   await latePage.goto(base+'/',{waitUntil:'domcontentloaded'});
   await latePage.locator('#startupOverlay').waitFor({state:'hidden',timeout:30000});
-  await latePage.locator('#nav [data-tab="wiki"]').click();
-  await started;
+  await Promise.all([
+   latePage.waitForRequest(request=>new URL(request.url()).pathname==='/'+common),
+   latePage.locator('#nav [data-tab="wiki"]').click()
+  ]);
   await latePage.locator('#dockClose').click();
+  releaseCommon();
   await latePage.waitForFunction(()=>window.PandoraWikiStylesLoader?.ready(),null,
    {timeout:20000});
   assert.equal(await latePage.locator('#detailPanel').evaluate(el=>
@@ -134,6 +166,6 @@ export async function runWikiStylesLazy1092Smoke(browser,base){
   assert.equal(await latePage.locator('#detailContent .wiki-layout').count(),0,
    'Finished stylesheet download must not remount a closed Wiki');
   assert.deepEqual(errors,[]);
- }finally{await late.close()}
- console.log('Chromium 1092: guest 0 CSS, Wiki-only, Honor-on-demand, 404/retry, stale closed dock passed');
+ }finally{releaseCommon();await late.close()}
+ console.log('Chromium 1092: guest 0 CSS, parallel optional Honor, independent index, late switch, 2G, retry and closed dock passed');
 }

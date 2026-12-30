@@ -1180,3 +1180,35 @@
  @keyframes folio-atlas-pin{from{opacity:.45;translate:0 -9px}}
  @keyframes folio-atlas-page{from{opacity:.15;translate:18px 0}}
 }
+
+/* Native map panels shared by OS, forthcoming and owner-created locations. */
+.wiki-map-create-form,.wiki-map-tag-form,.wiki-map-custom-form{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.wiki-map-create-form .wiki-inline-input,.wiki-map-tag-form .wiki-inline-input,
+.wiki-map-custom-form .wiki-inline-input{flex:1 1 128px;min-width:90px}
+.wiki-map-section{margin:12px 0;min-width:0}
+.wiki-map-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.wiki-map-tag{display:inline-flex;align-items:center;gap:6px;white-space:normal}
+.wiki-map-tag .wiki-owner-remove{margin-left:2px}
+.wiki-map-section-controls{margin:12px 0;padding:9px;border:1px solid #785a3a;
+ border-radius:4px;background:linear-gradient(130deg,#2c1e14,#1b130e)}
+.wiki-map-section-controls>small{display:block;margin-bottom:7px;color:#cdb48f}
+.wiki-map-section-switches{display:flex;flex-wrap:wrap;gap:6px}
+.wiki-map-section-switches button{padding:6px 9px;border:1px solid #77593a;
+ border-radius:4px;background:#251b13;color:#d0b28a;cursor:pointer;font:600 10px Manrope,Arial,sans-serif}
+.wiki-map-section-switches button.chosen{background:#49331e;color:#ffe0ae;border-color:#d4ac70}
+.wiki-map-extra-section{padding:10px;border:1px solid #785a3a;background:#231910;border-radius:4px}
+.wiki-map-section-delete{float:right;margin-top:-30px}
+.wiki-map-add-section{margin-top:9px}
+@media(max-width:600px){.wiki-map-create-form,.wiki-map-custom-form{align-items:stretch}}
+
+/* Owner-only tools live inside standard monster rows; viewer layout is shared. */
+.wiki-map-roster-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;margin:3px 0 1px}
+.wiki-map-roster-actions .wiki-owner-plus,.wiki-map-roster-actions .wiki-owner-remove{
+ padding:4px 7px;font:600 10px Manrope,Arial,sans-serif}
+.wiki-map-reported-name{color:#d8ac74;cursor:help;white-space:nowrap;font-size:10px}
+.wiki-map-roster-actions .wiki-owner-relation-picker{flex-basis:100%;min-width:0}
+.wiki-owner-monster-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.wiki-owner-monster-form .wiki-inline-input{flex:1 1 140px;min-width:85px}
+.wiki-owner-monster-form .wiki-owner-monster-level{max-width:90px;flex:0 0 84px}
+.wiki-owner-monster-form .inline-owner-error{flex:1 1 100%}
+@media(max-width:600px){.wiki-map-roster-actions .wiki-owner-plus{flex:1 1 auto}}

@@ -2,7 +2,7 @@
 'use strict';
 // The Honor article is not needed for gameplay or the first Wiki screen.
 // Keep the tiny loader on the ordinary bootstrap path; fetch the larger view
-// only after someone explicitly selects Honor. No accounts or Worker calls.
+// on a Wiki visit or a direct Honor selection. No accounts or Worker calls.
 const self=document.currentScript;
 if(!self?.src)throw Error('Missing Honor loader script URL');
 const base=new URL(self.src,document.baseURI);
@@ -18,7 +18,9 @@ let pending=null;
 function download(){
  return new Promise((resolve,reject)=>{
   const element=document.createElement('script');
-  element.async=false;
+  // No dependencies on other optional views. Slow skill insights must not
+  // keep an already downloaded Honor renderer in the ordered script queue.
+  element.async=true;
   element.src=target.href;
   element.dataset.honorLazy='';
   let settled=false;
