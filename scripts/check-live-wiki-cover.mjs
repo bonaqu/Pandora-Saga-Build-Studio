@@ -68,7 +68,8 @@ export async function verifyCoverUI({browser,publicValue,verifiedSession,send,re
   return page;
  }
  async function home(page){
-  await page.locator('#startupOverlay').waitFor({state:'hidden',timeout:40000});
+  await page.waitForFunction(()=>document.querySelector('#startupOverlay')?.hidden===true&&
+   !document.querySelector('#nav')?.closest('[inert]'),null,{timeout:40000});
   assert.equal(await page.locator('meta[name=ps-studio-release]').getAttribute('content'),'2026.12.30.1149');
   if(!await page.locator('.wiki-home').isVisible())await page.locator('#nav [data-tab="wiki"]').click();
   await page.locator(art).waitFor({state:'visible'});
